@@ -103,8 +103,10 @@ are explicit rather than empty success. See [live inventory](../live-info.md)
 and its [generated field reference](../collection/live-datasets.md).
 '''),
     'collect-test': ('Discover files and write a plan without copying evidence', r'''Write a fresh `Plan.json` from the selected paths without copying payloads.
-The plan is a point-in-time discovery result, not a frozen promise about a
-future collection. `collect-test` does not create VSS snapshots.
+Run the same command again to replace `Plan.json` in the output directory.
+With `--high-entropy`, the run also refreshes its entropy reports.
+Use a separate plan directory when working alongside an existing evidence collection.
+The plan describes the files present at discovery time. `collect-test` does not create VSS snapshots.
 
 ```powershell
 .\kumade.exe collect-test --volume C: --artifact windows.prefetch -o E:\Plans\Prefetch

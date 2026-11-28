@@ -334,6 +334,55 @@ fn cli_can_plan_collect_and_verify_offline() {
         .path();
     assert!(run(&["verify", arg(&root)]).status.success());
 }
+
+#[test]
+fn collect_test_refreshes_its_plan_and_names_blocked_destinations() {
+    let temp = tempfile::tempdir().unwrap();
+    let src = temp.path().join("source");
+    fs::create_dir_all(src.join("Windows/Prefetch")).unwrap();
+    let dst = temp.path().join("plans");
+    fs::create_dir(&dst).unwrap();
+    let other = dst.join("Notes.txt");
+    fs::write(&other, b"analyst notes").unwrap();
+    let path = dst.join("Plan.json");
+    let args = [
+        "collect-test",
+        "-d",
+        arg(&src),
+        "-o",
+        arg(&dst),
+        "--artifact",
+        "windows.prefetch",
+    ];
+    assert!(run(&args).status.success());
+    fs::write(src.join("Windows/Prefetch/SECOND.pf"), b"fixture").unwrap();
+    let second = run(&args);
+    assert!(
+        second.status.success(),
+        "{}",
+        String::from_utf8_lossy(&second.stderr)
+    );
+    let saved = fs::read(&path).unwrap();
+    let plan: kumade::model::Plan = serde_json::from_slice(&saved).unwrap();
+    assert_eq!(plan.files.len(), 1);
+    assert!(plan.files[0].source_path.ends_with("SECOND.pf"));
+    assert_eq!(fs::read(&other).unwrap(), b"analyst notes");
+    assert_eq!(fs::read_dir(&dst).unwrap().count(), 2);
+
+    let seal = dst.join("Seal.json");
+    fs::write(&seal, b"seal").unwrap();
+    let blocked = run(&args);
+    assert_eq!(blocked.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&blocked.stderr).contains("Plan.json"));
+    assert_eq!(fs::read(&path).unwrap(), saved);
+    fs::remove_file(seal).unwrap();
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    let blocked = run(&args);
+    assert_eq!(blocked.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&blocked.stderr).contains(arg(&path)));
+    assert!(path.is_dir());
+}
 #[test]
 fn memory_request_has_nonzero_partial_exit() {
     let temp = tempfile::tempdir().unwrap();

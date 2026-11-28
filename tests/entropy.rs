@@ -781,12 +781,8 @@ fn cli_requires_comprehensive_coverage_for_a_renamed_dat_binary() {
     let (temp, plan, _) = fixture();
     let source = &plan.sources[0].root;
     fs::write(source.join("packed.dat"), pe(true, false, true)).unwrap();
+    let output = temp.path().join("plan");
     for comprehensive in [false, true] {
-        let output = temp.path().join(if comprehensive {
-            "comprehensive"
-        } else {
-            "standard"
-        });
         let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_kumade"));
         cmd.args(["collect-test", "-d"])
             .arg(source)

@@ -1052,13 +1052,9 @@ fn run() -> Result<u8> {
         ui::field("Threads", ui::count(options.threads as u64));
     }
     if plan_only {
-        std::fs::create_dir_all(&output)?;
-        collect::write_json_new(&output.join("Plan.json"), &plan)?;
+        collect::save_discovery_plan(&output, &plan)?;
         ui::field("Plan saved", output.join("Plan.json").display());
-        if let Some(report) = &plan.entropy_scan {
-            // Plan.json carries the settings and counters only; the per-file inventory goes
-            // beside it in the same report files a collection seals.
-            kumade::entropy::write_report(&output, report, &[])?;
+        if plan.entropy_scan.is_some() {
             ui::field("Entropy reports saved", output.display());
         }
         return Ok(

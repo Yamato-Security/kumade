@@ -1226,12 +1226,19 @@ struct Export<'a> {
     hash_matches_analysis: Option<bool>,
 }
 pub fn write_report(root: &Path, report: &Report, records: &[Record]) -> Result<()> {
-    let new = |name: &str| -> Result<File> {
+    write_report_with(report, records, |name| {
         Ok(OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(root.join(name))?)
-    };
+    })
+}
+
+pub(crate) fn write_report_with(
+    report: &Report,
+    records: &[Record],
+    mut new: impl FnMut(&str) -> Result<File>,
+) -> Result<()> {
     let mut csv = csv::WriterBuilder::new()
         .has_headers(false)
         .from_writer(new(FILES[0])?);
@@ -1298,8 +1305,8 @@ pub fn write_report(root: &Path, report: &Report, records: &[Record]) -> Result<
     }
     csv.flush()?;
     jsonl.flush()?;
-    crate::collect::write_json_new(
-        &root.join(FILES[2]),
+    crate::collect::write_json(
+        new(FILES[2])?,
         &serde_json::json!({"Settings":report.settings,"StartedUTC":report.started_utc,"FinishedUTC":report.finished_utc,"Counts":report.counts,"Interpretation":"High entropy is not proof of packing or malware. Certificate-table presence is not signature validation. Only enumerated, readable unnamed PE streams are analyzed."}),
     )?;
     Ok(())

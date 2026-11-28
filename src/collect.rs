@@ -74,11 +74,67 @@ pub fn hash_file(path: &Path) -> Result<(u64, String)> {
 
 pub fn write_json_new(path: &Path, value: &impl serde::Serialize) -> Result<()> {
     let file = OpenOptions::new().write(true).create_new(true).open(path)?;
+    write_json(file, value)
+}
+
+pub(crate) fn write_json(file: File, value: &impl serde::Serialize) -> Result<()> {
     let mut writer = BufWriter::new(file);
     serde_json::to_writer_pretty(&mut writer, value)?;
     writer.write_all(b"\n")?;
     writer.flush()?;
     writer.get_ref().sync_all()?;
+    Ok(())
+}
+
+pub fn save_discovery_plan(output: &Path, plan: &Plan) -> Result<()> {
+    let plan_path = output.join("Plan.json");
+    std::fs::create_dir_all(output).with_context(|| {
+        format!(
+            "Cannot create the output directory for '{}'",
+            plan_path.display()
+        )
+    })?;
+    for marker in ["Run.json", "Seal.json"] {
+        let marker = output.join(marker);
+        ensure!(
+            !marker
+                .try_exists()
+                .with_context(|| format!("Cannot check '{}'", marker.display()))?,
+            "Cannot replace '{}' inside a Kumade collection. Choose a separate plan directory.",
+            plan_path.display()
+        );
+    }
+
+    // Stage individual files alongside their targets. Some Windows share providers
+    // allow renames but cannot recursively remove a temporary directory.
+    let mut pending = Vec::new();
+    let mut stage = |name: &str| -> Result<File> {
+        let path = output.join(name);
+        ensure!(
+            !path.is_dir(),
+            "Cannot save '{}': the path is a directory",
+            path.display()
+        );
+        let tmp = tempfile::NamedTempFile::new_in(output)
+            .with_context(|| format!("Cannot stage '{}'", path.display()))?;
+        let file = tmp.as_file().try_clone()?;
+        pending.push((tmp, path));
+        Ok(file)
+    };
+    if let Some(report) = &plan.entropy_scan {
+        crate::entropy::write_report_with(report, &[], &mut stage).with_context(|| {
+            format!("Cannot write entropy reports for '{}'", plan_path.display())
+        })?;
+    }
+    write_json(stage("Plan.json")?, plan)
+        .with_context(|| format!("Cannot write '{}'", plan_path.display()))?;
+
+    // Publish the plan last, once its optional reports are ready.
+    for (tmp, path) in pending {
+        tmp.persist(&path)
+            .map_err(|e| e.error)
+            .with_context(|| format!("Cannot save '{}'", path.display()))?;
+    }
     Ok(())
 }
 
