@@ -356,6 +356,31 @@ fn memory_request_has_nonzero_partial_exit() {
 }
 
 #[test]
+fn runtime_errors_use_red_on_stderr_and_leave_a_blank_line() {
+    let bin = env!("CARGO_BIN_EXE_kumade");
+    for color in [true, false] {
+        let mut cmd = Command::new(bin);
+        cmd.env("CLICOLOR_FORCE", "1");
+        if color {
+            cmd.env_remove("NO_COLOR");
+        } else {
+            cmd.env("NO_COLOR", "1");
+        }
+        let output = cmd
+            .args(["collect-test", "-o", ".", "--threads", "0"])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(stderr.starts_with("\x1b[38;2;255;0;0mError:"), color);
+        assert_eq!(stderr.contains('\x1b'), color);
+        let stderr = console::strip_ansi_codes(&stderr);
+        assert!(stderr.starts_with("Error: --threads"), "{stderr:?}");
+        assert!(stderr.ends_with("\n\n"), "{stderr:?}");
+    }
+}
+
+#[test]
 fn requested_terminal_colors_do_not_change_redirected_or_no_color_output() {
     let output = Command::new(env!("CARGO_BIN_EXE_kumade"))
         .arg("check-support")

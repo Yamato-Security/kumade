@@ -17,7 +17,7 @@ use console::{Color, Style, Term};
 use indicatif::{HumanCount, ProgressBar, ProgressDrawTarget, ProgressStyle};
 use std::{
     fmt::Display,
-    io::{self, IsTerminal},
+    io::{self, IsTerminal, Write},
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
@@ -66,6 +66,16 @@ pub fn finish() {
     if PRINTED_HUMAN_OUTPUT.load(Ordering::Relaxed) && io::stdout().is_terminal() {
         println!();
     }
+}
+
+pub fn runtime_error(message: impl Display) {
+    let enabled = std::env::var_os("NO_COLOR").is_none() && console::colors_enabled_stderr();
+    let line = Style::new()
+        .for_stderr()
+        .fg(RED)
+        .force_styling(enabled)
+        .apply_to(format!("Error: {}", safe_text(&message.to_string())));
+    let _ = writeln!(io::stderr().lock(), "{line}\n");
 }
 
 pub fn field(label: &str, value: impl Display) {

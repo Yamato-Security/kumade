@@ -23,7 +23,6 @@ use kumade::{
 };
 use std::{
     collections::HashSet,
-    io::Write,
     path::{Path, PathBuf},
     process::ExitCode,
 };
@@ -1192,7 +1191,7 @@ fn main() -> ExitCode {
             ExitCode::from(code)
         }
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "Error: {error:#}");
+            ui::runtime_error(format_args!("{error:#}"));
             ExitCode::from(2)
         }
     }

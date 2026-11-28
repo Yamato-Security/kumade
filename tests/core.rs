@@ -342,6 +342,24 @@ fn fresh_relative_output_has_an_existing_ancestor() {
     assert!(p.is_absolute());
     assert!(p.ends_with("kumade-test-nonexistent/child"));
 }
+
+#[cfg(windows)]
+#[test]
+fn bare_output_drive_resolves_to_root() {
+    use std::path::{Component, Prefix};
+    let cwd = std::env::current_dir().unwrap();
+    let Some(Component::Prefix(prefix)) = cwd.components().next() else {
+        panic!("Expected an absolute Windows working directory");
+    };
+    let (Prefix::Disk(letter) | Prefix::VerbatimDisk(letter)) = prefix.kind() else {
+        return; // A working directory on a UNC share has no associated drive letter.
+    };
+    let drive = format!("{}:", char::from(letter));
+    assert_eq!(
+        paths::resolve_future(Path::new(&drive)).unwrap(),
+        kumade::platform::canonicalize(Path::new(&format!(r"{drive}\"))).unwrap()
+    );
+}
 #[test]
 fn profile_artifacts_are_found_without_collecting_all_user_documents() {
     let (_temp, s) = fixture();
