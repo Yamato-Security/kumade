@@ -60,7 +60,7 @@ Read intervals may overlap without matching exactly. Windows can change bytes du
 | `-m --no-memory-swapfile` | Active pagefiles only |
 | `-m --no-memory-pagefile --no-memory-swapfile` | Neither |
 
-These switches affect the live RAM phase. The normal disk plan separately includes `swapfile.sys`; `--pagefile` adds `pagefile.sys`. Use `--no-pagefile` or `--no-swapfile` to exclude that file from both phases. A successfully captured RAM companion already satisfies the same live disk path.
+Active pagefiles are captured alongside DumpIt with `-m`. Either `--no-memory-pagefile` or its alias `--no-pagefile` skips them. The disk plan includes `swapfile.sys` by default. Use `--no-memory-swapfile` to skip its RAM-phase copy, or `--no-swapfile` to skip both phases.
 Kumade deduplicates a paired payload against the same live disk source. Historical snapshots are separate sources.
 Offline `--source` requests never acquire the analyst computer's RAM.
 

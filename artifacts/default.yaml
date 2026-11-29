@@ -170,11 +170,6 @@ Artifacts:
     Name: Existing Windows minidumps (Windows/Minidump)
     Category: Minidumps
     Patterns: ['Windows/Minidump/**']
-  - Id: windows.pagefile
-    Name: Disk pagefile (pagefile.sys)
-    Category: Pagefile
-    Patterns: ['pagefile.sys']
-    RawPaths: ['pagefile.sys']
   - Id: windows.swapfile
     Name: Disk swapfile (swapfile.sys)
     Category: Swapfile

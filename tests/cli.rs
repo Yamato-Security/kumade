@@ -399,16 +399,16 @@ Artifacts:
         .filter(|line| line.starts_with(" - "))
         .collect();
     assert_eq!(rows.len(), 12);
-    assert!(rows[0].starts_with(" - D ( 6 B / 1 file/stream) | HOST |"));
-    assert!(rows[1].starts_with(" - C ( 4 B / 1 file/stream) | HOST |"));
+    assert!(rows[0].starts_with(" - D ( 6 B / 1 file/stream ) | HOST |"));
+    assert!(rows[1].starts_with(" - C ( 4 B / 1 file/stream ) | HOST |"));
     assert_eq!(
         &rows[2..7],
         [
-            " - Second [two] ( 10 B / 2 files/streams)",
-            " - First [one] ( 4 B / 1 file/stream)",
-            " - Third [three] ( no matches)",
-            " - Fourth [four] ( excluded)",
-            " - High-entropy binaries [windows.binaries.high_entropy] ( excluded; enable with --high-entropy)",
+            " - Second [two] ( 10 B / 2 files/streams )",
+            " - First [one] ( 4 B / 1 file/stream )",
+            " - Third [three] ( no matches )",
+            " - Fourth [four] ( excluded ) — enable with --artifact four",
+            " - High-entropy binaries [windows.binaries.high_entropy] ( excluded ) — enable with -e / --high-entropy",
         ]
     );
     let colored = Command::new(env!("CARGO_BIN_EXE_kumade"))
@@ -485,7 +485,11 @@ fn collect_test_refreshes_its_plan_and_names_blocked_destinations() {
     fs::create_dir(&path).unwrap();
     let blocked = run(&args);
     assert_eq!(blocked.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&blocked.stderr).contains(arg(&path)));
+    let resolved_path = kumade::paths::resolve_future(&dst)
+        .unwrap()
+        .join("Plan.json");
+    let error = String::from_utf8_lossy(&blocked.stderr);
+    assert!(error.contains(arg(&resolved_path)), "{error}");
     assert!(path.is_dir());
 }
 #[test]

@@ -87,7 +87,6 @@ fn embedded_catalog_is_valid_and_has_broad_families() {
     for id in [
         "windows.srum",
         "windows.eventlogs",
-        "windows.pagefile",
         "windows.swapfile",
         "windows.defender",
         "windows.outlook",

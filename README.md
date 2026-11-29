@@ -69,11 +69,11 @@ for Kumade's measurements.
 
 - [Volatility-aware acquisition](docs/acquisition-order.md): preserve fast live state and hot disk artifacts before bulk data, entropy analysis and compression.
 
-- Interactive [collection wizard](docs/collection-wizard.md) with estimated logical transfer sizes, artifact selection and conservative defaults. Use `-w` (`--no-wizard`) to skip the prompts and apply your explicit flags. For example, `-w --paging` selects all five disk memory artifact families.
+- Interactive [collection wizard](docs/collection-wizard.md) with estimated logical transfer sizes, artifact selection and conservative defaults. Use `-w` (`--no-wizard`) to skip the prompts and apply your explicit flags. For example, `-w --paging` selects the four disk memory families in a restricted selection.
 
-- Default disk collection includes `swapfile.sys`, the [hibernation file](docs/hibernation-acquisition.md), an existing `Windows/MEMORY.DMP`, and files under `Windows/Minidump`. Disable each with `--no-swapfile`, `--no-hibernation`, `--no-crash-dump` or `--no-minidumps`. Disk `pagefile.sys` is opt-in with `--pagefile`. Use `collect-test -m` to preview a new RAM capture and its paired files alongside the disk plan.
+- Default disk collection includes `swapfile.sys`, the [hibernation file](docs/hibernation-acquisition.md), an existing `Windows/MEMORY.DMP`, and files under `Windows/Minidump`. Disable each with `--no-swapfile`, `--no-hibernation`, `--no-crash-dump` or `--no-minidumps`. Kumade reads active pagefiles during live RAM capture with `-m`. Skip them with `--no-memory-pagefile`. Use `collect-test -m` to preview a new RAM capture and its paired files alongside the disk plan.
 
-- Optional [high-entropy binary collection](docs/high-entropy.md): `--high-entropy` scans selected source drives for PE executable-section packing candidates, copies them through normal acquisition, and records sealed CSV/JSONL analysis with source hashes.
+- Optional [high-entropy binary collection](docs/high-entropy.md): `-e` (`--high-entropy`) scans selected source drives for PE executable-section packing candidates, copies them through normal acquisition, and records sealed CSV/JSONL analysis with source hashes.
 
 - Optional [VSS acquisition](docs/vss.md) with `--vss`: owned crash-consistent snapshots for locked-file collection and partition imaging, snapshot provenance and automatic cleanup. `--volume C:` selects live collection volumes.
 
@@ -83,7 +83,7 @@ for Kumade's measurements.
 
 - [Live-response inventory](docs/live-info.md): 59 structured Windows data sets in CSV, JSON or JSONL, with UTC observation times, PascalCase fields and sealed provenance. Included automatically in live collections; inventory-only `live-info` is also available.
 
-- Embedded acquisition catalog with 47 artifact families, including event logs,
+- Embedded acquisition catalog with 46 artifact families, including event logs,
   registry, Prefetch, Jump Lists, SRUM recovery families, browsers, Outlook,
   local GPO/SYSVOL, Defender and standard paging-file locations.
 - Offline collection from Windows volume directories on Linux, macOS and Windows.

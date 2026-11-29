@@ -30,7 +30,6 @@ answers are reprompted. `--quiet` and `--sftp-password-stdin` need `--no-wizard`
 
 | Feature | Default |
 |---|---|
-| Disk pagefile (`pagefile.sys`) | Off. Enable with `--pagefile`. |
 | Disk swapfile (`swapfile.sys`) | On. Disable with `--no-swapfile`. |
 | Hibernation file (`hiberfil.sys`) | On. Disable with `--no-hibernation`. |
 | Existing crash dump (`Windows/MEMORY.DMP`) | On. Disable with `--no-crash-dump`. |
@@ -38,8 +37,8 @@ answers are reprompted. `--quiet` and `--sftp-password-stdin` need `--no-wizard`
 | Live inventory | On for live collection, with at most two query workers |
 | Native/raw locked-file reads | Enabled where supported; not an optional integrity shortcut |
 | SHA-256 and destination readback | Local copies are checked by the collector. Remote readback uses the SFTP receiver or `verify-s3` on the analyst workstation. |
-| Full-drive PE entropy discovery | Off. Enable with `--high-entropy`. |
-| Live process-memory YARA | Off. Enable with `--scan-processes`. Defaults to two workers and the bundled ruleset, or Core for the standard binary. |
+| Full-drive PE entropy discovery | Off. Enable with `-e` or `--high-entropy`. |
+| Live process-memory YARA | Off. Enable with `-p` or `--scan-processes`. Defaults to two workers and the bundled ruleset, or Core for the standard binary. |
 | New VSS snapshot | Off. Enable with `--vss`. |
 | Existing VSS snapshots | Off. Use `--vss-existing newest` for the newest snapshot per selected volume, or `--vss-existing all` for all of them. |
 | Destination | Defaults to directory output. Windows also offers VHDX/E01. Select SFTP or S3 with explicit connection options. |
@@ -49,10 +48,10 @@ answers are reprompted. `--quiet` and `--sftp-password-stdin` need `--no-wizard`
 | Paging files and swapfile paired with new RAM | Both on with `-m`. Skip each independently with `--no-memory-pagefile` or `--no-memory-swapfile`. |
 
 Each disk family has its own wizard choice and estimate. With an explicit `--artifact` selection, use
-`--pagefile`, `--swapfile`, `--hibernation`, `--crash-dump` or `--minidumps` to add just that family.
-`--paging` and the legacy ID `windows.paging` select all five. The legacy ID
+`--swapfile`, `--hibernation`, `--crash-dump` or `--minidumps` to add just that family.
+`--paging` and the legacy ID `windows.paging` select all four disk families. The legacy ID
 `windows.crashdumps` selects both existing dump families. Individual exclusions take precedence.
-`--no-pagefile` and `--no-swapfile` also disable the corresponding RAM companion.
+`--no-swapfile` also disables the RAM-phase swapfile copy. Active pagefiles are captured alongside RAM with `-m`; `--no-memory-pagefile` (alias `--no-pagefile`) skips them.
 See [hibernation acquisition](hibernation-acquisition.md) for VSS exclusions.
 
 Explicit feature flags become the wizard's initial answers. `--vhdx`, `--e01`,
@@ -74,7 +73,6 @@ source metadata. These numbers illustrate the display:
 Windows event logs (2GiB; 180 files/streams) (Y/n):
 NTFS and file system artifacts (28GiB; 12 files/streams) (Y/n):
 Hibernation file only (hiberfil.sys) (4GiB; 1 files/streams) (Y/n):
-Disk pagefile (pagefile.sys) (12GiB; 1 files/streams) (y/N):
 Disk swapfile (swapfile.sys) (256MiB; 1 files/streams) (Y/n):
 Live system inventory (output size unknown; two query workers) (Y/n):
 VSS (30GiB selected evidence; snapshot growth unknown) (y/N):

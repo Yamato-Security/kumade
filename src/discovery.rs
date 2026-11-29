@@ -180,6 +180,11 @@ pub fn build_plan(
     let only = rules.expand_selection(only);
     for id in &only {
         if !rules.catalog.artifacts.iter().any(|d| &d.id == id) {
+            if id == "windows.pagefile" {
+                bail!(
+                    "Active pagefiles are collected alongside live RAM. Use -m / --memory on a live Windows host."
+                );
+            }
             bail!("Unknown artifact ID: {id}");
         }
     }

@@ -34,7 +34,7 @@ After scope confirmation:
    the hot disk groups above. YARA remains a live scan at its actual recorded
    time; it does not analyze a nonexistent saved RAM dump.
 6. **Remaining disk evidence.** Execution traces, other artifacts, then bulk
-   mail/chat/cache/recycle data and default swapfile, hibernation file, existing crash dump and minidumps. The disk pagefile is opt-in.
+   mail/chat/cache/recycle data and default swapfile, hibernation file, existing crash dump and minidumps. Active pagefiles are acquired during the RAM phase.
    Existing dump files are disk artifacts, distinct from capturing current RAM.
 7. **Optional full-drive entropy discovery and additional binary acquisition.**
    Core payloads are already preserved. Already acquired unnamed files are

@@ -194,19 +194,9 @@ struct CollectionArgs {
     memory: bool,
     #[command(flatten, next_help_heading = "RAM Acquisition")]
     memory_options: kumade::memory::Args,
-    /// Select all five disk memory artifacts; individual exclusions take precedence
+    /// Select swap, hibernation and existing crash dumps, including minidumps
     #[arg(help_heading = "Artifact Selection", long)]
     paging: bool,
-    /// Include pagefile.sys in disk collection (default: off)
-    #[arg(
-        help_heading = "Artifact Selection",
-        long,
-        conflicts_with = "no_pagefile"
-    )]
-    pagefile: bool,
-    /// Exclude pagefile.sys from disk and RAM acquisition
-    #[arg(help_heading = "Artifact Selection", long)]
-    no_pagefile: bool,
     /// Include swapfile.sys in disk collection (default: on)
     #[arg(
         help_heading = "Artifact Selection",
@@ -280,6 +270,7 @@ struct CollectionArgs {
     /// Scan live process memory after hot disk artifacts (default: off)
     #[arg(
         help_heading = "YARA Process Scanning",
+        short = 'p',
         long,
         conflicts_with = "sources"
     )]
@@ -723,13 +714,6 @@ fn run() -> Result<u8> {
         kumade::wizard::default_artifacts(&rules, &options.artifacts, options.paging);
     let disk_choices = [
         (
-            "windows.pagefile",
-            options.pagefile,
-            options.no_pagefile,
-            "--pagefile",
-            "pagefile.sys",
-        ),
-        (
             "windows.swapfile",
             options.swapfile,
             options.no_swapfile,
@@ -772,11 +756,13 @@ fn run() -> Result<u8> {
         if disable {
             // A custom catalog can match the same path through another family.
             rules.exclude_disk_path(path)?;
+            options.entropy.entropy_exclude.push(path.to_owned());
             defaults.retain(|key| key != id);
             excluded_artifacts.push(id.to_owned());
         }
     }
-    options.memory_options.no_memory_pagefile |= options.no_pagefile;
+    // The late entropy pass honors the same pagefile boundary as catalog discovery.
+    options.entropy.entropy_exclude.push("pagefile.sys".into());
     options.memory_options.no_memory_swapfile |= options.no_swapfile;
     let mut selected = defaults.clone();
     if interactive {
@@ -807,7 +793,7 @@ fn run() -> Result<u8> {
             memory_bytes: kumade::memory::physical_bytes().ok(),
             artifacts: defaults,
             restrict_artifacts: !options.artifacts.is_empty(),
-            excluded_artifacts,
+            excluded_artifacts: excluded_artifacts.clone(),
             live_info: !options.no_live_info,
             vss: options.vss,
             entropy: options.entropy.high_entropy,
@@ -1145,7 +1131,7 @@ fn run() -> Result<u8> {
     }
     if !options.quiet {
         if plan_only {
-            plan_summary::print_lists(&plan, &rules.catalog)?;
+            plan_summary::print_lists(&plan, &rules.catalog, &excluded_artifacts)?;
         } else {
             ui::field("Sources", ui::count(plan.sources.len() as u64));
             ui::field("Artifacts", ui::count(rules.catalog.artifacts.len() as u64));
@@ -1472,8 +1458,8 @@ mod tests {
             "--vss",
             "--vss-existing",
             "newest",
-            "--scan-processes",
-            "--high-entropy",
+            "-p",
+            "-e",
         ])
         .unwrap();
         let Some(Command::Collect(options)) = cli.command else {

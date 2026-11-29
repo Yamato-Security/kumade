@@ -9,7 +9,7 @@ Green rows appear first, largest known byte count first. For a partial estimate,
 Blue means every matched size is unknown, orange means no matches or no sources, and red means the artifact was excluded. Ties are sorted by name.
 “No matches” means discovery found no candidates in the locations it searched. Incomplete coverage is marked separately.
 A file or stream may match several artifact families. The overall total counts it once.
-High-entropy binaries are shown even when disabled. The separate live acquisitions list shows RAM, its paired files, live inventory and YARA. `-m` selects the RAM phase for a live collection. Previewing it does not run DumpIt or add hypothetical bytes to the disk totals. `Plan.json` records these choices under `MemoryRequested` and `LiveAcquisition`.
+Excluded items show how to enable them. High-entropy binaries appear with `-e / --high-entropy` and the process scan with `-p / --scan-processes`. Active pagefiles appear under live acquisitions and are paired with RAM using `-m`. The separate live acquisitions list shows RAM, its paired files, live inventory and YARA. `-m` selects the RAM phase for a live collection. Previewing it does not run DumpIt or add hypothetical bytes to the disk totals. `Plan.json` records these choices under `MemoryRequested` and `LiveAcquisition`.
 The discovery issue total is broken down by status. Use `-q` to skip the console breakdown.
 
 Run the same command again to replace `Plan.json` in the output directory.
@@ -63,9 +63,7 @@ Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a differen
     Artifact Selection:
           --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded
           --artifact <ID>      Limit scope to an artifact ID; repeat to include several
-          --paging             Select all five disk memory artifacts; individual exclusions take precedence
-          --pagefile           Include pagefile.sys in disk collection (default: off)
-          --no-pagefile        Exclude pagefile.sys from disk and RAM acquisition
+          --paging             Select swap, hibernation and existing crash dumps, including minidumps
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition
           --hibernation        Include hiberfil.sys in disk collection (default: on)
@@ -85,7 +83,7 @@ Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a differen
 
     RAM Acquisition:
       -m, --memory                           Acquire physical RAM first with a separately supplied DumpIt toolkit
-          --no-memory-pagefile               Do not copy active pagefiles during RAM capture (default: copy)
+          --no-memory-pagefile               Do not copy active pagefiles during RAM capture (default: copy) [alias: --no-pagefile]
           --no-memory-swapfile               Skip swapfile.sys during RAM capture (default: copy if present)
           --dumpit <FILE_OR_DIR>             DumpIt toolkit directory or executable (otherwise tools/DumpIt beside Kumade)
           --dumpit-sha256 <SHA256>           Trust a different DumpIt release by its independently verified SHA-256
@@ -103,13 +101,13 @@ Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a differen
           --vss-timeout <SECONDS>       VSS snapshot creation deadline in seconds
 
     YARA Process Scanning:
-          --scan-processes               Scan live process memory after hot disk artifacts (default: off)
+      -p, --scan-processes               Scan live process memory after hot disk artifacts (default: off)
           --yara-ruleset <YARA_RULESET>  YARA Forge package (bundled selection by default, otherwise core) [possible values: core, extended, full]
           --yara-rules <YARA_RULES>      Use a local Forge ZIP or YARA source for the process scan
           --yara-release <YARA_RELEASE>  YARA Forge release for the process scan (default: latest)
 
     High-Entropy File Scanning:
-          --high-entropy                                       Scan selected source drives for high-entropy PE candidates and collect them
+      -e, --high-entropy                                       Scan selected source drives for high-entropy PE candidates and collect them
           --entropy-threshold <ENTROPY_THRESHOLD>              Entropy threshold in bits/byte (default: 7.2; range >0 through 8)
           --entropy-scope <ENTROPY_SCOPE>                      Candidate criterion (default: executable-sections) [possible values: file, executable-sections, either]
           --entropy-min-bytes <ENTROPY_MIN_BYTES>              Minimum measured region size in bytes (default: 4096)

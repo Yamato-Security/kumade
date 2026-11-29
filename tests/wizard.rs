@@ -27,14 +27,14 @@ use std::{
     process::{Command, Stdio},
 };
 fn rules() -> Rules {
-    Rules::load("SchemaVersion: 1\nArtifacts:\n - {Id: windows.prefetch, Name: Prefetch, Category: Core, Patterns: ['Windows/Prefetch/*']}\n - {Id: windows.paging, Name: Paging, Category: Memory, Patterns: ['pagefile.sys']}\n").unwrap()
+    Rules::load("SchemaVersion: 1\nArtifacts:\n - {Id: windows.prefetch, Name: Prefetch, Category: Core, Patterns: ['Windows/Prefetch/*']}\n - {Id: windows.paging, Name: Paging, Category: Memory, Patterns: ['swapfile.sys']}\n").unwrap()
 }
 fn fixture() -> (tempfile::TempDir, Plan, Rules) {
     let t = tempfile::tempdir().unwrap();
     let root = t.path().join("source");
     fs::create_dir_all(root.join("Windows/Prefetch")).unwrap();
     fs::write(root.join("Windows/Prefetch/ONE.pf"), b"evidence").unwrap();
-    fs::write(root.join("pagefile.sys"), b"paging").unwrap();
+    fs::write(root.join("swapfile.sys"), b"paging").unwrap();
     let source = discovery::directory_source(&root, "C", "HOST").unwrap();
     let r = rules();
     let p = discovery::build_plan(vec![source], &r, &[], false).unwrap();
@@ -145,7 +145,7 @@ fn cli(t: &Path, args: &[&str], answers: &str) -> std::process::Output {
     let source = t.join("source");
     let output = t.join("results");
     let catalog = t.join("catalog.yaml");
-    fs::write(&catalog,"SchemaVersion: 1\nArtifacts:\n - {Id: windows.prefetch, Name: Prefetch, Category: Core, Patterns: ['Windows/Prefetch/*']}\n - {Id: windows.paging, Name: Paging, Category: Memory, Patterns: ['pagefile.sys']}\n").unwrap();
+    fs::write(&catalog,"SchemaVersion: 1\nArtifacts:\n - {Id: windows.prefetch, Name: Prefetch, Category: Core, Patterns: ['Windows/Prefetch/*']}\n - {Id: windows.paging, Name: Paging, Category: Memory, Patterns: ['swapfile.sys']}\n").unwrap();
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_kumade"));
     cmd.arg("collect")
         .arg("-d")
@@ -188,7 +188,7 @@ fn cli_wizard_defaults_and_transfers_match_actual_manifest() {
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     let text = String::from_utf8_lossy(&o.stdout);
     assert!(text.contains("Estimated transfer: 8B"));
-    assert!(text.contains("Memory") || text.contains("Paging"));
+    assert!(text.contains("Custom paging artifacts (6B; 1 files/streams) (y/N)"));
     let rows = manifest(t.path());
     assert_eq!(rows.len(), 1);
     assert!(rows[0].source_path.ends_with("ONE.pf"));
@@ -235,7 +235,7 @@ fn unattended_mode_uses_safe_defaults_and_can_explicitly_include_paging() {
         let rows = manifest(t.path());
         assert_eq!(rows.len(), if paging { 2 } else { 1 });
         assert_eq!(
-            rows.iter().any(|r| r.source_path.ends_with("pagefile.sys")),
+            rows.iter().any(|r| r.source_path.ends_with("swapfile.sys")),
             paging
         );
     }
@@ -371,7 +371,7 @@ fn embedded_yara_child() {
 #[test]
 fn custom_category_cannot_accidentally_enable_paging_by_default() {
     let (_t, mut p, _r) = fixture();
-    let r=Rules::load("SchemaVersion: 1\nArtifacts:\n - {Id: windows.prefetch, Name: Prefetch, Category: Memory, Patterns: ['Windows/Prefetch/*']}\n - {Id: windows.paging, Name: Paging, Category: Memory, Patterns: ['pagefile.sys']}\n").unwrap();
+    let r=Rules::load("SchemaVersion: 1\nArtifacts:\n - {Id: windows.prefetch, Name: Prefetch, Category: Memory, Patterns: ['Windows/Prefetch/*']}\n - {Id: windows.paging, Name: Paging, Category: Memory, Patterns: ['swapfile.sys']}\n").unwrap();
     p = discovery::build_plan(p.sources, &r, &[], false).unwrap();
     let sizes = Sizes::discover(&p);
     let mut io = Prompt::new(Cursor::new(b"\n\n\n\n\n"), Vec::new());
@@ -390,9 +390,7 @@ fn cli_wizard_sizes_the_paging_family_added_to_an_explicit_scope() {
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     let text = String::from_utf8_lossy(&o.stdout);
     assert!(
-        text.contains(
-            "Paging, swap, hibernation and existing memory dumps (6B; 1 files/streams) (Y/n)"
-        ),
+        text.contains("Custom paging artifacts (6B; 1 files/streams) (Y/n)"),
         "{text}"
     );
     assert!(

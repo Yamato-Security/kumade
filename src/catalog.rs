@@ -120,8 +120,7 @@ pub struct Rules {
     excluded_paths: Vec<Pattern>,
 }
 
-pub const DISK_MEMORY_FAMILIES: [&str; 5] = [
-    "windows.pagefile",
+pub const DISK_MEMORY_FAMILIES: [&str; 4] = [
     "windows.swapfile",
     "windows.hibernation",
     "windows.crashdump",
@@ -214,7 +213,8 @@ impl Rules {
             sha256: crate::model::sha256(text.as_bytes()),
             files,
             profiles,
-            excluded_paths: Vec::new(),
+            // The volume-root pagefile belongs to the RAM acquisition phase.
+            excluded_paths: vec![Pattern::new("pagefile.sys")?],
         })
     }
     pub fn exclude_disk_path(&mut self, pattern: &str) -> Result<()> {

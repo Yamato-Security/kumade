@@ -24,7 +24,7 @@ def catalogue():
              f"Kumade currently ships **{len(data['Artifacts'])} acquisition families**. This reference is generated from "
              '[the embedded catalogue](https://github.com/Yamato-Security/kumade/blob/main/artifacts/default.yaml) on every documentation build.', '',
              'A family is a set of collection paths, not a parser or a promise that every host contains those files. '
-             'All shipped families are selected by default except `windows.pagefile`. RAM capture, live inventory, entropy discovery and YARA are separate features.', '',
+             'All applicable disk families are selected by default. Active pagefiles are captured alongside live RAM with `-m`. RAM capture, live inventory, entropy discovery and YARA are separate features.', '',
              '## How to read the paths', '',
              '- **Volume** paths are relative to each selected volume root, for example `Windows/Prefetch/**`.',
              '- **Profile** paths are relative to each discovered profile, including applicable service profiles. They are not restricted to the logged-on user.',
@@ -43,9 +43,6 @@ def catalogue():
             for key, label in [('Patterns','Volume'), ('ProfilePatterns','Profile'), ('RawPaths','Raw NTFS')]:
                 if item.get(key):
                     lines.append('| '+label+' | '+'<br>'.join(code(p)for p in item[key])+' |')
-            if item['Id'] == 'windows.pagefile':
-                lines += ['', 'Off by default. Add `--pagefile` or select `--artifact windows.pagefile`. '
-                          'The live `--memory` phase separately reads active pagefiles and the Windows swapfile.']
             if item['Id'] == 'windows.hibernation':
                 lines += ['', 'Included in default disk collection. Add `--hibernation` within a restricted scope or select `--artifact windows.hibernation`. '
                           'Use `--no-hibernation` to exclude it. '

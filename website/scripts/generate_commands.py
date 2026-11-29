@@ -36,10 +36,10 @@ The wizard also offers memory acquisition and partition imaging on supported sys
 ```
 
 `-w` (`--no-wizard`) skips the questions and uses your explicit flags alongside the defaults.
-Default disk collection includes the swapfile, hibernation file, existing crash dump and minidumps. `--pagefile` adds the disk pagefile. The [wizard defaults](../collection-wizard.md#defaults) list the independent switches.
+Default disk collection includes the swapfile, hibernation file, existing crash dump and minidumps. The [wizard defaults](../collection-wizard.md#defaults) list the independent switches.
 Use `-m` to acquire live RAM, active pagefiles and the system swapfile together. The two companions have independent opt-outs: `--no-memory-pagefile` and `--no-memory-swapfile`.
 Use `--vss` for a new snapshot, `--vss-existing` for historical snapshots,
-`--scan-processes` for YARA, and `--high-entropy` for PE entropy scanning. Directory (`-o`), VHDX, E01, SFTP and S3 are
+`-p` / `--scan-processes` for YARA, and `-e` / `--high-entropy` for PE entropy scanning. Directory (`-o`), VHDX, E01, SFTP and S3 are
 alternative outputs, and one of them is required. With an output, `collect` runs the wizard
 unless `--no-wizard` is given. Read [the wizard](../collection-wizard.md),
 [collection guide](../collection/index.md), [RAM](../memory-acquisition.md),
@@ -109,7 +109,7 @@ Green rows appear first, largest known byte count first. For a partial estimate,
 Blue means every matched size is unknown, orange means no matches or no sources, and red means the artifact was excluded. Ties are sorted by name.
 “No matches” means discovery found no candidates in the locations it searched. Incomplete coverage is marked separately.
 A file or stream may match several artifact families. The overall total counts it once.
-High-entropy binaries are shown even when disabled. The separate live acquisitions list shows RAM, its paired files, live inventory and YARA. `-m` selects the RAM phase for a live collection. Previewing it does not run DumpIt or add hypothetical bytes to the disk totals. `Plan.json` records these choices under `MemoryRequested` and `LiveAcquisition`.
+Excluded items show how to enable them. High-entropy binaries appear with `-e / --high-entropy` and the process scan with `-p / --scan-processes`. Active pagefiles appear under live acquisitions and are paired with RAM using `-m`. The separate live acquisitions list shows RAM, its paired files, live inventory and YARA. `-m` selects the RAM phase for a live collection. Previewing it does not run DumpIt or add hypothetical bytes to the disk totals. `Plan.json` records these choices under `MemoryRequested` and `LiveAcquisition`.
 The discovery issue total is broken down by status. Use `-q` to skip the console breakdown.
 
 Run the same command again to replace `Plan.json` in the output directory.

@@ -901,3 +901,31 @@ fn managed_resources_are_left_out_of_the_executable_section_measurement() {
     assert_eq!(sections[0]["MeasuredSize"], 0x100);
     assert_eq!(rows.iter().filter(|r| r["IsManaged"] == false).count(), 2);
 }
+
+#[test]
+fn entropy_shortcut_finds_a_pe_but_never_reintroduces_the_volume_pagefile() {
+    let temp = TempDir::new().unwrap();
+    let source = temp.path().join("source");
+    let output = temp.path().join("plan");
+    fs::create_dir(&source).unwrap();
+    let bytes = pe(true, false, false);
+    fs::write(source.join("PAGEFILE.SYS"), &bytes).unwrap();
+    fs::write(source.join("positive.exe"), &bytes).unwrap();
+    let result = std::process::Command::new(env!("CARGO_BIN_EXE_kumade"))
+        .arg("collect-test")
+        .arg("-d")
+        .arg(&source)
+        .arg("-o")
+        .arg(&output)
+        .args(["-e", "--entropy-all-files"])
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let plan: Plan = serde_json::from_slice(&fs::read(output.join("Plan.json")).unwrap()).unwrap();
+    assert_eq!(plan.files.len(), 1);
+    assert_eq!(plan.files[0].relative_path, Path::new("positive.exe"));
+}

@@ -123,7 +123,7 @@ impl Default for Settings {
 #[derive(Args, Clone, Debug, Default)]
 pub struct EntropyArgs {
     /// Scan selected source drives for high-entropy PE candidates and collect them
-    #[arg(long)]
+    #[arg(short = 'e', long)]
     pub high_entropy: bool,
     /// Entropy threshold in bits/byte (default: 7.2; range >0 through 8)
     #[arg(long, requires="high_entropy", value_parser=threshold)]

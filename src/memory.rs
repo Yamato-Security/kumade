@@ -17,7 +17,7 @@ use std::{
 #[group(id = "DumpItMemoryOptions")]
 pub struct Args {
     /// Do not copy active pagefiles during RAM capture (default: copy)
-    #[arg(long, requires = "memory")]
+    #[arg(long, visible_alias = "no-pagefile", requires = "memory")]
     pub no_memory_pagefile: bool,
     /// Skip swapfile.sys during RAM capture (default: copy if present)
     #[arg(long, requires = "memory")]

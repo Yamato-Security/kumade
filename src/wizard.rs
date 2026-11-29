@@ -130,7 +130,7 @@ pub fn default_artifacts(rules: &Rules, explicit: &[String], paging: bool) -> Ve
             .catalog
             .artifacts
             .iter()
-            .filter(|d| paging || !matches!(d.id.as_str(), "windows.pagefile" | "windows.paging"))
+            .filter(|d| paging || d.id != "windows.paging")
             .map(|d| d.id.clone())
             .collect()
     } else {
@@ -254,9 +254,8 @@ fn display_category(s: &str) -> &str {
         "BrowserActivity" => "Browser artifacts",
         "ServerRoles" => "Server role artifacts",
         "OperatingSystem" => "Operating system logs",
-        "Paging" => "Paging, swap, hibernation and existing memory dumps",
+        "Paging" => "Custom paging artifacts",
         "Hibernation" => "Hibernation file only (hiberfil.sys)",
-        "Pagefile" => "Disk pagefile (pagefile.sys)",
         "Swapfile" => "Disk swapfile (swapfile.sys)",
         "CrashDump" => "Existing Windows crash dump (MEMORY.DMP)",
         "Minidumps" => "Existing Windows minidumps",

@@ -72,14 +72,14 @@ fn collect(plan: &Plan, temp: &Path) -> (PathBuf, Summary, Vec<Record>) {
 fn omitted_paging_is_partial_sealed_and_accounted_for_everywhere() {
     let temp = tempfile::tempdir().unwrap();
     let source = source(temp.path());
-    fs::write(source.root.join("pagefile.sys"), b"excluded paging content").unwrap();
+    fs::write(source.root.join("swapfile.sys"), b"excluded paging content").unwrap();
     let (root, summary, records) = collect(&plan(source, "windows.paging"), temp.path());
     assert_eq!(summary.completeness, "Partial");
     assert_eq!(summary.failed, 1);
     assert_eq!(summary.collected, 0);
     assert_eq!(
         records.iter().filter(|r| r.status == "NotPresent").count(),
-        2
+        1
     );
     assert_eq!(records.iter().filter(|r| r.status == "Failed").count(), 1);
     assert!(
@@ -99,7 +99,7 @@ fn omitted_paging_is_partial_sealed_and_accounted_for_everywhere() {
     let paging = coverage
         .records()
         .map(|row| row.unwrap())
-        .find(|row| &row[artifact] == "windows.pagefile")
+        .find(|row| &row[artifact] == "windows.swapfile")
         .unwrap();
     assert_eq!(&paging[status], "Partial");
     assert_eq!(verify::verify(&root).unwrap(), (0, false));
@@ -112,7 +112,7 @@ fn absent_paging_on_a_readable_snapshot_is_complete_and_verifiable() {
     let (root, summary, records) = collect(&plan(source, "windows.paging"), temp.path());
     assert_eq!(summary.completeness, "CompleteWithinSelectedPrototypeScope");
     assert_eq!(summary.failed, 0);
-    assert_eq!(records.len(), 3);
+    assert_eq!(records.len(), 2);
     assert!(records.iter().all(|r| r.status == "NotPresent"));
     assert_eq!(verify::verify(&root).unwrap(), (0, true));
 }
@@ -126,7 +126,7 @@ fn a_lost_snapshot_is_failure_not_evidence_of_absent_paging() {
     fs::rename(&snapshot_root, temp.path().join("disconnected-snapshot")).unwrap();
     let (root, summary, records) = collect(&plan, temp.path());
     assert_eq!(summary.completeness, "Partial");
-    assert_eq!(summary.failed, 3);
+    assert_eq!(summary.failed, 2);
     assert!(records.iter().all(|r| r.status == "Failed"));
     assert_eq!(verify::verify(&root).unwrap(), (0, false));
 }

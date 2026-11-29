@@ -70,7 +70,7 @@ fn print_rows(heading: &str, mut rows: Vec<(RowGroup, String)>) {
     }
 }
 
-pub fn print_lists(plan: &Plan, catalog: &Catalog) -> anyhow::Result<()> {
+pub fn print_lists(plan: &Plan, catalog: &Catalog, disabled: &[String]) -> anyhow::Result<()> {
     let mut sources = HashMap::<&str, Estimate>::new();
     let mut artifacts = HashMap::<&str, Estimate>::new();
     for file in &plan.files {
@@ -98,7 +98,7 @@ pub fn print_lists(plan: &Plan, catalog: &Catalog) -> anyhow::Result<()> {
         source_rows.push((
             group,
             format!(
-                " - {} ( {sizes}) | {} | {} | {kind}",
+                " - {} ( {sizes} ) | {} | {} | {kind}",
                 source.id,
                 source.computer,
                 source.live_root().display()
@@ -129,10 +129,7 @@ pub fn print_lists(plan: &Plan, catalog: &Catalog) -> anyhow::Result<()> {
         let (group, mut summary) = if let Some(totals) = artifacts.get(id) {
             size_summary(*totals)
         } else if extra_entropy && id == entropy::ARTIFACT && plan.entropy_scan.is_none() {
-            (
-                RowGroup::Excluded,
-                "excluded; enable with --high-entropy".into(),
-            )
+            (RowGroup::Excluded, "excluded".into())
         } else if plan.sources.is_empty() {
             (RowGroup::NoMatches, "no sources".into())
         } else if !searched.contains(id) {
@@ -143,50 +140,95 @@ pub fn print_lists(plan: &Plan, catalog: &Catalog) -> anyhow::Result<()> {
         if incomplete.contains(id) {
             summary.push_str(", discovery incomplete");
         }
-        artifact_rows.push((group, format!(" - {name} [{id}] ( {summary})")));
+        let mut line = format!(" - {name} [{id}] ( {summary} )");
+        if group == RowGroup::Excluded {
+            let action = if id == entropy::ARTIFACT && extra_entropy {
+                "enable with -e / --high-entropy".to_owned()
+            } else if plan.sources.iter().all(|source| source.metadata_only)
+                && !id.starts_with("windows.ntfs.")
+            {
+                "select a full volume source with -d / --source".to_owned()
+            } else {
+                let flag = match id {
+                    "windows.hibernation" => Some("hibernation"),
+                    "windows.swapfile" => Some("swapfile"),
+                    "windows.crashdump" => Some("crash-dump"),
+                    "windows.minidumps" => Some("minidumps"),
+                    _ => None,
+                };
+                match flag {
+                    Some(flag) if disabled.iter().any(|key| key == id) => {
+                        format!("remove --no-{flag}; use --{flag} in a restricted selection")
+                    }
+                    Some(flag) => format!("enable with --{flag}"),
+                    None => format!("enable with --artifact {id}"),
+                }
+            };
+            line.push_str(&format!(" — {action}"));
+        }
+        artifact_rows.push((group, line));
     }
     print_rows("Artifacts", artifact_rows);
     if let Some(live) = &plan.live_acquisition {
         let mut actions = Vec::new();
-        let paired_off = if plan.memory_requested {
-            "disabled for this RAM capture"
-        } else {
-            "enable with -m"
-        };
-        for (name, selected, off) in [
-            ("Physical RAM dump", plan.memory_requested, "enable with -m"),
+        let swap_disabled = disabled.iter().any(|id| id == "windows.swapfile");
+        let ram_on = "enable with -m / --memory";
+        for (name, selected, enable) in [
+            ("Physical RAM dump", plan.memory_requested, ram_on),
             (
-                "Active pagefiles alongside RAM",
+                "Active pagefiles (pagefile.sys) alongside RAM",
                 live.paired_pagefiles,
-                paired_off,
+                if plan.memory_requested {
+                    "remove --no-memory-pagefile / --no-pagefile"
+                } else {
+                    ram_on
+                },
             ),
-            ("Swapfile alongside RAM", live.paired_swapfile, paired_off),
+            (
+                "Swapfile alongside RAM",
+                live.paired_swapfile,
+                if swap_disabled {
+                    "use -m without --no-swapfile or --no-memory-swapfile"
+                } else if plan.memory_requested {
+                    "remove --no-memory-swapfile"
+                } else {
+                    ram_on
+                },
+            ),
             (
                 "Live response inventory",
                 live.live_info,
                 if live.live_source {
-                    "disabled by --no-live-info"
+                    "remove --no-live-info"
                 } else {
-                    "offline source"
+                    "use live Windows input without -d / --source"
                 },
             ),
             (
                 "YARA process scan",
                 live.process_yara,
-                "enable with --scan-processes",
+                "enable with -p / --scan-processes",
             ),
         ] {
-            let (group, status) = if !selected {
-                (RowGroup::Excluded, format!("excluded; {off}"))
-            } else if !live.live_source {
+            let (group, text) = if !selected {
+                let source_hint = if !live.live_source && name != "Live response inventory" {
+                    " on a live Windows host without -d / --source"
+                } else {
+                    ""
+                };
                 (
                     RowGroup::Excluded,
-                    "requested; unavailable on offline sources".into(),
+                    format!("( excluded ) — {enable}{source_hint}"),
                 )
+            } else if !live.live_source {
+                (RowGroup::Excluded, "( requested; unavailable on offline sources ) — use live Windows input without -d / --source".into())
             } else {
-                (RowGroup::Unknown, "selected; runs during collection".into())
+                (
+                    RowGroup::Unknown,
+                    "( selected; runs during collection )".into(),
+                )
             };
-            actions.push((group, format!(" - {name} ( {status})")));
+            actions.push((group, format!(" - {name} {text}")));
         }
         print_rows("Live acquisitions", actions);
     }
