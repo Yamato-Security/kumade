@@ -57,6 +57,20 @@ pub struct Estimate {
     pub files: u64,
 }
 impl Estimate {
+    pub fn add_file(&mut self, size: Option<u64>) -> Result<()> {
+        self.files += 1;
+        match size {
+            Some(n) => {
+                self.bytes = self
+                    .bytes
+                    .checked_add(n)
+                    .context("Transfer size estimate overflow")?
+            }
+            None => self.unknown += 1,
+        }
+        Ok(())
+    }
+
     pub fn label(self) -> String {
         let size = crate::collect::human_bytes(self.bytes).replace(' ', "");
         if self.unknown > 0 {
@@ -103,16 +117,7 @@ impl Sizes {
             .iter()
             .filter(|f| f.artifacts.iter().any(|id| ids.contains(id)))
         {
-            out.files += 1;
-            match self.0.get(&file.id).copied().flatten() {
-                Some(n) => {
-                    out.bytes = out
-                        .bytes
-                        .checked_add(n)
-                        .context("Transfer size estimate overflow")?
-                }
-                None => out.unknown += 1,
-            }
+            out.add_file(self.0.get(&file.id).copied().flatten())?;
         }
         Ok(out)
     }

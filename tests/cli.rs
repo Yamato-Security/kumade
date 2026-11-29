@@ -336,6 +336,83 @@ fn cli_can_plan_collect_and_verify_offline() {
 }
 
 #[test]
+fn collect_test_lists_every_source_and_family_and_counts_shared_files_once() {
+    let temp = tempfile::tempdir().unwrap();
+    let c = temp.path().join("C");
+    let d = temp.path().join("D");
+    fs::create_dir_all(&c).unwrap();
+    fs::create_dir_all(&d).unwrap();
+    fs::write(c.join("example.one"), b"test").unwrap();
+    let catalog = temp.path().join("catalog.yaml");
+    fs::write(
+        &catalog,
+        "SchemaVersion: 1
+Artifacts:
+  - { Id: one, Name: First, Category: File, Patterns: ['*.one'] }
+  - { Id: two, Name: Second, Category: File, Patterns: ['*.one'] }
+  - { Id: three, Name: Third, Category: File, Patterns: ['*.three'] }
+  - { Id: four, Name: Fourth, Category: File, Patterns: ['*.one'] }
+",
+    )
+    .unwrap();
+    let output = temp.path().join("plans");
+    let args = [
+        "collect-test",
+        "-d",
+        arg(&c),
+        "-d",
+        arg(&d),
+        "--computer",
+        "HOST",
+        "--catalog",
+        arg(&catalog),
+        "--artifact",
+        "one",
+        "--artifact",
+        "two",
+        "--artifact",
+        "three",
+        "-o",
+        arg(&output),
+    ];
+    let result = run(&args);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let text = String::from_utf8(result.stdout).unwrap();
+    let lines: Vec<_> = text.lines().collect();
+    for expected in [
+        "Sources: 2",
+        "Artifacts: 4",
+        " - First [one] (1 file/stream, 4 B)",
+        " - Second [two] (1 file/stream, 4 B)",
+        " - Third [three] (no matches)",
+        " - Fourth [four] (excluded)",
+        "Planned files/streams: 1",
+        "Known bytes: 4 B",
+    ] {
+        assert!(lines.contains(&expected), "{text}");
+    }
+    assert!(
+        lines.iter().any(
+            |l| l.starts_with(" - C (HOST |") && l.ends_with("| offline | 1 file/stream, 4 B)")
+        )
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with(" - D (HOST |") && l.ends_with("| offline | 0 files/streams)"))
+    );
+    let mut quiet = args.to_vec();
+    quiet.push("-q");
+    let result = run(&quiet);
+    assert!(result.status.success());
+    assert!(!String::from_utf8(result.stdout).unwrap().contains(" - "));
+}
+
+#[test]
 fn collect_test_refreshes_its_plan_and_names_blocked_destinations() {
     let temp = tempfile::tempdir().unwrap();
     let src = temp.path().join("source");

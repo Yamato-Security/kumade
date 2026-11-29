@@ -12,6 +12,8 @@
 // PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights
 // and limitations under the RPL.
 
+mod plan_summary;
+
 use anyhow::{Context, Result, ensure};
 use clap::{Args, CommandFactory, Parser, Subcommand};
 use kumade::{
@@ -1043,12 +1045,20 @@ fn run() -> Result<u8> {
         kumade::metadata::augment_streams(&mut plan)?;
     }
     if !options.quiet {
-        ui::field("Sources", ui::count(plan.sources.len() as u64));
-        ui::field("Artifacts", ui::count(rules.catalog.artifacts.len() as u64));
+        if plan_only {
+            plan_summary::print_lists(&plan, &rules.catalog)?;
+        } else {
+            ui::field("Sources", ui::count(plan.sources.len() as u64));
+            ui::field("Artifacts", ui::count(rules.catalog.artifacts.len() as u64));
+        }
         ui::field("Planned files/streams", ui::count(plan.files.len() as u64));
         ui::field("Known bytes", collect::human_bytes(plan.known_bytes));
         ui::field("Unknown sizes", ui::count(plan.unknown_sizes));
-        ui::field("Discovery issues", ui::count(plan.issues.len() as u64));
+        if plan_only {
+            ui::field("Discovery issues", plan_summary::issue_counts(&plan));
+        } else {
+            ui::field("Discovery issues", ui::count(plan.issues.len() as u64));
+        }
         ui::field("Threads", ui::count(options.threads as u64));
     }
     if plan_only {

@@ -3,6 +3,12 @@
 Discover files and write a plan without copying evidence.
 
 Write a fresh `Plan.json` from the selected paths without copying payloads.
+Each source line gives its ID, computer, root, acquisition mode, and planned file/stream counts and sizes.
+Each artifact line gives its name, ID, and matches. An excluded family was outside the collection scope.
+“No matches” means discovery found no candidates in the locations it searched. Incomplete coverage is marked separately.
+A file or stream may match several artifact families. The overall total counts it once.
+The discovery issue total is broken down by status. Use `-q` to skip the console breakdown.
+
 Run the same command again to replace `Plan.json` in the output directory.
 With `--high-entropy`, the run also refreshes its entropy reports.
 Use a separate plan directory when working alongside an existing evidence collection.
