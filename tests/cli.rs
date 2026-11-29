@@ -343,13 +343,14 @@ fn collect_test_lists_every_source_and_family_and_counts_shared_files_once() {
     fs::create_dir_all(&c).unwrap();
     fs::create_dir_all(&d).unwrap();
     fs::write(c.join("example.one"), b"test").unwrap();
+    fs::write(d.join("bigger.two"), b"larger").unwrap();
     let catalog = temp.path().join("catalog.yaml");
     fs::write(
         &catalog,
         "SchemaVersion: 1
 Artifacts:
   - { Id: one, Name: First, Category: File, Patterns: ['*.one'] }
-  - { Id: two, Name: Second, Category: File, Patterns: ['*.one'] }
+  - { Id: two, Name: Second, Category: File, Patterns: ['*.one', '*.two'] }
   - { Id: three, Name: Third, Category: File, Patterns: ['*.three'] }
   - { Id: four, Name: Fourth, Category: File, Patterns: ['*.one'] }
 ",
@@ -386,25 +387,50 @@ Artifacts:
     for expected in [
         "Sources: 2",
         "Artifacts: 4",
-        " - First [one] (1 file/stream, 4 B)",
-        " - Second [two] (1 file/stream, 4 B)",
-        " - Third [three] (no matches)",
-        " - Fourth [four] (excluded)",
-        "Planned files/streams: 1",
-        "Known bytes: 4 B",
+        "Planned files/streams: 2",
+        "Known bytes: 10 B",
     ] {
         assert!(lines.contains(&expected), "{text}");
     }
-    assert!(
-        lines.iter().any(
-            |l| l.starts_with(" - C (HOST |") && l.ends_with("| offline | 1 file/stream, 4 B)")
-        )
+    let rows: Vec<_> = lines
+        .iter()
+        .copied()
+        .filter(|line| line.starts_with(" - "))
+        .collect();
+    assert_eq!(rows.len(), 6);
+    assert!(rows[0].starts_with(" - D ( 6 B / 1 file/stream) | HOST |"));
+    assert!(rows[1].starts_with(" - C ( 4 B / 1 file/stream) | HOST |"));
+    assert_eq!(
+        &rows[2..],
+        [
+            " - Second [two] ( 10 B / 2 files/streams)",
+            " - First [one] ( 4 B / 1 file/stream)",
+            " - Third [three] ( no matches)",
+            " - Fourth [four] ( excluded)",
+        ]
     );
-    assert!(
-        lines
-            .iter()
-            .any(|l| l.starts_with(" - D (HOST |") && l.ends_with("| offline | 0 files/streams)"))
-    );
+    let colored = Command::new(env!("CARGO_BIN_EXE_kumade"))
+        .args(args)
+        .env_remove("NO_COLOR")
+        .env("CLICOLOR_FORCE", "1")
+        .output()
+        .unwrap();
+    assert!(colored.status.success());
+    let colored = String::from_utf8(colored.stdout).unwrap();
+    for (row, rgb) in rows.iter().zip([
+        "0;255;0",
+        "0;255;0",
+        "0;255;0",
+        "0;255;0",
+        "255;165;0",
+        "255;0;0",
+    ]) {
+        assert!(
+            colored
+                .lines()
+                .any(|line| line == format!("\x1b[38;2;{rgb}m{row}\x1b[0m"))
+        );
+    }
     let mut quiet = args.to_vec();
     quiet.push("-q");
     let result = run(&quiet);

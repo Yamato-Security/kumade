@@ -12,25 +12,61 @@
 // PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights
 // and limitations under the RPL.
 
+use console::Color;
 use kumade::{catalog::Catalog, collect::human_bytes, entropy, model::Plan, ui, wizard::Estimate};
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-fn label(total: Estimate) -> String {
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum RowGroup {
+    Known(Reverse<u64>),
+    Unknown,
+    NoMatches,
+    Excluded,
+}
+
+impl RowGroup {
+    fn color(self) -> Color {
+        match self {
+            Self::Known(_) => ui::GREEN,
+            Self::Unknown => Color::TrueColor(80, 160, 255),
+            Self::NoMatches => Color::TrueColor(255, 165, 0),
+            Self::Excluded => ui::RED,
+        }
+    }
+}
+
+fn size_summary(total: Estimate) -> (RowGroup, String) {
     let unit = if total.files == 1 {
         "file/stream"
     } else {
         "files/streams"
     };
     let count = format!("{} {unit}", ui::count(total.files));
-    match (total.files, total.unknown) {
-        (0, _) => count,
-        (_, 0) => format!("{count}, {}", human_bytes(total.bytes)),
-        (n, u) if n == u => format!("{count}, size unknown"),
-        (_, u) => format!(
-            "{count}, {} known, unknown sizes: {}",
-            human_bytes(total.bytes),
-            ui::count(u)
-        ),
+    if total.files == 0 {
+        return (RowGroup::NoMatches, "no matches".into());
+    }
+    if total.unknown == total.files {
+        return (RowGroup::Unknown, format!("size unknown / {count}"));
+    }
+    let bytes = human_bytes(total.bytes);
+    let summary = if total.unknown == 0 {
+        format!("{bytes} / {count}")
+    } else {
+        format!(
+            "{bytes} known / {count} / unknown sizes: {}",
+            ui::count(total.unknown)
+        )
+    };
+    (RowGroup::Known(Reverse(total.bytes)), summary)
+}
+
+fn print_rows(heading: &str, mut rows: Vec<(RowGroup, String)>) {
+    // The group carries the exact byte count. The displayed name breaks ties.
+    rows.sort_unstable();
+    ui::field(heading, ui::count(rows.len() as u64));
+    for (group, line) in rows {
+        ui::colored_status(&line, group.color());
     }
 }
 
@@ -45,7 +81,7 @@ pub fn print_lists(plan: &Plan, catalog: &Catalog) -> anyhow::Result<()> {
         }
     }
 
-    ui::field("Sources", ui::count(plan.sources.len() as u64));
+    let mut source_rows = Vec::with_capacity(plan.sources.len());
     for source in &plan.sources {
         let mut kind = if let Some(snapshot) = &source.snapshot {
             format!("VSS {}", snapshot.created_utc)
@@ -58,14 +94,18 @@ pub fn print_lists(plan: &Plan, catalog: &Catalog) -> anyhow::Result<()> {
             kind.push_str(", NTFS metadata only");
         }
         let totals = sources.get(source.id.as_str()).copied().unwrap_or_default();
-        ui::status(&format!(
-            " - {} ({} | {} | {kind} | {})",
-            source.id,
-            source.computer,
-            source.live_root().display(),
-            label(totals)
+        let (group, sizes) = size_summary(totals);
+        source_rows.push((
+            group,
+            format!(
+                " - {} ( {sizes}) | {} | {} | {kind}",
+                source.id,
+                source.computer,
+                source.live_root().display()
+            ),
         ));
     }
+    print_rows("Sources", source_rows);
 
     let mut searched = HashSet::new();
     let mut incomplete = HashSet::new();
@@ -79,30 +119,29 @@ pub fn print_lists(plan: &Plan, catalog: &Catalog) -> anyhow::Result<()> {
     }
     let extra_entropy =
         plan.entropy_scan.is_some() && !catalog.artifacts.iter().any(|a| a.id == entropy::ARTIFACT);
-    ui::field(
-        "Artifacts",
-        ui::count(catalog.artifacts.len() as u64 + u64::from(extra_entropy)),
-    );
+    let mut artifact_rows =
+        Vec::with_capacity(catalog.artifacts.len() + usize::from(extra_entropy));
     let families = catalog
         .artifacts
         .iter()
         .map(|a| (a.id.as_str(), a.name.as_str()))
         .chain(extra_entropy.then_some((entropy::ARTIFACT, "High-entropy binaries")));
     for (id, name) in families {
-        let mut summary = if let Some(totals) = artifacts.get(id) {
-            label(*totals)
+        let (group, mut summary) = if let Some(totals) = artifacts.get(id) {
+            size_summary(*totals)
         } else if plan.sources.is_empty() {
-            "no sources".into()
+            (RowGroup::NoMatches, "no sources".into())
         } else if !searched.contains(id) {
-            "excluded".into()
+            (RowGroup::Excluded, "excluded".into())
         } else {
-            "no matches".into()
+            (RowGroup::NoMatches, "no matches".into())
         };
         if incomplete.contains(id) {
             summary.push_str(", discovery incomplete");
         }
-        ui::status(&format!(" - {name} [{id}] ({summary})"));
+        artifact_rows.push((group, format!(" - {name} [{id}] ( {summary})")));
     }
+    print_rows("Artifacts", artifact_rows);
     Ok(())
 }
 
@@ -120,4 +159,36 @@ pub fn issue_counts(plan: &Plan) -> String {
         total.push_str(&format!(" ({})", groups.join(", ")));
     }
     total
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn known_subtotals_sort_by_exact_bytes_before_unknown_and_empty_rows() {
+        let estimate = |bytes, files, unknown| {
+            size_summary(Estimate {
+                bytes,
+                files,
+                unknown,
+            })
+        };
+        let (large, mixed) = estimate(1_025, 3, 1);
+        let (small, _) = estimate(1_024, 1, 0);
+        let (zero, zero_label) = estimate(0, 1, 0);
+        let (unknown, unknown_label) = estimate(0, 2, 2);
+        let (empty, _) = estimate(0, 0, 0);
+        assert!(
+            large < small
+                && small < zero
+                && zero < unknown
+                && unknown < empty
+                && empty < RowGroup::Excluded
+        );
+        assert_eq!(mixed, "1.0 KiB known / 3 files/streams / unknown sizes: 1");
+        assert_eq!(zero_label, "0 B / 1 file/stream");
+        assert_eq!(unknown_label, "size unknown / 2 files/streams");
+        assert_eq!(unknown.color(), Color::TrueColor(80, 160, 255));
+    }
 }

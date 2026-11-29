@@ -24,8 +24,8 @@ use std::{
 use unicode_width::UnicodeWidthStr;
 
 pub const LOGO: &str = include_str!("../art/logo.txt");
-const GREEN: Color = Color::TrueColor(0, 255, 0);
-const RED: Color = Color::TrueColor(255, 0, 0);
+pub const GREEN: Color = Color::TrueColor(0, 255, 0);
+pub const RED: Color = Color::TrueColor(255, 0, 0);
 const WHITE: Color = Color::TrueColor(255, 255, 255);
 static PRINTED_HUMAN_OUTPUT: AtomicBool = AtomicBool::new(false);
 
@@ -96,7 +96,11 @@ pub fn heading(text: &str) {
 }
 
 pub fn status(text: &str) {
-    print_line(paint(&safe_text(text), WHITE, colors_enabled()));
+    colored_status(text, WHITE);
+}
+
+pub fn colored_status(text: &str, color: Color) {
+    print_line(paint(&safe_text(text), color, colors_enabled()));
 }
 
 pub fn banner() {
