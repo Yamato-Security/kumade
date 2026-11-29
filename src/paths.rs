@@ -26,7 +26,9 @@ pub fn resolve_future(path: &Path) -> Result<PathBuf> {
     // shell remembers a different working directory on that drive.
     #[cfg(windows)]
     let absolute = match path.as_os_str().as_encoded_bytes() {
-        [letter, b':'] if letter.is_ascii_alphabetic() => path.join(r"\"),
+        [letter, b':'] if letter.is_ascii_alphabetic() => {
+            PathBuf::from(format!(r"{}:\", char::from(*letter)))
+        }
         _ => absolute,
     };
     let mut missing = Vec::new();
