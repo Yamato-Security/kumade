@@ -4,9 +4,9 @@
 
 Kumade uses its embedded [artifact catalogue](catalogue.md) to discover supported
 files across selected local fixed volumes and profiles. Live-system inventory
-is included on a live host. Disk collection includes `hiberfil.sys`, an existing
+is included on a live host. Disk collection includes `swapfile.sys`, `hiberfil.sys`, an existing
 `Windows/MEMORY.DMP`, and files under `Windows/Minidump` by default.
-`--paging` adds disk paging and swap files. New RAM capture requires `--memory`,
+`--pagefile` adds disk `pagefile.sys`. See the [wizard defaults](../collection-wizard.md#defaults) for individual switches. New RAM capture requires `--memory`,
 which also reads active pagefiles and the Windows swapfile during the RAM phase.
 
 The default scope does not mean every file on the computer. A catalogue match

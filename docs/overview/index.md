@@ -20,7 +20,7 @@ locations, access restrictions, host roles and Windows versions affect coverage.
 
 ## Design goals
 
-- **Broad defaults:** Check all shipped applicable families except the broad paging family.
+- **Broad defaults:** Check all shipped applicable families except the disk pagefile.
 - **Volatility-aware order:** Acquire RAM first when requested, then fast live state and hot disk artifacts before slower work.
 - **Explicit results:** Keep absent, excluded, partial and failed acquisition visible.
 - **Standalone collector:** Windows packages use system DLLs and a statically linked C runtime. RAM capture requires an external DumpIt toolkit.

@@ -194,12 +194,59 @@ struct CollectionArgs {
     memory: bool,
     #[command(flatten, next_help_heading = "RAM Acquisition")]
     memory_options: kumade::memory::Args,
-    /// Add the broad disk paging family (pagefile, swapfile, hibernation and existing crash dumps)
+    /// Select all five disk memory artifacts; individual exclusions take precedence
     #[arg(help_heading = "Artifact Selection", long)]
     paging: bool,
-    /// Include hiberfil.sys in a restricted disk selection (included by default)
+    /// Include pagefile.sys in disk collection (default: off)
+    #[arg(
+        help_heading = "Artifact Selection",
+        long,
+        conflicts_with = "no_pagefile"
+    )]
+    pagefile: bool,
+    /// Exclude pagefile.sys from disk and RAM acquisition
     #[arg(help_heading = "Artifact Selection", long)]
+    no_pagefile: bool,
+    /// Include swapfile.sys in disk collection (default: on)
+    #[arg(
+        help_heading = "Artifact Selection",
+        long,
+        conflicts_with = "no_swapfile"
+    )]
+    swapfile: bool,
+    /// Exclude swapfile.sys from disk and RAM acquisition
+    #[arg(help_heading = "Artifact Selection", long)]
+    no_swapfile: bool,
+    /// Include hiberfil.sys in disk collection (default: on)
+    #[arg(
+        help_heading = "Artifact Selection",
+        long,
+        conflicts_with = "no_hibernation"
+    )]
     hibernation: bool,
+    /// Exclude hiberfil.sys from disk collection
+    #[arg(help_heading = "Artifact Selection", long)]
+    no_hibernation: bool,
+    /// Include Windows/MEMORY.DMP in disk collection (default: on)
+    #[arg(
+        help_heading = "Artifact Selection",
+        long,
+        conflicts_with = "no_crash_dump"
+    )]
+    crash_dump: bool,
+    /// Exclude Windows/MEMORY.DMP from disk collection
+    #[arg(help_heading = "Artifact Selection", long)]
+    no_crash_dump: bool,
+    /// Include Windows/Minidump files in disk collection (default: on)
+    #[arg(
+        help_heading = "Artifact Selection",
+        long,
+        conflicts_with = "no_minidumps"
+    )]
+    minidumps: bool,
+    /// Exclude Windows/Minidump files from disk collection
+    #[arg(help_heading = "Artifact Selection", long)]
+    no_minidumps: bool,
 
     /// Skip the automatic live-response inventory (offline sources always skip it)
     #[arg(help_heading = "Live Response", long)]
@@ -674,19 +721,56 @@ fn run() -> Result<u8> {
     }
     let mut defaults =
         kumade::wizard::default_artifacts(&rules, &options.artifacts, options.paging);
-    if options.hibernation {
-        ensure!(
-            rules
-                .catalog
-                .artifacts
-                .iter()
-                .any(|d| d.id == "windows.hibernation"),
-            "--hibernation requires the windows.hibernation family in the selected catalog"
-        );
-        if !defaults.iter().any(|id| id == "windows.hibernation") {
-            defaults.push("windows.hibernation".into());
+    let disk_choices = [
+        (
+            "windows.pagefile",
+            options.pagefile,
+            options.no_pagefile,
+            "--pagefile",
+        ),
+        (
+            "windows.swapfile",
+            options.swapfile,
+            options.no_swapfile,
+            "--swapfile",
+        ),
+        (
+            "windows.hibernation",
+            options.hibernation,
+            options.no_hibernation,
+            "--hibernation",
+        ),
+        (
+            "windows.crashdump",
+            options.crash_dump,
+            options.no_crash_dump,
+            "--crash-dump",
+        ),
+        (
+            "windows.minidumps",
+            options.minidumps,
+            options.no_minidumps,
+            "--minidumps",
+        ),
+    ];
+    let mut excluded_artifacts = Vec::new();
+    for (id, enable, disable, flag) in disk_choices {
+        if enable {
+            ensure!(
+                rules.has_family(id),
+                "{flag} requires the {id} family in the selected catalog"
+            );
+            if !defaults.iter().any(|key| key == id) {
+                defaults.push(id.to_owned());
+            }
+        }
+        if disable {
+            defaults.retain(|key| key != id);
+            excluded_artifacts.push(id.to_owned());
         }
     }
+    options.memory_options.no_memory_pagefile |= options.no_pagefile;
+    options.memory_options.no_memory_swapfile |= options.no_swapfile;
     let mut selected = defaults.clone();
     if interactive {
         if !options.quiet {
@@ -716,6 +800,7 @@ fn run() -> Result<u8> {
             memory_bytes: kumade::memory::physical_bytes().ok(),
             artifacts: defaults,
             restrict_artifacts: !options.artifacts.is_empty(),
+            excluded_artifacts,
             live_info: !options.no_live_info,
             vss: options.vss,
             entropy: options.entropy.high_entropy,
@@ -1015,6 +1100,13 @@ fn run() -> Result<u8> {
         );
     }
     let mut plan = kumade::wizard::build_plan(sources, &rules, &selected, options.memory)?;
+    plan.live_acquisition = Some(kumade::model::LiveAcquisition {
+        live_source: options.sources.is_empty(),
+        paired_pagefiles: options.memory && !options.memory_options.no_memory_pagefile,
+        paired_swapfile: options.memory && !options.memory_options.no_memory_swapfile,
+        live_info: live_options.is_some(),
+        process_yara: options.scan_processes,
+    });
     if let Some(capture) = &early {
         kumade::pagefile::deduplicate_plan(&mut plan, &capture.pagefiles()?);
     }

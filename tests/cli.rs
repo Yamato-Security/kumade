@@ -386,7 +386,8 @@ Artifacts:
     let lines: Vec<_> = text.lines().collect();
     for expected in [
         "Sources: 2",
-        "Artifacts: 4",
+        "Artifacts: 5",
+        "Live acquisitions: 5",
         "Planned files/streams: 2",
         "Known bytes: 10 B",
     ] {
@@ -397,16 +398,17 @@ Artifacts:
         .copied()
         .filter(|line| line.starts_with(" - "))
         .collect();
-    assert_eq!(rows.len(), 6);
+    assert_eq!(rows.len(), 12);
     assert!(rows[0].starts_with(" - D ( 6 B / 1 file/stream) | HOST |"));
     assert!(rows[1].starts_with(" - C ( 4 B / 1 file/stream) | HOST |"));
     assert_eq!(
-        &rows[2..],
+        &rows[2..7],
         [
             " - Second [two] ( 10 B / 2 files/streams)",
             " - First [one] ( 4 B / 1 file/stream)",
             " - Third [three] ( no matches)",
             " - Fourth [four] ( excluded)",
+            " - High-entropy binaries [windows.binaries.high_entropy] ( excluded; enable with --high-entropy)",
         ]
     );
     let colored = Command::new(env!("CARGO_BIN_EXE_kumade"))

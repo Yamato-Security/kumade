@@ -119,7 +119,41 @@ pub struct Rules {
     pub profiles: Vec<Vec<Pattern>>,
 }
 
+pub const DISK_MEMORY_FAMILIES: [&str; 5] = [
+    "windows.pagefile",
+    "windows.swapfile",
+    "windows.hibernation",
+    "windows.crashdump",
+    "windows.minidumps",
+];
+
 impl Rules {
+    pub fn has_family(&self, id: &str) -> bool {
+        self.catalog.artifacts.iter().any(|a| a.id == id)
+    }
+
+    /// Old bundle IDs still select their members. Explicit custom definitions take precedence.
+    pub fn expand_selection(&self, ids: &[String]) -> Vec<String> {
+        let mut selected = Vec::new();
+        for id in ids {
+            let aliases: &[&str] = match id.as_str() {
+                "windows.paging" => &DISK_MEMORY_FAMILIES,
+                "windows.crashdumps" => &["windows.crashdump", "windows.minidumps"],
+                _ => &[],
+            };
+            if !self.has_family(id) && aliases.iter().any(|key| self.has_family(key)) {
+                for &key in aliases {
+                    if self.has_family(key) && !selected.iter().any(|s| s == key) {
+                        selected.push(key.to_owned());
+                    }
+                }
+            } else if !selected.contains(id) {
+                selected.push(id.clone());
+            }
+        }
+        selected
+    }
+
     pub fn load(text: &str) -> Result<Self> {
         let catalog: Catalog =
             serde_yaml_ng::from_str(text).context("Invalid acquisition catalog")?;

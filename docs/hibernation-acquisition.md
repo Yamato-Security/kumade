@@ -31,8 +31,7 @@ file. A custom `--catalog` must define `windows.hibernation` for the flag to wor
 The wizard has a separate **Hibernation file only (hiberfil.sys)** question,
 showing estimated logical bytes and file/stream count. Its default is Yes within the normal disk scope. `--paging` and
 `--artifact windows.paging` retain their existing broad scope, including
-`hiberfil.sys`; selecting both families still copies each source file once.
-The wizard's broad Paging group also includes hibernation, as its label states.
+`hiberfil.sys`. Use `--no-hibernation` to exclude just that file, including with `--paging`.
 
 ## Acquisition and output
 

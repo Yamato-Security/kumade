@@ -9,6 +9,7 @@ Green rows appear first, largest known byte count first. For a partial estimate,
 Blue means every matched size is unknown, orange means no matches or no sources, and red means the artifact was excluded. Ties are sorted by name.
 “No matches” means discovery found no candidates in the locations it searched. Incomplete coverage is marked separately.
 A file or stream may match several artifact families. The overall total counts it once.
+High-entropy binaries are shown even when disabled. The separate live acquisitions list shows RAM, its paired files, live inventory and YARA. `-m` selects the RAM phase for a live collection. Previewing it does not run DumpIt or add hypothetical bytes to the disk totals. `Plan.json` records these choices under `MemoryRequested` and `LiveAcquisition`.
 The discovery issue total is broken down by status. Use `-q` to skip the console breakdown.
 
 Run the same command again to replace `Plan.json` in the output directory.
@@ -62,8 +63,17 @@ Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a differen
     Artifact Selection:
           --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded
           --artifact <ID>      Limit scope to an artifact ID; repeat to include several
-          --paging             Add the broad disk paging family (pagefile, swapfile, hibernation and existing crash dumps)
-          --hibernation        Include hiberfil.sys in a restricted disk selection (included by default)
+          --paging             Select all five disk memory artifacts; individual exclusions take precedence
+          --pagefile           Include pagefile.sys in disk collection (default: off)
+          --no-pagefile        Exclude pagefile.sys from disk and RAM acquisition
+          --swapfile           Include swapfile.sys in disk collection (default: on)
+          --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition
+          --hibernation        Include hiberfil.sys in disk collection (default: on)
+          --no-hibernation     Exclude hiberfil.sys from disk collection
+          --crash-dump         Include Windows/MEMORY.DMP in disk collection (default: on)
+          --no-crash-dump      Exclude Windows/MEMORY.DMP from disk collection
+          --minidumps          Include Windows/Minidump files in disk collection (default: on)
+          --no-minidumps       Exclude Windows/Minidump files from disk collection
 
     Local Output:
       -o, --output <DIR>               Output parent directory (required unless --vhdx, --e01, --sftp or --s3 is given); collect-test writes Plan.json here

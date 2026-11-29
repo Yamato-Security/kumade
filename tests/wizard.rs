@@ -46,6 +46,7 @@ fn choices() -> Choices {
         memory_bytes: None,
         artifacts: vec!["windows.prefetch".into()],
         restrict_artifacts: false,
+        excluded_artifacts: vec![],
         local_yara: false,
         vss_available: true,
         yara_available: true,

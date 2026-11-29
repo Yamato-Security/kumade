@@ -117,8 +117,7 @@ pub fn print_lists(plan: &Plan, catalog: &Catalog) -> anyhow::Result<()> {
             incomplete.insert(row.artifact_id.as_str());
         }
     }
-    let extra_entropy =
-        plan.entropy_scan.is_some() && !catalog.artifacts.iter().any(|a| a.id == entropy::ARTIFACT);
+    let extra_entropy = !catalog.artifacts.iter().any(|a| a.id == entropy::ARTIFACT);
     let mut artifact_rows =
         Vec::with_capacity(catalog.artifacts.len() + usize::from(extra_entropy));
     let families = catalog
@@ -129,6 +128,11 @@ pub fn print_lists(plan: &Plan, catalog: &Catalog) -> anyhow::Result<()> {
     for (id, name) in families {
         let (group, mut summary) = if let Some(totals) = artifacts.get(id) {
             size_summary(*totals)
+        } else if extra_entropy && id == entropy::ARTIFACT && plan.entropy_scan.is_none() {
+            (
+                RowGroup::Excluded,
+                "excluded; enable with --high-entropy".into(),
+            )
         } else if plan.sources.is_empty() {
             (RowGroup::NoMatches, "no sources".into())
         } else if !searched.contains(id) {
@@ -142,6 +146,50 @@ pub fn print_lists(plan: &Plan, catalog: &Catalog) -> anyhow::Result<()> {
         artifact_rows.push((group, format!(" - {name} [{id}] ( {summary})")));
     }
     print_rows("Artifacts", artifact_rows);
+    if let Some(live) = &plan.live_acquisition {
+        let mut actions = Vec::new();
+        let paired_off = if plan.memory_requested {
+            "disabled for this RAM capture"
+        } else {
+            "enable with -m"
+        };
+        for (name, selected, off) in [
+            ("Physical RAM dump", plan.memory_requested, "enable with -m"),
+            (
+                "Active pagefiles alongside RAM",
+                live.paired_pagefiles,
+                paired_off,
+            ),
+            ("Swapfile alongside RAM", live.paired_swapfile, paired_off),
+            (
+                "Live response inventory",
+                live.live_info,
+                if live.live_source {
+                    "disabled by --no-live-info"
+                } else {
+                    "offline source"
+                },
+            ),
+            (
+                "YARA process scan",
+                live.process_yara,
+                "enable with --scan-processes",
+            ),
+        ] {
+            let (group, status) = if !selected {
+                (RowGroup::Excluded, format!("excluded; {off}"))
+            } else if !live.live_source {
+                (
+                    RowGroup::Excluded,
+                    "requested; unavailable on offline sources".into(),
+                )
+            } else {
+                (RowGroup::Unknown, "selected; runs during collection".into())
+            };
+            actions.push((group, format!(" - {name} ( {status})")));
+        }
+        print_rows("Live acquisitions", actions);
+    }
     Ok(())
 }
 

@@ -89,11 +89,12 @@ fn defaults_collect_disk_memory_artifacts_and_paging_keeps_its_existing_scope() 
     let rules = Rules::load(DEFAULT_CATALOG).unwrap();
     let defaults = wizard::default_artifacts(&rules, &[], false);
     assert!(defaults.iter().any(|id| id == "windows.hibernation"));
-    assert!(defaults.iter().any(|id| id == "windows.crashdumps"));
-    assert!(!defaults.iter().any(|id| id == "windows.paging"));
+    assert!(defaults.iter().any(|id| id == "windows.crashdump"));
+    assert!(!defaults.iter().any(|id| id == "windows.pagefile"));
     let paging = wizard::default_artifacts(&rules, &[], true);
-    assert!(paging.iter().any(|id| id == "windows.paging"));
-    // --paging still matches hiberfil.sys through the original broad family.
+    assert!(paging.iter().any(|id| id == "windows.pagefile"));
+    assert!(defaults.iter().any(|id| id == "windows.swapfile"));
+    assert!(defaults.iter().any(|id| id == "windows.minidumps"));
     let (temp, source) = fixture();
     let out = invoke(temp.path(), &source, "collect-test", &["--paging"], None);
     assert!(
@@ -158,6 +159,7 @@ fn default_disk_collection_recovers_hibernation_and_crash_dumps_without_ram() {
         "hiberfil.sys",
         "Windows/MEMORY.DMP",
         "Windows/Minidump/001.dmp",
+        "swapfile.sys",
     ] {
         let row = rows
             .iter()
@@ -172,9 +174,7 @@ fn default_disk_collection_recovers_hibernation_and_crash_dumps_without_ram() {
         );
     }
     assert!(!root.join("Memory").exists());
-    assert!(!rows.iter().any(
-        |r| r.source_path.ends_with("pagefile.sys") || r.source_path.ends_with("swapfile.sys")
-    ));
+    assert!(!rows.iter().any(|r| r.source_path.ends_with("pagefile.sys")));
     assert!(kumade::verify::verify(&root).unwrap().1);
 }
 
@@ -219,18 +219,7 @@ fn broad_paging_and_hibernation_capture_one_verified_copy() {
         fs::read(root.join(record.relative_output_path.as_ref().unwrap())).unwrap(),
         bytes
     );
-    assert!(
-        record
-            .artifact_ids
-            .split(';')
-            .any(|id| id == "windows.hibernation")
-    );
-    assert!(
-        record
-            .artifact_ids
-            .split(';')
-            .any(|id| id == "windows.paging")
-    );
+    assert_eq!(record.artifact_ids, "windows.hibernation");
     assert_eq!(kumade::verify::verify(&root).unwrap(), (5, true));
 }
 
@@ -348,6 +337,7 @@ fn wizard_can_choose_hibernation_without_the_broad_paging_group() {
         memory_bytes: None,
         artifacts: vec![],
         restrict_artifacts: false,
+        excluded_artifacts: vec![],
         local_yara: false,
         vss_available: false,
         yara_available: false,
@@ -428,4 +418,150 @@ fn raw_ntfs_hibernation_fallback_preserves_nonresident_bytes_without_native_acce
         bytes
     );
     assert_eq!(kumade::verify::verify(&output).unwrap(), (1, true));
+}
+
+#[test]
+fn disk_switches_select_one_family_and_can_exclude_it_from_the_bundle() {
+    let (temp, source) = fixture();
+    for (enable, disable, family, path) in [
+        (
+            "--pagefile",
+            "--no-pagefile",
+            "windows.pagefile",
+            "pagefile.sys",
+        ),
+        (
+            "--swapfile",
+            "--no-swapfile",
+            "windows.swapfile",
+            "swapfile.sys",
+        ),
+        (
+            "--hibernation",
+            "--no-hibernation",
+            "windows.hibernation",
+            "hiberfil.sys",
+        ),
+        (
+            "--crash-dump",
+            "--no-crash-dump",
+            "windows.crashdump",
+            "Windows/MEMORY.DMP",
+        ),
+        (
+            "--minidumps",
+            "--no-minidumps",
+            "windows.minidumps",
+            "Windows/Minidump/001.dmp",
+        ),
+    ] {
+        let result = invoke(
+            temp.path(),
+            &source,
+            "collect-test",
+            &["--artifact", "windows.prefetch", enable],
+            None,
+        );
+        assert!(
+            result.status.success(),
+            "{enable}: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let plan = read_plan(temp.path());
+        assert_eq!(plan.files.len(), 2, "{enable}");
+        assert!(
+            plan.files
+                .iter()
+                .any(|f| f.relative_path == Path::new(path) && f.artifacts == [family])
+        );
+        let result = invoke(
+            temp.path(),
+            &source,
+            "collect-test",
+            &["--artifact", "windows.paging", disable],
+            None,
+        );
+        assert!(
+            result.status.success(),
+            "{disable}: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let plan = read_plan(temp.path());
+        assert_eq!(plan.files.len(), 4, "{disable}");
+        assert!(
+            !plan
+                .files
+                .iter()
+                .any(|f| f.relative_path == Path::new(path))
+        );
+        assert!(
+            plan.coverage
+                .iter()
+                .any(|r| r.artifact_id == family && r.status == "Excluded")
+        );
+    }
+    let result = invoke(
+        temp.path(),
+        &source,
+        "collect-test",
+        &["--artifact", "windows.crashdumps"],
+        None,
+    );
+    assert!(result.status.success());
+    assert_eq!(read_plan(temp.path()).files.len(), 2);
+}
+
+#[test]
+fn dry_run_records_runtime_choices_separately_from_disk_files() {
+    let (temp, source) = fixture();
+    for (args, memory, pagefile, swapfile, disk_swap) in [
+        (&[][..], false, false, false, true),
+        (&["-m"][..], true, true, true, true),
+        (&["-m", "--no-memory-swapfile"][..], true, true, false, true),
+        (
+            &["-m", "--no-swapfile", "--no-pagefile", "--paging"][..],
+            true,
+            false,
+            false,
+            false,
+        ),
+    ] {
+        let result = invoke(temp.path(), &source, "collect-test", args, None);
+        assert!(
+            result.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let plan = read_plan(temp.path());
+        assert_eq!(plan.memory_requested, memory);
+        let live = plan.live_acquisition.unwrap();
+        assert_eq!(
+            (live.paired_pagefiles, live.paired_swapfile),
+            (pagefile, swapfile)
+        );
+        assert!(!live.live_source && !live.live_info && !live.process_yara);
+        assert_eq!(
+            plan.files
+                .iter()
+                .any(|f| f.relative_path == Path::new("swapfile.sys")),
+            disk_swap
+        );
+        assert!(
+            !plan
+                .files
+                .iter()
+                .any(|f| f.relative_path == Path::new("pagefile.sys"))
+        );
+        let stdout = String::from_utf8(result.stdout).unwrap();
+        assert!(stdout.contains(if memory {
+            "Physical RAM dump ( requested; unavailable on offline sources)"
+        } else {
+            "Physical RAM dump ( excluded; enable with -m)"
+        }));
+        assert!(stdout.contains("High-entropy binaries [windows.binaries.high_entropy] ( excluded; enable with --high-entropy)"));
+        assert_eq!(
+            fs::read_dir(temp.path().join("results")).unwrap().count(),
+            1
+        );
+    }
 }

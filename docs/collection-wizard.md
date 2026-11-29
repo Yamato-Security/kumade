@@ -30,9 +30,11 @@ answers are reprompted. `--quiet` and `--sftp-password-stdin` need `--no-wizard`
 
 | Feature | Default |
 |---|---|
-| Catalogue artifact categories | On, except the broad paging family |
-| Hibernation file and existing crash dumps | On in the disk phase when present. The families are `windows.hibernation` and `windows.crashdumps`. |
-| Broad disk paging family (also covers hibernation and existing dumps) | Opt-in; `--paging` or explicit `--artifact windows.paging` enables them |
+| Disk pagefile (`pagefile.sys`) | Off. Enable with `--pagefile`. |
+| Disk swapfile (`swapfile.sys`) | On. Disable with `--no-swapfile`. |
+| Hibernation file (`hiberfil.sys`) | On. Disable with `--no-hibernation`. |
+| Existing crash dump (`Windows/MEMORY.DMP`) | On. Disable with `--no-crash-dump`. |
+| Existing minidumps (`Windows/Minidump`) | On. Disable with `--no-minidumps`. |
 | Live inventory | On for live collection, with at most two query workers |
 | Native/raw locked-file reads | Enabled where supported; not an optional integrity shortcut |
 | SHA-256 and destination readback | Local copies are checked by the collector. Remote readback uses the SFTP receiver or `verify-s3` on the analyst workstation. |
@@ -46,20 +48,12 @@ answers are reprompted. `--quiet` and `--sftp-password-stdin` need `--no-wizard`
 | New physical RAM capture | Off; `--memory` requires a separately supplied DumpIt toolkit |
 | Paging files and swapfile paired with new RAM | Both on with `-m`. Skip each independently with `--no-memory-pagefile` or `--no-memory-swapfile`. |
 
-The paging change also applies to unattended collection and ordinary `collect-test`.
-The catalogue still defines paging paths. Existing explicit artifact selections
-are preserved, including paging, and `--paging` adds the paging family to an
-explicit scope when the catalogue contains it, and the preflight sizes that
-added family as well. The wizard groups only those
-explicitly scoped artifacts when `--artifact` was supplied, preventing an
-explicitly narrow selection from expanding to unrelated artifacts.
-
-`--hibernation` adds the dedicated hibernation family to an explicit scope as
-well. Its separate wizard choice offers `hiberfil.sys` without other paging or
-dump files. The broad Paging group still includes the hibernation file;
-overlapping selections are counted and copied once. See
-[hibernation acquisition](hibernation-acquisition.md) for the VSS exclusion and
-full/reduced-file limitations.
+Each disk family has its own wizard choice and estimate. With an explicit `--artifact` selection, use
+`--pagefile`, `--swapfile`, `--hibernation`, `--crash-dump` or `--minidumps` to add just that family.
+`--paging` and the legacy ID `windows.paging` select all five. The legacy ID
+`windows.crashdumps` selects both existing dump families. Individual exclusions take precedence.
+`--no-pagefile` and `--no-swapfile` also disable the corresponding RAM companion.
+See [hibernation acquisition](hibernation-acquisition.md) for VSS exclusions.
 
 Explicit feature flags become the wizard's initial answers. `--vhdx`, `--e01`,
 `--sftp` and `--s3` fix the output mode. With directory output on Windows,
@@ -79,8 +73,9 @@ source metadata. These numbers illustrate the display:
 ```text
 Windows event logs (2GiB; 180 files/streams) (Y/n):
 NTFS and file system artifacts (28GiB; 12 files/streams) (Y/n):
-Hibernation file only (hiberfil.sys) (4GiB; 1 files/streams) (y/N):
-Paging, swap, hibernation and existing memory dumps (16GiB; 3 files/streams) (y/N):
+Hibernation file only (hiberfil.sys) (4GiB; 1 files/streams) (Y/n):
+Disk pagefile (pagefile.sys) (12GiB; 1 files/streams) (y/N):
+Disk swapfile (swapfile.sys) (256MiB; 1 files/streams) (Y/n):
 Live system inventory (output size unknown; two query workers) (Y/n):
 VSS (30GiB selected evidence; snapshot growth unknown) (y/N):
 Process-memory YARA scan (output size unknown; two scan workers) (y/N):

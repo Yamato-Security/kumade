@@ -177,7 +177,8 @@ pub fn build_plan(
     only: &[String],
     memory: bool,
 ) -> Result<Plan> {
-    for id in only {
+    let only = rules.expand_selection(only);
+    for id in &only {
         if !rules.catalog.artifacts.iter().any(|d| &d.id == id) {
             bail!("Unknown artifact ID: {id}");
         }
@@ -199,6 +200,7 @@ pub fn build_plan(
         known_bytes: 0,
         unknown_sizes: 0,
         memory_requested: memory,
+        live_acquisition: None,
         entropy_scan: None,
     };
     let mut files: BTreeMap<(String, PathBuf, Option<String>), PlannedFile> = BTreeMap::new();

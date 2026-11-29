@@ -14,7 +14,7 @@ The wizard also offers memory acquisition and partition imaging on supported sys
 ```
 
 `-w` (`--no-wizard`) skips the questions and uses your explicit flags alongside the defaults.
-Default disk collection includes hibernation, existing crash dumps and minidumps. `--paging` also collects paging and swap files as disk evidence.
+Default disk collection includes the swapfile, hibernation file, existing crash dump and minidumps. `--pagefile` adds the disk pagefile. The [wizard defaults](../collection-wizard.md#defaults) list the independent switches.
 Use `-m` to acquire live RAM, active pagefiles and the system swapfile together. The two companions have independent opt-outs: `--no-memory-pagefile` and `--no-memory-swapfile`.
 Use `--vss` for a new snapshot, `--vss-existing` for historical snapshots,
 `--scan-processes` for YARA, and `--high-entropy` for PE entropy scanning. Directory (`-o`), VHDX, E01, SFTP and S3 are
@@ -65,8 +65,17 @@ Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a differen
     Artifact Selection:
           --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded
           --artifact <ID>      Limit scope to an artifact ID; repeat to include several
-          --paging             Add the broad disk paging family (pagefile, swapfile, hibernation and existing crash dumps)
-          --hibernation        Include hiberfil.sys in a restricted disk selection (included by default)
+          --paging             Select all five disk memory artifacts; individual exclusions take precedence
+          --pagefile           Include pagefile.sys in disk collection (default: off)
+          --no-pagefile        Exclude pagefile.sys from disk and RAM acquisition
+          --swapfile           Include swapfile.sys in disk collection (default: on)
+          --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition
+          --hibernation        Include hiberfil.sys in disk collection (default: on)
+          --no-hibernation     Exclude hiberfil.sys from disk collection
+          --crash-dump         Include Windows/MEMORY.DMP in disk collection (default: on)
+          --no-crash-dump      Exclude Windows/MEMORY.DMP from disk collection
+          --minidumps          Include Windows/Minidump files in disk collection (default: on)
+          --no-minidumps       Exclude Windows/Minidump files from disk collection
 
     Local Output:
       -o, --output <DIR>               Output parent directory (required unless --vhdx, --e01, --sftp or --s3 is given); collect-test writes Plan.json here

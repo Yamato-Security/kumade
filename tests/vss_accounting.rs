@@ -99,7 +99,7 @@ fn omitted_paging_is_partial_sealed_and_accounted_for_everywhere() {
     let paging = coverage
         .records()
         .map(|row| row.unwrap())
-        .find(|row| &row[artifact] == "windows.paging")
+        .find(|row| &row[artifact] == "windows.pagefile")
         .unwrap();
     assert_eq!(&paging[status], "Partial");
     assert_eq!(verify::verify(&root).unwrap(), (0, false));

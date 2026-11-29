@@ -37,6 +37,7 @@ pub struct Choices {
     pub memory_bytes: Option<u64>,
     pub artifacts: Vec<String>,
     pub restrict_artifacts: bool,
+    pub excluded_artifacts: Vec<String>,
     pub local_yara: bool,
     pub vss_available: bool,
     pub yara_available: bool,
@@ -124,27 +125,26 @@ impl Sizes {
 }
 
 pub fn default_artifacts(rules: &Rules, explicit: &[String], paging: bool) -> Vec<String> {
-    if !explicit.is_empty() {
-        let mut ids = explicit.to_vec();
-        if paging
-            && rules
-                .catalog
-                .artifacts
+    let mut ids: Vec<String> = if explicit.is_empty() {
+        rules
+            .catalog
+            .artifacts
+            .iter()
+            .filter(|d| paging || !matches!(d.id.as_str(), "windows.pagefile" | "windows.paging"))
+            .map(|d| d.id.clone())
+            .collect()
+    } else {
+        explicit.to_vec()
+    };
+    if paging
+        && (rules.has_family("windows.paging")
+            || crate::catalog::DISK_MEMORY_FAMILIES
                 .iter()
-                .any(|d| d.id == "windows.paging")
-            && !ids.iter().any(|id| id == "windows.paging")
-        {
-            ids.push("windows.paging".into());
-        }
-        return ids;
+                .any(|id| rules.has_family(id)))
+    {
+        ids.push("windows.paging".into());
     }
-    rules
-        .catalog
-        .artifacts
-        .iter()
-        .filter(|d| paging || d.id != "windows.paging")
-        .map(|d| d.id.clone())
-        .collect()
+    rules.expand_selection(&ids)
 }
 /// An empty explicit selection means no artifacts, whereas discovery's [] means all.
 pub fn build_plan(
@@ -179,6 +179,7 @@ pub fn build_plan(
         known_bytes: 0,
         unknown_sizes: 0,
         memory_requested: memory,
+        live_acquisition: None,
         entropy_scan: None,
     })
 }
@@ -255,6 +256,10 @@ fn display_category(s: &str) -> &str {
         "OperatingSystem" => "Operating system logs",
         "Paging" => "Paging, swap, hibernation and existing memory dumps",
         "Hibernation" => "Hibernation file only (hiberfil.sys)",
+        "Pagefile" => "Disk pagefile (pagefile.sys)",
+        "Swapfile" => "Disk swapfile (swapfile.sys)",
+        "CrashDump" => "Existing Windows crash dump (MEMORY.DMP)",
+        "Minidumps" => "Existing Windows minidumps",
         "CrashDumps" => "Existing Windows crash dumps and minidumps",
         "Memory" => "Other memory artifacts",
         _ => s,
@@ -349,7 +354,9 @@ pub fn run<R: BufRead, W: Write>(
     let selected: HashSet<_> = choices.artifacts.iter().cloned().collect();
     let mut categories = BTreeMap::<String, Vec<String>>::new();
     for d in &rules.catalog.artifacts {
-        if choices.restrict_artifacts && !selected.contains(&d.id) {
+        if choices.excluded_artifacts.contains(&d.id)
+            || (choices.restrict_artifacts && !selected.contains(&d.id))
+        {
             continue;
         }
         categories
