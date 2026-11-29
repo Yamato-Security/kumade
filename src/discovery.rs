@@ -356,6 +356,9 @@ pub fn build_plan(
                         .rsplit_once(':')
                         .map(|(b, s)| (b, Some(s.to_owned())))
                         .unwrap_or((raw.as_str(), None));
+                    if rules.disk_path_excluded(base) {
+                        continue;
+                    }
                     let relative = PathBuf::from(base);
                     let key = (source.id.clone(), relative.clone(), stream.clone());
                     if let Some(existing) = files.get_mut(&key) {

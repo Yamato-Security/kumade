@@ -672,7 +672,7 @@ fn run() -> Result<u8> {
         options.threads > 0 && options.threads <= MAX_THREADS,
         "--threads must be between 1 and {MAX_THREADS}"
     );
-    let rules = rules(options.catalog.as_deref())?;
+    let mut rules = rules(options.catalog.as_deref())?;
     // The destination is resolved before discovery so that live discovery can
     // leave the volume holding it out of scope.
     let destination = if options.s3.s3.is_some() {
@@ -727,34 +727,39 @@ fn run() -> Result<u8> {
             options.pagefile,
             options.no_pagefile,
             "--pagefile",
+            "pagefile.sys",
         ),
         (
             "windows.swapfile",
             options.swapfile,
             options.no_swapfile,
             "--swapfile",
+            "swapfile.sys",
         ),
         (
             "windows.hibernation",
             options.hibernation,
             options.no_hibernation,
             "--hibernation",
+            "hiberfil.sys",
         ),
         (
             "windows.crashdump",
             options.crash_dump,
             options.no_crash_dump,
             "--crash-dump",
+            "Windows/MEMORY.DMP",
         ),
         (
             "windows.minidumps",
             options.minidumps,
             options.no_minidumps,
             "--minidumps",
+            "Windows/Minidump/**",
         ),
     ];
     let mut excluded_artifacts = Vec::new();
-    for (id, enable, disable, flag) in disk_choices {
+    for (id, enable, disable, flag, path) in disk_choices {
         if enable {
             ensure!(
                 rules.has_family(id),
@@ -765,6 +770,8 @@ fn run() -> Result<u8> {
             }
         }
         if disable {
+            // A custom catalog can match the same path through another family.
+            rules.exclude_disk_path(path)?;
             defaults.retain(|key| key != id);
             excluded_artifacts.push(id.to_owned());
         }

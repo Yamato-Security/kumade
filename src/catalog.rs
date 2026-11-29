@@ -117,6 +117,7 @@ pub struct Rules {
     pub sha256: String,
     pub files: Vec<Vec<Pattern>>,
     pub profiles: Vec<Vec<Pattern>>,
+    excluded_paths: Vec<Pattern>,
 }
 
 pub const DISK_MEMORY_FAMILIES: [&str; 5] = [
@@ -213,9 +214,22 @@ impl Rules {
             sha256: crate::model::sha256(text.as_bytes()),
             files,
             profiles,
+            excluded_paths: Vec::new(),
         })
     }
+    pub fn exclude_disk_path(&mut self, pattern: &str) -> Result<()> {
+        self.excluded_paths.push(Pattern::new(pattern)?);
+        Ok(())
+    }
+    pub fn disk_path_excluded(&self, relative: &str) -> bool {
+        self.excluded_paths
+            .iter()
+            .any(|pattern| pattern.matches(relative))
+    }
     pub fn matching(&self, relative: &str, profile_relative: Option<&str>) -> Vec<usize> {
+        if self.disk_path_excluded(relative) {
+            return Vec::new();
+        }
         self.files
             .iter()
             .zip(&self.profiles)

@@ -565,3 +565,41 @@ fn dry_run_records_runtime_choices_separately_from_disk_files() {
         );
     }
 }
+
+#[test]
+fn disk_exclusions_apply_even_when_a_custom_family_matches_the_same_files() {
+    let (temp, source) = fixture();
+    fs::write(temp.path().join("custom.yml"), "SchemaVersion: 1\nArtifacts:\n - {Id: everything, Name: Everything, Category: Custom, Patterns: ['**']}\n").unwrap();
+    let result = invoke(
+        temp.path(),
+        &source,
+        "collect-test",
+        &[
+            "--catalog",
+            "custom.yml",
+            "--no-swapfile",
+            "--no-crash-dump",
+            "--no-minidumps",
+        ],
+        None,
+    );
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let files = read_plan(temp.path()).files;
+    assert_eq!(files.len(), 3);
+    assert!(files.iter().all(|f| {
+        ["hiberfil.sys", "pagefile.sys", "Windows/Prefetch/ONE.pf"]
+            .iter()
+            .any(|p| f.relative_path == Path::new(p))
+    }));
+    let mut rules = Rules::load("SchemaVersion: 1\nArtifacts:\n - {Id: raw, Name: Raw, Category: Custom, RawPaths: ['SWAPFILE.SYS', 'swapfile.sys:extra', 'pagefile.sys']}").unwrap();
+    rules.exclude_disk_path("swapfile.sys").unwrap();
+    let mut volume = discovery::directory_source(&source, "C", "TEST").unwrap();
+    volume.raw_device = Some(temp.path().join("unused"));
+    let plan = discovery::build_plan(vec![volume], &rules, &[], false).unwrap();
+    assert_eq!(plan.files.len(), 1);
+    assert_eq!(plan.files[0].relative_path, Path::new("pagefile.sys"));
+}
