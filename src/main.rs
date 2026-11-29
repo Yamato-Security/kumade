@@ -71,7 +71,13 @@ enum Command {
     /// Download or update a compressed YARA Forge rule package
     UpdateRules(kumade::yara_rules::UpdateOptions),
     /// Discover files and write a plan without copying evidence
-    CollectTest(CollectionArgs),
+    CollectTest {
+        #[command(flatten)]
+        options: CollectionArgs,
+        /// Format of the discovery plan
+        #[arg(long, value_enum, default_value_t = collect::PlanFormat::Json, help_heading = "Local Output")]
+        plan_format: collect::PlanFormat,
+    },
     /// Receive evidence through a temporary upload-only SFTP account
     ReceiveSftp(kumade::sftp_receive::Options),
     /// Resume phased S3 uploads from a protected workspace without reading original sources
@@ -165,7 +171,7 @@ struct CollectionArgs {
     )]
     artifacts: Vec<String>,
 
-    /// Output parent directory (required unless --vhdx, --e01, --sftp or --s3 is given); collect-test writes Plan.json here
+    /// Output parent directory (required unless --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
     #[arg(help_heading = "Local Output", short, long, value_name = "DIR", required_unless_present_any = ["vhdx", "e01", "sftp", "s3"])]
     output: Option<PathBuf>,
     /// Keep this much destination space free (MiB)
@@ -516,7 +522,7 @@ fn run() -> Result<u8> {
         }
         Err(error) => error.exit(),
     };
-    let (mut options, plan_only) = match cli.command {
+    let (mut options, plan_format) = match cli.command {
         Some(Command::ReceiveSftp(args)) => return kumade::sftp_receive::run(&args),
         Some(Command::ResumeS3(args)) => return kumade::s3_phases::resume(&args),
         Some(Command::VerifyS3(args)) => return kumade::s3::verify(&args),
@@ -615,10 +621,14 @@ fn run() -> Result<u8> {
             );
             return Ok(if complete { 0 } else { 3 });
         }
-        Some(Command::CollectTest(options)) => (options, true),
-        Some(Command::Collect(options)) => (options, false),
-        None => (cli.options, false),
+        Some(Command::CollectTest {
+            options,
+            plan_format,
+        }) => (options, Some(plan_format)),
+        Some(Command::Collect(options)) => (options, None),
+        None => (cli.options, None),
     };
+    let plan_only = plan_format.is_some();
     options.sftp.validate()?;
     let interactive = !plan_only && !options.no_wizard;
     ensure!(
@@ -1146,9 +1156,9 @@ fn run() -> Result<u8> {
         }
         ui::field("Threads", ui::count(options.threads as u64));
     }
-    if plan_only {
-        collect::save_discovery_plan(&output, &plan)?;
-        ui::field("Plan saved", output.join("Plan.json").display());
+    if let Some(format) = plan_format {
+        collect::save_discovery_plan_as(&output, &plan, format)?;
+        ui::field("Plan saved", output.join(format.primary_file()).display());
         if plan.entropy_scan.is_some() {
             ui::field("Entropy reports saved", output.display());
         }

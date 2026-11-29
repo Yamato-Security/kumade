@@ -2,7 +2,7 @@
 
 Discover files and write a plan without copying evidence.
 
-Write a fresh `Plan.json` from the selected paths without copying payloads.
+Preview the selected files and streams without copying their contents. The default format is JSON. Use `--plan-format csv` for spreadsheet output.
 Each source line gives its ID, computer, root, acquisition mode, and planned file/stream counts and sizes.
 Each artifact line gives its name, ID, and matches. Both lists show size first, followed by the file/stream count.
 Green rows appear first, largest known byte count first. For a partial estimate, the line shows the known subtotal and the number of unknown sizes.
@@ -12,7 +12,17 @@ A file or stream may match several artifact families. The overall total counts i
 Excluded items show how to enable them. High-entropy binaries appear with `-e` or `--high-entropy` and the process scan with `-p` or `--scan-processes`. Active pagefiles appear under live acquisitions and are paired with RAM using `-m`. The separate live acquisitions list shows RAM, its paired files, live inventory and YARA. `-m` selects the RAM phase for a live collection. Previewing it does not run DumpIt or add hypothetical bytes to the disk totals. `Plan.json` records these choices under `MemoryRequested` and `LiveAcquisition`.
 The discovery issue total is broken down by status. Use `-q` to skip the console breakdown.
 
-Run the same command again to replace `Plan.json` in the output directory.
+The CSV preview writes five UTF-8 tables directly in the output directory:
+
+| File | Contents |
+|---|---|
+| `Plan-Files.csv` | One row per file or named stream, with source and relative paths, artifact IDs, size in bytes, UTC timestamps and the expected SHA-256 when available. A blank size means unknown. A zero means an empty file or stream. |
+| `Sources.csv` | One row per source, with the host, root, scope and available snapshot details. Profile path lists are JSON arrays within a cell. |
+| `Coverage.csv` | One row per source and artifact family with the number discovered, status and reason. |
+| `DiscoveryIssues.csv` | One row per issue with the source, path, status and reason. A header-only file means discovery recorded no issues. |
+| `Plan-Summary.csv` | Plan creation time, catalog hash, file and byte totals, and which live acquisitions or scans were requested. |
+
+Rerunning a preview refreshes the reports for the selected format. Switching formats leaves the earlier format in place. `collect` always writes JSON for evidence verification.
 With `--high-entropy`, the run also refreshes its entropy reports.
 Use a separate plan directory when working alongside an existing evidence collection.
 The plan describes the files present at discovery time. `collect-test` does not create VSS snapshots.
@@ -20,6 +30,7 @@ The plan describes the files present at discovery time. `collect-test` does not 
 ```powershell
 .\kumade.exe collect-test --volume C: --artifact windows.prefetch -o E:\Plans\Prefetch
 .\kumade.exe collect-test -d D:\Case\C --computer HOST01 -o E:\Plans\Offline
+.\kumade.exe collect-test --plan-format csv -o E:\Plans\Spreadsheet
 ```
 
 Logical estimates can overlap by family. Locked/raw-only sizes may be unknown
@@ -74,12 +85,13 @@ Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a differen
           --no-minidumps       Exclude Windows/Minidump files from disk collection
 
     Local Output:
-      -o, --output <DIR>               Output parent directory (required unless --vhdx, --e01, --sftp or --s3 is given); collect-test writes Plan.json here
+      -o, --output <DIR>               Output parent directory (required unless --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
           --reserve-mib <RESERVE_MIB>  Keep this much destination space free (MiB) [default: 2048]
           --vhdx [<FILE_OR_DIR>]       Save to an NTFS VHDX; a directory (or no value: Kumade-Results beside the executable) names it by hostname and UTC start time
           --vhdx-size-gib <GIB>        Virtual capacity in GiB (default: automatic, dynamically allocated)
           --e01 [<FILE_OR_DIR>]        Save to compressed E01 segments; a directory (or no value: Kumade-Results beside the executable) names them by hostname and UTC start time
           --e01-size-gib <GIB>         NTFS capacity in GiB before E01 compression (default: automatic)
+          --plan-format <PLAN_FORMAT>  Format of the discovery plan [default: json] [possible values: json, csv]
 
     RAM Acquisition:
       -m, --memory                           Acquire physical RAM first with a separately supplied DumpIt toolkit

@@ -71,6 +71,8 @@ for Kumade's measurements.
 
 - Interactive [collection wizard](docs/collection-wizard.md) with estimated logical transfer sizes, artifact selection and conservative defaults. Use `-w` (`--no-wizard`) to skip the prompts and apply your explicit flags. For example, `-w --paging` selects the four disk memory families in a restricted selection.
 
+- Preview a collection in a spreadsheet with `kumade collect-test --plan-format csv -o E:\Plans`. Open `Plan-Files.csv` for the planned files and streams or `DiscoveryIssues.csv` for skipped paths and reasons. The default preview and all sealed evidence collections use `Plan.json`.
+
 - Default disk collection includes `swapfile.sys`, the [hibernation file](docs/hibernation-acquisition.md), an existing `Windows/MEMORY.DMP`, and files under `Windows/Minidump`. Disable each with `--no-swapfile`, `--no-hibernation`, `--no-crash-dump` or `--no-minidumps`. Kumade reads active pagefiles during live RAM capture with `-m`. Skip them with `--no-memory-pagefile`. Use `collect-test -m` to preview a new RAM capture and its paired files alongside the disk plan.
 
 - Optional [high-entropy binary collection](docs/high-entropy.md): `-e` (`--high-entropy`) scans selected source drives for PE executable-section packing candidates, copies them through normal acquisition, and records sealed CSV/JSONL analysis with source hashes.

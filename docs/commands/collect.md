@@ -76,7 +76,7 @@ Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a differen
           --no-minidumps       Exclude Windows/Minidump files from disk collection
 
     Local Output:
-      -o, --output <DIR>               Output parent directory (required unless --vhdx, --e01, --sftp or --s3 is given); collect-test writes Plan.json here
+      -o, --output <DIR>               Output parent directory (required unless --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
           --reserve-mib <RESERVE_MIB>  Keep this much destination space free (MiB) [default: 2048]
           --vhdx [<FILE_OR_DIR>]       Save to an NTFS VHDX; a directory (or no value: Kumade-Results beside the executable) names it by hostname and UTC start time
           --vhdx-size-gib <GIB>        Virtual capacity in GiB (default: automatic, dynamically allocated)

@@ -814,3 +814,152 @@ fn explicit_volatile_staging_cannot_write_inside_offline_evidence() {
     assert_eq!(out.status.code(), Some(2));
     assert!(!source.join("forbidden").exists());
 }
+
+#[test]
+fn csv_preview_exports_files_coverage_and_live_choices_and_can_be_refreshed() {
+    let temp = tempfile::tempdir().unwrap();
+    let src = temp.path().join("C");
+    let out = temp.path().join("preview");
+    let dest = temp.path().join("collection");
+    let prefetch = src.join("Windows/Prefetch");
+    fs::create_dir_all(&prefetch).unwrap();
+    let file = prefetch.join("日本語,zero.pf");
+    fs::write(&file, []).unwrap();
+
+    let preview = || {
+        run(&[
+            "collect-test",
+            "-d",
+            arg(&src),
+            "-o",
+            arg(&out),
+            "--artifact",
+            "windows.prefetch",
+            "--plan-format",
+            "csv",
+            "-m",
+        ])
+    };
+    let result = preview();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert!(String::from_utf8_lossy(&result.stdout).contains("Plan-Files.csv"));
+    assert!(!out.join("Plan.json").exists());
+    assert_eq!(fs::read_dir(&out).unwrap().count(), 5);
+    let read = |name: &str| {
+        let mut table = csv::Reader::from_path(out.join(name)).unwrap();
+        let headers = table.headers().unwrap().clone();
+        let rows: Vec<std::collections::HashMap<String, String>> =
+            table.deserialize().collect::<Result<_, _>>().unwrap();
+        (headers, rows)
+    };
+    let (_, files) = read("Plan-Files.csv");
+    assert_eq!(files.len(), 1);
+    assert_eq!(
+        Path::new(&files[0]["SourcePath"]).file_name().unwrap(),
+        "日本語,zero.pf"
+    );
+    assert_eq!(files[0]["SizeBytes"], "0");
+    assert_eq!(files[0]["Artifacts"], "windows.prefetch");
+    let (_, sources) = read("Sources.csv");
+    assert_eq!(sources[0]["SourceId"], files[0]["SourceId"]);
+    assert_eq!(sources[0]["Live"], "false");
+    assert_eq!(sources[0]["SnapshotId"], "");
+    let (_, summary) = read("Plan-Summary.csv");
+    assert_eq!(summary[0]["MemoryRequested"], "true");
+    assert_eq!(summary[0]["PairedPagefiles"], "true");
+    assert_eq!(summary[0]["LiveSource"], "false");
+    let (_, coverage) = read("Coverage.csv");
+    assert!(
+        coverage
+            .iter()
+            .any(|r| r["ArtifactId"] == "windows.prefetch" && r["Discovered"] == "1")
+    );
+    let (headers, issues) = read("DiscoveryIssues.csv");
+    assert!(headers.iter().eq(["SourceId", "Path", "Status", "Reason"]));
+    assert!(issues.is_empty());
+    fs::remove_file(&file).unwrap();
+    assert!(preview().status.success());
+    assert!(read("Plan-Files.csv").1.is_empty());
+    assert_eq!(read("Plan-Summary.csv").1[0]["PlannedFilesStreams"], "0");
+
+    let result = run(&[
+        "collect",
+        "-w",
+        "-d",
+        arg(&src),
+        "-o",
+        arg(&dest),
+        "--plan-format",
+        "csv",
+    ]);
+    assert!(!result.status.success());
+    assert!(!dest.exists());
+    let result = run(&[
+        "collect",
+        "-w",
+        "-d",
+        arg(&src),
+        "-o",
+        arg(&dest),
+        "--reserve-mib",
+        "0",
+    ]);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let root = fs::read_dir(&dest).unwrap().next().unwrap().unwrap().path();
+    assert!(root.join("Plan.json").is_file());
+    let saved = fs::read(root.join("Coverage.csv")).unwrap();
+    let blocked = run(&[
+        "collect-test",
+        "-d",
+        arg(&src),
+        "-o",
+        arg(&root),
+        "--plan-format",
+        "csv",
+    ]);
+    assert!(!blocked.status.success());
+    assert_eq!(fs::read(root.join("Coverage.csv")).unwrap(), saved);
+    assert!(run(&["verify", arg(&root)]).status.success());
+}
+
+#[cfg(unix)]
+#[test]
+fn csv_preview_rolls_back_if_an_existing_report_cannot_be_replaced() {
+    let temp = tempfile::tempdir().unwrap();
+    let out = temp.path().join("preview");
+    let src = temp.path().join("source");
+    fs::create_dir_all(&out).unwrap();
+    fs::create_dir_all(&src).unwrap();
+    let previous = out.join("Plan-Files.csv");
+    fs::write(&previous, b"prior discovery").unwrap();
+    let note = temp.path().join("analyst-note");
+    fs::write(&note, b"keep this note").unwrap();
+    std::os::unix::fs::symlink(&note, out.join("Sources.csv")).unwrap();
+
+    let result = run(&[
+        "collect-test",
+        "-d",
+        arg(&src),
+        "-o",
+        arg(&out),
+        "--plan-format",
+        "csv",
+    ]);
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("Sources.csv"));
+    assert_eq!(fs::read(previous).unwrap(), b"prior discovery");
+    assert_eq!(
+        fs::read(out.join("Sources.csv")).unwrap(),
+        b"keep this note"
+    );
+    assert!(out.join("Sources.csv").is_symlink());
+    assert_eq!(fs::read_dir(out).unwrap().count(), 2);
+}
