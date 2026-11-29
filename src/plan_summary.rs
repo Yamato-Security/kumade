@@ -125,10 +125,13 @@ pub fn print_lists(plan: &Plan, catalog: &Catalog, disabled: &[String]) -> anyho
         .iter()
         .map(|a| (a.id.as_str(), a.name.as_str()))
         .chain(extra_entropy.then_some((entropy::ARTIFACT, "High-entropy binaries")));
+    let metadata_only =
+        !plan.sources.is_empty() && plan.sources.iter().all(|source| source.metadata_only);
     for (id, name) in families {
+        let entropy_off = extra_entropy && id == entropy::ARTIFACT && plan.entropy_scan.is_none();
         let (group, mut summary) = if let Some(totals) = artifacts.get(id) {
             size_summary(*totals)
-        } else if extra_entropy && id == entropy::ARTIFACT && plan.entropy_scan.is_none() {
+        } else if entropy_off {
             (RowGroup::Excluded, "excluded".into())
         } else if plan.sources.is_empty() {
             (RowGroup::NoMatches, "no sources".into())
@@ -142,11 +145,12 @@ pub fn print_lists(plan: &Plan, catalog: &Catalog, disabled: &[String]) -> anyho
         }
         let mut line = format!(" - {name} [{id}] ( {summary} )");
         if group == RowGroup::Excluded {
-            let action = if id == entropy::ARTIFACT && extra_entropy {
+            let action = if entropy_off && metadata_only {
+                "select a full volume source with -d / --source and enable -e / --high-entropy"
+                    .to_owned()
+            } else if entropy_off {
                 "enable with -e / --high-entropy".to_owned()
-            } else if plan.sources.iter().all(|source| source.metadata_only)
-                && !id.starts_with("windows.ntfs.")
-            {
+            } else if metadata_only && !id.starts_with("windows.ntfs.") {
                 "select a full volume source with -d / --source".to_owned()
             } else {
                 let flag = match id {
@@ -201,7 +205,7 @@ pub fn print_lists(plan: &Plan, catalog: &Catalog, disabled: &[String]) -> anyho
                 if live.live_source {
                     "remove --no-live-info"
                 } else {
-                    "use live Windows input without -d / --source"
+                    "enabled by default"
                 },
             ),
             (
@@ -211,7 +215,7 @@ pub fn print_lists(plan: &Plan, catalog: &Catalog, disabled: &[String]) -> anyho
             ),
         ] {
             let (group, text) = if !selected {
-                let source_hint = if !live.live_source && name != "Live response inventory" {
+                let source_hint = if !live.live_source {
                     " on a live Windows host without -d / --source"
                 } else {
                     ""
