@@ -555,7 +555,7 @@ fn dry_run_records_runtime_choices_separately_from_disk_files() {
         } else {
             "Physical RAM dump ( excluded ) — enable with -m"
         }));
-        assert!(stdout.contains("High-entropy binaries [windows.binaries.high_entropy] ( excluded ) — enable with -e / --high-entropy"));
+        assert!(stdout.contains("High-entropy binaries [windows.binaries.high_entropy] ( excluded ) — enable with -e or --high-entropy"));
         assert_eq!(
             fs::read_dir(temp.path().join("results")).unwrap().count(),
             1

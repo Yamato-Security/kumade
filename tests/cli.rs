@@ -408,7 +408,7 @@ Artifacts:
             " - First [one] ( 4 B / 1 file/stream )",
             " - Third [three] ( no matches )",
             " - Fourth [four] ( excluded ) — enable with --artifact four",
-            " - High-entropy binaries [windows.binaries.high_entropy] ( excluded ) — enable with -e / --high-entropy",
+            " - High-entropy binaries [windows.binaries.high_entropy] ( excluded ) — enable with -e or --high-entropy",
         ]
     );
     let colored = Command::new(env!("CARGO_BIN_EXE_kumade"))

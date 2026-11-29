@@ -146,12 +146,12 @@ pub fn print_lists(plan: &Plan, catalog: &Catalog, disabled: &[String]) -> anyho
         let mut line = format!(" - {name} [{id}] ( {summary} )");
         if group == RowGroup::Excluded {
             let action = if entropy_off && metadata_only {
-                "select a full volume source with -d / --source and enable -e / --high-entropy"
+                "select a full volume source with -d or --source and enable -e or --high-entropy"
                     .to_owned()
             } else if entropy_off {
-                "enable with -e / --high-entropy".to_owned()
+                "enable with -e or --high-entropy".to_owned()
             } else if metadata_only && !id.starts_with("windows.ntfs.") {
-                "select a full volume source with -d / --source".to_owned()
+                "select a full volume source with -d or --source".to_owned()
             } else {
                 let flag = match id {
                     "windows.hibernation" => Some("hibernation"),
@@ -176,14 +176,14 @@ pub fn print_lists(plan: &Plan, catalog: &Catalog, disabled: &[String]) -> anyho
     if let Some(live) = &plan.live_acquisition {
         let mut actions = Vec::new();
         let swap_disabled = disabled.iter().any(|id| id == "windows.swapfile");
-        let ram_on = "enable with -m / --memory";
+        let ram_on = "enable with -m or --memory";
         for (name, selected, enable) in [
             ("Physical RAM dump", plan.memory_requested, ram_on),
             (
                 "Active pagefiles (pagefile.sys) alongside RAM",
                 live.paired_pagefiles,
                 if plan.memory_requested {
-                    "remove --no-memory-pagefile / --no-pagefile"
+                    "remove --no-memory-pagefile or --no-pagefile"
                 } else {
                     ram_on
                 },
@@ -211,12 +211,12 @@ pub fn print_lists(plan: &Plan, catalog: &Catalog, disabled: &[String]) -> anyho
             (
                 "YARA process scan",
                 live.process_yara,
-                "enable with -p / --scan-processes",
+                "enable with -p or --scan-processes",
             ),
         ] {
             let (group, text) = if !selected {
                 let source_hint = if !live.live_source {
-                    " on a live Windows host without -d / --source"
+                    " on a live Windows host without -d or --source"
                 } else {
                     ""
                 };
@@ -225,7 +225,7 @@ pub fn print_lists(plan: &Plan, catalog: &Catalog, disabled: &[String]) -> anyho
                     format!("( excluded ) — {enable}{source_hint}"),
                 )
             } else if !live.live_source {
-                (RowGroup::Excluded, "( requested; unavailable on offline sources ) — use live Windows input without -d / --source".into())
+                (RowGroup::Excluded, "( requested; unavailable on offline sources ) — use live Windows input without -d or --source".into())
             } else {
                 (
                     RowGroup::Unknown,
