@@ -514,7 +514,7 @@ fn memory_request_has_nonzero_partial_exit() {
 }
 
 #[test]
-fn runtime_errors_use_red_on_stderr_and_leave_a_blank_line() {
+fn runtime_errors_use_red_on_stderr_with_a_blank_line_before_and_after() {
     let bin = env!("CARGO_BIN_EXE_kumade");
     for color in [true, false] {
         let mut cmd = Command::new(bin);
@@ -530,10 +530,10 @@ fn runtime_errors_use_red_on_stderr_and_leave_a_blank_line() {
             .unwrap();
         assert_eq!(output.status.code(), Some(2));
         let stderr = String::from_utf8(output.stderr).unwrap();
-        assert_eq!(stderr.starts_with("\x1b[38;2;255;0;0mError:"), color);
+        assert_eq!(stderr.starts_with("\n\x1b[38;2;255;0;0mError:"), color);
         assert_eq!(stderr.contains('\x1b'), color);
         let stderr = console::strip_ansi_codes(&stderr);
-        assert!(stderr.starts_with("Error: --threads"), "{stderr:?}");
+        assert!(stderr.starts_with("\nError: --threads"), "{stderr:?}");
         assert!(stderr.ends_with("\n\n"), "{stderr:?}");
     }
 }

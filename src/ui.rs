@@ -75,7 +75,7 @@ pub fn runtime_error(message: impl Display) {
         .fg(RED)
         .force_styling(enabled)
         .apply_to(format!("Error: {}", safe_text(&message.to_string())));
-    let _ = writeln!(io::stderr().lock(), "{line}\n");
+    let _ = writeln!(io::stderr().lock(), "\n{line}\n");
 }
 
 pub fn field(label: &str, value: impl Display) {
