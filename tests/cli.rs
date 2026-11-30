@@ -192,10 +192,11 @@ fn explicit_flags_run_default_inspection_actions() {
     let catalog = run(&["list-artifacts", "--builtin"]);
     assert!(catalog.status.success());
     assert!(String::from_utf8_lossy(&catalog.stdout).contains("windows.prefetch"));
-    assert_eq!(
-        run(&["list-vss", "--all", "--volume", "C:"]).status.code(),
-        Some(2)
-    );
+    for flag in ["-a", "--all"] {
+        let conflict = run(&["list-vss", flag, "--volume", "C:"]);
+        assert_eq!(conflict.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&conflict.stderr).contains("cannot be used with"));
+    }
     for args in [
         &["unknown-command"][..],
         &["doctor"],

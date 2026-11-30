@@ -78,7 +78,7 @@ silently load a catalogue found beside the executable. See the
     'list-vss': ('List local Volume Shadow Copies', r'''List local VSS snapshots without creating or deleting them.
 
 ```powershell
-.\kumade.exe list-vss --all
+.\kumade.exe list-vss -a
 .\kumade.exe list-vss --volume C: -o E:\Snapshots.csv
 .\kumade.exe list-vss --volume C: -t jsonl
 ```
