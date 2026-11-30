@@ -343,7 +343,9 @@ fn run_with(
         crate::ui::banner();
         crate::ui::field("Start time", crate::model::utc_now());
         crate::ui::field("Processes", processes.len());
+        println!();
         crate::ui::status("Loading and compiling YARA rules…");
+        println!();
     }
     // A failure before Summary.json remains an incomplete run, never a clean result.
     write_new(
@@ -381,6 +383,7 @@ fn run_with(
     if !options.quiet {
         crate::ui::field("Rules", rules);
         crate::ui::field("Threads", options.threads);
+        println!();
     }
     let bar = crate::ui::progress_bar(processes.len() as u64, options.quiet);
     let pool = rayon::ThreadPoolBuilder::new()
