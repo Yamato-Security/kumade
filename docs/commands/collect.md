@@ -98,7 +98,7 @@ Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a differen
           --live-info-timeout <LIVE_INFO_TIMEOUT>  Per-provider live-response deadline in seconds [default: 90]
 
     Volume Shadow Copies:
-          --vss                         Acquire live files from owned, crash-consistent VSS snapshots
+          --vss                         Take a VSS snapshot and read from that to reduce risk of corrupted data
           --vss-existing [<SELECTION>]  Also collect existing snapshots: all, newest, newest N per volume, or a GUID
           --vss-timeout <SECONDS>       VSS snapshot creation deadline in seconds
 

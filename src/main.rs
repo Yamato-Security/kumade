@@ -259,7 +259,7 @@ struct CollectionArgs {
     #[arg(help_heading = "Live Response", long,default_value_t=90,value_parser=clap::value_parser!(u64).range(1..=3600))]
     live_info_timeout: u64,
 
-    /// Acquire live files from owned, crash-consistent VSS snapshots
+    /// Take a VSS snapshot and read from that to reduce risk of corrupted data
     #[arg(
         help_heading = "Volume Shadow Copies",
         long,
@@ -333,7 +333,7 @@ struct ForensicCopyArgs {
     #[arg(help_heading = "Output", long, default_value_t = 2048)]
     reserve_mib: u64,
 
-    /// Read from an owned, crash-consistent VSS snapshot
+    /// Take a VSS snapshot and read from that to reduce risk of corrupted data
     #[arg(help_heading = "Volume Shadow Copies", long)]
     vss: bool,
     /// VSS snapshot creation deadline in seconds

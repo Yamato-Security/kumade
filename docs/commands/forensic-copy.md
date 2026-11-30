@@ -48,7 +48,7 @@ Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a differen
           --reserve-mib <RESERVE_MIB>  Keep this much destination space free (MiB) [default: 2048]
 
     Volume Shadow Copies:
-          --vss                        Read from an owned, crash-consistent VSS snapshot
+          --vss                        Take a VSS snapshot and read from that to reduce risk of corrupted data
           --vss-timeout <VSS_TIMEOUT>  VSS snapshot creation deadline in seconds
     ```
 
