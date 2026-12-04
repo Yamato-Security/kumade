@@ -331,6 +331,8 @@ qualification continues.
 
 ## Development
 
+Before submitting a contribution, [read the contributor guide and sign the Yamato Security CLA](CONTRIBUTING.md#how-to-sign).
+
 ```bash
 cargo fmt --check
 cargo test --all-targets

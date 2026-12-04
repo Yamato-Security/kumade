@@ -1,5 +1,7 @@
 # Development
 
+[Read the contributor guide and sign the Yamato Security CLA](https://github.com/Yamato-Security/kumade/blob/main/CONTRIBUTING.md#how-to-sign).
+
 [Build from source](../getting-started/build.md) with the committed lockfile.
 Useful checks include:
 
