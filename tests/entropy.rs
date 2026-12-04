@@ -602,7 +602,7 @@ fn plan_json_omits_the_inventory_and_plan_mode_writes_the_reports() {
     // Plan mode through the binary: Plan.json plus the three report files, no collection.
     let plan_dir = temp.path().join("plan-only");
     let status = std::process::Command::new(env!("CARGO_BIN_EXE_kumade"))
-        .args(["plan", "-d"])
+        .args(["collect-test", "-d"])
         .arg(&plan.sources[0].root)
         .args(["--computer", "HOST01", "--high-entropy", "-q", "-o"])
         .arg(&plan_dir)
@@ -781,14 +781,10 @@ fn cli_requires_comprehensive_coverage_for_a_renamed_dat_binary() {
     let (temp, plan, _) = fixture();
     let source = &plan.sources[0].root;
     fs::write(source.join("packed.dat"), pe(true, false, true)).unwrap();
+    let output = temp.path().join("plan");
     for comprehensive in [false, true] {
-        let output = temp.path().join(if comprehensive {
-            "comprehensive"
-        } else {
-            "standard"
-        });
         let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_kumade"));
-        cmd.args(["plan", "-d"])
+        cmd.args(["collect-test", "-d"])
             .arg(source)
             .args([
                 "--artifact",
@@ -904,4 +900,32 @@ fn managed_resources_are_left_out_of_the_executable_section_measurement() {
         serde_json::from_str(row["Sections"].as_str().unwrap()).unwrap();
     assert_eq!(sections[0]["MeasuredSize"], 0x100);
     assert_eq!(rows.iter().filter(|r| r["IsManaged"] == false).count(), 2);
+}
+
+#[test]
+fn entropy_shortcut_finds_a_pe_but_never_reintroduces_the_volume_pagefile() {
+    let temp = TempDir::new().unwrap();
+    let source = temp.path().join("source");
+    let output = temp.path().join("plan");
+    fs::create_dir(&source).unwrap();
+    let bytes = pe(true, false, false);
+    fs::write(source.join("PAGEFILE.SYS"), &bytes).unwrap();
+    fs::write(source.join("positive.exe"), &bytes).unwrap();
+    let result = std::process::Command::new(env!("CARGO_BIN_EXE_kumade"))
+        .arg("collect-test")
+        .arg("-d")
+        .arg(&source)
+        .arg("-o")
+        .arg(&output)
+        .args(["-e", "--entropy-all-files"])
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let plan: Plan = serde_json::from_slice(&fs::read(output.join("Plan.json")).unwrap()).unwrap();
+    assert_eq!(plan.files.len(), 1);
+    assert_eq!(plan.files[0].relative_path, Path::new("positive.exe"));
 }

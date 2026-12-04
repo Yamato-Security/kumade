@@ -22,16 +22,37 @@ pub fn resolve_future(path: &Path) -> Result<PathBuf> {
     } else {
         std::env::current_dir()?.join(path)
     };
+    // A drive letter supplied as a destination means its root, even when the
+    // shell remembers a different working directory on that drive.
+    #[cfg(windows)]
+    let absolute = match path.as_os_str().as_encoded_bytes() {
+        [letter, b':'] if letter.is_ascii_alphabetic() => {
+            PathBuf::from(format!(r"{}:\", char::from(*letter)))
+        }
+        _ => absolute,
+    };
     let mut missing = Vec::new();
     let mut ancestor = absolute.as_path();
-    while !ancestor.exists() {
-        let name = ancestor
-            .file_name()
-            .context("Path has no existing ancestor")?;
-        missing.push(name.to_owned());
-        ancestor = ancestor.parent().context("Path has no existing ancestor")?;
+    while let Err(error) = std::fs::metadata(ancestor) {
+        if error.kind() == std::io::ErrorKind::NotFound
+            && let Some((name, parent)) = ancestor.file_name().zip(ancestor.parent())
+        {
+            missing.push(name.to_owned());
+            ancestor = parent;
+            continue;
+        }
+        #[cfg(windows)]
+        if ancestor.has_root() && ancestor.parent().is_none() {
+            return Err(error).with_context(|| format!(
+                r"Cannot open '{}'. Check that the drive is connected or use its network path (for example, \\server\share)",
+                ancestor.display()
+            ));
+        }
+        return Err(error)
+            .with_context(|| format!("Cannot access output path '{}'", ancestor.display()));
     }
-    let mut result = crate::platform::canonicalize(ancestor)?;
+    let mut result = crate::platform::canonicalize(ancestor)
+        .with_context(|| format!("Cannot resolve output path '{}'", ancestor.display()))?;
     for name in missing.into_iter().rev() {
         result.push(name);
     }

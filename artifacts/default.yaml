@@ -158,15 +158,23 @@ Artifacts:
     Category: ServerRoles
     Patterns: ['Program Files/Microsoft SQL Server/**/Log/**', 'Program Files/Microsoft SQL Server/**/Binn/*.ini', 'Program Files (x86)/Microsoft SQL Server/**/Log/**']
   - Id: windows.hibernation
-    Name: Hibernation file
-    Category: Memory
+    Name: Hibernation file (hiberfil.sys)
+    Category: Hibernation
     Patterns: ['hiberfil.sys']
     RawPaths: ['hiberfil.sys']
-  - Id: windows.paging
-    Name: Paging, swap, hibernation and existing memory dump files
-    Category: Memory
-    Patterns: ['pagefile.sys', 'swapfile.sys', 'hiberfil.sys', 'Windows/MEMORY.DMP', 'Windows/Minidump/**']
-    RawPaths: ['pagefile.sys', 'swapfile.sys', 'hiberfil.sys']
+  - Id: windows.crashdump
+    Name: Existing Windows crash dump (Windows/MEMORY.DMP)
+    Category: CrashDump
+    Patterns: ['Windows/MEMORY.DMP']
+  - Id: windows.minidumps
+    Name: Existing Windows minidumps (Windows/Minidump)
+    Category: Minidumps
+    Patterns: ['Windows/Minidump/**']
+  - Id: windows.swapfile
+    Name: Disk swapfile (swapfile.sys)
+    Category: Swapfile
+    Patterns: ['swapfile.sys']
+    RawPaths: ['swapfile.sys']
   - Id: windows.logs
     Name: Windows diagnostic and setup logs
     Category: OperatingSystem

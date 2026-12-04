@@ -105,6 +105,17 @@ pub struct Coverage {
     pub reason: String,
 }
 
+/// Requested live actions are separate from files discovered during a disk walk.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct LiveAcquisition {
+    pub live_source: bool,
+    pub paired_pagefiles: bool,
+    pub paired_swapfile: bool,
+    pub live_info: bool,
+    pub process_yara: bool,
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct FamilyCoverage {
@@ -132,6 +143,8 @@ pub struct Plan {
     pub known_bytes: u64,
     pub unknown_sizes: u64,
     pub memory_requested: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live_acquisition: Option<LiveAcquisition>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entropy_scan: Option<crate::entropy::Report>,
 }

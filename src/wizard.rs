@@ -37,6 +37,7 @@ pub struct Choices {
     pub memory_bytes: Option<u64>,
     pub artifacts: Vec<String>,
     pub restrict_artifacts: bool,
+    pub excluded_artifacts: Vec<String>,
     pub local_yara: bool,
     pub vss_available: bool,
     pub yara_available: bool,
@@ -57,6 +58,20 @@ pub struct Estimate {
     pub files: u64,
 }
 impl Estimate {
+    pub fn add_file(&mut self, size: Option<u64>) -> Result<()> {
+        self.files += 1;
+        match size {
+            Some(n) => {
+                self.bytes = self
+                    .bytes
+                    .checked_add(n)
+                    .context("Transfer size estimate overflow")?
+            }
+            None => self.unknown += 1,
+        }
+        Ok(())
+    }
+
     pub fn label(self) -> String {
         let size = crate::collect::human_bytes(self.bytes).replace(' ', "");
         if self.unknown > 0 {
@@ -103,45 +118,33 @@ impl Sizes {
             .iter()
             .filter(|f| f.artifacts.iter().any(|id| ids.contains(id)))
         {
-            out.files += 1;
-            match self.0.get(&file.id).copied().flatten() {
-                Some(n) => {
-                    out.bytes = out
-                        .bytes
-                        .checked_add(n)
-                        .context("Transfer size estimate overflow")?
-                }
-                None => out.unknown += 1,
-            }
+            out.add_file(self.0.get(&file.id).copied().flatten())?;
         }
         Ok(out)
     }
 }
 
 pub fn default_artifacts(rules: &Rules, explicit: &[String], paging: bool) -> Vec<String> {
-    if !explicit.is_empty() {
-        let mut ids = explicit.to_vec();
-        if paging
-            && rules
-                .catalog
-                .artifacts
+    let mut ids: Vec<String> = if explicit.is_empty() {
+        rules
+            .catalog
+            .artifacts
+            .iter()
+            .filter(|d| paging || d.id != "windows.paging")
+            .map(|d| d.id.clone())
+            .collect()
+    } else {
+        explicit.to_vec()
+    };
+    if paging
+        && (rules.has_family("windows.paging")
+            || crate::catalog::DISK_MEMORY_FAMILIES
                 .iter()
-                .any(|d| d.id == "windows.paging")
-            && !ids.iter().any(|id| id == "windows.paging")
-        {
-            ids.push("windows.paging".into());
-        }
-        return ids;
+                .any(|id| rules.has_family(id)))
+    {
+        ids.push("windows.paging".into());
     }
-    rules
-        .catalog
-        .artifacts
-        .iter()
-        // The broad paging family already includes hiberfil.sys. Keep the dedicated
-        // hibernation family opt-in; --hibernation or an explicit ID selects it.
-        .filter(|d| d.id != "windows.hibernation" && (paging || d.id != "windows.paging"))
-        .map(|d| d.id.clone())
-        .collect()
+    rules.expand_selection(&ids)
 }
 /// An empty explicit selection means no artifacts, whereas discovery's [] means all.
 pub fn build_plan(
@@ -176,6 +179,7 @@ pub fn build_plan(
         known_bytes: 0,
         unknown_sizes: 0,
         memory_requested: memory,
+        live_acquisition: None,
         entropy_scan: None,
     })
 }
@@ -250,8 +254,12 @@ fn display_category(s: &str) -> &str {
         "BrowserActivity" => "Browser artifacts",
         "ServerRoles" => "Server role artifacts",
         "OperatingSystem" => "Operating system logs",
-        "Paging" => "Paging, swap, hibernation and existing memory dumps",
+        "Paging" => "Custom paging artifacts",
         "Hibernation" => "Hibernation file only (hiberfil.sys)",
+        "Swapfile" => "Disk swapfile (swapfile.sys)",
+        "CrashDump" => "Existing Windows crash dump (MEMORY.DMP)",
+        "Minidumps" => "Existing Windows minidumps",
+        "CrashDumps" => "Existing Windows crash dumps and minidumps",
         "Memory" => "Other memory artifacts",
         _ => s,
     }
@@ -287,7 +295,7 @@ pub fn run<R: BufRead, W: Write>(
     )?;
     writeln!(
         prompt.output,
-        "Physical RAM: opt-in with DumpIt; active pagefiles are copied concurrently by default (--no-memory-pagefile to skip). Hibernation can be selected separately; the broad Paging group also includes it."
+        "Physical RAM is opt-in. Active paging files and swapfile.sys are copied alongside DumpIt by default (--no-memory-pagefile and --no-memory-swapfile skip them independently). Hibernation and existing crash dumps are disk artifacts."
     )?;
     if windows
         && live
@@ -345,7 +353,9 @@ pub fn run<R: BufRead, W: Write>(
     let selected: HashSet<_> = choices.artifacts.iter().cloned().collect();
     let mut categories = BTreeMap::<String, Vec<String>>::new();
     for d in &rules.catalog.artifacts {
-        if choices.restrict_artifacts && !selected.contains(&d.id) {
+        if choices.excluded_artifacts.contains(&d.id)
+            || (choices.restrict_artifacts && !selected.contains(&d.id))
+        {
             continue;
         }
         categories
@@ -375,7 +385,7 @@ pub fn run<R: BufRead, W: Write>(
     if windows && live {
         choices.memory = prompt.yes(
             &format!(
-                "Physical RAM ({} plus active pagefiles by default; requires DumpIt, captured first)",
+                "Physical RAM ({} plus selected paging and swap files; requires DumpIt, captured first)",
                 choices
                     .memory_bytes
                     .map(crate::collect::human_bytes)

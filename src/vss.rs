@@ -320,9 +320,9 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let source_root = temp.path().join("source");
         std::fs::create_dir(&source_root).unwrap();
-        std::fs::write(source_root.join("pagefile.sys"), b"not a snapshot of RAM").unwrap();
+        std::fs::write(source_root.join("swapfile.sys"), b"not a snapshot of RAM").unwrap();
         let mut source = crate::discovery::directory_source(&source_root, "C", "TEST").unwrap();
-        // A raw provider adds the hiberfil/swapfile candidates that this volume lacks.
+        // A raw provider adds the hiberfil candidate that this volume lacks.
         source.raw_device = Some(PathBuf::from("unused-raw-device"));
         source.snapshot = Some(Snapshot {
             snapshot_id: "id".into(),
@@ -364,7 +364,7 @@ mod tests {
         };
         // The paging file exists in the snapshot: a planned file that was not
         // acquired, which Summary, Coverage.csv, Errors.csv and verify all understand.
-        let record = acquire("pagefile.sys");
+        let record = acquire("swapfile.sys");
         assert_eq!(record.status, "Failed");
         assert!(record.reason.contains("no live-file"));
         assert_eq!(record.bytes_read, 0);
