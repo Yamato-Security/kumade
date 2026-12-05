@@ -1013,7 +1013,9 @@ fn collect_inner(
                     size == row.bytes_read && row.sha256.as_ref() == Some(&hash),
                     "ZIP payload failed SHA-256 verification: {path}"
                 );
-                row.verified = true;
+                // As in a directory collection, the bytes of a failed read are
+                // checked but the observation is not reported as verified.
+                row.verified = row.status != "Failed";
                 // Deferred entropy analysis can observe a newer source generation
                 // after this member has already been streamed into the archive.
                 if row.status == "Acquired"

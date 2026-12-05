@@ -996,9 +996,13 @@ fn zip_round_trip_preserves_paths_hashes_and_seal_without_overwriting() {
     let restored = temp.path().join("restored");
     #[cfg(windows)]
     {
+        // Started from PowerShell 7 (as in CI), Windows PowerShell inherits a
+        // PSModulePath that finds PowerShell 7's Archive module first. Its
+        // Expand-Archive calls a .NET Core-only overload, so load the built-in one.
         let result = std::process::Command::new("powershell.exe")
             .args(["-NoProfile", "-NonInteractive", "-Command",
-                "$ErrorActionPreference='Stop'; Expand-Archive -LiteralPath $env:KUMADE_ZIP_FIXTURE -DestinationPath $env:KUMADE_ZIP_RESTORED"])
+                "$ErrorActionPreference='Stop'; Import-Module \"$PSHOME\\Modules\\Microsoft.PowerShell.Archive\"; Expand-Archive -LiteralPath $env:KUMADE_ZIP_FIXTURE -DestinationPath $env:KUMADE_ZIP_RESTORED"])
+            .env_remove("PSModulePath")
             .env("KUMADE_ZIP_FIXTURE", &output)
             .env("KUMADE_ZIP_RESTORED", &restored)
             .output().unwrap();
@@ -1071,6 +1075,105 @@ fn zip_recovers_raw_mft_and_named_stream_and_reports_missing_source() {
         fs::read(root.join("_KumadeStreams/C/$Secure/$SDS")).unwrap()
     );
     assert_eq!(&fs::read(root.join("C/$MFT")).unwrap()[..4], b"FILE");
+}
+
+#[cfg(windows)]
+fn lock_range(file: &File, offset: u64, len: u64) {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::{
+        Storage::FileSystem::{LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY, LockFileEx},
+        System::IO::OVERLAPPED,
+    };
+    // SAFETY: OVERLAPPED is plain data; zero is a valid initial state.
+    let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
+    overlapped.Anonymous.Anonymous.Offset = offset as u32;
+    overlapped.Anonymous.Anonymous.OffsetHigh = (offset >> 32) as u32;
+    // SAFETY: the handle is open for this call and overlapped outlives it.
+    let ok = unsafe {
+        LockFileEx(
+            file.as_raw_handle(),
+            LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
+            0,
+            len as u32,
+            (len >> 32) as u32,
+            &mut overlapped,
+        )
+    };
+    assert_ne!(ok, 0, "{}", std::io::Error::last_os_error());
+}
+
+#[test]
+#[cfg(any(windows, target_os = "linux"))]
+fn zip_keeps_the_bytes_of_a_failed_read_under_a_partial_name() {
+    let (temp, s) = fixture();
+    // Each source read fails after some bytes. On Windows another handle locks
+    // the second half of the file; /proc on Linux reports size 0 but returns data.
+    #[cfg(windows)]
+    let (p, id, data, _locker) = {
+        let path = s.root.join("Windows/Prefetch/LOCKED.EXE-0000DEAD.pf");
+        let data: Vec<u8> = (0..128 * 1024).map(|i| (i % 251) as u8).collect();
+        fs::write(&path, &data).unwrap();
+        let locker = File::options().read(true).write(true).open(&path).unwrap();
+        lock_range(&locker, 64 * 1024, 64 * 1024);
+        let p = plan(s);
+        let id = p
+            .files
+            .iter()
+            .find(|f| f.relative_path.ends_with("LOCKED.EXE-0000DEAD.pf"))
+            .unwrap()
+            .id
+            .clone();
+        (p, id, data, locker)
+    };
+    #[cfg(target_os = "linux")]
+    let (p, id) = {
+        let mut p = plan(s.clone());
+        let mut proc_source = s;
+        proc_source.id = "D".into();
+        proc_source.root = "/proc".into();
+        let mut item = p.files[0].clone();
+        item.id = "short-read".into();
+        item.source_id = "D".into();
+        item.relative_path = format!("{}/status", std::process::id()).into();
+        item.source_path = format!("/proc/{}/status", std::process::id()).into();
+        item.before = None;
+        p.sources.push(proc_source);
+        p.files.push(item);
+        (p, "short-read".to_string())
+    };
+    let output = temp.path().join("case.zip");
+    let summary = kumade::zip_output::collect(&p, &output, &options()).unwrap();
+    assert_eq!(
+        (summary.failed, summary.completeness.as_str()),
+        (1, "Partial")
+    );
+    let restored = temp.path().join("restored");
+    zip::ZipArchive::new(File::open(&output).unwrap())
+        .unwrap()
+        .extract(&restored)
+        .unwrap();
+    let root = restored.join(paths::run_name("HOST01", &p.created_utc).unwrap());
+    verify::verify(&root).unwrap();
+    let row = read_records(&root)
+        .into_iter()
+        .find(|r| r.observation_id == id)
+        .unwrap();
+    assert_eq!(row.status, "Failed");
+    assert!(!row.verified);
+    assert!(row.reason.contains("second read"), "{}", row.reason);
+    let stored = row.relative_output_path.unwrap();
+    let artifact = stored
+        .strip_suffix(&format!(".{id}.partial"))
+        .expect("a failed read is stored under a .partial name");
+    assert!(!root.join(artifact).exists());
+    let bytes = fs::read(root.join(&stored)).unwrap();
+    assert!(!bytes.is_empty());
+    assert_eq!(bytes.len() as u64, row.bytes_read);
+    #[cfg(windows)]
+    {
+        assert!(bytes.len() <= 64 * 1024);
+        assert_eq!(bytes, data[..bytes.len()]);
+    }
 }
 
 #[test]

@@ -14,7 +14,7 @@ A bare `--zip` uses `Kumade-Results` beside the executable. Choose an external e
 
 ## Acquisition and verification
 
-Kumade streams ordinary disk files and raw NTFS streams into the destination archive one member at a time. The separate source drive and snapshot paths remain in the manifest. Source changes, failures and missing artifacts follow the normal collection accounting. If reading a file stops partway, its readable prefix can appear under the intended member name. Consult its `Status`, `Reason`, `BytesRead` and `LogicalSize` before interpreting that file.
+Kumade streams ordinary disk files and raw NTFS streams into the destination archive one member at a time. The separate source drive and snapshot paths remain in the manifest. Source changes, failures and missing artifacts follow the normal collection accounting. If reading a file fails after some bytes, Kumade drops that member and reads the file again into `NAME.OBSERVATIONID.partial`, the name a directory collection gives an incomplete copy, so the artifact's own name never holds a truncated file. The record stays `Failed`. Its `Reason` says whether the second read completed, and `BytesRead` and `SHA-256` describe the stored bytes.
 
 Generated reports and providers that require a real file, including DumpIt, still need staging space. Budget for the staged RAM and paired paging files alongside the archive if those options are enabled. For an interrupted or failed finalization, inspect the temporary workspace path printed by Kumade. The workspace records individual disk acquisition results in `ZipPending.jsonl` ahead of the verification pass. A file ending in `.zip.partial` can lack a central directory.
 

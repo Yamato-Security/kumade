@@ -15,7 +15,7 @@
 use crate::{
     collect::{self, Options, hash_reader},
     discovery::same_version,
-    model::{Plan, PlannedFile, Record, Source, Summary, hex, utc_now},
+    model::{Fingerprint, Plan, PlannedFile, Record, Source, Summary, hex, utc_now},
     paths, platform,
     raw::RawVolume,
     ui,
@@ -112,6 +112,43 @@ fn member_options(modified: Option<&str>, large: bool) -> SimpleFileOptions {
     options
 }
 
+type Streamed = (Result<(Fingerprint, Fingerprint)>, u64, String);
+
+/// Stream one source read into a new member. The outer error is a destination
+/// failure, which invalidates the archive; the inner result is the source read.
+fn stream(
+    zip: &mut ZipWriter<DiskFile>,
+    name: String,
+    options: SimpleFileOptions,
+    source: &Source,
+    item: &PlannedFile,
+    cache: &mut HashMap<PathBuf, RawVolume>,
+    method: &mut String,
+) -> Result<Streamed> {
+    zip.start_file(name, options)?;
+    let mut output = HashWriter {
+        zip,
+        digest: Sha256::new(),
+        bytes: 0,
+        write_failed: false,
+    };
+    let copied = collect::copy_source(
+        source,
+        item,
+        cache,
+        cfg!(windows),
+        method,
+        &mut output,
+        |_, _| Ok(()),
+    );
+    if output.write_failed {
+        return Err(copied
+            .err()
+            .unwrap_or_else(|| anyhow::anyhow!("Writing ZIP member failed")));
+    }
+    Ok((copied, output.bytes, hex(&output.digest.finalize())))
+}
+
 pub(crate) struct Sink {
     path: PathBuf,
     run: String,
@@ -149,36 +186,20 @@ impl Sink {
             let mut zip = lock
                 .take()
                 .context("ZIP writer stopped after an output error")?;
-            zip.start_file(
+            let options = member_options(
+                item.before.as_ref().and_then(|b| b.modified_ns.as_deref()),
+                true,
+            );
+            let (copied, size, hash) = stream(
+                &mut zip,
                 format!("{}/{relative}", self.run),
-                member_options(
-                    item.before.as_ref().and_then(|b| b.modified_ns.as_deref()),
-                    true,
-                ),
-            )?;
-            let mut output = HashWriter {
-                zip: &mut zip,
-                digest: Sha256::new(),
-                bytes: 0,
-                write_failed: false,
-            };
-            let copied = collect::copy_source(
+                options,
                 source,
                 item,
                 cache,
-                cfg!(windows),
                 &mut row.method,
-                &mut output,
-                |_, _| Ok(()),
-            );
-            if output.write_failed {
-                return Err(copied
-                    .err()
-                    .unwrap_or_else(|| anyhow::anyhow!("Writing ZIP member failed")));
-            }
-            let size = output.bytes;
-            let hash = hex(&output.digest.finalize());
-            match copied {
+            )?;
+            let (relative, size, hash) = match copied {
                 Ok((before, after)) => {
                     row.logical_size = Some(before.size);
                     row.changed_during_read = !same_version(&before, &after)
@@ -196,6 +217,7 @@ impl Sink {
                     } else {
                         row.status = "Acquired".into();
                     }
+                    (relative, size, hash)
                 }
                 Err(e) if size == 0 => {
                     zip.abort_file()?;
@@ -213,10 +235,39 @@ impl Sink {
                     *lock = Some(zip);
                     return Ok(());
                 }
-                Err(e) => {
-                    row.reason = format!("{e:#}; partial ZIP member retained");
+                Err(first) => {
+                    // A member's name is written before its bytes. An extractor would
+                    // present this prefix as the complete artifact, so drop the member
+                    // and read the source again under a `.partial` name, the way a
+                    // directory collection names an incomplete copy. The row stays Failed.
+                    zip.abort_file()?;
+                    let partial = format!("{relative}.{}.partial", item.id);
+                    let (again, size, hash) = stream(
+                        &mut zip,
+                        format!("{}/{partial}", self.run),
+                        options,
+                        source,
+                        item,
+                        cache,
+                        &mut row.method,
+                    )?;
+                    row.reason = match again {
+                        Ok(_) => format!(
+                            "{first:#}; a second read completed and is kept under a .partial name"
+                        ),
+                        Err(e) if size == 0 => {
+                            zip.abort_file()?;
+                            row.reason = format!("{first:#}; a second read failed: {e:#}");
+                            *lock = Some(zip);
+                            return Ok(());
+                        }
+                        Err(e) => format!(
+                            "{first:#}; a second read also stopped early ({e:#}) and its bytes are kept under a .partial name"
+                        ),
+                    };
+                    (partial, size, hash)
                 }
-            }
+            };
             row.relative_output_path = Some(relative);
             row.bytes_read = size;
             row.sha256 = Some(hash);
