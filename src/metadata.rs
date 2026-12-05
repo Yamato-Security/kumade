@@ -26,7 +26,10 @@ use std::{
 #[path = "metadata_windows.rs"]
 mod windows;
 #[cfg(windows)]
-pub use windows::{augment_streams, enable_privileges, file_identity, usn_journal_live_bytes};
+pub use windows::{
+    augment_streams, enable_inventory_privileges, enable_privileges, file_identity,
+    usn_journal_live_bytes,
+};
 
 pub const FILES: [&str; 2] = ["NTFS-Metadata.jsonl", "NTFS-Metadata.csv"];
 

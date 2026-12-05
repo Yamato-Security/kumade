@@ -100,4 +100,6 @@ for Kumade's measurements.
 
 16. **[S3](docs/S3.md) and [SFTP](docs/SFTP.md) delivery** with a temporary upload-only account and receiver verification.
 
+17. **[ZIP output](docs/output/zip.md)** with Deflate compression, ZIP64 support and SHA-256 readback before publication.
+
 **[Read the detailed Kumade documentation here!](https://yamato-security.github.io/kumade/)**

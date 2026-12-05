@@ -64,6 +64,20 @@ pub fn wide(path: &Path) -> Vec<u16> {
 }
 
 pub fn enable_privileges() -> Result<()> {
+    enable_named_privileges(&[
+        "SeBackupPrivilege",
+        "SeRestorePrivilege",
+        "SeSecurityPrivilege",
+        "SeManageVolumePrivilege",
+    ])
+}
+
+/// Reading metadata into an inventory needs no restore or volume-management privilege.
+pub fn enable_inventory_privileges() -> Result<()> {
+    enable_named_privileges(&["SeBackupPrivilege", "SeSecurityPrivilege"])
+}
+
+fn enable_named_privileges(names: &[&str]) -> Result<()> {
     let mut token = ptr::null_mut();
     // SAFETY: current process is valid and token is a writable handle output.
     ensure!(
@@ -79,12 +93,7 @@ pub fn enable_privileges() -> Result<()> {
         std::io::Error::last_os_error()
     );
     let result = (|| {
-        for name in [
-            "SeBackupPrivilege",
-            "SeRestorePrivilege",
-            "SeSecurityPrivilege",
-            "SeManageVolumePrivilege",
-        ] {
+        for name in names {
             let name_wide: Vec<_> = name.encode_utf16().chain(Some(0)).collect();
             let mut luid = LUID::default();
             // SAFETY: the name is terminated and luid is a writable output.
@@ -112,7 +121,7 @@ pub fn enable_privileges() -> Result<()> {
             let error = unsafe { GetLastError() };
             ensure!(
                 ok != 0 && error != ERROR_NOT_ALL_ASSIGNED,
-                "VHDX metadata preservation requires {name}; run elevated as an administrator (Windows error {error})"
+                "NTFS metadata collection requires {name}; run elevated as an administrator (Windows error {error})"
             );
         }
         Ok(())

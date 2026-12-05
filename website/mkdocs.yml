@@ -144,6 +144,7 @@ nav:
   - Output:
       - Output guide: output/index.md
       - Directory layout: output/directory.md
+      - ZIP archive: output/zip.md
       - NTFS VHDX: vhdx-output.md
       - Compressed E01: e01-output.md
       - SFTP delivery: SFTP.md
