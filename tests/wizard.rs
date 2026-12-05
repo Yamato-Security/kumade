@@ -202,7 +202,8 @@ fn cli_wizard_defaults_and_transfers_match_actual_manifest() {
 #[test]
 fn cli_wizard_can_include_paging() {
     let (t, _p, _r) = fixture();
-    let answers = format!("\ny\n\n{}2\n\n", if cfg!(windows) { "\n\n" } else { "" });
+    // Windows also asks about VHDX, E01 and ZIP output.
+    let answers = format!("\ny\n\n{}2\n\n", if cfg!(windows) { "\n\n\n" } else { "" });
     let o = cli(t.path(), &[], &answers);
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     assert_eq!(manifest(t.path()).len(), 2);
@@ -211,7 +212,7 @@ fn cli_wizard_can_include_paging() {
 fn cli_eof_and_cancellation_create_no_collection() {
     for input in [
         "".to_string(),
-        format!("\n\n\n{}\nn\n", if cfg!(windows) { "\n\n" } else { "" }),
+        format!("\n\n\n{}\nn\n", if cfg!(windows) { "\n\n\n" } else { "" }),
     ] {
         let (t, _p, _r) = fixture();
         let o = cli(t.path(), &[], &input);
