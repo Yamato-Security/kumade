@@ -4,7 +4,7 @@ Run Kumade as an administrator on Windows and choose a fresh image filename:
 
 The default image name is `<Hostname>_YYYY-MM-DD_HH-MM-SS.vhdx` in UTC. Pass
 an output directory to generate it, or omit the value to use the `Kumade-Results`
-directory beside the executable (the `-o` default). A full `.vhdx` filename
+directory beside the executable. A full `.vhdx` filename
 remains an explicit override. The image contains that same run directory, with
 `C/`, `D/`, etc. directly below it. Every local volume has the catalog scope;
 NTFS volumes also contain their filesystem metadata files. The physical volume
@@ -12,6 +12,8 @@ holding the output is excluded unless it is the running Windows volume.
 
 ```powershell
 .\kumade.exe --vhdx E:\Evidence
+# Show each copied file in place of the progress bar.
+.\kumade.exe --vhdx E:\Evidence -v
 .\kumade.exe --vhdx E:\Evidence\HOST01.vhdx
 .\kumade.exe --vhdx E:\Evidence\HOST01.vhdx --vhdx-size-gib 32
 .\kumade.exe -d C:\OfflineVolume --computer HOST01 --vhdx E:\Evidence\HOST01.vhdx
