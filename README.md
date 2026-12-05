@@ -4,31 +4,23 @@
 
 # Kumade（熊手）
 
-**Windows evidence collection by Yamato Security.**
+**Windows DFIR evidence collector by Yamato Security.**
 
-Kumade is an independent Rust collector under **RPL-1.5**. It acquires evidence
-for tools such as Juntei and Hayabusa. This repository contains the first
-development implementation.
+Kumade (pronounced "Koo-Mah-Day" with slight emphasis on "Koo", not "Mah") is a free and open source Windows DFIR evidence collector.
+"Kumade" directly translates to "Bear Hands" and means "Rake" in Japanese.
+[Kumade are often sold at Shinto shrines for good fortune](https://www.kanpai-japan.com/japan-lifestyle/kumade) as they are believed to "rake in" good things for you.
+In this case, Kumade is meant to rake in all of the evidence you need for analysis.
 
-Download **[Kumade v0.1.0 for Windows x86 (32-bit), x64 or ARM64](https://github.com/Yamato-Security/kumade/releases/tag/v0.1.0)**.
-See the release notes for the development limitations and platform validation status.
-Each Windows build is available as a standalone `.exe` and a ZIP containing
-only that `.exe`. Documentation is on this site; license notices accompany the
-downloads as `LICENSES.txt`. Rename the executable to `kumade.exe` to use the
-Windows examples below. The README and website track `main`. The published
-v0.1.0 packages predate S3 delivery. For `--s3`, use a Windows build from the
-[Release packages workflow](https://github.com/Yamato-Security/kumade/actions/workflows/release.yml)
-at a revision that includes S3, or [build from source](docs/getting-started/build.md).
+After collecting your evidence, you can then analyze it with other Yamato Security tools such as [Juntei](https://yamato-security.github.io/juntei/) and [Hayabusa](https://yamato-security.github.io/hayabusa/).
 
-**[Read the Kumade documentation](https://yamato-security.github.io/kumade/)** —
+**[Read the detailed Kumade documentation here!](https://yamato-security.github.io/kumade/)** —
 installation, command reference, collection guides, output formats and benchmarks.
 
 ## Collector comparison
 
+The following table shows how Kumade compares to other popular Windows DFIR triage collectors.
+
 **○ Supported · △ Partial or indirect support · × Not provided in the reviewed collector.**
-Development activity uses the separate cadence definition in note 6. Tool A–D
-are anonymized comparisons of documented collector capabilities, reviewed on
-**2026-11-25**. Optional features may require extra configuration or tools.
 
 | Capability | Kumade | Tool A | Tool B | Tool C | Tool D |
 |---|:---:|:---:|:---:|:---:|:---:|
@@ -53,77 +45,71 @@ are anonymized comparisons of documented collector capabilities, reviewed on
 | Open-source collector | ○ | ○ | × | ○ | ○ |
 | Recent collector-engine development⁶ | ○ | △ | × | × | × |
 
-1. **Speed:** ○ means designed for targeted triage, not a measured speed ranking. Kumade's default C:-only collection took **41s** in the documented Windows 11 ARM64 VM test. The run used 3.460 GiB of allocated output and reported partial source coverage. Other collectors were not benchmarked on that VM. See the benchmark methodology before comparing times.
+1. **Speed:** ○ means designed for targeted triage, not a measured speed ranking. Kumade's default C:-only collection took only **41s** in the documented Windows 11 ARM64 VM test.
 2. **Standalone:** Kumade and Tool A embed their base acquisition definitions. Tool B uses external definitions and a .NET Framework runtime; Tool C requires supporting DLLs; Tool D's self-contained package unpacks a bundled runtime into a cache. Optional memory providers and rule files are outside the standalone base-collection claim.
 3. **RAM and pagefiles:** Kumade invokes a separately supplied DumpIt provider; it does not bundle a memory driver. Tools A–C also integrate external memory utilities. Tool A can add paging files through custom definitions, and Tool B through targets/modules; those are marked △ for the paired capture workflow. Kumade's paired capture is coordinated but is not an atomic RAM/disk snapshot.
-4. **Inventory and YARA:** Kumade provides structured live inventory and a built-in process-memory YARA engine. Tool A integrates an external YARA-X executable to scan persistence-linked files. Tool B can invoke external inventory/scanning tools through modules (△); this does not imply a bundled engine or managed YARA Forge downloads.
-5. **Commercial use:** This row means no collector license fee for paid third-party engagements, subject to each license. Kumade is RPL-1.5; external memory providers and downloaded rules keep their own terms. Tool B's published terms exclude third-party-network / paid-engagement use, although internal-company, educational and government uses are treated separately.
-6. **Development activity:** This row rates visible **collector-engine** activity as of 2026-11-25: ○ ongoing updates, △ intermittent updates, × no public engine update found within the preceding 12 months. Tool A's latest release reviewed was August 2026; Tool B's published engine changelog ends in December 2022; Tool C's latest release was October 2024; Tool D's latest release was February 2021. Tool B's community collection definitions still receive updates, including November 2026; its × does not mean those definitions or vendor support have ended.
-7. **Hibernation file:** Kumade can collect `hiberfil.sys` with `--hibernation` or the existing broad `--paging` option; both are off by default. Tool A supplies an opt-in paging/hibernation definition that must be loaded. Tool B includes the file in its supplied memory-files target. Tool C has no hibernation-file collection path in its shipped configuration/source. Tool D can use a user-specified path with its raw NTFS collector, but has no dedicated supplied hibernation definition (△). These ratings describe documented configurations; live locked-file acquisition was not benchmarked across the other tools. VSS excludes the hibernation file, so acquire it without `--vss`.
+4. **Inventory and YARA:** Kumade provides structured live inventory and a built-in process-memory YARA engine. Tool A integrates an external YARA-X executable to scan persistence-linked files. Tool B can invoke external inventory/scanning tools through modules (△)
+5. **Commercial use:** This row means no collector license fee for paid third-party engagements, subject to each license. External memory providers and downloaded rules keep their own terms. Tool B's published terms exclude third-party-network / paid-engagement use, although internal-company, educational and government uses are treated separately.
+6. **Development activity:** This row rates visible collector-engine activity as of 2026-11-25: ○ ongoing updates, △ intermittent updates, × no public engine update found within the preceding 12 months. Tool A's latest release reviewed was August 2026; Tool B's published engine changelog ends in December 2022; Tool C's latest release was October 2024; Tool D's latest release was February 2021. Tool B's community collection definitions still receive updates, including November 2026; its × does not mean those definitions or vendor support have ended.
+7. **Hibernation file:** Kumade can collect `hiberfil.sys` with `--hibernation` or the `--paging` option; both are off by default. Tool A supplies an opt-in paging/hibernation definition that must be loaded. Tool B includes the file in its supplied memory-files target. Tool C has no hibernation-file collection path in its shipped configuration/source. Tool D can use a user-specified path with its raw NTFS collector, but has no dedicated supplied hibernation definition (△). These ratings describe documented configurations; live locked-file acquisition was not benchmarked across the other tools. 
 
 See the **[comparison guide](https://yamato-security.github.io/kumade/tool-comparison/)**
 for capability details and the **[collection benchmarks](#collection-benchmarks)**
 for Kumade's measurements.
 
-## Implemented
+## Features
 
-- [Volatility-aware acquisition](docs/acquisition-order.md): preserve fast live state and hot disk artifacts before bulk data, entropy analysis and compression.
+1. **[Volatility-aware acquisition](docs/acquisition-order.md)**: preserve fast live state and hot disk artifacts before bulk data, entropy analysis and compression in order to minimize the risk of overwriting evidence.
 
-- Interactive [collection wizard](docs/collection-wizard.md) with estimated logical transfer sizes, artifact selection and conservative defaults. `--no-wizard` accepts defaults without prompts for automation; `--paging` opts into large paging/hibernation/existing dump files.
+2. **Interactive [collection wizard](docs/collection-wizard.md)** with estimated logical transfer sizes, artifact selection and conservative defaults. `--no-wizard` accepts defaults without prompts for automation; `--paging` opts into large paging/hibernation/existing dump files.
 
-- Optional [hibernation-file acquisition](docs/hibernation-acquisition.md): `--hibernation` adds `hiberfil.sys` without enabling other paging/dump files. The dedicated wizard choice shows its estimated size; existing broad `--paging` selections keep their scope. Uses verified copying and raw NTFS fallback without changing Windows power settings.
+3. **[hibernation-file acquisition](docs/hibernation-acquisition.md)**: `--hibernation` adds `hiberfil.sys` without enabling other paging/dump files. The dedicated wizard choice shows its estimated size; `--paging` selections keep their scope. Uses verified copying and raw NTFS fallback without changing Windows power settings.
 
-- Optional [high-entropy binary collection](docs/high-entropy.md): `--high-entropy` scans selected source drives for PE executable-section packing candidates, copies them through normal acquisition, and records sealed CSV/JSONL analysis with source hashes.
+4. **[High-entropy binary collection](docs/high-entropy.md)**: `--high-entropy` scans selected source drives for PE executable-section packing candidates, copies them through normal acquisition, and records sealed CSV/JSONL analysis with source hashes.
 
-- Optional [VSS acquisition](docs/vss.md) with `--vss`: owned crash-consistent snapshots for locked-file collection and partition imaging, snapshot provenance and automatic cleanup. `--volume C:` selects live collection volumes.
+5. **[VSS acquisition](docs/vss.md) with `--vss`**: creates a VSS snapshot for crash-consistent snapshots for locked-file collection and partition imaging, snapshot provenance and automatic cleanup. `--volume C:` selects live collection volumes.
 
-- [Historical VSS collection](docs/vss-existing.md): `--vss-existing` adds existing snapshots; choose all, newest, newest N per volume or a snapshot GUID. `list-vss` lists volumes, IDs and UTC creation times with CSV/JSON/JSONL export. Historical versions retain separate paths and provenance, including identical copies; existing snapshots are never deleted by Kumade.
+6. **[Historical VSS collection](docs/vss-existing.md)**: `--vss-existing` adds existing snapshots; choose all, newest, newest N per volume or a snapshot GUID. `list-vss` lists volumes, IDs and UTC creation times with CSV/JSON/JSONL export. Historical versions retain separate paths and provenance, including identical copies
 
-- [Raw partition imaging](docs/forensic-copy.md): `forensic-copy` reads a logical Windows partition into a `.dd` file on a different external disk, with physical-disk separation checks, SHA-256 readback verification and a JSON receipt.
+7. **[Raw partition imaging](docs/forensic-copy.md)**: `forensic-copy` reads a logical Windows partition into a `.dd` file on a different external disk, with physical-disk separation checks, SHA-256 readback verification and a JSON receipt.
 
-- [Live-response inventory](docs/live-info.md): 59 structured Windows data sets in CSV, JSON or JSONL, with UTC observation times, PascalCase fields and sealed provenance. Included automatically in live collections; inventory-only `live-info` is also available.
+8. **[Live-response inventory](docs/live-info.md)**: 59 structured Windows data sets in CSV, JSON or JSONL, with UTC observation times, PascalCase fields and sealed provenance. Included automatically in live collections; inventory-only `live-info` is also available.
 
-- Embedded acquisition catalog with 44 artifact families, including event logs,
+9. **Embedded acquisition catalog** with 44 artifact families, including event logs,
   registry, Prefetch, Jump Lists, SRUM recovery families, browsers, Outlook,
-  local GPO/SYSVOL, Defender and standard paging-file locations.
-- Offline collection from Windows volume directories on Linux, macOS and Windows.
-- Windows fixed-volume/mount-point discovery, profile discovery and backup privilege
-  setup. Windows x86/x64 CI includes NTFS VHDX round trips; targeted live
-  collection and metadata tests also run on Windows 11 ARM64.
-- Read-only raw NTFS fallback for discovered locked files and hidden metadata,
+  local GPO/SYSVOL, Defender, standard paging-file locations, etc...
+
+10. **Offline collection** from Windows volume directories on **Linux, macOS and Windows**.
+
+11. **Read-only raw NTFS fallback** for discovered locked files and hidden metadata,
   including resident/nonresident data, named streams and sparse logical content.
-- Parallel acquisition, bounded copy/hash buffers, sparse output where supported,
+
+12. **Parallel acquisition**, bounded copy/hash buffers, sparse output where supported,
   SHA-256 verification, original access/modified times and separate provenance.
-- JSONL/CSV manifests, family coverage, explicit failures, metadata seals and a
+
+13. **JSONL/CSV manifests**, family coverage, explicit failures, metadata seals and a
   verifier that rejects modified payloads and unsafe manifest paths.
-- Protected fresh run directories, no overwrite of existing payloads, source/output
-  separation for offline evidence, and terminal progress.
-- Optional [NTFS VHDX output](docs/vhdx-output.md) with direct acquisition into
+
+14. **[NTFS VHDX output](docs/vhdx-output.md)** with direct acquisition into
   a dynamic image, native alternate streams and explicit NTFS metadata preservation.
-- Optional [compressed E01 output](docs/e01-output.md), with the same NTFS
+
+15. **[Compressed E01 output](docs/e01-output.md)**, with the same NTFS
   preservation, split EWF1 segments, automatic hash verification and a receipt.
-- [S3 delivery](docs/S3.md) with a recoverable workspace, and [SFTP delivery](docs/SFTP.md) with a temporary upload-only account and receiver verification.
-- Green Kumade terminal banner and labels, white values, and a green progress
-  bar with elapsed time, file counters, percentage, filename and approximate size.
-  Redirected output is plain text; `NO_COLOR` disables terminal colors.
-- Acquisition defaults to up to four workers (limited by available logical CPUs);
-  `-T, --threads` explicitly accepts 1–128 workers. `-v, --verbose` lists each file/stream being copied instead of
-  displaying a progress bar. Run `kumade` for the command list. Run a command by itself or add `-h` to see its usage and options.
+
+16. **[S3](docs/S3.md) and [SFTP](docs/SFTP.md) delivery** with a temporary upload-only account and receiver verification.
+
+**[Read the detailed Kumade documentation here!](https://yamato-security.github.io/kumade/)**
 
 ## Collection benchmarks
 
-Measured on 2026-11-25 (JST) using Kumade 0.1.0 at commit
-[`aa86395`](https://github.com/Yamato-Security/kumade/commit/aa863958b59c750df02d771b48e688ab04895b9e):
+Measured on 2026-11-25:
 Windows 11 ARM64 VM, four virtual CPUs, 4 GiB RAM, with source and output on
 the same NTFS virtual disk. All comparisons restrict collection to **C:** with
 `collect --no-wizard --volume C:`. “Default” means the feature defaults within that
 scope; unrestricted all-volume collection was not benchmarked.
 
 **30 measured runs:** four default controls and two runs per optional configuration.
-Values are medians; changes are relative to the default median. Durations are
-rounded independently to the nearest second; percentages use unrounded measurements.
-Exact seconds remain in the CSV files. Output sizes
-below are **allocated disk space**, including collection metadata.
+Output sizes below are allocated disk space, including collection metadata.
 
 | Configuration | Time | Extra time | Time change | Disk used (GiB) | Extra disk used (GiB) |
 |---|---:|---:|---:|---:|---:|
@@ -178,7 +164,7 @@ built-in upload-only receiver and default streaming gzip.
 | SFTP: RAM + pagefile + VSS | 3m 53s | 4m 4s | 4.100 |
 | SFTP: RAM + pagefile + VSS + entropy + YARA Full | 8m 14s | 8m 24s | 4.180 |
 
-Values are medians, rounded to the nearest second. The earlier **2m 12s** result
+The earlier **2m 12s** result
 enabled RAM, paired pagefile, VSS and VHDX **without entropy or YARA**. It should
 not be described as all scans enabled. These combined measurements capture
 feature interactions; adding the separate option timings is not a reliable estimate.
@@ -302,15 +288,6 @@ For the VHDX layout, metadata fields and fidelity limits, see
 atomic snapshot**. Source changes produce a partial result. A seal currently
 uses hashes, not an authenticated signing identity.
 
-## Not implemented yet
-
-Application-writer-coordinated VSS backups, external processing,
-image-source CLI support, ZIP archive packaging,
-general directory-mode ADS discovery and structural artifact validators are pending.
-VHDX mode inventories named data streams on selected files. For interrupted
-uploads, hybrid and fully staged S3 collections support `resume-s3` after a
-collector restart. Direct S3 and SFTP require a new run after the collector exits.
-
 ## Physical RAM acquisition
 
 `--memory` acquires physical RAM first using a separately supplied, hash-checked
@@ -320,18 +297,9 @@ add `--paging` for other cataloged swap/hibernation/existing dump files. No vend
 See [RAM acquisition](docs/memory-acquisition.md) for setup, staging requirements,
 architecture selection, verification, failures, containers and remote delivery.
 
-## Other limitations
 
-Raw compressed/encrypted/reparse-backed content is rejected rather than copied
-as incorrect logical bytes. Directory enumeration failures remain visible;
-raw traversal of inaccessible directories is not implemented yet. Planning keeps
-the task index in memory; million-file/disk-backed scheduling remains future work.
-Use controlled lab data while broader Windows, destination-policy and coverage
-qualification continues.
 
 ## Development
-
-Before submitting a contribution, [read the contributor guide and sign the Yamato Security CLA](CONTRIBUTING.md#how-to-sign).
 
 ```bash
 cargo fmt --check
