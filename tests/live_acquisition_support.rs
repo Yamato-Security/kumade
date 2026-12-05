@@ -41,7 +41,7 @@ fn support_report_matches_the_live_acquisition_privilege_gate() {
             assert!(row("Partition imaging: ").contains("external destination"));
             let vss = row("VSS acquisition: ");
             if kumade::platform::require_native_build("VSS acquisition").is_ok() {
-                assert!(vss.contains("--vss"), "{vss}");
+                assert!(vss.contains("--create-vss-snapshot"), "{vss}");
             } else {
                 assert!(
                     vss.starts_with("Not available (") || vss.starts_with("Unknown ("),

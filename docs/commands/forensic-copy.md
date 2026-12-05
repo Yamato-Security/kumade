@@ -8,7 +8,7 @@ Use a destination on a different external physical disk.
 
 ```powershell
 .\kumade.exe forensic-copy -s C: -o E:\Evidence
-.\kumade.exe forensic-copy -s C: --vss -o E:\Evidence
+.\kumade.exe forensic-copy -s C: --create-vss-snapshot -o E:\Evidence
 ```
 
 The command enforces source/destination separation, reserve checks and readback
@@ -48,7 +48,7 @@ Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a differen
           --reserve-mib <RESERVE_MIB>  Keep this much destination space free (MiB) [default: 2048]
 
     Volume Shadow Copies:
-          --vss                        Take a VSS snapshot and read from that to reduce risk of corrupted data
+          --create-vss-snapshot        Create a temporary VSS snapshot and image the partition from it
           --vss-timeout <VSS_TIMEOUT>  VSS snapshot creation deadline in seconds
     ```
 

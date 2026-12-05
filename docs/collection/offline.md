@@ -12,7 +12,10 @@ Repeat `--source` / `-d` for disjoint volume roots. Use `--profile-root` for
 nonstandard profile paths that remain within a selected source.
 
 ```sh
+./kumade collect-test -d /cases/HOST01/C --computer HOST01 -o /cases/plans/HOST01
 ./kumade collect --no-wizard -d /cases/HOST01/C --computer HOST01 -o /cases/collected
+# Replace the example directory with the one reported by collect.
+./kumade verify /cases/collected/HOST01_2026-11-25_09-00-00
 ```
 
 Applicable directory acquisition works from source builds on Linux/macOS too.

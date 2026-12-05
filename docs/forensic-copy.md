@@ -24,10 +24,10 @@ necessary, then creates a fresh hostname/UTC-start directory. Repeating a run
 with the same name fails instead of overwriting it. There is no raw-disk
 write/format mode and no overwrite switch.
 
-To read a crash-consistent VSS view, add `--vss` (native elevated Windows):
+To read a crash-consistent VSS view, add `--create-vss-snapshot` (native elevated Windows):
 
 ```powershell
-.\kumade.exe forensic-copy --vss -s C: -o E:\Evidence
+.\kumade.exe forensic-copy --create-vss-snapshot -s C: -o E:\Evidence
 ```
 
 The original live volume still supplies the physical source identity for destination
@@ -38,8 +38,8 @@ and it is not an exact representation of the live physical media. See [VSS acqui
 Other options:
 
 - `--reserve-mib <MiB>`: leave this much space free (default: 2048 MiB).
-- `--vss`: Take a VSS snapshot and read from that to reduce risk of corrupted data.
-- `--vss-timeout <SECONDS>`: async snapshot wait (default 120; requires `--vss`).
+- `--create-vss-snapshot`: Take a VSS snapshot and read from that to reduce risk of corrupted data.
+- `--vss-timeout <SECONDS>`: async snapshot wait (default 120; requires `--create-vss-snapshot`).
 - `-q, --quiet`: suppress the banner, progress and routine results; errors remain visible.
 
 The command is sequential and uses bounded buffers; it does not allocate memory
@@ -134,7 +134,7 @@ therefore represents the sequentially observed bytes, not necessarily a single
 point-in-time filesystem state. Hash verification proves that the saved image
 matches the acquired byte stream; it does not prove the live source stayed static.
 For consistent evidence, use an offline/read-only source or an appropriate
-write-blocking workflow. `--vss` provides a crash-consistent logical snapshot instead; it does not coordinate application writers.
+write-blocking workflow. `--create-vss-snapshot` provides a crash-consistent logical snapshot instead; it does not coordinate application writers.
 
 The image reflects bytes exposed by the Windows logical-volume stack. Encryption
 filters can affect that view; it is not a guarantee of the original encrypted

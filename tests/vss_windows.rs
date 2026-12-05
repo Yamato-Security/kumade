@@ -378,7 +378,7 @@ try {
         let mut command = Command::new(env!("CARGO_BIN_EXE_kumade"));
         command.args([
             "collect",
-            "--vss",
+            "--create-vss-snapshot",
             "--volume",
             &volumes.ntfs,
             "--artifact",
@@ -443,7 +443,7 @@ try {
     let output = Command::new(env!("CARGO_BIN_EXE_kumade"))
         .args([
             "collect",
-            "--vss",
+            "--create-vss-snapshot",
             "--volume",
             &volumes.ntfs,
             "--artifact",

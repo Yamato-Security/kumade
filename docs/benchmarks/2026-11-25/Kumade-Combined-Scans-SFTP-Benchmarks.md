@@ -50,14 +50,14 @@ Integrity verification is separate from completeness. Partial or failed source r
 
 ## Reproducing the options
 
-Common prefix: `kumade collect --yes --volume C:`. Append one of the configurations below. For entropy tests, also exclude the tree holding prior benchmark copies so the collector does not scan its own accumulated outputs.
+Common prefix: `kumade collect --yes --volume C:`. Append one of the configurations below. The example commands and the summary CSV use the current flag names. For entropy tests, also exclude the tree holding prior benchmark copies so the collector does not scan its own accumulated outputs.
 
 | Configuration | Arguments |
 |---|---|
-| Local VHDX: RAM + pagefile + VSS + entropy + YARA Full | `--memory --dumpit <TOOLKIT> --vss --high-entropy --scan-processes --yara-ruleset full --yara-release 20261122 --vhdx <OUTPUT>` |
+| Local VHDX: RAM + pagefile + VSS + entropy + YARA Full | `--memory --dumpit <TOOLKIT> --create-vss-snapshot --high-entropy --scan-processes --yara-ruleset full --yara-release 20261122 --vhdx <OUTPUT>` |
 | SFTP: default artifact and live-inventory options | `--sftp <SERVER> --sftp-port <PORT> --sftp-user <TEMP_USER> --sftp-host-key <PIN> --sftp-staging-dir <METADATA>` |
-| SFTP: RAM + pagefile + VSS | `--memory --dumpit <TOOLKIT> --vss --memory-staging-dir <RAM_STAGE> --sftp <SERVER> --sftp-port <PORT> --sftp-user <TEMP_USER> --sftp-host-key <PIN> --sftp-staging-dir <METADATA>` |
-| SFTP: RAM + pagefile + VSS + entropy + YARA Full | `--memory --dumpit <TOOLKIT> --vss --memory-staging-dir <RAM_STAGE> --high-entropy --scan-processes --yara-ruleset full --yara-release 20261122 --sftp <SERVER> --sftp-port <PORT> --sftp-user <TEMP_USER> --sftp-host-key <PIN> --sftp-staging-dir <METADATA>` |
+| SFTP: RAM + pagefile + VSS | `--memory --dumpit <TOOLKIT> --create-vss-snapshot --memory-staging-dir <RAM_STAGE> --sftp <SERVER> --sftp-port <PORT> --sftp-user <TEMP_USER> --sftp-host-key <PIN> --sftp-staging-dir <METADATA>` |
+| SFTP: RAM + pagefile + VSS + entropy + YARA Full | `--memory --dumpit <TOOLKIT> --create-vss-snapshot --memory-staging-dir <RAM_STAGE> --high-entropy --scan-processes --yara-ruleset full --yara-release 20261122 --sftp <SERVER> --sftp-port <PORT> --sftp-user <TEMP_USER> --sftp-host-key <PIN> --sftp-staging-dir <METADATA>` |
 
 Supply temporary SFTP passwords through the hidden prompt or `--sftp-password-stdin` from a secret manager, never in arguments/environment or logged files. The benchmark feeds the one-time password over an existing private SSH stdin channel. The receiver is restricted to the source VM address; credentials and keys are regenerated per case and revoked before verification.
 

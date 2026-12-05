@@ -26,7 +26,7 @@ Keep original streams and manifests for parsers such as Juntei.
 
 ## Consider snapshots separately
 
-`--vss` reads selected evidence from owned crash-consistent snapshots. It can
+`--create-vss-snapshot` reads selected evidence from owned crash-consistent snapshots. It can
 reduce live-file inconsistencies, but it does not coordinate application writers
 or acquire every older restore point. Follow [VSS acquisition](../vss.md) and
 review actual results rather than assuming an atomic machine image.

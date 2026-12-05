@@ -1,6 +1,6 @@
 # Collection wizard
 
-A collection needs an output: `-o DIR`, or `--vhdx`, `--e01`, `--sftp` or `--s3`.
+A collection needs an output: `-o DIR`, or `--zip`, `--vhdx`, `--e01`, `--sftp` or `--s3`.
 Once an output is given, `collect` runs the wizard. It asks which evidence and
 optional features to use, shows estimated logical transfer sizes, and confirms
 before snapshots, entropy analysis, process scanning or evidence output.
@@ -39,9 +39,9 @@ answers are reprompted. `--quiet` and `--sftp-password-stdin` need `--no-wizard`
 | SHA-256 and destination readback | Local copies are checked by the collector. Remote readback uses the SFTP receiver or `verify-s3` on the analyst workstation. |
 | Full-drive PE entropy discovery | Off. Enable with `-e` or `--high-entropy`. |
 | Live process-memory YARA | Off. Enable with `-p` or `--scan-processes`. Defaults to two workers and the bundled ruleset, or Core for the standard binary. |
-| New VSS snapshot | Off. Enable with `--vss`. |
-| Existing VSS snapshots | Off. Use `--vss-existing newest` for the newest snapshot per selected volume, or `--vss-existing all` for all of them. |
-| Destination | Defaults to directory output. Windows also offers VHDX/E01. Select SFTP or S3 with explicit connection options. |
+| New VSS snapshot | Off. Enable with `--create-vss-snapshot`. |
+| Existing VSS snapshots | Off. Use `--vss-snapshots newest` for the newest snapshot per selected volume, or `--vss-snapshots all` for all of them. |
+| Destination | Defaults to directory output. Windows also offers ZIP, VHDX and E01. Select SFTP or S3 with explicit connection options. |
 | Acquisition workers | Available logical CPUs, capped at four; `-T` accepts 1–128 |
 | Full partition imaging | Off; a separate guided mode using `forensic-copy` |
 | New physical RAM capture | Off; `--memory` requires a separately supplied DumpIt toolkit |
@@ -54,9 +54,9 @@ Each disk family has its own wizard choice and estimate. With an explicit `--art
 `--no-swapfile` also disables the RAM-phase swapfile copy. Active pagefiles are captured alongside RAM with `-m`; `--no-memory-pagefile` (alias `--no-pagefile`) skips them.
 See [hibernation acquisition](hibernation-acquisition.md) for VSS exclusions.
 
-Explicit feature flags become the wizard's initial answers. `--vhdx`, `--e01`,
+Explicit feature flags become the wizard's initial answers. `--zip`, `--vhdx`, `--e01`,
 `--sftp` and `--s3` fix the output mode. With directory output on Windows,
-the wizard can offer VHDX and E01.
+the wizard can offer VHDX, E01 or ZIP.
 An explicit `-T` value is the initial worker count and can be adjusted. Offline
 sources do not offer live inventory, VSS or process-memory YARA. VSS and YARA
 are also disabled in the wizard when the binary cannot support the native host
@@ -123,7 +123,7 @@ standalone defaults. Use standalone `scan-processes` for additional tuning or
 selected PIDs.
 
 Results are stored under the collection's `YaraScan/` directory, including
-inside VHDX/E01. Its files are included in the outer integrity seal. Success,
+inside VHDX/E01 or a ZIP archive. Its files are included in the outer integrity seal. Success,
 partial coverage and failure are tracked in `Summary.json` as
 `ProcessScanStatus`; partial/failed scans make the overall collection partial.
 Fatal scan setup/compilation errors retain a sealed `YaraScan/Failure.json`
@@ -148,4 +148,4 @@ capacity, asks for one source and optional VSS, then confirms. The existing
 directory and enforces its physical-disk/external-destination/free-space rules.
 It does not format the external destination or overwrite a source disk.
 Imaging is not offered for offline directories or an explicitly selected
-VHDX/E01 artifact-output mode. Standalone `forensic-copy` remains available.
+ZIP, VHDX or E01 artifact-output mode. Standalone `forensic-copy` remains available.

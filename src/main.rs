@@ -96,26 +96,26 @@ enum Command {
 }
 
 // clap treats a required option as satisfied when it conflicts with an option that is present,
-// so an option that requires --vhdx, --e01, --s3, --sftp, --vss or --scan-processes would be
+// so an option that requires --vhdx, --e01, --s3, --sftp, --create-vss-snapshot or --scan-processes would be
 // accepted and then ignored next to one of that option's alternatives (`-o DIR --vhdx-size-gib
 // 4`). Each group gives those options their parent's conflicts so that such a line fails.
 #[derive(Args, Clone)]
 #[command(
     group(clap::ArgGroup::new("vhdx_options").multiple(true)
         .args(["vhdx_size_gib"])
-        .conflicts_with_all(["output", "e01", "sftp", "s3"])),
+        .conflicts_with_all(["output", "e01", "sftp", "s3", "zip"])),
     group(clap::ArgGroup::new("e01_options").multiple(true)
         .args(["e01_size_gib"])
-        .conflicts_with_all(["output", "vhdx", "sftp", "s3"])),
+        .conflicts_with_all(["output", "vhdx", "sftp", "s3", "zip"])),
     group(clap::ArgGroup::new("s3_options").multiple(true)
         .args(["s3_direct", "s3_recovery_dir", "s3_hybrid_dir", "s3_region", "s3_endpoint",
             "s3_staging_dir", "s3_part_mib"])
-        .conflicts_with_all(["output", "e01", "vhdx", "sftp"])),
+        .conflicts_with_all(["output", "e01", "vhdx", "sftp", "zip"])),
     group(clap::ArgGroup::new("sftp_options").multiple(true)
         .args(["sftp_user", "sftp_host_key", "sftp_port", "sftp_directory",
             "sftp_password_stdin", "sftp_staging_dir", "sftp_timeout", "sftp_retries",
             "sftp_no_compression"])
-        .conflicts_with_all(["output", "vhdx", "e01", "s3"])),
+        .conflicts_with_all(["output", "vhdx", "e01", "s3", "zip"])),
     group(clap::ArgGroup::new("vss_options").multiple(true)
         .args(["vss_timeout"])
         .conflicts_with("sources")),
@@ -171,12 +171,15 @@ struct CollectionArgs {
     )]
     artifacts: Vec<String>,
 
-    /// Output parent directory (required unless --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
-    #[arg(help_heading = "Local Output", short, long, value_name = "DIR", required_unless_present_any = ["vhdx", "e01", "sftp", "s3"])]
+    /// Output parent directory (required unless --zip, --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
+    #[arg(help_heading = "Local Output", short, long, value_name = "DIR", required_unless_present_any = ["zip", "vhdx", "e01", "sftp", "s3"])]
     output: Option<PathBuf>,
     /// Keep this much destination space free (MiB)
     #[arg(help_heading = "Local Output", long, default_value_t = 2048)]
     reserve_mib: u64,
+    /// Save a verified ZIP archive (directory or filename; default: Kumade-Results beside the executable)
+    #[arg(help_heading = "Local Output", long, value_name = "FILE_OR_DIR", conflicts_with_all = ["output", "vhdx", "e01", "sftp", "s3"])]
+    zip: Option<Option<PathBuf>>,
     /// Save to an NTFS VHDX; a directory (or no value: Kumade-Results beside the executable) names it by hostname and UTC start time
     #[arg(
         help_heading = "Local Output",
@@ -259,18 +262,18 @@ struct CollectionArgs {
     #[arg(help_heading = "Live Response", long,default_value_t=90,value_parser=clap::value_parser!(u64).range(1..=3600))]
     live_info_timeout: u64,
 
-    /// Take a VSS snapshot and read from that to reduce risk of corrupted data
+    /// Create a temporary VSS snapshot and collect from it
     #[arg(
         help_heading = "Volume Shadow Copies",
         long,
         conflicts_with = "sources"
     )]
-    vss: bool,
-    /// Also collect existing snapshots: all, newest, newest N per volume, or a GUID
+    create_vss_snapshot: bool,
+    /// Also collect from existing VSS snapshots. Omit SELECTION for all, or specify newest, a count per volume, or a GUID
     #[arg(help_heading = "Volume Shadow Copies", long, num_args = 0..=1, default_missing_value = "all", value_name = "SELECTION", conflicts_with = "sources")]
-    vss_existing: Option<kumade::vss_history::Selection>,
+    vss_snapshots: Option<kumade::vss_history::Selection>,
     /// VSS snapshot creation deadline in seconds
-    #[arg(help_heading = "Volume Shadow Copies", long, value_name = "SECONDS", requires = "vss", value_parser = clap::value_parser!(u64).range(1..=3600))]
+    #[arg(help_heading = "Volume Shadow Copies", long, value_name = "SECONDS", requires = "create_vss_snapshot", value_parser = clap::value_parser!(u64).range(1..=3600))]
     vss_timeout: Option<u64>,
 
     /// Scan live process memory after hot disk artifacts (default: off)
@@ -333,11 +336,11 @@ struct ForensicCopyArgs {
     #[arg(help_heading = "Output", long, default_value_t = 2048)]
     reserve_mib: u64,
 
-    /// Take a VSS snapshot and read from that to reduce risk of corrupted data
+    /// Create a temporary VSS snapshot and image the partition from it
     #[arg(help_heading = "Volume Shadow Copies", long)]
-    vss: bool,
+    create_vss_snapshot: bool,
     /// VSS snapshot creation deadline in seconds
-    #[arg(help_heading = "Volume Shadow Copies", long, requires = "vss", value_parser = clap::value_parser!(u64).range(1..=3600))]
+    #[arg(help_heading = "Volume Shadow Copies", long, requires = "create_vss_snapshot", value_parser = clap::value_parser!(u64).range(1..=3600))]
     vss_timeout: Option<u64>,
 }
 
@@ -410,6 +413,17 @@ fn rules(path: Option<&Path>) -> Result<Rules> {
 }
 
 impl CollectionArgs {
+    fn archive_extension(&self) -> Option<&'static str> {
+        if self.zip.is_some() {
+            Some("zip")
+        } else if self.vhdx.is_some() {
+            Some("vhdx")
+        } else if self.e01.is_some() {
+            Some("E01")
+        } else {
+            None
+        }
+    }
     fn remote(&self) -> bool {
         self.sftp.sftp.is_some() || self.s3.s3.is_some()
     }
@@ -534,7 +548,7 @@ fn run() -> Result<u8> {
                 output: args.output,
                 reserve_mib: args.reserve_mib,
                 quiet: args.quiet,
-                vss: args.vss,
+                vss: args.create_vss_snapshot,
                 vss_timeout: args.vss_timeout.unwrap_or(120),
             })?;
             return Ok(0);
@@ -640,10 +654,10 @@ fn run() -> Result<u8> {
         "Remote uploads are a collect destination; collect-test uses -o DIR"
     );
     ensure!(
-        !plan_only || !options.vss,
-        "collect-test does not create VSS snapshots; use collect --vss"
+        !plan_only || !options.create_vss_snapshot,
+        "collect-test does not create VSS snapshots; use collect --create-vss-snapshot"
     );
-    if options.vss || options.vss_existing.is_some() {
+    if options.create_vss_snapshot || options.vss_snapshots.is_some() {
         kumade::vss::check_host()?;
     }
     ensure!(
@@ -651,7 +665,7 @@ fn run() -> Result<u8> {
         "--volume requires Windows live acquisition"
     );
     ensure!(
-        !plan_only || (options.vhdx.is_none() && options.e01.is_none()),
+        !plan_only || options.archive_extension().is_none(),
         "collect-test does not create containers; use -o DIR for a plan"
     );
     ensure!(
@@ -691,6 +705,7 @@ fn run() -> Result<u8> {
             .vhdx
             .clone()
             .or_else(|| options.e01.clone())
+            .or_else(|| options.zip.clone())
             .unwrap_or_else(|| options.output.clone())
             .unwrap_or_else(default_results_dir)
     };
@@ -699,7 +714,7 @@ fn run() -> Result<u8> {
     kumade::vss::select_sources(&mut discovered, &options.volumes)?;
     // Fix the historical selection before creating any new snapshot set. Existing
     // snapshots are read-only sources; no cleanup session ever takes their IDs.
-    let mut history = if let Some(selection) = &options.vss_existing {
+    let mut history = if let Some(selection) = &options.vss_snapshots {
         let result = kumade::vss_history::prepare(&discovered.sources, selection)?;
         if !options.quiet {
             ui::field("Existing VSS snapshots", result.sources.len());
@@ -805,7 +820,7 @@ fn run() -> Result<u8> {
             restrict_artifacts: !options.artifacts.is_empty(),
             excluded_artifacts: excluded_artifacts.clone(),
             live_info: !options.no_live_info,
-            vss: options.vss,
+            vss: options.create_vss_snapshot,
             entropy: options.entropy.high_entropy,
             yara: options.scan_processes,
             local_yara: options.yara_rules.is_some(),
@@ -820,6 +835,8 @@ fn run() -> Result<u8> {
                 kumade::wizard::Output::S3
             } else if options.sftp.sftp.is_some() {
                 kumade::wizard::Output::Sftp
+            } else if options.zip.is_some() {
+                kumade::wizard::Output::Zip
             } else if options.e01.is_some() {
                 kumade::wizard::Output::E01
             } else if options.vhdx.is_some() {
@@ -827,7 +844,7 @@ fn run() -> Result<u8> {
             } else {
                 kumade::wizard::Output::Directory
             },
-            output_explicit: options.remote() || options.e01.is_some() || options.vhdx.is_some(),
+            output_explicit: options.remote() || options.archive_extension().is_some(),
             threads: options.threads,
             image_source: None,
         };
@@ -870,16 +887,20 @@ fn run() -> Result<u8> {
         options.memory = choices.memory;
         selected = choices.artifacts;
         options.no_live_info = !choices.live_info;
-        options.vss = choices.vss;
+        options.create_vss_snapshot = choices.vss;
         options.entropy.high_entropy = choices.entropy;
         options.scan_processes = choices.yara;
         options.yara_ruleset = Some(choices.yara_ruleset);
         options.threads = choices.threads;
-        if !options.remote() && options.e01.is_none() && options.vhdx.is_none() {
+        if !options.remote() && options.archive_extension().is_none() {
             match choices.output {
                 kumade::wizard::Output::Directory
                 | kumade::wizard::Output::Sftp
                 | kumade::wizard::Output::S3 => {}
+                kumade::wizard::Output::Zip => {
+                    options.output = None;
+                    options.zip = Some(Some(destination.clone()));
+                }
                 kumade::wizard::Output::Vhdx => {
                     options.output = None;
                     options.vhdx = Some(Some(destination.clone()));
@@ -991,15 +1012,11 @@ fn run() -> Result<u8> {
         .first()
         .map(|s| s.computer.as_str())
         .unwrap_or("UnknownComputer");
-    let early_output = if options.vhdx.is_some() || options.e01.is_some() {
+    let early_output = if let Some(extension) = options.archive_extension() {
         paths::image_destination(
             &destination,
             &paths::run_name(computer, &started_utc)?,
-            if options.vhdx.is_some() {
-                "vhdx"
-            } else {
-                "E01"
-            },
+            extension,
         )?
     } else {
         destination.clone()
@@ -1010,7 +1027,7 @@ fn run() -> Result<u8> {
         early_output.clone()
     } else if let Some(parent) = &options.memory_options.memory_staging_dir {
         paths::resolve_future(parent)?
-    } else if options.vhdx.is_some() || options.e01.is_some() {
+    } else if options.archive_extension().is_some() {
         early_output
             .parent()
             .context("Image output has no parent")?
@@ -1029,6 +1046,9 @@ fn run() -> Result<u8> {
                     && !source.root.starts_with(&early_output)),
             "Source and output directory trees must not overlap"
         );
+    }
+    if options.zip.is_some() {
+        kumade::zip_output::check_destination(&early_output)?;
     }
     let early = if plan_only {
         None
@@ -1053,10 +1073,10 @@ fn run() -> Result<u8> {
         target.upload_early(capture)?;
     }
     // Revalidate choices before creating a snapshot or output container.
-    if options.vss {
+    if options.create_vss_snapshot {
         kumade::vss::check_host()?;
     }
-    let mut snapshots = if options.vss {
+    let mut snapshots = if options.create_vss_snapshot {
         if !options.quiet {
             ui::status("Creating crash-consistent VSS snapshots…");
         }
@@ -1069,23 +1089,7 @@ fn run() -> Result<u8> {
     };
     discovered.sources.extend(history.sources);
     let sources = discovered.sources;
-    let output = if options.vhdx.is_some() || options.e01.is_some() {
-        let computer = sources
-            .first()
-            .map(|s| s.computer.as_str())
-            .unwrap_or("UnknownComputer");
-        paths::image_destination(
-            &destination,
-            &paths::run_name(computer, &started_utc)?,
-            if options.vhdx.is_some() {
-                "vhdx"
-            } else {
-                "E01"
-            },
-        )?
-    } else {
-        destination
-    };
+    let output = early_output;
     for source in &sources {
         ensure!(
             source.live || (!output.starts_with(&source.root) && !source.root.starts_with(&output)),
@@ -1135,8 +1139,12 @@ fn run() -> Result<u8> {
         )?;
     }
     #[cfg(windows)]
-    if options.remote() || options.vhdx.is_some() || options.e01.is_some() {
-        kumade::metadata::enable_privileges()?;
+    if options.remote() || options.archive_extension().is_some() {
+        if options.zip.is_some() {
+            kumade::metadata::enable_inventory_privileges()?;
+        } else {
+            kumade::metadata::enable_privileges()?;
+        }
         kumade::metadata::augment_streams(&mut plan)?;
     }
     if !options.quiet {
@@ -1209,7 +1217,9 @@ fn run() -> Result<u8> {
             .then(|| options.entropy.settings()),
     };
     let mut remote_root = None;
-    let result = if options.e01.is_some() {
+    let result = if options.zip.is_some() {
+        kumade::zip_output::collect(&plan, &output, &collect_options)
+    } else if options.e01.is_some() {
         e01::collect(&plan, &output, options.e01_size_gib, &collect_options)
     } else if options.vhdx.is_some() {
         vhdx::collect(&plan, &output, options.vhdx_size_gib, &collect_options)
@@ -1237,7 +1247,7 @@ fn run() -> Result<u8> {
             anyhow::bail!("Acquisition failed: {error:#}; VSS cleanup also failed: {cleanup:#}")
         }
     };
-    if options.vss && !options.quiet {
+    if options.create_vss_snapshot && !options.quiet {
         ui::field("VSS cleanup", "Owned snapshot set released");
     }
     if let Some(phases) = phases.take() {
@@ -1306,11 +1316,75 @@ mod tests {
     /// the line already names a destination, so each case still tests its own condition.
     fn parse_args<'a>(args: impl IntoIterator<Item = &'a str>) -> Result<Cli, clap::Error> {
         let mut args: Vec<&str> = args.into_iter().collect();
-        let destinations = ["-o", "--output", "--vhdx", "--e01", "--sftp", "--s3"];
+        let destinations = [
+            "-o", "--output", "--zip", "--vhdx", "--e01", "--sftp", "--s3",
+        ];
         if !args.iter().any(|a| destinations.contains(a)) {
             args.extend(["-o", "results"]);
         }
         Cli::try_parse_from(args)
+    }
+
+    #[test]
+    fn vss_snapshot_flags_select_creation_and_history_independently() {
+        use kumade::vss_history::Selection;
+
+        let bare = parse_args(["kumade", "--vss-snapshots"]).unwrap().options;
+        assert_eq!(bare.vss_snapshots, Some(Selection::All));
+        assert!(!bare.create_vss_snapshot);
+
+        let cli = parse_args([
+            "kumade",
+            "collect",
+            "--create-vss-snapshot",
+            "--vss-snapshots",
+            "3",
+            "--vss-timeout",
+            "30",
+        ])
+        .unwrap();
+        let Some(Command::Collect(options)) = cli.command else {
+            panic!("expected collect")
+        };
+        assert!(options.create_vss_snapshot);
+        assert_eq!(options.vss_snapshots, Some(Selection::Newest(3)));
+        assert_eq!(options.vss_timeout, Some(30));
+
+        let cli = parse_args([
+            "kumade",
+            "forensic-copy",
+            "-s",
+            "C:",
+            "--create-vss-snapshot",
+            "--vss-timeout",
+            "30",
+        ])
+        .unwrap();
+        let Some(Command::ForensicCopy(options)) = cli.command else {
+            panic!("expected forensic-copy")
+        };
+        assert!(options.create_vss_snapshot);
+        assert_eq!(options.vss_timeout, Some(30));
+    }
+
+    #[test]
+    fn former_vss_flags_are_unknown_arguments() {
+        for command in [
+            None,
+            Some("collect"),
+            Some("collect-test"),
+            Some("forensic-copy"),
+        ] {
+            for flag in ["--vss", "--vss-existing"] {
+                let args = ["kumade"].into_iter().chain(command).chain([flag]);
+                let error = parse_args(args).err().expect("former spelling accepted");
+                assert_eq!(
+                    error.kind(),
+                    clap::error::ErrorKind::UnknownArgument,
+                    "{error}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -1352,7 +1426,7 @@ mod tests {
                 .map(str::to_owned)
                 .collect()
         };
-        let outputs = ["output", "vhdx", "e01", "s3", "sftp"];
+        let outputs = ["output", "zip", "vhdx", "e01", "s3", "sftp"];
         let select = |id: &str| -> Vec<String> {
             let mut tokens: Vec<String> = match id {
                 "output" => vec!["-o".into(), "results".into()],
@@ -1401,7 +1475,7 @@ mod tests {
             }
         }
         // vhdx/e01 sizes, 7 S3 and 9 SFTP options against the other outputs, VSS and YARA against -d
-        assert_eq!(checked, 2 * 4 + 7 * 4 + 9 * 4 + 1 + 3);
+        assert_eq!(checked, (2 + 7 + 9) * (outputs.len() - 1) + 1 + 3);
     }
 
     #[test]
@@ -1427,6 +1501,7 @@ mod tests {
             vec!["kumade", "collect", "-o", "results"],
             vec!["kumade", "-o", "results"],
             vec!["kumade", "collect", "--vhdx"],
+            vec!["kumade", "collect", "--zip"],
             vec!["kumade", "collect", "--e01", "out"],
             vec!["kumade", "collect", "--sftp", "host"],
             vec![
@@ -1465,8 +1540,8 @@ mod tests {
             "--memory",
             "--paging",
             "--hibernation",
-            "--vss",
-            "--vss-existing",
+            "--create-vss-snapshot",
+            "--vss-snapshots",
             "newest",
             "-p",
             "-e",
@@ -1477,7 +1552,7 @@ mod tests {
         };
         assert!(options.no_wizard);
         assert!(options.memory && options.paging && options.hibernation);
-        assert!(options.vss && options.vss_existing.is_some());
+        assert!(options.create_vss_snapshot && options.vss_snapshots.is_some());
         assert!(options.scan_processes && options.entropy.high_entropy);
         assert!(!options.no_live_info);
     }

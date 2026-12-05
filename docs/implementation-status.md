@@ -11,7 +11,7 @@ verification. Splitting the stable modules into workspace crates remains possibl
 
 | Command | Current behavior |
 |---|---|
-| `collect` / collection options without a subcommand | Acquire selected artifacts in a directory, VHDX or E01, or deliver them over SFTP or S3 |
+| `collect` / collection options without a subcommand | Acquire selected artifacts in a directory, ZIP, VHDX or E01, or deliver them over SFTP or S3 |
 | No arguments | Display help without starting collection |
 | `check-support` | Describe compiled capabilities and unfinished providers |
 | `list-artifacts` | List embedded or explicitly supplied acquisition definitions |
@@ -46,12 +46,12 @@ segments. Conversion uses an owned temporary VHDX, read-only disk streaming,
 full media-hash verification and a receipt. See [E01 output](e01-output.md) for
 segment handling, temporary-space requirements and recovery limits.
 
-`collect --vss` and `forensic-copy --vss` can create owned, crash-consistent
+`collect --create-vss-snapshot` and `forensic-copy --create-vss-snapshot` can create owned, crash-consistent
 snapshots on native elevated Windows. Artifact collection supports repeated
 `--volume` selection. Both normal reads and raw NTFS fallback use the snapshot;
 unsupported volumes and snapshot-omitted paging files are explicit partial results,
 never a live fallback. Snapshot provenance is retained and only this requester’s
-set is cleaned up. Use `list-vss` to enumerate existing copies and `collect --vss-existing` to select
+set is cleaned up. Use `list-vss` to enumerate existing copies and `collect --vss-snapshots` to select
 them. See [historical snapshots](vss-existing.md) and [new VSS acquisition](vss.md).
 
 ## Integrity and failure behavior
@@ -96,7 +96,7 @@ No live company system or private company evidence is used in platform CI.
    validation. External DumpIt and paired active-pagefile acquisition are implemented;
    there is no automatic untrusted helper download.
 3. Broader historical VSS/provider qualification and application-writer coordination.
-   Existing copies are listed by `list-vss` and collected with `--vss-existing`.
+   Existing copies are listed by `list-vss` and collected with `--vss-snapshots`.
 4. Structural validation using existing Yamato parsers without altering originals.
 5. Disk-backed planning, device-aware concurrency and resuming interrupted local acquisitions.
 6. Portable definition import, streaming archives and additional cloud destinations.

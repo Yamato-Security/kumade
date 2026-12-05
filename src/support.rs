@@ -142,7 +142,7 @@ pub fn print() {
     );
     checks.vss.show(
         "VSS acquisition",
-        "--vss (crash-consistent snapshots without application writers)",
+        "--create-vss-snapshot (crash-consistent snapshots without application writers)",
     );
     checks.transport.show(
         "Remote transport",

@@ -128,13 +128,16 @@ fn collection_help_keeps_provider_options_with_their_acquisition_method() {
                 "Artifact Selection",
                 &["--catalog", "--artifact", "--paging", "--hibernation"],
             ),
-            ("Local Output", &["--output", "--vhdx", "--e01"]),
+            ("Local Output", &["--output", "--zip", "--vhdx", "--e01"]),
             (
                 "RAM Acquisition",
                 &["--memory", "--dumpit", "--no-memory-swapfile"],
             ),
             ("Live Response", &["--no-live-info", "--live-info-format"]),
-            ("Volume Shadow Copies", &["--vss", "--vss-existing"]),
+            (
+                "Volume Shadow Copies",
+                &["--create-vss-snapshot", "--vss-snapshots"],
+            ),
             (
                 "YARA Process Scanning",
                 &["--scan-processes", "--yara-rules"],
@@ -736,10 +739,10 @@ fn vss_flags_reject_offline_plans_and_invalid_timeouts_without_writing() {
     let temp = tempfile::tempdir().unwrap();
     let output = temp.path().join("no-output");
     for extra in [
-        vec!["collect-test", "--vss"],
-        vec!["collect", "--vss", "-d", "offline"],
+        vec!["collect-test", "--create-vss-snapshot"],
+        vec!["collect", "--create-vss-snapshot", "-d", "offline"],
         vec!["collect", "--vss-timeout", "30"],
-        vec!["collect", "--vss", "--vss-timeout", "0"],
+        vec!["collect", "--create-vss-snapshot", "--vss-timeout", "0"],
         vec!["collect", "--volume", "C:", "-d", "offline"],
     ] {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_kumade"));
@@ -750,10 +753,14 @@ fn vss_flags_reject_offline_plans_and_invalid_timeouts_without_writing() {
     }
     let help = run(&["collect", "--help"]);
     let text = String::from_utf8(help.stdout).unwrap();
-    assert!(text.contains("--vss"));
+    assert!(text.contains("--create-vss-snapshot"));
     assert!(text.contains("--volume"));
     let help = run(&["forensic-copy", "--help"]);
-    assert!(String::from_utf8(help.stdout).unwrap().contains("--vss"));
+    assert!(
+        String::from_utf8(help.stdout)
+            .unwrap()
+            .contains("--create-vss-snapshot")
+    );
 }
 
 #[test]

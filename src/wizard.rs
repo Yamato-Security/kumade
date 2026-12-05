@@ -28,6 +28,7 @@ pub enum Output {
     Directory,
     Sftp,
     S3,
+    Zip,
     Vhdx,
     E01,
 }
@@ -470,6 +471,8 @@ pub fn run<R: BufRead, W: Write>(
             false,
         )? {
             Output::E01
+        } else if prompt.yes("ZIP archive output (Deflate with SHA-256 readback)", false)? {
+            Output::Zip
         } else {
             Output::Directory
         };

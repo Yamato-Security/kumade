@@ -39,8 +39,9 @@ Artifact Selection:
       --no-minidumps       Exclude Windows/Minidump files from disk collection
 
 Local Output:
-  -o, --output <DIR>               Output parent directory (required unless --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
+  -o, --output <DIR>               Output parent directory (required unless --zip, --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
       --reserve-mib <RESERVE_MIB>  Keep this much destination space free (MiB) [default: 2048]
+      --zip [<FILE_OR_DIR>]        Save a verified ZIP archive (directory or filename; default: Kumade-Results beside the executable)
       --vhdx [<FILE_OR_DIR>]       Save to an NTFS VHDX; a directory (or no value: Kumade-Results beside the executable) names it by hostname and UTC start time
       --vhdx-size-gib <GIB>        Virtual capacity in GiB (default: automatic, dynamically allocated)
       --e01 [<FILE_OR_DIR>]        Save to compressed E01 segments; a directory (or no value: Kumade-Results beside the executable) names them by hostname and UTC start time
@@ -62,9 +63,9 @@ Live Response:
       --live-info-timeout <LIVE_INFO_TIMEOUT>  Per-provider live-response deadline in seconds [default: 90]
 
 Volume Shadow Copies:
-      --vss                         Take a VSS snapshot and read from that to reduce risk of corrupted data
-      --vss-existing [<SELECTION>]  Also collect existing snapshots: all, newest, newest N per volume, or a GUID
-      --vss-timeout <SECONDS>       VSS snapshot creation deadline in seconds
+      --create-vss-snapshot          Create a temporary VSS snapshot and collect from it
+      --vss-snapshots [<SELECTION>]  Also collect from existing VSS snapshots. Omit SELECTION for all, or specify newest, a count per volume, or a GUID
+      --vss-timeout <SECONDS>        VSS snapshot creation deadline in seconds
 
 YARA Process Scanning:
   -p, --scan-processes               Scan live process memory after hot disk artifacts (default: off)

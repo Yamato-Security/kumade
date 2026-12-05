@@ -31,15 +31,16 @@ The wizard also offers memory acquisition and partition imaging on supported sys
 
 ```powershell
 .\kumade.exe collect -o E:\Evidence
-.\kumade.exe collect --no-wizard --volume C: --vss --vhdx E:\Evidence
+.\kumade.exe collect -w --zip E:\Evidence
+.\kumade.exe collect --no-wizard --volume C: --create-vss-snapshot --vhdx E:\Evidence
 .\kumade.exe collect -w --volume C: --hibernation -o E:\Evidence
 ```
 
 `-w` (`--no-wizard`) skips the questions and uses your explicit flags alongside the defaults.
 Default disk collection includes the swapfile, hibernation file, existing crash dump and minidumps. The [wizard defaults](../collection-wizard.md#defaults) list the independent switches.
 Use `-m` to acquire live RAM, active pagefiles and the system swapfile together. The two companions have independent opt-outs: `--no-memory-pagefile` and `--no-memory-swapfile`.
-Use `--vss` for a new snapshot, `--vss-existing` for historical snapshots,
-`-p` or `--scan-processes` for YARA, and `-e` or `--high-entropy` for PE entropy scanning. Directory (`-o`), VHDX, E01, SFTP and S3 are
+Use `--create-vss-snapshot` for a new snapshot, `--vss-snapshots` for historical snapshots,
+`-p` or `--scan-processes` for YARA, and `-e` or `--high-entropy` for PE entropy scanning. Directory (`-o`), [ZIP](../output/zip.md), VHDX, E01, SFTP and S3 are
 alternative outputs, and one of them is required. With an output, `collect` runs the wizard
 unless `--no-wizard` is given. Read [the wizard](../collection-wizard.md),
 [collection guide](../collection/index.md), [RAM](../memory-acquisition.md),
@@ -56,7 +57,7 @@ Use a destination on a different external physical disk.
 
 ```powershell
 .\kumade.exe forensic-copy -s C: -o E:\Evidence
-.\kumade.exe forensic-copy -s C: --vss -o E:\Evidence
+.\kumade.exe forensic-copy -s C: --create-vss-snapshot -o E:\Evidence
 ```
 
 The command enforces source/destination separation, reserve checks and readback

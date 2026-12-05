@@ -990,3 +990,298 @@ fn raw_candidate_sizes_come_from_the_raw_provider_before_the_container_exists() 
         p.unknown_sizes
     );
 }
+
+#[test]
+fn zip_round_trip_preserves_paths_hashes_and_seal_without_overwriting() {
+    let (temp, s) = fixture();
+    let path = s.root.join("Windows/Prefetch/日本語.pf");
+    fs::write(&path, []).unwrap();
+    let p = plan(s);
+    let parent = temp.path().join("archives");
+    let name = paths::run_name("HOST01", &p.created_utc).unwrap();
+    let output = paths::image_destination(&parent, &name, "zip").unwrap();
+    let summary = kumade::zip_output::collect(&p, &output, &options()).unwrap();
+    assert_eq!(summary.collected, 3);
+    assert_eq!(fs::read_dir(&parent).unwrap().count(), 1);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(output.metadata().unwrap().permissions().mode() & 0o077, 0);
+    }
+    let original = collect::hash_file(&output).unwrap();
+    assert!(kumade::zip_output::collect(&p, &output, &options()).is_err());
+    assert_eq!(original, collect::hash_file(&output).unwrap());
+    let restored = temp.path().join("restored");
+    #[cfg(windows)]
+    {
+        // Started from PowerShell 7 (as in CI), Windows PowerShell inherits a
+        // PSModulePath that finds PowerShell 7's Archive module first. Its
+        // Expand-Archive calls a .NET Core-only overload, so load the built-in one.
+        let result = std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command",
+                "$ErrorActionPreference='Stop'; Import-Module \"$PSHOME\\Modules\\Microsoft.PowerShell.Archive\"; Expand-Archive -LiteralPath $env:KUMADE_ZIP_FIXTURE -DestinationPath $env:KUMADE_ZIP_RESTORED"])
+            .env_remove("PSModulePath")
+            .env("KUMADE_ZIP_FIXTURE", &output)
+            .env("KUMADE_ZIP_RESTORED", &restored)
+            .output().unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+    }
+    #[cfg(not(windows))]
+    zip::ZipArchive::new(File::open(&output).unwrap())
+        .unwrap()
+        .extract(&restored)
+        .unwrap();
+    let root = restored.join(&name);
+    assert_eq!(verify::verify(&root).unwrap().0, 3);
+    let rows = read_records(&root);
+    assert!(rows.iter().all(|r| r.verified && r.modified_utc.is_some()));
+    assert_eq!(
+        fs::read(root.join("C/Windows/Prefetch/日本語.pf")).unwrap(),
+        b""
+    );
+    let pf = root.join("C/Windows/Prefetch/PROGRAM.EXE.pf");
+    assert_eq!(fs::read(&pf).unwrap(), b"synthetic prefetch input");
+    fs::write(pf, b"altered").unwrap();
+    assert!(verify::verify(&root).is_err());
+}
+
+#[test]
+fn zip_recovers_raw_mft_and_named_stream_and_reports_missing_source() {
+    let (temp, mut s) = fixture();
+    s.raw_device = Some(ntfs_image());
+    let mut p = discovery::build_plan(
+        vec![s.clone()],
+        &rules(),
+        &["windows.ntfs.mft".into()],
+        false,
+    )
+    .unwrap();
+    let mut stream = p.files[0].clone();
+    stream.relative_path = "$Secure".into();
+    stream.source_path = s.root.join("$Secure");
+    stream.stream = Some("$SDS".into());
+    stream.id = "tested-stream".into();
+    stream.before = None;
+    let mut missing = stream.clone();
+    missing.id = "missing-file".into();
+    missing.before = Some(Fingerprint::default());
+    missing.relative_path = "vanished".into();
+    missing.source_path = s.root.join("vanished");
+    p.files.extend([stream, missing]);
+    let output = temp.path().join("raw.zip");
+    let summary = kumade::zip_output::collect(&p, &output, &options()).unwrap();
+    assert_eq!((summary.collected, summary.failed), (2, 1));
+    assert_eq!(summary.completeness, "Partial");
+    let restored = temp.path().join("restored");
+    zip::ZipArchive::new(File::open(&output).unwrap())
+        .unwrap()
+        .extract(&restored)
+        .unwrap();
+    let root = restored.join(paths::run_name("HOST01", &p.created_utc).unwrap());
+    assert_eq!(verify::verify(&root).unwrap(), (2, false));
+    let mut expected = Vec::new();
+    RawVolume::open(&ntfs_image())
+        .unwrap()
+        .copy_file(Path::new("$Secure"), Some("$SDS"), &mut expected)
+        .unwrap();
+    assert_eq!(
+        expected,
+        fs::read(root.join("_KumadeStreams/C/$Secure/$SDS")).unwrap()
+    );
+    assert_eq!(&fs::read(root.join("C/$MFT")).unwrap()[..4], b"FILE");
+}
+
+#[cfg(windows)]
+fn lock_range(file: &File, offset: u64, len: u64) {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::{
+        Storage::FileSystem::{LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY, LockFileEx},
+        System::IO::OVERLAPPED,
+    };
+    // SAFETY: OVERLAPPED is plain data; zero is a valid initial state.
+    let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
+    overlapped.Anonymous.Anonymous.Offset = offset as u32;
+    overlapped.Anonymous.Anonymous.OffsetHigh = (offset >> 32) as u32;
+    // SAFETY: the handle is open for this call and overlapped outlives it.
+    let ok = unsafe {
+        LockFileEx(
+            file.as_raw_handle(),
+            LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
+            0,
+            len as u32,
+            (len >> 32) as u32,
+            &mut overlapped,
+        )
+    };
+    assert_ne!(ok, 0, "{}", std::io::Error::last_os_error());
+}
+
+#[test]
+#[cfg(any(windows, target_os = "linux"))]
+fn zip_keeps_the_bytes_of_a_failed_read_under_a_partial_name() {
+    let (temp, s) = fixture();
+    // Each source read fails after some bytes. On Windows another handle locks
+    // the second half of the file; /proc on Linux reports size 0 but returns data.
+    #[cfg(windows)]
+    let (p, id, data, _locker) = {
+        let path = s.root.join("Windows/Prefetch/LOCKED.EXE-0000DEAD.pf");
+        let data: Vec<u8> = (0..128 * 1024).map(|i| (i % 251) as u8).collect();
+        fs::write(&path, &data).unwrap();
+        let locker = File::options().read(true).write(true).open(&path).unwrap();
+        lock_range(&locker, 64 * 1024, 64 * 1024);
+        let p = plan(s);
+        let id = p
+            .files
+            .iter()
+            .find(|f| f.relative_path.ends_with("LOCKED.EXE-0000DEAD.pf"))
+            .unwrap()
+            .id
+            .clone();
+        (p, id, data, locker)
+    };
+    #[cfg(target_os = "linux")]
+    let (p, id, mut opens) = {
+        use std::os::fd::{AsRawFd, FromRawFd};
+        let mut p = plan(s.clone());
+        let mut proc_source = s;
+        proc_source.id = "D".into();
+        proc_source.root = "/proc".into();
+        let mut item = p.files[0].clone();
+        item.id = "short-read".into();
+        item.source_id = "D".into();
+        item.relative_path = fs::read_link("/proc/thread-self").unwrap().join("status");
+        item.source_path = proc_source.root.join(&item.relative_path);
+        let name = std::ffi::CString::new(item.source_path.to_str().unwrap()).unwrap();
+        // Observe opens of this test thread's proc file; the intervening close
+        // prevents Linux from coalescing a second open into the first event.
+        // SAFETY: inotify_init1 takes only valid flags and returns an owned fd.
+        let fd = unsafe { libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC) };
+        assert!(fd >= 0);
+        // SAFETY: this is the only owner of the successfully opened fd.
+        let opens = unsafe { File::from_raw_fd(fd) };
+        // SAFETY: both the inotify fd and the NUL-terminated path remain valid.
+        let watch = unsafe {
+            libc::inotify_add_watch(
+                opens.as_raw_fd(),
+                name.as_ptr(),
+                libc::IN_OPEN | libc::IN_CLOSE_NOWRITE,
+            )
+        };
+        assert!(watch >= 0);
+        item.before = None;
+        p.sources.push(proc_source);
+        p.files.push(item);
+        (p, "short-read".to_string(), opens)
+    };
+    let output = temp.path().join("case.zip");
+    let summary = kumade::zip_output::collect(&p, &output, &options()).unwrap();
+    assert_eq!(
+        (summary.failed, summary.completeness.as_str()),
+        (1, "Partial")
+    );
+    #[cfg(target_os = "linux")]
+    {
+        let mut events = [0u8; 128];
+        let n = opens.read(&mut events).unwrap();
+        assert_eq!(
+            n,
+            2 * std::mem::size_of::<libc::inotify_event>(),
+            "expected a single open/close pair on the failed source"
+        );
+    }
+    let restored = temp.path().join("restored");
+    zip::ZipArchive::new(File::open(&output).unwrap())
+        .unwrap()
+        .extract(&restored)
+        .unwrap();
+    let root = restored.join(paths::run_name("HOST01", &p.created_utc).unwrap());
+    verify::verify(&root).unwrap();
+    let row = read_records(&root)
+        .into_iter()
+        .find(|r| r.observation_id == id)
+        .unwrap();
+    assert_eq!(row.status, "Failed");
+    assert!(!row.verified);
+    assert!(row.reason.contains("retained the first"), "{}", row.reason);
+    let stored = row.relative_output_path.unwrap();
+    let artifact = stored
+        .strip_suffix(&format!(".{id}.partial"))
+        .expect("a failed read is stored under a .partial name");
+    assert!(!root.join(artifact).exists());
+    let bytes = fs::read(root.join(&stored)).unwrap();
+    assert!(!bytes.is_empty());
+    assert_eq!(bytes.len() as u64, row.bytes_read);
+    // Sequential extractors trust local headers. Check they also see only the
+    // partial name and the captured bytes, alongside the central-directory test.
+    let mut stream = std::io::BufReader::new(File::open(&output).unwrap());
+    let mut partial_members = 0;
+    let run = paths::run_name("HOST01", &p.created_utc).unwrap();
+    while let Some(mut member) = zip::read::read_zipfile_from_stream(&mut stream).unwrap() {
+        let name = member.name().unwrap();
+        assert_ne!(name, format!("{run}/{artifact}"));
+        if name == format!("{run}/{stored}") {
+            let mut prefix = Vec::new();
+            member.read_to_end(&mut prefix).unwrap();
+            assert_eq!(prefix, bytes);
+            partial_members += 1;
+        } else {
+            std::io::copy(&mut member, &mut std::io::sink()).unwrap();
+        }
+    }
+    assert_eq!(partial_members, 1);
+    #[cfg(windows)]
+    {
+        assert!(bytes.len() <= 64 * 1024);
+        assert_eq!(bytes, data[..bytes.len()]);
+    }
+}
+
+#[test]
+fn zip_never_publishes_an_archive_after_fatal_failure() {
+    let (temp, s) = fixture();
+    let output = temp.path().join("archives").join("case.zip");
+    let mut cfg = options();
+    cfg.reserve_bytes = u64::MAX;
+    let err = kumade::zip_output::collect(&plan(s), &output, &cfg).unwrap_err();
+    assert!(format!("{err:#}").contains("workspace retained"));
+    assert!(!output.exists());
+}
+
+#[test]
+fn zip_keeps_verifiable_partial_evidence_when_entropy_observed_another_version() {
+    let (temp, source) = fixture();
+    let mut p = plan(source);
+    p.files[0].expected_sha256 = Some(sha256(b"different source generation"));
+    let output = temp.path().join("case.zip");
+    let summary = kumade::zip_output::collect(&p, &output, &options()).unwrap();
+    assert_eq!(summary.partial, 1);
+    let restored = temp.path().join("restored");
+    zip::ZipArchive::new(File::open(&output).unwrap())
+        .unwrap()
+        .extract(&restored)
+        .unwrap();
+    let root = restored.join(paths::run_name("HOST01", &p.created_utc).unwrap());
+    assert_eq!(verify::verify(&root).unwrap(), (2, false));
+    let row = read_records(&root)
+        .into_iter()
+        .find(|r| r.status == "Partial")
+        .unwrap();
+    assert!(row.verified && row.reason.contains("entropy"));
+}
+
+#[cfg(unix)]
+#[test]
+fn zip_rejects_an_aliased_source_destination_before_creating_directories() {
+    let (temp, source) = fixture();
+    let alias = temp.path().join("alias");
+    std::os::unix::fs::symlink(&source.root, &alias).unwrap();
+    let out = alias.join("new-output");
+    let error =
+        kumade::zip_output::collect(&plan(source), &out.join("case.zip"), &options()).unwrap_err();
+    assert!(error.to_string().contains("overlap"));
+    assert!(!out.exists());
+}

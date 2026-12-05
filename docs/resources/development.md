@@ -1,5 +1,7 @@
 # Development
 
+[Read the contributor guide and sign the Yamato Security CLA](https://github.com/Yamato-Security/kumade/blob/main/CONTRIBUTING.md#how-to-sign).
+
 [Build from source](../getting-started/build.md) with the committed lockfile.
 Useful checks include:
 
@@ -7,7 +9,14 @@ Useful checks include:
 cargo fmt --all -- --check
 cargo test --locked --all-targets
 cargo clippy --locked --all-targets -- -D warnings
+cargo check --locked --target x86_64-pc-windows-gnu
 ```
+
+The last command checks the 64-bit Windows GNU target. Install that Rust target
+and its MinGW-w64 toolchain on the build host before running it. The test suite
+uses a redistributable synthetic NTFS image and generated fixtures. The
+[fixture provenance](https://github.com/Yamato-Security/kumade/blob/main/tests/fixtures/SOURCES.md)
+lists their sources and licenses.
 
 Native Windows/VSS/container tests have additional requirements; follow the
 repository's [CI](https://github.com/Yamato-Security/kumade/blob/main/.github/workflows/ci.yml)

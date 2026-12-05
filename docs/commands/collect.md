@@ -9,15 +9,16 @@ The wizard also offers memory acquisition and partition imaging on supported sys
 
 ```powershell
 .\kumade.exe collect -o E:\Evidence
-.\kumade.exe collect --no-wizard --volume C: --vss --vhdx E:\Evidence
+.\kumade.exe collect -w --zip E:\Evidence
+.\kumade.exe collect --no-wizard --volume C: --create-vss-snapshot --vhdx E:\Evidence
 .\kumade.exe collect -w --volume C: --hibernation -o E:\Evidence
 ```
 
 `-w` (`--no-wizard`) skips the questions and uses your explicit flags alongside the defaults.
 Default disk collection includes the swapfile, hibernation file, existing crash dump and minidumps. The [wizard defaults](../collection-wizard.md#defaults) list the independent switches.
 Use `-m` to acquire live RAM, active pagefiles and the system swapfile together. The two companions have independent opt-outs: `--no-memory-pagefile` and `--no-memory-swapfile`.
-Use `--vss` for a new snapshot, `--vss-existing` for historical snapshots,
-`-p` or `--scan-processes` for YARA, and `-e` or `--high-entropy` for PE entropy scanning. Directory (`-o`), VHDX, E01, SFTP and S3 are
+Use `--create-vss-snapshot` for a new snapshot, `--vss-snapshots` for historical snapshots,
+`-p` or `--scan-processes` for YARA, and `-e` or `--high-entropy` for PE entropy scanning. Directory (`-o`), [ZIP](../output/zip.md), VHDX, E01, SFTP and S3 are
 alternative outputs, and one of them is required. With an output, `collect` runs the wizard
 unless `--no-wizard` is given. Read [the wizard](../collection-wizard.md),
 [collection guide](../collection/index.md), [RAM](../memory-acquisition.md),
@@ -76,8 +77,9 @@ Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a differen
           --no-minidumps       Exclude Windows/Minidump files from disk collection
 
     Local Output:
-      -o, --output <DIR>               Output parent directory (required unless --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
+      -o, --output <DIR>               Output parent directory (required unless --zip, --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
           --reserve-mib <RESERVE_MIB>  Keep this much destination space free (MiB) [default: 2048]
+          --zip [<FILE_OR_DIR>]        Save a verified ZIP archive (directory or filename; default: Kumade-Results beside the executable)
           --vhdx [<FILE_OR_DIR>]       Save to an NTFS VHDX; a directory (or no value: Kumade-Results beside the executable) names it by hostname and UTC start time
           --vhdx-size-gib <GIB>        Virtual capacity in GiB (default: automatic, dynamically allocated)
           --e01 [<FILE_OR_DIR>]        Save to compressed E01 segments; a directory (or no value: Kumade-Results beside the executable) names them by hostname and UTC start time
@@ -98,9 +100,9 @@ Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a differen
           --live-info-timeout <LIVE_INFO_TIMEOUT>  Per-provider live-response deadline in seconds [default: 90]
 
     Volume Shadow Copies:
-          --vss                         Take a VSS snapshot and read from that to reduce risk of corrupted data
-          --vss-existing [<SELECTION>]  Also collect existing snapshots: all, newest, newest N per volume, or a GUID
-          --vss-timeout <SECONDS>       VSS snapshot creation deadline in seconds
+          --create-vss-snapshot          Create a temporary VSS snapshot and collect from it
+          --vss-snapshots [<SELECTION>]  Also collect from existing VSS snapshots. Omit SELECTION for all, or specify newest, a count per volume, or a GUID
+          --vss-timeout <SECONDS>        VSS snapshot creation deadline in seconds
 
     YARA Process Scanning:
       -p, --scan-processes               Scan live process memory after hot disk artifacts (default: off)

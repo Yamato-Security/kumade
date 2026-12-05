@@ -8,8 +8,8 @@
 | Current host state only | `live-info -o E:\Live-Inventory` | [Live inventory](../live-info.md) |
 | Select a single disk family | `collect --no-wizard --artifact windows.prefetch -o E:\Evidence` | [Catalogue](../collection/catalogue.md) |
 | Include hibernation in a restricted disk selection | `collect --no-wizard --hibernation -o E:\Evidence` | [Hibernation](../hibernation-acquisition.md) |
-| Read selected artifacts from a snapshot | `collect --no-wizard --vss --volume C: -o E:\Evidence` | [VSS](../vss.md) |
-| Collect from the newest existing snapshot on each selected volume | `collect --no-wizard --vss-existing newest -o E:\Evidence` | [Historical VSS](../vss-existing.md) |
+| Read selected artifacts from a snapshot | `collect --no-wizard --create-vss-snapshot --volume C: -o E:\Evidence` | [VSS](../vss.md) |
+| Collect from the newest existing snapshot on each selected volume | `collect --no-wizard --vss-snapshots newest -o E:\Evidence` | [Historical VSS](../vss-existing.md) |
 | Acquire new RAM and active pagefiles | `collect --no-wizard --memory --dumpit E:\Tools\DumpIt -o E:\Evidence` | [RAM](../memory-acquisition.md) |
 | Native NTFS container | `collect --no-wizard --vhdx E:\Evidence` | [VHDX](../vhdx-output.md) |
 | Compressed forensic container | `collect --no-wizard --e01 E:\Evidence` | [E01](../e01-output.md) |
@@ -36,7 +36,7 @@ promises for other systems.
 
 ## Modes that cannot be combined
 
-Directory output (`-o`), `--vhdx`, `--e01`, `--sftp` and `--s3` are alternative destinations.
+Directory output (`-o`), [`--zip`](../output/zip.md), `--vhdx`, `--e01`, `--sftp` and `--s3` are alternative destinations.
 SFTP streams objects rather than uploading a VHDX. `forensic-copy` is a separate
 partition-imaging command. Offline directory collection does not run live RAM,
 VSS or live process-memory scanning on the analyst's machine.
