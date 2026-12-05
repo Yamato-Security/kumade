@@ -1083,3 +1083,25 @@ fn zip_never_publishes_an_archive_after_fatal_failure() {
     assert!(format!("{err:#}").contains("workspace retained"));
     assert!(!output.exists());
 }
+
+#[test]
+fn zip_keeps_verifiable_partial_evidence_when_entropy_observed_another_version() {
+    let (temp, source) = fixture();
+    let mut p = plan(source);
+    p.files[0].expected_sha256 = Some(sha256(b"different source generation"));
+    let output = temp.path().join("case.zip");
+    let summary = kumade::zip_output::collect(&p, &output, &options()).unwrap();
+    assert_eq!(summary.partial, 1);
+    let restored = temp.path().join("restored");
+    zip::ZipArchive::new(File::open(&output).unwrap())
+        .unwrap()
+        .extract(&restored)
+        .unwrap();
+    let root = restored.join(paths::run_name("HOST01", &p.created_utc).unwrap());
+    assert_eq!(verify::verify(&root).unwrap(), (2, false));
+    let row = read_records(&root)
+        .into_iter()
+        .find(|r| r.status == "Partial")
+        .unwrap();
+    assert!(row.verified && row.reason.contains("entropy"));
+}

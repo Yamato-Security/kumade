@@ -1001,13 +1001,12 @@ fn collect_inner(
         let mut journal = journal
             .lock()
             .map_err(|_| anyhow::anyhow!("Journal poisoned"))?;
-        let disk_ids: std::collections::HashSet<_> =
-            plan.files.iter().map(|f| f.id.as_str()).collect();
+        let disk_files: HashMap<_, _> = plan.files.iter().map(|f| (f.id.as_str(), f)).collect();
         let mut archive = zip.finish_payloads()?;
-        for row in rows
-            .iter_mut()
-            .filter(|r| disk_ids.contains(r.observation_id.as_str()))
-        {
+        for row in rows.iter_mut() {
+            let Some(item) = disk_files.get(row.observation_id.as_str()) else {
+                continue; // Early memory records are journaled during capture.
+            };
             if let Some(path) = &row.relative_output_path {
                 let (size, hash) = zip.read_digest(&mut archive, path)?;
                 ensure!(
@@ -1015,6 +1014,17 @@ fn collect_inner(
                     "ZIP payload failed SHA-256 verification: {path}"
                 );
                 row.verified = true;
+                // Deferred entropy analysis can observe a newer source generation
+                // after this member has already been streamed into the archive.
+                if row.status == "Acquired"
+                    && item
+                        .expected_sha256
+                        .as_ref()
+                        .is_some_and(|expected| expected != &hash)
+                {
+                    row.status = "Partial".into();
+                    row.reason = "Archived bytes differ from the entropy analysis SHA-256; captured version retained".into();
+                }
             }
             journal.append(row)?;
         }

@@ -190,11 +190,9 @@ impl Sink {
                     row.modified_utc = before.modified_ns;
                     row.accessed_utc = before.accessed_ns;
                     row.source_file_id = before.identity;
-                    if row.changed_during_read
-                        || item.expected_sha256.as_ref().is_some_and(|h| h != &hash)
-                    {
+                    if row.changed_during_read {
                         row.status = "Partial".into();
-                        row.reason = "Source changed since planning, acquisition or entropy analysis; captured bytes retained".into();
+                        row.reason = "Source metadata changed since planning or during acquisition; captured bytes retained".into();
                     } else {
                         row.status = "Acquired".into();
                     }
