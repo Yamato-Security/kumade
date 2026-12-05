@@ -87,7 +87,7 @@ enum Command {
 }
 
 // clap treats a required option as satisfied when it conflicts with an option that is present,
-// so an option that requires --vhdx, --e01, --s3, --sftp, --vss or --scan-processes would be
+// so an option that requires --vhdx, --e01, --s3, --sftp, --create-vss-snapshot or --scan-processes would be
 // accepted and then ignored next to one of that option's alternatives (`-o DIR --vhdx-size-gib
 // 4`). Each group gives those options their parent's conflicts so that such a line fails.
 #[derive(Args, Clone)]
@@ -147,14 +147,14 @@ struct CollectionArgs {
     /// Select a live volume such as C:; repeat (default: all discovered fixed volumes)
     #[arg(long = "volume", value_name = "VOLUME", conflicts_with = "sources")]
     volumes: Vec<String>,
-    /// Acquire live files from owned, crash-consistent VSS snapshots
+    /// Create a temporary VSS snapshot and collect from it
     #[arg(long, conflicts_with = "sources")]
-    vss: bool,
-    /// Also collect existing snapshots: all, newest, newest N per volume, or a GUID
+    create_vss_snapshot: bool,
+    /// Also collect from existing VSS snapshots. Omit SELECTION for all, or specify newest, a count per volume, or a GUID
     #[arg(long, num_args = 0..=1, default_missing_value = "all", value_name = "SELECTION", conflicts_with = "sources")]
-    vss_existing: Option<kumade::vss_history::Selection>,
+    vss_snapshots: Option<kumade::vss_history::Selection>,
     /// VSS snapshot creation deadline in seconds
-    #[arg(long, value_name = "SECONDS", requires = "vss", value_parser = clap::value_parser!(u64).range(1..=3600))]
+    #[arg(long, value_name = "SECONDS", requires = "create_vss_snapshot", value_parser = clap::value_parser!(u64).range(1..=3600))]
     vss_timeout: Option<u64>,
     /// Output parent directory (required unless --zip, --vhdx, --e01, --sftp or --s3 is given); plan writes Plan.json here
     #[arg(short, long, value_name = "DIR", required_unless_present_any = ["zip", "vhdx", "e01", "sftp", "s3"])]
@@ -228,11 +228,11 @@ struct ForensicCopyArgs {
     /// Destination directory on a different external physical drive
     #[arg(short, long, value_name = "DIR")]
     output: PathBuf,
-    /// Read from an owned, crash-consistent VSS snapshot
+    /// Create a temporary VSS snapshot and image the partition from it
     #[arg(long)]
-    vss: bool,
+    create_vss_snapshot: bool,
     /// VSS snapshot creation deadline in seconds
-    #[arg(long, requires = "vss", value_parser = clap::value_parser!(u64).range(1..=3600))]
+    #[arg(long, requires = "create_vss_snapshot", value_parser = clap::value_parser!(u64).range(1..=3600))]
     vss_timeout: Option<u64>,
     /// Keep this much destination space free (MiB)
     #[arg(long, default_value_t = 2048)]
@@ -431,7 +431,7 @@ fn run() -> Result<u8> {
                 output: args.output,
                 reserve_mib: args.reserve_mib,
                 quiet: args.quiet,
-                vss: args.vss,
+                vss: args.create_vss_snapshot,
                 vss_timeout: args.vss_timeout.unwrap_or(120),
             })?;
             return Ok(0);
@@ -513,7 +513,7 @@ fn run() -> Result<u8> {
             );
             ui::field(
                 "VSS acquisition",
-                "--vss; native elevated Windows, crash-consistent snapshots without application writers",
+                "--create-vss-snapshot; native elevated Windows, crash-consistent snapshots without application writers",
             );
             ui::field(
                 "Remote transport",
@@ -587,10 +587,10 @@ fn run() -> Result<u8> {
         "Remote uploads are a collect destination; plan uses -o DIR"
     );
     ensure!(
-        !plan_only || !options.vss,
-        "plan does not create VSS snapshots; use collect --vss"
+        !plan_only || !options.create_vss_snapshot,
+        "plan does not create VSS snapshots; use collect --create-vss-snapshot"
     );
-    if options.vss || options.vss_existing.is_some() {
+    if options.create_vss_snapshot || options.vss_snapshots.is_some() {
         kumade::vss::check_host()?;
     }
     ensure!(
@@ -647,7 +647,7 @@ fn run() -> Result<u8> {
     kumade::vss::select_sources(&mut discovered, &options.volumes)?;
     // Fix the historical selection before creating any new snapshot set. Existing
     // snapshots are read-only sources; no cleanup session ever takes their IDs.
-    let mut history = if let Some(selection) = &options.vss_existing {
+    let mut history = if let Some(selection) = &options.vss_snapshots {
         let result = kumade::vss_history::prepare(&discovered.sources, selection)?;
         if !options.quiet {
             ui::field("Existing VSS snapshots", result.sources.len());
@@ -713,7 +713,7 @@ fn run() -> Result<u8> {
             artifacts: defaults,
             restrict_artifacts: !options.artifacts.is_empty(),
             live_info: !options.no_live_info,
-            vss: options.vss,
+            vss: options.create_vss_snapshot,
             entropy: options.entropy.high_entropy,
             yara: options.scan_processes,
             local_yara: options.yara_rules.is_some(),
@@ -780,7 +780,7 @@ fn run() -> Result<u8> {
         options.memory = choices.memory;
         selected = choices.artifacts;
         options.no_live_info = !choices.live_info;
-        options.vss = choices.vss;
+        options.create_vss_snapshot = choices.vss;
         options.entropy.high_entropy = choices.entropy;
         options.scan_processes = choices.yara;
         options.yara_ruleset = Some(choices.yara_ruleset);
@@ -966,10 +966,10 @@ fn run() -> Result<u8> {
         target.upload_early(capture)?;
     }
     // Revalidate choices before creating a snapshot or output container.
-    if options.vss {
+    if options.create_vss_snapshot {
         kumade::vss::check_host()?;
     }
-    let mut snapshots = if options.vss {
+    let mut snapshots = if options.create_vss_snapshot {
         if !options.quiet {
             ui::status("Creating crash-consistent VSS snapshots…");
         }
@@ -1129,7 +1129,7 @@ fn run() -> Result<u8> {
             anyhow::bail!("Acquisition failed: {error:#}; VSS cleanup also failed: {cleanup:#}")
         }
     };
-    if options.vss && !options.quiet {
+    if options.create_vss_snapshot && !options.quiet {
         ui::field("VSS cleanup", "Owned snapshot set released");
     }
     if let Some(phases) = phases.take() {
@@ -1202,6 +1202,63 @@ mod tests {
             args.extend(["-o", "results"]);
         }
         Cli::try_parse_from(args)
+    }
+
+    #[test]
+    fn vss_snapshot_flags_select_creation_and_history_independently() {
+        use kumade::vss_history::Selection;
+
+        let bare = parse_args(["kumade", "--vss-snapshots"]).unwrap().options;
+        assert_eq!(bare.vss_snapshots, Some(Selection::All));
+        assert!(!bare.create_vss_snapshot);
+
+        let cli = parse_args([
+            "kumade",
+            "collect",
+            "--create-vss-snapshot",
+            "--vss-snapshots",
+            "3",
+            "--vss-timeout",
+            "30",
+        ])
+        .unwrap();
+        let Some(Command::Collect(options)) = cli.command else {
+            panic!("expected collect")
+        };
+        assert!(options.create_vss_snapshot);
+        assert_eq!(options.vss_snapshots, Some(Selection::Newest(3)));
+        assert_eq!(options.vss_timeout, Some(30));
+
+        let cli = parse_args([
+            "kumade",
+            "forensic-copy",
+            "-s",
+            "C:",
+            "--create-vss-snapshot",
+            "--vss-timeout",
+            "30",
+        ])
+        .unwrap();
+        let Some(Command::ForensicCopy(options)) = cli.command else {
+            panic!("expected forensic-copy")
+        };
+        assert!(options.create_vss_snapshot);
+        assert_eq!(options.vss_timeout, Some(30));
+    }
+
+    #[test]
+    fn former_vss_flags_are_unknown_arguments() {
+        for command in [None, Some("collect"), Some("plan"), Some("forensic-copy")] {
+            for flag in ["--vss", "--vss-existing"] {
+                let args = ["kumade"].into_iter().chain(command).chain([flag]);
+                let error = parse_args(args).err().expect("former spelling accepted");
+                assert_eq!(
+                    error.kind(),
+                    clap::error::ErrorKind::UnknownArgument,
+                    "{error}"
+                );
+            }
+        }
     }
 
     #[test]

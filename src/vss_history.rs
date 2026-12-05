@@ -40,7 +40,7 @@ impl FromStr for Selection {
         {
             return Ok(Self::Id(id));
         }
-        Err("Use all, newest, a positive count per volume, or a snapshot GUID (example: --vss-existing newest)".into())
+        Err("Use all, newest, a positive count per volume, or a snapshot GUID (example: --vss-snapshots newest)".into())
     }
 }
 impl fmt::Display for Selection {

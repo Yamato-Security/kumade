@@ -107,8 +107,8 @@ assign
         @{Name='new-plus-existing'; Selector='all'; Count=7; Historical=2; New=$true}
     )) {
         $parent = Join-Path $WorkDirectory $test.Name
-        $arguments = @('collect','--no-wizard','--vss-existing',$test.Selector,'--volume',$volume,'--artifact','windows.prefetch','--no-live-info','--reserve-mib','0','-q','-o',$parent)
-        if ($test.New) { $arguments += '--vss' }
+        $arguments = @('collect','--no-wizard','--vss-snapshots',$test.Selector,'--volume',$volume,'--artifact','windows.prefetch','--no-live-info','--reserve-mib','0','-q','-o',$parent)
+        if ($test.New) { $arguments += '--create-vss-snapshot' }
         Invoke-Kumade -Arguments $arguments | Out-Null
         $run = Read-Manifest $parent
         $rows = @($run.Rows)

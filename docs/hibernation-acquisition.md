@@ -60,7 +60,7 @@ output. Remote readback uses the SFTP receiver or the analyst’s [`verify-s3`](
   memory or that its allocated length is all meaningful saved memory.
 - Kumade preserves the file as found. It does not decompress it, infer its type
   from its size, or promise that a particular memory-analysis tool can parse it.
-- **VSS excludes `hiberfil.sys`. Collect it in a run without `--vss`.** Snapshot
+- **VSS excludes `hiberfil.sys`. Collect it in a run without `--create-vss-snapshot`.** Snapshot
   acquisition does not silently switch to the live volume for excluded files;
   absence from a snapshot does not establish absence from the live machine.
 - Review absence and failure reports. Some systems do not support hibernation,

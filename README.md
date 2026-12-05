@@ -69,9 +69,9 @@ for Kumade's measurements.
 
 4. **[High-entropy binary collection](docs/high-entropy.md)**: `--high-entropy` scans selected source drives for PE executable-section packing candidates, copies them through normal acquisition, and records sealed CSV/JSONL analysis with source hashes.
 
-5. **[VSS acquisition](docs/vss.md) with `--vss`**: creates a VSS snapshot for crash-consistent snapshots for locked-file collection and partition imaging, snapshot provenance and automatic cleanup. `--volume C:` selects live collection volumes.
+5. **[VSS acquisition](docs/vss.md) with `--create-vss-snapshot`**: creates a temporary, crash-consistent snapshot for locked-file collection or partition imaging. Kumade records the snapshot ID and removes the snapshot after acquisition. `--volume C:` selects live collection volumes.
 
-6. **[Historical VSS collection](docs/vss-existing.md)**: `--vss-existing` adds existing snapshots; choose all, newest, newest N per volume or a snapshot GUID. `list-vss` lists volumes, IDs and UTC creation times with CSV/JSON/JSONL export. Historical versions retain separate paths and provenance, including identical copies
+6. **[Historical VSS collection](docs/vss-existing.md)**: `--vss-snapshots` adds existing snapshots; choose all, newest, newest N per volume or a snapshot GUID. `list-vss` lists volumes, IDs and UTC creation times with CSV/JSON/JSONL export. Historical versions retain separate paths and provenance, including identical copies
 
 7. **[Raw partition imaging](docs/forensic-copy.md)**: `forensic-copy` reads a logical Windows partition into a `.dd` file on a different external disk, with physical-disk separation checks, SHA-256 readback verification and a JSON receipt.
 

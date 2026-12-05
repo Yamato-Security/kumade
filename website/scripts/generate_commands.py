@@ -13,7 +13,7 @@ Kumade discovers fixed volumes; `-d` selects explicit offline roots.
 ```powershell
 .\kumade.exe collect -o E:\Evidence
 .\kumade.exe collect --no-wizard --zip E:\Evidence
-.\kumade.exe collect --no-wizard --volume C: --vss --vhdx E:\Evidence
+.\kumade.exe collect --no-wizard --volume C: --create-vss-snapshot --vhdx E:\Evidence
 .\kumade.exe collect --no-wizard --volume C: --hibernation -o E:\Evidence
 ```
 
@@ -45,7 +45,7 @@ Use a destination on a different external physical disk.
 
 ```powershell
 .\kumade.exe forensic-copy -s C: -o E:\Evidence
-.\kumade.exe forensic-copy -s C: --vss -o E:\Evidence
+.\kumade.exe forensic-copy -s C: --create-vss-snapshot -o E:\Evidence
 ```
 
 The command enforces source/destination separation, reserve checks and readback

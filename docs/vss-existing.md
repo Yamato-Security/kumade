@@ -1,6 +1,6 @@
 # Historical VSS snapshots
 
-Use **`--vss-existing`** to collect selected artifacts from current source
+Use **`--vss-snapshots`** to collect selected artifacts from current source
 volumes **and existing historical shadow copies**. It is off by default.
 Listing/reading existing snapshots does not create a new copy, delete one,
 change its attributes or take ownership of it. Use elevated, native Windows.
@@ -39,19 +39,19 @@ local devices. Listing does not export a snapshot or guarantee it remains availa
 
 ```powershell
 # Current artifacts plus all available snapshots of C:
-.\kumade.exe collect --no-wizard --volume C: --vss-existing -o E:\Evidence
+.\kumade.exe collect --no-wizard --volume C: --vss-snapshots -o E:\Evidence
 
 # Newest historical snapshot of each selected source volume:
-.\kumade.exe collect --no-wizard --vss-existing newest -o E:\Evidence
+.\kumade.exe collect --no-wizard --vss-snapshots newest -o E:\Evidence
 
 # Newest three historical snapshots per selected volume:
-.\kumade.exe collect --no-wizard --volume C: --vss-existing 3 -o E:\Evidence
+.\kumade.exe collect --no-wizard --volume C: --vss-snapshots 3 -o E:\Evidence
 
 # Select a SnapshotId obtained from list-vss:
-.\kumade.exe collect --no-wizard --volume C: --vss-existing 01234567-89ab-cdef-0123-456789abcdef -o E:\Evidence
+.\kumade.exe collect --no-wizard --volume C: --vss-snapshots 01234567-89ab-cdef-0123-456789abcdef -o E:\Evidence
 
 # Plan only; no payload copy or new snapshot:
-.\kumade.exe plan --volume C: --vss-existing all --artifact windows.eventlogs -o E:\Plans\History
+.\kumade.exe plan --volume C: --vss-snapshots all --artifact windows.eventlogs -o E:\Plans\History
 ```
 
 Values are `all` (the bare flag's default), `newest`, a positive count **per
@@ -87,8 +87,8 @@ Many snapshots can substantially increase transfer/output size.
 
 ## Combining modes and limitations
 
-`--vss` alone creates temporary snapshots for stable current reads; it does not
-collect historical copies. `--vss --vss-existing all` supports both: historical
+`--create-vss-snapshot` alone creates temporary snapshots for stable current reads; it does not
+collect historical copies. `--create-vss-snapshot --vss-snapshots all` supports both: historical
 selection is fixed before the new set is created. Only the new set is cleaned
 up; existing copies are never passed to deletion/ownership APIs.
 
@@ -97,7 +97,7 @@ to remove older copies. Copies may also disappear when another requester
 releases them. Kumade cannot pin them and does not resize their storage.
 Unavailable/disappearing sources are reported; live content is never silently
 substituted. To prioritize history preservation, collect existing copies without
-`--vss` before requesting a new snapshot in another run.
+`--create-vss-snapshot` before requesting a new snapshot in another run.
 
 Historical copies can preserve cleared logs, replaced hives and files deleted
 after snapshot creation. Availability depends on the retained copies and their
