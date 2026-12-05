@@ -153,7 +153,8 @@
 - Add `forensic-copy -s C: -o E:\Evidence` to image one logical partition into a
   raw `.dd` file on a different external physical disk. Check actual volume and
   disk identities, available space and filesystem limits before output creation;
-  use read-only sector-aligned reads, bounded memory, SHA-256 readback verification
+  use read-only sector-aligned reads and bounded memory. By default, flush the image
+  and check its length in one copy pass. Add `--hash` for SHA-256 readback verification
   with the file cache bypassed where sector geometry permits. Recheck the reopened
   image's true length before bounded verification; preserve no-clobber finalization,
   PascalCase JSON receipts and failed output as `.dd.partial`. Hardware-RAID sources

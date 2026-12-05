@@ -143,7 +143,9 @@ malware verdicts. See [process-scan semantics](yara-process-scan.md).
 On live Windows, before artifact selection, the wizard can switch to full
 partition imaging. This is an alternative to ordinary triage, not a silent
 additional full-disk copy. It lists selected source volumes with estimated
-capacity, asks for one source and optional VSS, then confirms. The existing
+capacity, then asks for a source volume, optional VSS and optional SHA-256
+verification before confirming. SHA-256 defaults to No. Selecting Yes adds a
+full read of the saved image, equivalent to `forensic-copy --hash`. The existing
 `forensic-copy` backend writes under the selected destination's `DiskImages/`
 directory and enforces its physical-disk/external-destination/free-space rules.
 It does not format the external destination or overwrite a source disk.

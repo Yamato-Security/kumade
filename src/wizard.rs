@@ -51,6 +51,7 @@ pub struct Choices {
     pub output_explicit: bool,
     pub threads: usize,
     pub image_source: Option<usize>,
+    pub image_hash: bool,
 }
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub struct Estimate {
@@ -340,6 +341,10 @@ pub fn run<R: BufRead, W: Write>(
         } else {
             false
         };
+        choices.image_hash = prompt.yes(
+            "Hash the partition with SHA-256 and read back the saved image to verify it",
+            false,
+        )?;
         choices.image_source = Some(index);
         let size = fs2::total_space(&plan.sources[index].root)
             .map(crate::collect::human_bytes)

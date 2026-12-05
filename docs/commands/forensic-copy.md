@@ -9,11 +9,13 @@ Use a destination on a different external physical disk.
 ```powershell
 .\kumade.exe forensic-copy -s C: -o E:\Evidence
 .\kumade.exe forensic-copy -s C: --create-vss-snapshot -o E:\Evidence
+.\kumade.exe forensic-copy -s D: -o E:\Evidence --hash
 ```
 
-The command enforces source/destination separation, reserve checks and readback
-hashing. Review [partition imaging](../forensic-copy.md) before running it;
-live bytes can change and VSS remains crash-consistent.
+The default performs a single copy pass and checks the saved image length.
+For a read-only source, add `--hash` to compare the acquired stream's SHA-256
+with an independent readback of the saved image. A live volume can change
+during either mode. See [partition imaging](../forensic-copy.md).
 
 ## Full command help
 
@@ -45,6 +47,7 @@ Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a differen
 
     Output:
       -o, --output <DIR>               Destination directory on a different external physical drive
+          --hash                       Hash the acquired bytes with SHA-256 and verify them by reading back the saved image
           --reserve-mib <RESERVE_MIB>  Keep this much destination space free (MiB) [default: 2048]
 
     Volume Shadow Copies:

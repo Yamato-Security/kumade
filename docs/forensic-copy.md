@@ -24,6 +24,14 @@ necessary, then creates a fresh hostname/UTC-start directory. Repeating a run
 with the same name fails instead of overwriting it. There is no raw-disk
 write/format mode and no overwrite switch.
 
+By default Kumade copies the partition in one pass and checks the saved length.
+To also verify a write-blocked or read-only source, add `--hash`. The source
+must be visible to Windows as a logical volume. For example:
+
+```powershell
+.\kumade.exe forensic-copy -s D: -o E:\Evidence --hash
+```
+
 To read a crash-consistent VSS view, add `--create-vss-snapshot` (native elevated Windows):
 
 ```powershell
@@ -32,7 +40,7 @@ To read a crash-consistent VSS view, add `--create-vss-snapshot` (native elevate
 
 The original live volume still supplies the physical source identity for destination
 checks. The receipt gains `Snapshot` provenance and states the different consistency
-scope. This is a logical snapshot image: data omitted by VSS is not reconstructed,
+scope. Hashing remains opt-in for snapshots. This is a logical snapshot image: data omitted by VSS is not reconstructed,
 and it is not an exact representation of the live physical media. See [VSS acquisition](vss.md).
 
 Other options:
@@ -60,18 +68,18 @@ the image; the original disk number, partition start and length are in the recei
 Raw filesystem bytes retain their embedded timestamps, security descriptors and
 other metadata; they are not reconstructed files with newly assigned metadata.
 
-During acquisition the file is `C.dd.partial`. After copying, Kumade flushes the
-image to the storage device, closes it and reads it back through a fresh handle
-with the Windows file cache bypassed, so the compared bytes come from the
-destination device rather than from pages still resident from the write. It
-checks the actual reopened file length before bounding reads and compares its
-SHA-256 against the bytes acquired from the source. Only
-then is it renamed to `C.dd` without replacing any existing path. The receipt's
-`Readback` field says `Unbuffered` for that path; it says `Buffered` only when
-the destination's sector size does not divide the image length (a 4K-sector
-destination with a 512-byte-sector source), where cached reads are the fallback.
-`Readback` is `None` before verification starts. The command returns success only after
-writing the final `Verified` receipt.
+During acquisition the file is `C.dd.partial`. In both modes Kumade flushes the
+image to storage, checks its length against the partition size and closes the
+write handle. It publishes `C.dd` without overwriting an existing file.
+
+| Mode | What happens before publication | Successful receipt |
+|---|---|---|
+| Default | One copy pass. No SHA-256 calculation or destination readback. | `Status: Copied`, `Verified: false`, `Readback: None`. Both digests are `null`. |
+| `--hash` | Kumade hashes the acquired stream, reopens the saved image, checks its length again and compares its SHA-256 with the acquisition hash. | `Status: Verified`, `Verified: true`. Both digests match. |
+
+For `--hash`, `Readback` is `Unbuffered` when Kumade can bypass the Windows
+file cache. It is `Buffered` when the destination sector size does not divide
+the image length, such as a 4 KiB destination with a 512-byte-sector source.
 
 A read, write, flush, verification or finalization error stops acquisition and
 returns nonzero. The partial image is retained; there is no silent bad-sector
@@ -81,7 +89,7 @@ leave an `InProgress` receipt or prevent saving the final error. Treat anything
 without the final successful receipt as incomplete until independently checked.
 The receipt is not digitally signed and is not tamper-proof.
 
-To independently check an image's hash:
+To independently check an image acquired with `--hash`:
 
 ```powershell
 Get-FileHash -LiteralPath 'E:\Evidence\HOST01_<UTC>\C.dd' -Algorithm SHA256
@@ -128,7 +136,7 @@ volume APIs; this is not a recovery tool for unrecognized partition tables.
 ## Live-source consistency
 
 Kumade opens the source for **read access only**, with sharing required for live
-Windows volumes. It does not lock, dismount or snapshot the source. Windows and
+Windows volumes. By default it leaves the volume online and reads it without a snapshot. Windows and
 applications can change a writable source while it is being imaged. The output
 therefore represents the sequentially observed bytes, not necessarily a single
 point-in-time filesystem state. Hash verification proves that the saved image
@@ -148,7 +156,7 @@ All JSON keys use PascalCase. `Source` and `Destination` include `VolumeName`,
 
 Other fields are `SchemaVersion`, `Version`, `Computer`, `StartedUtc`, `FinishedUtc`,
 `Status`, `ExpectedBytes`, `BytesCopied`, `LogicalSectorSize`, `Image`,
-`AcquiredSha256`, `ImageSha256`, `Readback`, `Verified`, `Consistency` and `Error`. `Image` is
+`HashRequested`, `AcquiredSha256`, `ImageSha256`, `Readback`, `Verified`, `Consistency` and `Error`. `Image` is
 relative to the run directory. `StartedUtc`/`FinishedUtc` are UTC timestamps.
 `Verified` describes stored-byte integrity, not acquisition consistency or authenticity.
 

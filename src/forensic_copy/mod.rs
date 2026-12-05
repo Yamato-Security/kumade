@@ -30,6 +30,7 @@ pub struct Options {
     pub source: String,
     pub output: std::path::PathBuf,
     pub reserve_mib: u64,
+    pub hash: bool,
     pub quiet: bool,
     pub vss: bool,
     pub vss_timeout: u64,
@@ -75,9 +76,12 @@ pub struct Report {
     pub bytes_copied: u64,
     pub logical_sector_size: u32,
     pub image: String,
+    /// All receipts created before hashing became optional used SHA-256.
+    #[serde(default = "previously_required_hash")]
+    pub hash_requested: bool,
     pub acquired_sha256: Option<String>,
     pub image_sha256: Option<String>,
-    /// How the saved image was read back for verification: `Unbuffered` (file
+    /// `None` if readback has not run. Otherwise: `Unbuffered` (file
     /// cache bypassed, bytes came from the destination device) or `Buffered`
     /// (destination sector size does not divide the image; cached reads).
     pub readback: String,
@@ -87,6 +91,10 @@ pub struct Report {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snapshot: Option<crate::vss::Snapshot>,
     pub error: Option<String>,
+}
+
+fn previously_required_hash() -> bool {
+    true
 }
 
 pub fn run(options: &Options) -> Result<()> {
@@ -208,9 +216,9 @@ fn copy_exact(
     output: &mut impl Write,
     length: u64,
     copied: &mut u64,
+    mut hash: Option<&mut Sha256>,
     mut progress: impl FnMut(u64),
-) -> Result<String> {
-    let mut hash = Sha256::new();
+) -> Result<()> {
     let mut buffer = vec![0u8; 1024 * 1024];
     *copied = 0;
     while *copied < length {
@@ -237,10 +245,12 @@ fn copy_exact(
                 }
             }
         }
-        hash.update(&buffer[..n]);
+        if let Some(hash) = hash.as_deref_mut() {
+            hash.update(&buffer[..n]);
+        }
     }
     output.flush().context("Cannot flush partition image")?;
-    Ok(crate::model::hex(&hash.finalize()))
+    Ok(())
 }
 
 #[cfg(any(windows, test))]
@@ -251,7 +261,16 @@ fn verify_image(
     progress: impl FnMut(u64),
 ) -> Result<String> {
     let mut bytes = 0;
-    let digest = copy_exact(input, &mut std::io::sink(), length, &mut bytes, progress)?;
+    let mut hash = Sha256::new();
+    copy_exact(
+        input,
+        &mut std::io::sink(),
+        length,
+        &mut bytes,
+        Some(&mut hash),
+        progress,
+    )?;
+    let digest = crate::model::hex(&hash.finalize());
     let mut extra = [0u8; 1];
     ensure!(
         input.read(&mut extra)? == 0,
@@ -375,14 +394,17 @@ mod tests {
         let mut output = Vec::new();
         let mut copied = 0;
         let mut progress = Vec::new();
-        let hash = copy_exact(
+        let mut hasher = Sha256::new();
+        copy_exact(
             &mut input,
             &mut output,
             bytes.len() as u64,
             &mut copied,
+            Some(&mut hasher),
             |n| progress.push(n),
         )
         .unwrap();
+        let hash = crate::model::hex(&hasher.finalize());
         assert_eq!(bytes, output);
         assert_eq!(copied, bytes.len() as u64);
         assert_eq!(hash, crate::model::sha256(&bytes));
@@ -446,7 +468,17 @@ mod tests {
     fn source_truncation_and_partial_writes_never_claim_success() {
         let mut copied = 0;
         let mut out = Vec::new();
-        assert!(copy_exact(&mut Cursor::new(b"short"), &mut out, 9, &mut copied, |_| {}).is_err());
+        assert!(
+            copy_exact(
+                &mut Cursor::new(b"short"),
+                &mut out,
+                9,
+                &mut copied,
+                None,
+                |_| {}
+            )
+            .is_err()
+        );
         assert_eq!(copied, 5);
         assert_eq!(&out, b"short");
         let mut out = BrokenWriter {
@@ -459,6 +491,7 @@ mod tests {
                 &mut out,
                 6,
                 &mut copied,
+                None,
                 |_| {}
             )
             .is_err()

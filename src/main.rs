@@ -332,6 +332,9 @@ struct ForensicCopyArgs {
     /// Destination directory on a different external physical drive
     #[arg(help_heading = "Output", short, long, value_name = "DIR")]
     output: PathBuf,
+    /// Hash the acquired bytes with SHA-256 and verify them by reading back the saved image
+    #[arg(help_heading = "Output", long)]
+    hash: bool,
     /// Keep this much destination space free (MiB)
     #[arg(help_heading = "Output", long, default_value_t = 2048)]
     reserve_mib: u64,
@@ -546,6 +549,7 @@ fn run() -> Result<u8> {
             kumade::forensic_copy::run(&kumade::forensic_copy::Options {
                 source: args.source,
                 output: args.output,
+                hash: args.hash,
                 reserve_mib: args.reserve_mib,
                 quiet: args.quiet,
                 vss: args.create_vss_snapshot,
@@ -847,6 +851,7 @@ fn run() -> Result<u8> {
             output_explicit: options.remote() || options.archive_extension().is_some(),
             threads: options.threads,
             image_source: None,
+            image_hash: false,
         };
         let live = options.sources.is_empty();
         let choices = kumade::wizard::run(
@@ -877,6 +882,7 @@ fn run() -> Result<u8> {
             kumade::forensic_copy::run(&kumade::forensic_copy::Options {
                 source: volume,
                 output: destination.join("DiskImages"),
+                hash: choices.image_hash,
                 reserve_mib: options.reserve_mib,
                 quiet: options.quiet,
                 vss: choices.vss,
@@ -1323,6 +1329,26 @@ mod tests {
             args.extend(["-o", "results"]);
         }
         Cli::try_parse_from(args)
+    }
+
+    #[test]
+    fn forensic_copy_hashing_requires_explicit_opt_in_even_with_vss() {
+        for snapshot in [false, true] {
+            for hash in [false, true] {
+                let mut args = vec!["kumade", "forensic-copy", "-s", "D:"];
+                if snapshot {
+                    args.push("--create-vss-snapshot");
+                }
+                if hash {
+                    args.push("--hash");
+                }
+                let Some(Command::ForensicCopy(copy)) = parse_args(args).unwrap().command else {
+                    panic!("expected forensic-copy");
+                };
+                assert_eq!(copy.hash, hash);
+                assert_eq!(copy.create_vss_snapshot, snapshot);
+            }
+        }
     }
 
     #[test]

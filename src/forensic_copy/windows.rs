@@ -13,7 +13,7 @@
 // and limitations under the RPL.
 
 //! Windows implementation: volume and disk identity, read-only raw partition
-//! reads and verified image output.
+//! reads and optional image verification.
 
 use super::*;
 use anyhow::{Context, bail};
@@ -396,7 +396,10 @@ pub(super) fn run(options: &Options) -> Result<()> {
         "Source extent and reported partition length disagree"
     );
     let fsname = filesystem(&destination.volume_name)?;
-    let readback_sector = destination_sector(&destination.volume_name)?;
+    let readback_sector = options
+        .hash
+        .then(|| destination_sector(&destination.volume_name))
+        .transpose()?;
     validate_capacity(
         length,
         fs2::available_space(Path::new(&destination.volume_name))?,
@@ -443,7 +446,7 @@ pub(super) fn run(options: &Options) -> Result<()> {
     // Required to include the final sectors beyond the filesystem's normal read boundary.
     ioctl(&source_file, FSCTL_ALLOW_EXTENDED_DASD_IO, &[], 0)
         .context("Cannot enable complete read-only partition access")?;
-    let mut source_reader = crate::raw::DeviceReader::new(source_file, length, sector as usize)?;
+    let source_reader = crate::raw::DeviceReader::new(source_file, length, sector as usize)?;
     fs::create_dir_all(&parent)?;
     let computer = crate::platform::computer_name();
     let started_utc = crate::model::utc_now();
@@ -459,7 +462,7 @@ pub(super) fn run(options: &Options) -> Result<()> {
     let partial_name = format!("{image_name}.partial");
     let partial = output.join(&partial_name);
     let image = output.join(&image_name);
-    let mut image_file = new_output(&partial)?;
+    let image_file = new_output(&partial)?;
     // Revalidate the volume of the file actually opened, guarding mount-point/path aliases.
     let prepared = (|| -> Result<(Volume, File)> {
         let actual = handle_volume(&image_file)?;
@@ -495,6 +498,7 @@ pub(super) fn run(options: &Options) -> Result<()> {
         bytes_copied: 0,
         logical_sector_size: sector,
         image: partial_name,
+        hash_requested: options.hash,
         acquired_sha256: None,
         image_sha256: None,
         readback: "None".into(),
@@ -517,52 +521,15 @@ pub(super) fn run(options: &Options) -> Result<()> {
         crate::ui::status(&report.consistency);
         crate::ui::heading("Copying partition. Please wait.");
     }
-    let progress = crate::ui::progress_bar(length, options.quiet);
-    let copied = (|| -> Result<()> {
-        report.acquired_sha256 = Some(copy_exact(
-            &mut source_reader,
-            &mut image_file,
-            length,
-            &mut report.bytes_copied,
-            |n| progress.set_position(n),
-        )?);
-        image_file
-            .sync_all()
-            .context("Cannot sync partition image")?;
-        ensure!(
-            image_file.metadata()?.len() == length,
-            "Saved image length differs from source partition"
-        );
-        Ok(())
-    })();
-    progress.finish_and_clear();
-    // Release raw snapshot handles before requester cleanup can delete the snapshot.
-    drop(source_reader);
-    // Close the write handle: verification reopens the image with the file cache
-    // bypassed, and the no-replace rename needs the file closed (Windows sharing rules).
-    drop(image_file);
-    let result = copied.and_then(|()| {
-        if !options.quiet {
-            crate::ui::heading("Verifying partition image. Please wait.");
-        }
-        let verify_progress = crate::ui::progress_bar(length, options.quiet);
-        let verified =
-            open_readback(&partial, length, readback_sector).and_then(|(mut reader, mode)| {
-                report.readback = mode.into();
-                verify_image(
-                    &mut reader,
-                    length,
-                    report
-                        .acquired_sha256
-                        .as_deref()
-                        .context("Missing acquisition hash")?,
-                    |n| verify_progress.set_position(n),
-                )
-            });
-        verify_progress.finish_and_clear();
-        report.image_sha256 = Some(verified?);
-        promote_image(&partial, &image)
-    });
+    let result = write_image(
+        source_reader,
+        image_file,
+        &partial,
+        &image,
+        &mut report,
+        readback_sector,
+        options.quiet,
+    );
     report.finished_utc = Some(crate::model::utc_now());
     if let Err(error) = result {
         report.status = "Failed".into();
@@ -578,27 +545,98 @@ pub(super) fn run(options: &Options) -> Result<()> {
         });
     }
     report.image = image_name;
-    report.verified = true;
-    report.status = "Verified".into();
     write_report(&mut report_file, &report)?;
     if let Some(s) = snapshots.as_mut() {
-        s.close().context("Image was saved and verified, but VSS cleanup failed; consult ForensicCopy.json snapshot IDs")?;
+        s.close().context(
+            "Image was saved, but VSS cleanup failed; consult ForensicCopy.json snapshot IDs",
+        )?;
     }
     if !options.quiet {
         crate::ui::field(
             "Bytes copied",
             crate::collect::human_bytes(report.bytes_copied),
         );
-        crate::ui::field(
-            "SHA-256",
-            report.image_sha256.as_deref().unwrap_or_default(),
-        );
-        crate::ui::field(
-            "Verification",
-            format!("Passed ({} readback)", report.readback.to_lowercase()),
-        );
+        if let Some(hash) = &report.image_sha256 {
+            crate::ui::field("SHA-256", hash);
+            crate::ui::field(
+                "Verification",
+                format!("Passed ({} readback)", report.readback.to_lowercase()),
+            );
+        } else {
+            crate::ui::field("Verification", "Skipped (use --hash for SHA-256 readback)");
+        }
         crate::ui::field("Results saved", output.display());
     }
+    Ok(())
+}
+
+/// Finish a prepared acquisition. The optional sector size enables the SHA-256 pass.
+fn write_image(
+    mut source_reader: impl Read,
+    mut image_file: File,
+    partial: &Path,
+    image: &Path,
+    report: &mut Report,
+    readback_sector: Option<u32>,
+    quiet: bool,
+) -> Result<()> {
+    let length = report.expected_bytes;
+    let progress = crate::ui::progress_bar(length, quiet);
+    let copied = (|| -> Result<()> {
+        let mut hash = readback_sector.map(|_| Sha256::new());
+        copy_exact(
+            &mut source_reader,
+            &mut image_file,
+            length,
+            &mut report.bytes_copied,
+            hash.as_mut(),
+            |n| progress.set_position(n),
+        )?;
+        report.acquired_sha256 = hash.map(|hash| crate::model::hex(&hash.finalize()));
+        image_file
+            .sync_all()
+            .context("Cannot sync partition image")?;
+        ensure!(
+            image_file.metadata()?.len() == length,
+            "Saved image length differs from source partition"
+        );
+        Ok(())
+    })();
+    progress.finish_and_clear();
+    // Release raw snapshot handles before requester cleanup can delete the snapshot.
+    drop(source_reader);
+    // Close the write handle: verification reopens the image with the file cache
+    // bypassed, and the no-replace rename needs the file closed (Windows sharing rules).
+    drop(image_file);
+    copied?;
+    if let Some(sector) = readback_sector {
+        if !quiet {
+            crate::ui::heading("Verifying partition image. Please wait.");
+        }
+        let verify_progress = crate::ui::progress_bar(length, quiet);
+        let verified = open_readback(partial, length, sector).and_then(|(mut reader, mode)| {
+            report.readback = mode.into();
+            verify_image(
+                &mut reader,
+                length,
+                report
+                    .acquired_sha256
+                    .as_deref()
+                    .context("Missing acquisition hash")?,
+                |n| verify_progress.set_position(n),
+            )
+        });
+        verify_progress.finish_and_clear();
+        report.image_sha256 = Some(verified?);
+    }
+    promote_image(partial, image)?;
+    report.verified = report.image_sha256.is_some();
+    report.status = if report.verified {
+        "Verified"
+    } else {
+        "Copied"
+    }
+    .into();
     Ok(())
 }
 
@@ -653,6 +691,7 @@ mod tests {
         let output = PathBuf::from(format!("{drive}\\Kumade-Rejected-{}", uuid::Uuid::new_v4()));
         let result = run(&Options {
             source: drive,
+            hash: false,
             output: output.clone(),
             reserve_mib: 0,
             quiet: true,
@@ -759,38 +798,60 @@ try {
         );
         ioctl(&file, FSCTL_ALLOW_EXTENDED_DASD_IO, &[], 0)?;
         let mut reader = crate::raw::DeviceReader::new(file, length, sector as usize)?;
-        let partial = temp.path().join("test.dd.partial");
-        let final_image = temp.path().join("test.dd");
-        let mut saved = new_output(&partial)?;
-        let mut copied = 0;
-        let hash = copy_exact(&mut reader, &mut saved, length, &mut copied, |_| {})?;
-        saved.sync_all()?;
-        assert_eq!(saved.metadata()?.len(), length);
-        assert_eq!(copied, length);
-        drop(saved);
         let volume = crate::platform::volume_identity(temp.path())?
             .context("Temporary directory is not on a local volume")?;
-        let (mut readback, mode) = open_readback(&partial, length, destination_sector(&volume)?)?;
-        assert_eq!(mode, "Unbuffered");
-        assert_eq!(verify_image(&mut readback, length, &hash, |_| {})?, hash);
-        drop(readback);
-        let mut saved = OpenOptions::new().read(true).open(&partial)?;
-        // Independently compare every sector with the now-read-only volume, including its tail.
-        reader.seek(SeekFrom::Start(0))?;
-        saved.seek(SeekFrom::Start(0))?;
-        let mut a = vec![0u8; 64 * 1024];
-        let mut b = vec![0u8; 64 * 1024];
-        let mut compared = 0;
-        while compared < length {
-            let size = (length - compared).min(a.len() as u64) as usize;
-            reader.read_exact(&mut a[..size])?;
-            saved.read_exact(&mut b[..size])?;
-            assert_eq!(&a[..size], &b[..size]);
-            compared += size as u64;
+        for hash in [false, true] {
+            let stem = if hash { "hashed" } else { "default" };
+            let partial = temp.path().join(format!("{stem}.dd.partial"));
+            let image = temp.path().join(format!("{stem}.dd"));
+            let mut report: Report = serde_json::from_value(serde_json::json!({
+                "SchemaVersion": 1, "Version": "test", "Computer": "test", "StartedUtc": "",
+                "Status": "InProgress", "Source": info, "Destination": info,
+                "ExpectedBytes": length, "BytesCopied": 0, "LogicalSectorSize": sector,
+                "Image": format!("{stem}.dd.partial"), "HashRequested": hash, "Readback": "None",
+                "Verified": false, "Consistency": "read-only test volume"
+            }))?;
+            reader.seek(SeekFrom::Start(0))?;
+            write_image(
+                &mut reader,
+                new_output(&partial)?,
+                &partial,
+                &image,
+                &mut report,
+                hash.then(|| destination_sector(&volume)).transpose()?,
+                true,
+            )?;
+            assert!(!partial.exists());
+            assert_eq!(report.bytes_copied, length);
+            assert_eq!(report.verified, hash);
+            if hash {
+                let (image_len, digest) = crate::collect::hash_file(&image)?;
+                assert_eq!(image_len, length);
+                assert_eq!(report.acquired_sha256.as_ref(), Some(&digest));
+                assert_eq!(report.image_sha256.as_ref(), Some(&digest));
+                assert_eq!(report.readback, "Unbuffered");
+                assert_eq!(report.status, "Verified");
+            } else {
+                assert!(report.acquired_sha256.is_none() && report.image_sha256.is_none());
+                assert_eq!(report.readback, "None");
+                assert_eq!(report.status, "Copied");
+            }
+
+            // Independently compare every sector, including the end of the read-only volume.
+            let mut saved = File::open(image)?;
+            assert_eq!(saved.metadata()?.len(), length);
+            reader.seek(SeekFrom::Start(0))?;
+            let mut a = vec![0u8; 64 * 1024];
+            let mut b = vec![0u8; 64 * 1024];
+            let mut compared = 0;
+            while compared < length {
+                let size = (length - compared).min(a.len() as u64) as usize;
+                reader.read_exact(&mut a[..size])?;
+                saved.read_exact(&mut b[..size])?;
+                assert_eq!(&a[..size], &b[..size]);
+                compared += size as u64;
+            }
         }
-        drop(saved);
-        promote_image(&partial, &final_image)?;
-        assert_eq!(crate::collect::hash_file(&final_image)?, (length, hash));
         Ok(())
     }
 
