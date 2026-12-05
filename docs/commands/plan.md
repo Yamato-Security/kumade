@@ -55,10 +55,10 @@ Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a differen
               Mounted Windows volume directory; repeat for additional volumes
           --volume <VOLUME>
               Select a live volume such as C:; repeat (default: all discovered fixed volumes)
-          --vss
-              Acquire live files from owned, crash-consistent VSS snapshots
-          --vss-existing [<SELECTION>]
-              Also collect existing snapshots: all, newest, newest N per volume, or a GUID
+          --create-vss-snapshot
+              Create a temporary VSS snapshot and collect from it
+          --vss-snapshots [<SELECTION>]
+              Also collect from existing VSS snapshots. Omit SELECTION for all, or specify newest, a count per volume, or a GUID
           --vss-timeout <SECONDS>
               VSS snapshot creation deadline in seconds
       -o, --output <DIR>

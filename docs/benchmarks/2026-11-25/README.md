@@ -33,7 +33,7 @@ Common baseline (standard catalog artifacts and live inventory, optional feature
 .\kumade.exe collect --yes --volume C: -o <OUTPUT>
 ```
 
-For a single change, add the flags below to that baseline. VHDX/E01 replace `-o`. `<TOOLKIT>` is an authorized external DumpIt toolkit; Kumade does not bundle it. Every matrix run explicitly uses `--volume C:` for consistent source scope. Unlettered/recovery/other volumes are excluded. “Default” here means the feature defaults on C:, rather than unrestricted all-volume discovery.
+For a single change, add the flags below to that baseline. The example commands and the summary CSV use the current flag names. VHDX/E01 replace `-o`. `<TOOLKIT>` is an authorized external DumpIt toolkit; Kumade does not bundle it. Every matrix run explicitly uses `--volume C:` for consistent source scope. Unlettered/recovery/other volumes are excluded. “Default” here means the feature defaults on C:, rather than unrestricted all-volume discovery.
 
 | Configuration | Additional / replacement arguments |
 |---|---|
@@ -43,14 +43,14 @@ For a single change, add the flags below to that baseline. VHDX/E01 replace `-o`
 | Add RAM, without paired pagefile | `--memory --no-memory-pagefile --dumpit <TOOLKIT>` |
 | Add RAM and paired pagefiles | `--memory --dumpit <TOOLKIT>` |
 | Add paging/swap/hibernation artifacts | `--paging` |
-| Read artifacts from VSS | `--vss` |
+| Read artifacts from VSS | `--create-vss-snapshot` |
 | Save as NTFS VHDX | `--vhdx <OUTPUT>` (replaces `-o`) |
 | Save as compressed E01 | `--e01 <OUTPUT>` (replaces `-o`) |
 | Add high-entropy PE discovery | `--high-entropy` |
 | Add YARA Forge Core | `--scan-processes --yara-ruleset core --yara-release 20261122` |
 | Add YARA Forge Extended | `--scan-processes --yara-ruleset extended --yara-release 20261122` |
 | Add YARA Forge Full | `--scan-processes --yara-ruleset full --yara-release 20261122` |
-| RAM + pagefiles + VSS + VHDX | `--memory --dumpit <TOOLKIT> --vss --vhdx <OUTPUT>` |
+| RAM + pagefiles + VSS + VHDX | `--memory --dumpit <TOOLKIT> --create-vss-snapshot --vhdx <OUTPUT>` |
 
 The high-entropy runs additionally exclude this benchmark’s generated output tree to avoid scanning accumulated copies of the same binaries. The default extension coverage, threshold, scope and size limits are otherwise unchanged. The currently written output is also excluded by the collector.
 
@@ -110,7 +110,7 @@ CPU and memory here refer to the Kumade process, excluding external DumpIt and c
 - Every directory output is independently verified. VHDX outputs are remounted read-only and verified, then detached. E01 built-in logical readback is supplemented by an independent segment size/SHA-256 check. No benchmark-owned VSS snapshots or staging directories may remain for a valid row.
 - YARA runs include the normal pinned-release download, rule compilation and process scan. Two workers, 16 MiB chunks and a 60-second per-process deadline are unchanged. Protected/inaccessible processes are reported as incomplete, not clean. YARA-source files saved with the evidence contribute to output size.
 - RAM is still opt-in; paired active pagefiles are on by default when RAM is selected. The memory-only row explicitly disables pagefiles. `--paging` is a different catalog option that can include swap, hibernation and existing dumps; actual additions depend on what exists.
-- `--vss` collects the selected artifacts from an owned crash-consistent snapshot; it does not copy every byte of the disk or freeze live-response inventory. VHDX/E01 also preserve NTFS metadata and add selected ADS coverage, so they are not merely alternate compression of an identical directory export.
+- `--create-vss-snapshot` collects the selected artifacts from an owned crash-consistent snapshot; it does not copy every byte of the disk or freeze live-response inventory. VHDX/E01 also preserve NTFS metadata and add selected ADS coverage, so they are not merely alternate compression of an identical directory export.
 - Removing live inventory omits volatile process/network/logon state; faster collection is a coverage tradeoff. Optional entropy discovery can add binaries, while process YARA adds findings/report data rather than a physical RAM dump.
 - During the second RAM/pagefile run, an unrelated persistent client-accessible VSS snapshot appeared at 23:20:07 UTC, matching the prior day’s snapshot time. The collector did not request VSS in that run. It was retained, ownership was checked separately, and an extra default control was added before continuing. This background event remains part of the measured run; it was not removed from its elapsed time.
 - Outputs were retained on the same virtual disk as the source. This changes the live filesystem/MFT and can increase subsequent metadata sizes and AV/Windows activity. File counts, baseline controls and time ranges accompany the medians to make that limitation visible. These results do not model USB speed, remote SFTP throughput, full partition imaging or a busy production server.

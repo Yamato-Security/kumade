@@ -230,9 +230,9 @@ fn listing_help_and_invalid_selectors_do_not_touch_vss() {
     let text = String::from_utf8_lossy(&help.stdout);
     assert!(text.contains("--volume") && text.contains("--format"));
     for args in [
-        vec!["collect", "--vss-existing", "0"],
-        vec!["collect", "--vss-existing", "no"],
-        vec!["collect", "--vss-existing", "--source", "offline"],
+        vec!["collect", "--vss-snapshots", "0"],
+        vec!["collect", "--vss-snapshots", "no"],
+        vec!["collect", "--vss-snapshots", "--source", "offline"],
     ] {
         let out = Command::new(env!("CARGO_BIN_EXE_kumade"))
             .args(args)

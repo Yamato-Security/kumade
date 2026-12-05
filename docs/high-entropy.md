@@ -22,7 +22,7 @@ evidence drive:
 .\kumade.exe collect --volume C: --high-entropy -o E:\Evidence
 
 # Read artifacts and binaries from owned crash-consistent snapshots:
-.\kumade.exe collect --volume C: --vss --high-entropy --vhdx E:\Evidence
+.\kumade.exe collect --volume C: --create-vss-snapshot --high-entropy --vhdx E:\Evidence
 
 # The same candidate acquisition also works inside E01 output:
 .\kumade.exe collect --volume C: --high-entropy --e01 E:\Evidence
@@ -228,7 +228,7 @@ disagrees with the analysis hash.
   uses the snapshot device and never retries against the original live drive.
 - Live files can change. File identity/size/timestamps are compared across
   analysis, and hashes link analysis to acquisition. These checks do not make
-  an unsnapshotted live read atomic. Prefer `--vss` when appropriate.
+  an unsnapshotted live read atomic. Prefer `--create-vss-snapshot` when appropriate.
 - During collection, entropy discovery runs after the selected artifacts have
   been acquired. Already captured files use their verified collected copies.
   Standalone `plan --high-entropy` still analyzes sources directly. See

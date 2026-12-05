@@ -418,10 +418,10 @@ fn vss_flags_reject_offline_plans_and_invalid_timeouts_without_writing() {
     let temp = tempfile::tempdir().unwrap();
     let output = temp.path().join("no-output");
     for extra in [
-        vec!["plan", "--vss"],
-        vec!["collect", "--vss", "-d", "offline"],
+        vec!["plan", "--create-vss-snapshot"],
+        vec!["collect", "--create-vss-snapshot", "-d", "offline"],
         vec!["collect", "--vss-timeout", "30"],
-        vec!["collect", "--vss", "--vss-timeout", "0"],
+        vec!["collect", "--create-vss-snapshot", "--vss-timeout", "0"],
         vec!["collect", "--volume", "C:", "-d", "offline"],
     ] {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_kumade"));
@@ -432,10 +432,14 @@ fn vss_flags_reject_offline_plans_and_invalid_timeouts_without_writing() {
     }
     let help = run(&["collect", "--help"]);
     let text = String::from_utf8(help.stdout).unwrap();
-    assert!(text.contains("--vss"));
+    assert!(text.contains("--create-vss-snapshot"));
     assert!(text.contains("--volume"));
     let help = run(&["forensic-copy", "--help"]);
-    assert!(String::from_utf8(help.stdout).unwrap().contains("--vss"));
+    assert!(
+        String::from_utf8(help.stdout)
+            .unwrap()
+            .contains("--create-vss-snapshot")
+    );
 }
 
 #[test]

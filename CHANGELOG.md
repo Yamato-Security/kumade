@@ -46,7 +46,7 @@
   Build optional offline ruleset variants for Windows x86, x64 and ARM64;
   preserve compressed source and rule notices as separate release assets.
 
-- Add `list-vss` and opt-in `--vss-existing` collection from existing local
+- Add `list-vss` and opt-in `--vss-snapshots` collection from existing local
   snapshots. Support all/newest/newest-N-per-volume/GUID selection, structured
   listings, distinct historical source roots and explicit ownership/unknown
   writer provenance. Keep identical historical versions and never delete
@@ -137,7 +137,7 @@
 
 - Add opt-in `scan-processes` with Boreal, YARA Forge Core/Extended/Full, local rule sources, CSV/JSONL matches, explicit coverage failures, deadlines and resource measurements. VSS acquisition and process scanning share one native-architecture check, which also rejects the x64 build under the x64 emulation of Windows on ARM64 (not reported as WOW64).
 
-- Add opt-in `--vss` for live artifact collection (directory/VHDX/E01) and
+- Add opt-in `--create-vss-snapshot` for live artifact collection (directory/VHDX/E01) and
   `forensic-copy`, plus `--volume` selection for live collection. Create an owned
   Microsoft Software Provider snapshot set with crash-consistent, no-writer,
   auto-release semantics; remap both file reads and raw NTFS fallback to it.

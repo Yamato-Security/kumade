@@ -12,7 +12,7 @@ before snapshots, entropy analysis, process scanning or evidence output.
 
 # Scripted collection: the defaults and explicit command-line options, without the wizard:
 .\kumade.exe collect --no-wizard -o E:\Evidence
-.\kumade.exe collect --no-wizard --paging --vss --vhdx E:\Evidence
+.\kumade.exe collect --no-wizard --paging --create-vss-snapshot --vhdx E:\Evidence
 
 # Optional process scan. The standard binary defaults to Core, bundled binaries to their embedded pack:
 .\kumade.exe collect --no-wizard --scan-processes -o E:\Evidence

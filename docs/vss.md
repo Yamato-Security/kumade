@@ -1,19 +1,19 @@
 # VSS acquisition
 
-Use `--vss` on **native, elevated Windows** to acquire files from Volume Shadow
+Use `--create-vss-snapshot` on **native, elevated Windows** to acquire files from Volume Shadow
 Copy Service snapshots. Snapshots provide a stable logical-volume view, including
 files that normal live reads cannot open because another process holds them locked.
 This is an opt-in alternative; normal collection remains unchanged.
 
-For older retained versions, use [`list-vss` and `--vss-existing`](vss-existing.md).
-`--vss` alone does not collect historical copies. Combining the modes keeps
+For older retained versions, use [`list-vss` and `--vss-snapshots`](vss-existing.md).
+`--create-vss-snapshot` alone does not collect historical copies. Combining the modes keeps
 historical sources separate and cleans up only the newly created set.
 
 ```powershell
-.\kumade.exe collect --vss --volume C: -o E:\Evidence
-.\kumade.exe collect --vss --volume C: --volume D: --vhdx E:\Evidence
-.\kumade.exe collect --vss --volume C: --e01 E:\Evidence
-.\kumade.exe forensic-copy --vss -s C: -o E:\Evidence
+.\kumade.exe collect --create-vss-snapshot --volume C: -o E:\Evidence
+.\kumade.exe collect --create-vss-snapshot --volume C: --volume D: --vhdx E:\Evidence
+.\kumade.exe collect --create-vss-snapshot --volume C: --e01 E:\Evidence
+.\kumade.exe forensic-copy --create-vss-snapshot -s C: -o E:\Evidence
 ```
 
 For artifact collection, `--volume` accepts repeated local drive roots or volume
@@ -28,7 +28,7 @@ volume can still fail because its current shadow-storage configuration is inadeq
 Such snapshot-set creation failures stop acquisition.
 
 Offline `--source` collection and `plan` cannot create VSS snapshots. Volume
-selection without `--vss` is also available for normal live acquisition. An
+selection without `--create-vss-snapshot` is also available for normal live acquisition. An
 unavailable or destination-excluded explicit volume causes an error rather than
 silently collecting a different volume.
 
@@ -54,11 +54,11 @@ that explains the unsupported scope, they are listed in `Errors.csv`, and the
 result is partial when those artifacts are selected; a paging file that does not
 exist on a readable snapshot stays `NotPresent`. An unavailable snapshot or raw
 provider is a failure, never proof that an artifact was absent. Run without
-`--vss` to acquire paging contents from the live volume. Memory dumps that are ordinary files can still be collected. Other Windows/provider exclusion
+`--create-vss-snapshot` to acquire paging contents from the live volume. Memory dumps that are ordinary files can still be collected. Other Windows/provider exclusion
 policies can also affect the snapshot; VSS is not a RAM capture or a guarantee of
 original unallocated/slack contents.
 
-A `forensic-copy --vss` image is the logical view exposed by the snapshot, not a
+A `forensic-copy --create-vss-snapshot` image is the logical view exposed by the snapshot, not a
 bit-for-bit representation of the live physical medium. The original live volume
 identity is retained for same-volume/same-physical-disk destination protection.
 
