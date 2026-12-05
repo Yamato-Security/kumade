@@ -51,3 +51,5 @@ pub mod memory;
 pub mod pagefile;
 
 pub mod s3_phases;
+
+pub mod zip_output;

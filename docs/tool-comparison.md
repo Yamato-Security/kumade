@@ -77,7 +77,7 @@ identical payloads, so compare the configurations and coverage as well as time.
 - **Acquire evidence:** Use the embedded catalogue or an explicit custom catalogue; inspect coverage and failure reports.
 - **Preserve volatile state:** Enable RAM when needed, retain the paired pagefile capture, and collect live-system inventory.
 - **Hunt while collecting:** Opt into process-memory YARA or entropy-guided PE collection. These add I/O, CPU work and potential false positives.
-- **Deliver evidence:** Choose directory, VHDX, E01, SFTP or [Amazon S3](S3.md) output. Kumade's receiver creates temporary, upload-only credentials and prevents replacement or deletion of committed evidence.
+- **Deliver evidence:** Choose directory, [ZIP](output/zip.md), VHDX, E01, SFTP or [Amazon S3](S3.md) output. Kumade's receiver creates temporary, upload-only credentials and prevents replacement or deletion of committed evidence.
 
 VSS support differs between collectors: Kumade can create and clean up its own acquisition
 snapshots or [collect selected artifacts from existing copies](vss-existing.md).

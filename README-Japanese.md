@@ -71,5 +71,6 @@ Kumade と、Windows の DFIR トリアージで使われる他の収集ツー�
 14. **[NTFS 形式の VHDX 出力](docs/vhdx-output.md)**　動的拡張イメージに直接書き込み、NTFS の代替データストリーム（ADS）と対応するメタデータを保持します。
 15. **[圧縮 E01 出力](docs/e01-output.md)**　VHDX と同じ NTFS メタデータを保持し、分割 EWF1 セグメントに出力します。ハッシュを自動で検証し、結果を記録します。
 16. **[Amazon S3](docs/S3.md)／[SFTP](docs/SFTP.md) への転送**　S3 では一時的な AWS 認証情報を、SFTP ではアップロード専用の一時アカウントを使います。転送先のデータを読み返して検証できます。
+17. **[ZIP 出力](docs/output/zip.md)**　Deflate 圧縮と ZIP64 に対応し、保存したデータを読み返して SHA-256 を照合してから出力します。
 
 **[Kumade の詳細ドキュメントを読む（英語）](https://yamato-security.github.io/kumade/)**

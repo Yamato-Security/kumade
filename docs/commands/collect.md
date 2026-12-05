@@ -7,12 +7,13 @@ Kumade discovers fixed volumes; `-d` selects explicit offline roots.
 
 ```powershell
 .\kumade.exe collect -o E:\Evidence
+.\kumade.exe collect --no-wizard --zip E:\Evidence
 .\kumade.exe collect --no-wizard --volume C: --vss --vhdx E:\Evidence
 .\kumade.exe collect --no-wizard --volume C: --hibernation -o E:\Evidence
 ```
 
 `--no-wizard` selects feature defaults plus explicit flags. It does not enable RAM,
-paging, hibernation, VSS or scans automatically. Directory (`-o`), VHDX, E01, SFTP and S3 are
+paging, hibernation, VSS or scans automatically. Directory (`-o`), [ZIP](../output/zip.md), VHDX, E01, SFTP and S3 are
 alternative outputs, and one of them is required. With an output, `collect` runs the wizard
 unless `--no-wizard` is given. Read [the wizard](../collection-wizard.md),
 [collection guide](../collection/index.md), [RAM](../memory-acquisition.md),
@@ -70,7 +71,9 @@ Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a differen
           --vss-timeout <SECONDS>
               VSS snapshot creation deadline in seconds
       -o, --output <DIR>
-              Output parent directory (required unless --vhdx, --e01, --sftp or --s3 is given); plan writes Plan.json here
+              Output parent directory (required unless --zip, --vhdx, --e01, --sftp or --s3 is given); plan writes Plan.json here
+          --zip [<FILE_OR_DIR>]
+              Save a verified ZIP archive (directory or filename; default: Kumade-Results beside the executable)
           --vhdx [<FILE_OR_DIR>]
               Save to an NTFS VHDX; a directory (or no value: Kumade-Results beside the executable) names it by hostname and UTC start time
           --vhdx-size-gib <GIB>

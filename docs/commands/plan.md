@@ -62,7 +62,9 @@ Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a differen
           --vss-timeout <SECONDS>
               VSS snapshot creation deadline in seconds
       -o, --output <DIR>
-              Output parent directory (required unless --vhdx, --e01, --sftp or --s3 is given); plan writes Plan.json here
+              Output parent directory (required unless --zip, --vhdx, --e01, --sftp or --s3 is given); plan writes Plan.json here
+          --zip [<FILE_OR_DIR>]
+              Save a verified ZIP archive (directory or filename; default: Kumade-Results beside the executable)
           --vhdx [<FILE_OR_DIR>]
               Save to an NTFS VHDX; a directory (or no value: Kumade-Results beside the executable) names it by hostname and UTC start time
           --vhdx-size-gib <GIB>
