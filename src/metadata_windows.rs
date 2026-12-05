@@ -64,12 +64,7 @@ pub fn wide(path: &Path) -> Vec<u16> {
 }
 
 pub fn enable_privileges() -> Result<()> {
-    enable_named_privileges(&[
-        "SeBackupPrivilege",
-        "SeRestorePrivilege",
-        "SeSecurityPrivilege",
-        "SeManageVolumePrivilege",
-    ])
+    enable_named_privileges(crate::platform::METADATA_PRIVILEGES)
 }
 
 /// Reading metadata into an inventory needs no restore or volume-management privilege.

@@ -130,9 +130,9 @@ try {
     let source_root = platform::canonicalize(Path::new(&volumes.ntfs))?;
     let prefetch = source_root.join("Windows/Prefetch");
     fs::create_dir_all(&prefetch)?;
-    // Ordinary test file, not an OS-configured pagefile. The acquisition policy
+    // Ordinary test file, not the system swapfile. The acquisition policy
     // must refuse its reserved paging name and account for that refusal.
-    fs::write(source_root.join("pagefile.sys"), b"excluded paging fixture")?;
+    fs::write(source_root.join("swapfile.sys"), b"excluded paging fixture")?;
     // A packed-looking PE outside the catalog: the entropy walk must find it on
     // the frozen snapshot root, which has no DOS or GUID name.
     fs::create_dir_all(source_root.join("Windows/System32"))?;
@@ -469,7 +469,7 @@ try {
         .path();
     let rows = record_rows(&root)?;
     assert_eq!(rows.iter().filter(|r| r.status == "Failed").count(), 1);
-    assert_eq!(rows.iter().filter(|r| r.status == "NotPresent").count(), 2);
+    assert_eq!(rows.iter().filter(|r| r.status == "NotPresent").count(), 1);
     // The requester has exited and cleaned up its snapshot; verification must
     // still accept the sealed records and retain the partial completeness state.
     assert_eq!(verify::verify(&root)?, (0, false));

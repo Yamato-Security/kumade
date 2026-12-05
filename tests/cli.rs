@@ -29,12 +29,26 @@ fn arg(path: &Path) -> &str {
 }
 
 #[test]
-fn root_lists_commands_and_each_bare_command_prints_its_own_help() {
+fn root_lists_commands_and_bare_commands_with_options_print_help() {
     let root = run(&[]);
     assert!(root.status.success());
     assert!(root.stderr.is_empty());
     let menu = String::from_utf8(root.stdout).unwrap();
-    assert!(menu.contains("Commands:"));
+    let names: Vec<_> = menu
+        .lines()
+        .skip_while(|line| *line != "Commands:")
+        .skip(1)
+        .take_while(|line| !line.is_empty())
+        .map(|line| line.split_whitespace().next().unwrap())
+        .collect();
+    assert!(names.contains(&"help"));
+    assert!(names.is_sorted(), "command list is out of order: {names:?}");
+    assert!(
+        menu.lines()
+            .any(|line| line.trim_start().starts_with("check-support ")
+                && line.ends_with("Check platform support and acquisition prerequisites"))
+    );
+    assert!(!menu.contains("doctor"));
     assert!(!menu.contains("Options:"));
     assert!(!menu.contains("--vhdx"));
     for args in [["-h"], ["--help"], ["help"], ["--"]] {
@@ -50,13 +64,12 @@ fn root_lists_commands_and_each_bare_command_prints_its_own_help() {
         .unwrap();
     for command in [
         "collect",
-        "doctor",
         "forensic-copy",
-        "list",
+        "list-artifacts",
         "list-vss",
         "live-info",
-        "plan",
-        "receive",
+        "collect-test",
+        "receive-sftp",
         "resume-s3",
         "scan-processes",
         "update-rules",
@@ -79,9 +92,22 @@ fn root_lists_commands_and_each_bare_command_prints_its_own_help() {
         assert!(help.contains("--help"), "{command}");
         assert_eq!(
             help.contains("--vhdx "),
-            matches!(command, "collect" | "plan")
+            matches!(command, "collect" | "collect-test")
         );
-        for option in ["-h", "--"] {
+        for line in help.lines().skip_while(|line| !line.starts_with("Usage:")) {
+            if !line.starts_with(' ') {
+                continue;
+            }
+            let row = line.trim_start();
+            assert!(
+                row.starts_with(['-', '<'])
+                    && row
+                        .split_once("  ")
+                        .is_some_and(|(_, text)| !text.trim().is_empty()),
+                "{command} should show the argument and its description on one line: {row}"
+            );
+        }
+        for option in ["-h", "--help", "--"] {
             let explicit = run(&[command, option]);
             assert!(explicit.status.success());
             assert_eq!(help.as_bytes(), explicit.stdout, "{command} {option}");
@@ -91,21 +117,93 @@ fn root_lists_commands_and_each_bare_command_prints_its_own_help() {
 }
 
 #[test]
-fn explicit_flags_run_default_inspection_actions() {
-    for (args, expected) in [
-        (["doctor", "--check"], "Raw NTFS acquisition"),
-        (["list", "--builtin"], "windows.prefetch"),
-    ] {
-        let output = run(&args);
-        assert!(output.status.success());
-        assert!(String::from_utf8(output.stdout).unwrap().contains(expected));
+fn collection_help_keeps_provider_options_with_their_acquisition_method() {
+    for command in ["collect", "collect-test"] {
+        let output = run(&[command, "-h"]);
+        let help = String::from_utf8(output.stdout).unwrap();
+        for (heading, options) in [
+            ("Options", &["--quiet", "--verbose"][..]),
+            ("Input", &["--source", "--volume"]),
+            (
+                "Artifact Selection",
+                &["--catalog", "--artifact", "--paging", "--hibernation"],
+            ),
+            ("Local Output", &["--output", "--zip", "--vhdx", "--e01"]),
+            (
+                "RAM Acquisition",
+                &["--memory", "--dumpit", "--no-memory-swapfile"],
+            ),
+            ("Live Response", &["--no-live-info", "--live-info-format"]),
+            (
+                "Volume Shadow Copies",
+                &["--create-vss-snapshot", "--vss-snapshots"],
+            ),
+            (
+                "YARA Process Scanning",
+                &["--scan-processes", "--yara-rules"],
+            ),
+            (
+                "High-Entropy File Scanning",
+                &["--high-entropy", "--entropy-scope"],
+            ),
+            ("SFTP Upload", &["--sftp", "--sftp-user"]),
+            ("S3 Upload", &["--s3", "--s3-region", "--s3-part-mib"]),
+        ] {
+            let section = help
+                .split("\n\n")
+                .find(|section| section.lines().next() == Some(&format!("{heading}:")))
+                .unwrap_or_else(|| panic!("{command} is missing {heading}"));
+            for option in options {
+                assert!(
+                    section.lines().any(|line| {
+                        line.trim_start().starts_with('-')
+                            && line.split_whitespace().any(|word| word == *option)
+                    }),
+                    "{command} should show {option} under {heading}"
+                );
+            }
+        }
     }
-    assert_eq!(
-        run(&["list-vss", "--all", "--volume", "C:"]).status.code(),
-        Some(2)
-    );
+}
+
+#[test]
+fn check_support_runs_directly_and_help_is_explicit() {
+    let report = run(&["check-support"]);
+    assert!(report.status.success());
+    assert!(report.stderr.is_empty());
+    assert!(String::from_utf8_lossy(&report.stdout).contains("Raw NTFS acquisition:"));
+    let terminated = run(&["check-support", "--"]);
+    assert!(terminated.status.success());
+    assert_eq!(terminated.stdout, report.stdout);
+
+    for args in [
+        ["check-support", "-h"],
+        ["check-support", "--help"],
+        ["help", "check-support"],
+    ] {
+        let help = run(&args);
+        assert!(help.status.success());
+        let text = String::from_utf8(help.stdout).unwrap();
+        assert!(text.contains("Usage:"));
+        assert!(!text.contains("Raw NTFS acquisition:"));
+        assert!(!text.contains("--check"));
+    }
+}
+
+#[test]
+fn explicit_flags_run_default_inspection_actions() {
+    let catalog = run(&["list-artifacts", "--builtin"]);
+    assert!(catalog.status.success());
+    assert!(String::from_utf8_lossy(&catalog.stdout).contains("windows.prefetch"));
+    for flag in ["-a", "--all"] {
+        let conflict = run(&["list-vss", flag, "--volume", "C:"]);
+        assert_eq!(conflict.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&conflict.stderr).contains("cannot be used with"));
+    }
     for args in [
         &["unknown-command"][..],
+        &["doctor"],
+        &["check-support", "--check"],
         &["collect", "--unknown"],
         &["verify", "--unknown"],
     ] {
@@ -190,7 +288,7 @@ fn verbose_and_quiet_conflict_and_zero_workers_are_rejected() {
 }
 #[test]
 fn root_and_subcommand_options_cannot_silently_conflict() {
-    let o = run(&["--computer", "IGNORED", "plan"]);
+    let o = run(&["--computer", "IGNORED", "collect-test"]);
     assert!(!o.status.success());
 }
 #[test]
@@ -201,7 +299,7 @@ fn cli_can_plan_collect_and_verify_offline() {
     fs::write(source.join("Windows/Prefetch/EXAMPLE.pf"), b"fixture").unwrap();
     let planned = temp.path().join("planned");
     let out = run(&[
-        "plan",
+        "collect-test",
         "-d",
         arg(&source),
         "-o",
@@ -240,6 +338,164 @@ fn cli_can_plan_collect_and_verify_offline() {
         .path();
     assert!(run(&["verify", arg(&root)]).status.success());
 }
+
+#[test]
+fn collect_test_lists_every_source_and_family_and_counts_shared_files_once() {
+    let temp = tempfile::tempdir().unwrap();
+    let c = temp.path().join("C");
+    let d = temp.path().join("D");
+    fs::create_dir_all(&c).unwrap();
+    fs::create_dir_all(&d).unwrap();
+    fs::write(c.join("example.one"), b"test").unwrap();
+    fs::write(d.join("bigger.two"), b"larger").unwrap();
+    let catalog = temp.path().join("catalog.yaml");
+    fs::write(
+        &catalog,
+        "SchemaVersion: 1
+Artifacts:
+  - { Id: one, Name: First, Category: File, Patterns: ['*.one'] }
+  - { Id: two, Name: Second, Category: File, Patterns: ['*.one', '*.two'] }
+  - { Id: three, Name: Third, Category: File, Patterns: ['*.three'] }
+  - { Id: four, Name: Fourth, Category: File, Patterns: ['*.one'] }
+",
+    )
+    .unwrap();
+    let output = temp.path().join("plans");
+    let args = [
+        "collect-test",
+        "-d",
+        arg(&c),
+        "-d",
+        arg(&d),
+        "--computer",
+        "HOST",
+        "--catalog",
+        arg(&catalog),
+        "--artifact",
+        "one",
+        "--artifact",
+        "two",
+        "--artifact",
+        "three",
+        "-o",
+        arg(&output),
+    ];
+    let result = run(&args);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let text = String::from_utf8(result.stdout).unwrap();
+    let lines: Vec<_> = text.lines().collect();
+    for expected in [
+        "Sources: 2",
+        "Artifacts: 5",
+        "Live acquisitions: 5",
+        "Planned files/streams: 2",
+        "Known bytes: 10 B",
+    ] {
+        assert!(lines.contains(&expected), "{text}");
+    }
+    let rows: Vec<_> = lines
+        .iter()
+        .copied()
+        .filter(|line| line.starts_with(" - "))
+        .collect();
+    assert_eq!(rows.len(), 12);
+    assert!(rows[0].starts_with(" - D ( 6 B / 1 file/stream ) | HOST |"));
+    assert!(rows[1].starts_with(" - C ( 4 B / 1 file/stream ) | HOST |"));
+    assert_eq!(
+        &rows[2..7],
+        [
+            " - Second [two] ( 10 B / 2 files/streams )",
+            " - First [one] ( 4 B / 1 file/stream )",
+            " - Third [three] ( no matches )",
+            " - Fourth [four] ( excluded ) — enable with --artifact four",
+            " - High-entropy binaries [windows.binaries.high_entropy] ( excluded ) — enable with -e or --high-entropy",
+        ]
+    );
+    let colored = Command::new(env!("CARGO_BIN_EXE_kumade"))
+        .args(args)
+        .env_remove("NO_COLOR")
+        .env("CLICOLOR_FORCE", "1")
+        .output()
+        .unwrap();
+    assert!(colored.status.success());
+    let colored = String::from_utf8(colored.stdout).unwrap();
+    for (row, rgb) in rows.iter().zip([
+        "0;255;0",
+        "0;255;0",
+        "0;255;0",
+        "0;255;0",
+        "255;165;0",
+        "255;0;0",
+    ]) {
+        assert!(
+            colored
+                .lines()
+                .any(|line| line == format!("\x1b[38;2;{rgb}m{row}\x1b[0m"))
+        );
+    }
+    let mut quiet = args.to_vec();
+    quiet.push("-q");
+    let result = run(&quiet);
+    assert!(result.status.success());
+    assert!(!String::from_utf8(result.stdout).unwrap().contains(" - "));
+}
+
+#[test]
+fn collect_test_refreshes_its_plan_and_names_blocked_destinations() {
+    let temp = tempfile::tempdir().unwrap();
+    let src = temp.path().join("source");
+    fs::create_dir_all(src.join("Windows/Prefetch")).unwrap();
+    let dst = temp.path().join("plans");
+    fs::create_dir(&dst).unwrap();
+    let other = dst.join("Notes.txt");
+    fs::write(&other, b"analyst notes").unwrap();
+    let path = dst.join("Plan.json");
+    let args = [
+        "collect-test",
+        "-d",
+        arg(&src),
+        "-o",
+        arg(&dst),
+        "--artifact",
+        "windows.prefetch",
+    ];
+    assert!(run(&args).status.success());
+    fs::write(src.join("Windows/Prefetch/SECOND.pf"), b"fixture").unwrap();
+    let second = run(&args);
+    assert!(
+        second.status.success(),
+        "{}",
+        String::from_utf8_lossy(&second.stderr)
+    );
+    let saved = fs::read(&path).unwrap();
+    let plan: kumade::model::Plan = serde_json::from_slice(&saved).unwrap();
+    assert_eq!(plan.files.len(), 1);
+    assert!(plan.files[0].source_path.ends_with("SECOND.pf"));
+    assert_eq!(fs::read(&other).unwrap(), b"analyst notes");
+    assert_eq!(fs::read_dir(&dst).unwrap().count(), 2);
+
+    let seal = dst.join("Seal.json");
+    fs::write(&seal, b"seal").unwrap();
+    let blocked = run(&args);
+    assert_eq!(blocked.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&blocked.stderr).contains("Plan.json"));
+    assert_eq!(fs::read(&path).unwrap(), saved);
+    fs::remove_file(seal).unwrap();
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    let blocked = run(&args);
+    assert_eq!(blocked.status.code(), Some(2));
+    let resolved_path = kumade::paths::resolve_future(&dst)
+        .unwrap()
+        .join("Plan.json");
+    let error = String::from_utf8_lossy(&blocked.stderr);
+    assert!(error.contains(arg(&resolved_path)), "{error}");
+    assert!(path.is_dir());
+}
 #[test]
 fn memory_request_has_nonzero_partial_exit() {
     let temp = tempfile::tempdir().unwrap();
@@ -262,9 +518,34 @@ fn memory_request_has_nonzero_partial_exit() {
 }
 
 #[test]
+fn runtime_errors_use_red_on_stderr_with_a_blank_line_before_and_after() {
+    let bin = env!("CARGO_BIN_EXE_kumade");
+    for color in [true, false] {
+        let mut cmd = Command::new(bin);
+        cmd.env("CLICOLOR_FORCE", "1");
+        if color {
+            cmd.env_remove("NO_COLOR");
+        } else {
+            cmd.env("NO_COLOR", "1");
+        }
+        let output = cmd
+            .args(["collect-test", "-o", ".", "--threads", "0"])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(stderr.starts_with("\n\x1b[38;2;255;0;0mError:"), color);
+        assert_eq!(stderr.contains('\x1b'), color);
+        let stderr = console::strip_ansi_codes(&stderr);
+        assert!(stderr.starts_with("\nError: --threads"), "{stderr:?}");
+        assert!(stderr.ends_with("\n\n"), "{stderr:?}");
+    }
+}
+
+#[test]
 fn requested_terminal_colors_do_not_change_redirected_or_no_color_output() {
     let output = Command::new(env!("CARGO_BIN_EXE_kumade"))
-        .args(["doctor", "--check"])
+        .arg("check-support")
         .env("CLICOLOR_FORCE", "1")
         .env_remove("NO_COLOR")
         .output()
@@ -273,7 +554,7 @@ fn requested_terminal_colors_do_not_change_redirected_or_no_color_output() {
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(text.contains("\x1b[38;2;0;255;0mVersion:\x1b[0m \x1b[38;2;255;255;255m"));
     let output = Command::new(env!("CARGO_BIN_EXE_kumade"))
-        .args(["doctor", "--check"])
+        .arg("check-support")
         .env("CLICOLOR_FORCE", "1")
         .env("NO_COLOR", "1")
         .output()
@@ -283,13 +564,53 @@ fn requested_terminal_colors_do_not_change_redirected_or_no_color_output() {
     assert!(!text.contains('\x1b'));
     assert!(text.contains("by Yamato Security"));
     let output = Command::new(env!("CARGO_BIN_EXE_kumade"))
-        .args(["doctor", "--check"])
+        .arg("check-support")
         .env_remove("CLICOLOR_FORCE")
         .env_remove("NO_COLOR")
         .output()
         .unwrap();
     assert!(output.status.success());
     assert!(!String::from_utf8(output.stdout).unwrap().contains('\x1b'));
+}
+
+#[test]
+fn support_colors_every_unavailable_value_and_keeps_the_plain_text_readable() {
+    let bin = env!("CARGO_BIN_EXE_kumade");
+    let plain = Command::new(bin)
+        .arg("check-support")
+        .env("NO_COLOR", "1")
+        .output()
+        .unwrap();
+    let colored = Command::new(bin)
+        .arg("check-support")
+        .env_remove("NO_COLOR")
+        .env("CLICOLOR_FORCE", "1")
+        .output()
+        .unwrap();
+    assert!(plain.status.success() && colored.status.success());
+    let plain = String::from_utf8(plain.stdout).unwrap();
+    let colored = String::from_utf8(colored.stdout).unwrap();
+    assert!(!plain.contains('\x1b'));
+    assert_eq!(console::strip_ansi_codes(&colored), plain);
+    for line in plain.lines() {
+        if let Some((label, value)) = line.split_once(": ") {
+            let line = colored
+                .lines()
+                .find(|text| console::strip_ansi_codes(text).starts_with(&format!("{label}: ")))
+                .unwrap();
+            let unavailable = value.starts_with("Not available (")
+                || value.starts_with("Unknown (")
+                || (label == "Bundled YARA Forge"
+                    && value == "None; use a local ZIP or download rules");
+            assert_eq!(line.contains("\x1b[38;2;255;0;0m"), unavailable, "{label}");
+            if unavailable {
+                assert!(
+                    line.ends_with(&format!("\x1b[38;2;255;0;0m{value}\x1b[0m")),
+                    "{label}"
+                );
+            }
+        }
+    }
 }
 
 #[test]
@@ -309,7 +630,7 @@ fn vhdx_options_reject_ambiguous_destinations_and_invalid_capacity() {
         vec!["--vhdx-size-gib", "1"],
         vec!["--vhdx", "evidence.vhdx", "--vhdx-size-gib", "0"],
         vec!["--vhdx", "evidence.vhdx", "--vhdx-size-gib", "65537"],
-        vec!["plan", "--vhdx", "evidence.vhdx"],
+        vec!["collect-test", "--vhdx", "evidence.vhdx"],
     ] {
         let output = run(&args);
         assert_eq!(output.status.code(), Some(2), "{args:?}");
@@ -324,7 +645,7 @@ fn e01_options_reject_conflicts_and_invalid_capacity() {
         vec!["--e01-size-gib", "1"],
         vec!["--e01", "case.E01", "--e01-size-gib", "0"],
         vec!["--e01", "case.E01", "--e01-size-gib", "65537"],
-        vec!["plan", "--e01", "case.E01"],
+        vec!["collect-test", "--e01", "case.E01"],
     ] {
         assert_eq!(run(&args).status.code(), Some(2), "{args:?}");
     }
@@ -418,7 +739,7 @@ fn vss_flags_reject_offline_plans_and_invalid_timeouts_without_writing() {
     let temp = tempfile::tempdir().unwrap();
     let output = temp.path().join("no-output");
     for extra in [
-        vec!["plan", "--create-vss-snapshot"],
+        vec!["collect-test", "--create-vss-snapshot"],
         vec!["collect", "--create-vss-snapshot", "-d", "offline"],
         vec!["collect", "--vss-timeout", "30"],
         vec!["collect", "--create-vss-snapshot", "--vss-timeout", "0"],
@@ -500,4 +821,153 @@ fn explicit_volatile_staging_cannot_write_inside_offline_evidence() {
     ]);
     assert_eq!(out.status.code(), Some(2));
     assert!(!source.join("forbidden").exists());
+}
+
+#[test]
+fn csv_preview_exports_files_coverage_and_live_choices_and_can_be_refreshed() {
+    let temp = tempfile::tempdir().unwrap();
+    let src = temp.path().join("C");
+    let out = temp.path().join("preview");
+    let dest = temp.path().join("collection");
+    let prefetch = src.join("Windows/Prefetch");
+    fs::create_dir_all(&prefetch).unwrap();
+    let file = prefetch.join("日本語,zero.pf");
+    fs::write(&file, []).unwrap();
+
+    let preview = || {
+        run(&[
+            "collect-test",
+            "-d",
+            arg(&src),
+            "-o",
+            arg(&out),
+            "--artifact",
+            "windows.prefetch",
+            "--plan-format",
+            "csv",
+            "-m",
+        ])
+    };
+    let result = preview();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert!(String::from_utf8_lossy(&result.stdout).contains("Plan-Files.csv"));
+    assert!(!out.join("Plan.json").exists());
+    assert_eq!(fs::read_dir(&out).unwrap().count(), 5);
+    let read = |name: &str| {
+        let mut table = csv::Reader::from_path(out.join(name)).unwrap();
+        let headers = table.headers().unwrap().clone();
+        let rows: Vec<std::collections::HashMap<String, String>> =
+            table.deserialize().collect::<Result<_, _>>().unwrap();
+        (headers, rows)
+    };
+    let (_, files) = read("Plan-Files.csv");
+    assert_eq!(files.len(), 1);
+    assert_eq!(
+        Path::new(&files[0]["SourcePath"]).file_name().unwrap(),
+        "日本語,zero.pf"
+    );
+    assert_eq!(files[0]["SizeBytes"], "0");
+    assert_eq!(files[0]["Artifacts"], "windows.prefetch");
+    let (_, sources) = read("Sources.csv");
+    assert_eq!(sources[0]["SourceId"], files[0]["SourceId"]);
+    assert_eq!(sources[0]["Live"], "false");
+    assert_eq!(sources[0]["SnapshotId"], "");
+    let (_, summary) = read("Plan-Summary.csv");
+    assert_eq!(summary[0]["MemoryRequested"], "true");
+    assert_eq!(summary[0]["PairedPagefiles"], "true");
+    assert_eq!(summary[0]["LiveSource"], "false");
+    let (_, coverage) = read("Coverage.csv");
+    assert!(
+        coverage
+            .iter()
+            .any(|r| r["ArtifactId"] == "windows.prefetch" && r["Discovered"] == "1")
+    );
+    let (headers, issues) = read("DiscoveryIssues.csv");
+    assert!(headers.iter().eq(["SourceId", "Path", "Status", "Reason"]));
+    assert!(issues.is_empty());
+    fs::remove_file(&file).unwrap();
+    assert!(preview().status.success());
+    assert!(read("Plan-Files.csv").1.is_empty());
+    assert_eq!(read("Plan-Summary.csv").1[0]["PlannedFilesStreams"], "0");
+
+    let result = run(&[
+        "collect",
+        "-w",
+        "-d",
+        arg(&src),
+        "-o",
+        arg(&dest),
+        "--plan-format",
+        "csv",
+    ]);
+    assert!(!result.status.success());
+    assert!(!dest.exists());
+    let result = run(&[
+        "collect",
+        "-w",
+        "-d",
+        arg(&src),
+        "-o",
+        arg(&dest),
+        "--reserve-mib",
+        "0",
+    ]);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let root = fs::read_dir(&dest).unwrap().next().unwrap().unwrap().path();
+    assert!(root.join("Plan.json").is_file());
+    let saved = fs::read(root.join("Coverage.csv")).unwrap();
+    let blocked = run(&[
+        "collect-test",
+        "-d",
+        arg(&src),
+        "-o",
+        arg(&root),
+        "--plan-format",
+        "csv",
+    ]);
+    assert!(!blocked.status.success());
+    assert_eq!(fs::read(root.join("Coverage.csv")).unwrap(), saved);
+    assert!(run(&["verify", arg(&root)]).status.success());
+}
+
+#[cfg(unix)]
+#[test]
+fn csv_preview_rolls_back_if_an_existing_report_cannot_be_replaced() {
+    let temp = tempfile::tempdir().unwrap();
+    let out = temp.path().join("preview");
+    let src = temp.path().join("source");
+    fs::create_dir_all(&out).unwrap();
+    fs::create_dir_all(&src).unwrap();
+    let previous = out.join("Plan-Files.csv");
+    fs::write(&previous, b"prior discovery").unwrap();
+    let note = temp.path().join("analyst-note");
+    fs::write(&note, b"keep this note").unwrap();
+    std::os::unix::fs::symlink(&note, out.join("Sources.csv")).unwrap();
+
+    let result = run(&[
+        "collect-test",
+        "-d",
+        arg(&src),
+        "-o",
+        arg(&out),
+        "--plan-format",
+        "csv",
+    ]);
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("Sources.csv"));
+    assert_eq!(fs::read(previous).unwrap(), b"prior discovery");
+    assert_eq!(
+        fs::read(out.join("Sources.csv")).unwrap(),
+        b"keep this note"
+    );
+    assert!(out.join("Sources.csv").is_symlink());
+    assert_eq!(fs::read_dir(out).unwrap().count(), 2);
 }

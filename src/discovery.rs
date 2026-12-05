@@ -177,8 +177,14 @@ pub fn build_plan(
     only: &[String],
     memory: bool,
 ) -> Result<Plan> {
-    for id in only {
+    let only = rules.expand_selection(only);
+    for id in &only {
         if !rules.catalog.artifacts.iter().any(|d| &d.id == id) {
+            if id == "windows.pagefile" {
+                bail!(
+                    "Active pagefiles are collected alongside live RAM. Use -m or --memory on a live Windows host."
+                );
+            }
             bail!("Unknown artifact ID: {id}");
         }
     }
@@ -199,6 +205,7 @@ pub fn build_plan(
         known_bytes: 0,
         unknown_sizes: 0,
         memory_requested: memory,
+        live_acquisition: None,
         entropy_scan: None,
     };
     let mut files: BTreeMap<(String, PathBuf, Option<String>), PlannedFile> = BTreeMap::new();
@@ -354,6 +361,9 @@ pub fn build_plan(
                         .rsplit_once(':')
                         .map(|(b, s)| (b, Some(s.to_owned())))
                         .unwrap_or((raw.as_str(), None));
+                    if rules.disk_path_excluded(base) {
+                        continue;
+                    }
                     let relative = PathBuf::from(base);
                     let key = (source.id.clone(), relative.clone(), stream.clone());
                     if let Some(existing) = files.get_mut(&key) {

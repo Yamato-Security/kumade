@@ -80,11 +80,185 @@ pub(crate) fn hash_reader(mut file: impl Read) -> Result<(u64, String)> {
 
 pub fn write_json_new(path: &Path, value: &impl serde::Serialize) -> Result<()> {
     let file = OpenOptions::new().write(true).create_new(true).open(path)?;
+    write_json(file, value)
+}
+
+pub(crate) fn write_json(file: File, value: &impl serde::Serialize) -> Result<()> {
     let mut writer = BufWriter::new(file);
     serde_json::to_writer_pretty(&mut writer, value)?;
     writer.write_all(b"\n")?;
     writer.flush()?;
     writer.get_ref().sync_all()?;
+    Ok(())
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+pub enum PlanFormat {
+    Json,
+    Csv,
+}
+
+impl PlanFormat {
+    pub fn primary_file(self) -> &'static str {
+        match self {
+            Self::Json => "Plan.json",
+            Self::Csv => "Plan-Files.csv",
+        }
+    }
+}
+
+pub fn save_discovery_plan(output: &Path, plan: &Plan) -> Result<()> {
+    save_discovery_plan_as(output, plan, PlanFormat::Json)
+}
+
+pub fn save_discovery_plan_as(output: &Path, plan: &Plan, format: PlanFormat) -> Result<()> {
+    let plan_path = output.join(format.primary_file());
+    std::fs::create_dir_all(output).with_context(|| {
+        format!(
+            "Cannot create the output directory for '{}'",
+            plan_path.display()
+        )
+    })?;
+    for marker in ["Run.json", "Seal.json"] {
+        let marker = output.join(marker);
+        ensure!(
+            !marker
+                .try_exists()
+                .with_context(|| format!("Cannot check '{}'", marker.display()))?,
+            "Cannot replace '{}' inside a Kumade collection. Choose a separate plan directory.",
+            plan_path.display()
+        );
+    }
+
+    // Stage individual files alongside their targets. Some Windows share providers
+    // allow renames but cannot recursively remove a temporary directory.
+    let mut pending = Vec::new();
+    let mut stage = |name: &str| -> Result<File> {
+        let path = output.join(name);
+        ensure!(
+            !path.is_dir(),
+            "Cannot save '{}': the path is a directory",
+            path.display()
+        );
+        let tmp = tempfile::NamedTempFile::new_in(output)
+            .with_context(|| format!("Cannot stage '{}'", path.display()))?;
+        let file = tmp.as_file().try_clone()?;
+        pending.push((tmp, path));
+        Ok(file)
+    };
+    if let Some(report) = &plan.entropy_scan {
+        crate::entropy::write_report_with(report, &[], &mut stage).with_context(|| {
+            format!("Cannot write entropy reports for '{}'", plan_path.display())
+        })?;
+    }
+    match format {
+        PlanFormat::Json => write_json(stage("Plan.json")?, plan),
+        PlanFormat::Csv => crate::plan_csv::write(plan, stage),
+    }
+    .with_context(|| format!("Cannot write '{}'", plan_path.display()))?;
+
+    if pending.len() == 1 {
+        let (tmp, path) = pending.pop().expect("one staged report");
+        tmp.persist(&path)
+            .with_context(|| format!("Cannot save '{}'", path.display()))?;
+    } else {
+        let _lock = lock_plan_directory(output).with_context(|| {
+            format!("Cannot reserve '{}' for plan publication", output.display())
+        })?;
+        publish_plan_reports(output, pending)?;
+    }
+    Ok(())
+}
+
+// Keep concurrent previews out of the short publication phase. Both operating
+// systems release the reservation if the writer exits unexpectedly.
+#[cfg(unix)]
+fn lock_plan_directory(output: &Path) -> Result<File> {
+    let directory = File::open(output)?;
+    fs2::FileExt::try_lock_exclusive(&directory)?;
+    Ok(directory)
+}
+
+#[cfg(windows)]
+fn lock_plan_directory(output: &Path) -> Result<File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_DELETE_ON_CLOSE;
+    Ok(OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .share_mode(0)
+        .custom_flags(FILE_FLAG_DELETE_ON_CLOSE)
+        .open(output.join(".kumade-plan-publishing"))?)
+}
+
+/// Publish a group of dry-run reports, restoring the previous reports if a
+/// replacement fails (for example, an open CSV on Windows). The summary is last.
+fn publish_plan_reports(
+    output: &Path,
+    pending: Vec<(tempfile::NamedTempFile, PathBuf)>,
+) -> Result<()> {
+    let mut changed = Vec::new();
+    let result = (|| -> Result<()> {
+        for (tmp, path) in pending {
+            let backup = match fs::symlink_metadata(&path) {
+                Ok(meta) => {
+                    ensure!(
+                        meta.file_type().is_file(),
+                        "Cannot replace '{}': expected a regular file",
+                        path.display()
+                    );
+                    let backup = tempfile::Builder::new()
+                        .prefix(".kumade-previous-")
+                        .suffix(path.file_name().context("Missing report filename")?)
+                        .tempfile_in(output)?
+                        .into_temp_path();
+                    fs::rename(&path, &backup)
+                        .with_context(|| format!("Cannot replace '{}'", path.display()))?;
+                    Some(backup)
+                }
+                Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+                Err(e) => {
+                    return Err(e).with_context(|| format!("Cannot inspect '{}'", path.display()));
+                }
+            };
+            let result = tmp
+                .persist(&path)
+                .with_context(|| format!("Cannot save '{}'", path.display()));
+            if result.is_ok() || backup.is_some() {
+                changed.push((path, backup));
+            }
+            result?;
+        }
+        Ok(())
+    })();
+    if let Err(error) = result {
+        let mut recovery = Vec::new();
+        for (path, backup) in changed.into_iter().rev() {
+            if let Some(backup) = backup {
+                if let Err(e) = fs::rename(&backup, &path) {
+                    let previous = backup.to_path_buf();
+                    let _ = backup.keep();
+                    recovery.push(format!(
+                        "{}: {e} (previous report: {})",
+                        path.display(),
+                        previous.display()
+                    ));
+                }
+            } else if let Err(e) = fs::remove_file(&path)
+                && e.kind() != io::ErrorKind::NotFound
+            {
+                recovery.push(format!("{}: {e}", path.display()));
+            }
+        }
+        if !recovery.is_empty() {
+            return Err(error).context(format!(
+                "Could not restore all plan reports: {}",
+                recovery.join(", ")
+            ));
+        }
+        return Err(error);
+    }
     Ok(())
 }
 
@@ -1218,7 +1392,7 @@ fn collect_inner(
             acquired: u64::from(matches!(row.status.as_str(), "Acquired" | "Transferred")),
             partial: u64::from(row.status == "Partial"),
             failed: u64::from(row.status == "Failed"),
-            not_present: 0,
+            not_present: u64::from(row.status == "NotPresent"),
             status: row.status.clone(),
             reason: row.reason.clone(),
         })?;

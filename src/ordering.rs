@@ -75,7 +75,12 @@ pub fn disk_priority(item: &PlannedFile) -> usize {
         .any(|id| has(id))
     {
         6
-    } else if has("windows.paging") || has("windows.hibernation") {
+    } else if has("windows.paging")
+        || has("windows.crashdumps")
+        || crate::catalog::DISK_MEMORY_FAMILIES
+            .iter()
+            .any(|id| has(id))
+    {
         9
     } else if [
         "windows.outlook",

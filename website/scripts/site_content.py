@@ -24,14 +24,14 @@ def catalogue():
              f"Kumade currently ships **{len(data['Artifacts'])} acquisition families**. This reference is generated from "
              '[the embedded catalogue](https://github.com/Yamato-Security/kumade/blob/main/artifacts/default.yaml) on every documentation build.', '',
              'A family is a set of collection paths, not a parser or a promise that every host contains those files. '
-             'All shipped families are selected by default except `windows.paging` and `windows.hibernation`. RAM capture, live inventory, entropy discovery and YARA are separate features.', '',
+             'All applicable disk families are selected by default. Active pagefiles are captured alongside live RAM with `-m`. RAM capture, live inventory, entropy discovery and YARA are separate features.', '',
              '## How to read the paths', '',
              '- **Volume** paths are relative to each selected volume root, for example `Windows/Prefetch/**`.',
              '- **Profile** paths are relative to each discovered profile, including applicable service profiles. They are not restricted to the logged-on user.',
              '- **Raw NTFS** paths identify metafiles or named streams for the locked-file/raw reader. `:$J` identifies a named data stream.',
              '- Matching is case-insensitive. `**` covers descendant paths. Standard catalogue locations can miss custom application stores, inaccessible directories or remote/cloud-only data.',
              '- Database families include companion logs where the directory patterns match them. Retain those files together for recovery-aware parsers.', '',
-             '```powershell', '.\\kumade.exe list --builtin', '.\\kumade.exe collect --no-wizard --artifact windows.prefetch --artifact windows.srum -o E:\\Evidence', '```', '',
+             '```powershell', '.\\kumade.exe list-artifacts --builtin', '.\\kumade.exe collect --no-wizard --artifact windows.prefetch --artifact windows.srum -o E:\\Evidence', '```', '',
              'An explicit `--artifact` narrows disk scope. Live inventory still runs on a live host unless `--no-live-info` is supplied. '
              '`Coverage.csv`, `DiscoveryIssues.csv` and `Errors.csv` explain missing, skipped, partial and failed collection. '
              'See [collection guidance](index.md) and [verification](../output/verification.md).', '']
@@ -43,12 +43,9 @@ def catalogue():
             for key, label in [('Patterns','Volume'), ('ProfilePatterns','Profile'), ('RawPaths','Raw NTFS')]:
                 if item.get(key):
                     lines.append('| '+label+' | '+'<br>'.join(code(p)for p in item[key])+' |')
-            if item['Id'] == 'windows.paging':
-                lines += ['', 'Off by default. Add `--paging` or select `--artifact windows.paging`. '
-                          'This is distinct from the active pagefiles paired with a new `--memory` capture.']
             if item['Id'] == 'windows.hibernation':
-                lines += ['', 'Off by default. Add `--hibernation` or select `--artifact windows.hibernation`. '
-                          'The broad paging family also includes this file; overlapping selections are deduplicated. '
+                lines += ['', 'Included in default disk collection. Add `--hibernation` within a restricted scope or select `--artifact windows.hibernation`. '
+                          'Use `--no-hibernation` to exclude it. '
                           'See [hibernation acquisition](../hibernation-acquisition.md) for VSS and saved-memory limitations.']
             lines += ['']
     return '\n'.join(lines)

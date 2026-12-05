@@ -117,9 +117,43 @@ pub struct Rules {
     pub sha256: String,
     pub files: Vec<Vec<Pattern>>,
     pub profiles: Vec<Vec<Pattern>>,
+    excluded_paths: Vec<Pattern>,
 }
 
+pub const DISK_MEMORY_FAMILIES: [&str; 4] = [
+    "windows.swapfile",
+    "windows.hibernation",
+    "windows.crashdump",
+    "windows.minidumps",
+];
+
 impl Rules {
+    pub fn has_family(&self, id: &str) -> bool {
+        self.catalog.artifacts.iter().any(|a| a.id == id)
+    }
+
+    /// Old bundle IDs still select their members. Explicit custom definitions take precedence.
+    pub fn expand_selection(&self, ids: &[String]) -> Vec<String> {
+        let mut selected = Vec::new();
+        for id in ids {
+            let aliases: &[&str] = match id.as_str() {
+                "windows.paging" => &DISK_MEMORY_FAMILIES,
+                "windows.crashdumps" => &["windows.crashdump", "windows.minidumps"],
+                _ => &[],
+            };
+            if !self.has_family(id) && aliases.iter().any(|key| self.has_family(key)) {
+                for &key in aliases {
+                    if self.has_family(key) && !selected.iter().any(|s| s == key) {
+                        selected.push(key.to_owned());
+                    }
+                }
+            } else if !selected.contains(id) {
+                selected.push(id.clone());
+            }
+        }
+        selected
+    }
+
     pub fn load(text: &str) -> Result<Self> {
         let catalog: Catalog =
             serde_yaml_ng::from_str(text).context("Invalid acquisition catalog")?;
@@ -179,9 +213,23 @@ impl Rules {
             sha256: crate::model::sha256(text.as_bytes()),
             files,
             profiles,
+            // The volume-root pagefile belongs to the RAM acquisition phase.
+            excluded_paths: vec![Pattern::new("pagefile.sys")?],
         })
     }
+    pub fn exclude_disk_path(&mut self, pattern: &str) -> Result<()> {
+        self.excluded_paths.push(Pattern::new(pattern)?);
+        Ok(())
+    }
+    pub fn disk_path_excluded(&self, relative: &str) -> bool {
+        self.excluded_paths
+            .iter()
+            .any(|pattern| pattern.matches(relative))
+    }
     pub fn matching(&self, relative: &str, profile_relative: Option<&str>) -> Vec<usize> {
+        if self.disk_path_excluded(relative) {
+            return Vec::new();
+        }
         self.files
             .iter()
             .zip(&self.profiles)

@@ -38,7 +38,7 @@ and it is not an exact representation of the live physical media. See [VSS acqui
 Other options:
 
 - `--reserve-mib <MiB>`: leave this much space free (default: 2048 MiB).
-- `--create-vss-snapshot`: image an owned VSS snapshot instead of the changing live volume.
+- `--create-vss-snapshot`: Take a VSS snapshot and read from that to reduce risk of corrupted data.
 - `--vss-timeout <SECONDS>`: async snapshot wait (default 120; requires `--create-vss-snapshot`).
 - `-q, --quiet`: suppress the banner, progress and routine results; errors remain visible.
 

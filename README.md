@@ -49,11 +49,11 @@ The following table shows how Kumade compares to other popular Windows DFIR tria
 
 1. **Speed:** ○ means designed for targeted triage, not a measured speed ranking. Kumade's default C:-only collection took only **41s** in the documented Windows 11 ARM64 VM test.
 2. **Standalone:** Kumade and Tool A embed their base acquisition definitions. Tool B uses external definitions and a .NET Framework runtime; Tool C requires supporting DLLs; Tool D's self-contained package unpacks a bundled runtime into a cache. Optional memory providers and rule files are outside the standalone base-collection claim.
-3. **RAM and pagefiles:** Kumade invokes a separately supplied DumpIt provider; it does not bundle a memory driver. Tools A–C also integrate external memory utilities. Tool A can add paging files through custom definitions, and Tool B through targets/modules; those are marked △ for the paired capture workflow. Kumade's paired capture is coordinated but is not an atomic RAM/disk snapshot.
+3. **RAM and pagefiles:** Kumade invokes a separately supplied DumpIt provider; it does not bundle a memory driver. Tools A–C also integrate external memory utilities. Tool A can add paging files through custom definitions, and Tool B through targets/modules; those are marked △ for the paired capture workflow. Kumade collects active pagefiles and the system swapfile alongside RAM. The paired capture is coordinated but is not an atomic RAM/disk snapshot.
 4. **Inventory and YARA:** Kumade provides structured live inventory and a built-in process-memory YARA engine. Tool A integrates an external YARA-X executable to scan persistence-linked files. Tool B can invoke external inventory/scanning tools through modules (△)
 5. **Commercial use:** This row means no collector license fee for paid third-party engagements, subject to each license. External memory providers and downloaded rules keep their own terms. Tool B's published terms exclude third-party-network / paid-engagement use, although internal-company, educational and government uses are treated separately.
 6. **Development activity:** This row rates visible collector-engine activity as of 2026-11-25: ○ ongoing updates, △ intermittent updates, × no public engine update found within the preceding 12 months. Tool A's latest release reviewed was August 2026; Tool B's published engine changelog ends in December 2022; Tool C's latest release was October 2024; Tool D's latest release was February 2021. Tool B's community collection definitions still receive updates, including November 2026; its × does not mean those definitions or vendor support have ended.
-7. **Hibernation file:** Kumade can collect `hiberfil.sys` with `--hibernation` or the `--paging` option; both are off by default. Tool A supplies an opt-in paging/hibernation definition that must be loaded. Tool B includes the file in its supplied memory-files target. Tool C has no hibernation-file collection path in its shipped configuration/source. Tool D can use a user-specified path with its raw NTFS collector, but has no dedicated supplied hibernation definition (△). These ratings describe documented configurations; live locked-file acquisition was not benchmarked across the other tools. 
+7. **Hibernation file:** Kumade includes `hiberfil.sys` in its default disk collection. Tool A supplies an opt-in paging/hibernation definition that must be loaded. Tool B includes the file in its supplied memory-files target. Tool C has no hibernation-file collection path in its shipped configuration/source. Tool D can use a user-specified path with its raw NTFS collector, but has no dedicated supplied hibernation definition (△). These ratings describe documented configurations; live locked-file acquisition was not benchmarked across the other tools.
 
 See the **[comparison guide](https://yamato-security.github.io/kumade/tool-comparison/)**
 for capability details and the **[collection benchmarks](https://yamato-security.github.io/kumade/benchmarks/)**
@@ -63,9 +63,9 @@ for Kumade's measurements.
 
 1. **[Volatility-aware acquisition](docs/acquisition-order.md)**: preserve fast live state and hot disk artifacts before bulk data, entropy analysis and compression in order to minimize the risk of overwriting evidence.
 
-2. **Interactive [collection wizard](docs/collection-wizard.md)** with estimated logical transfer sizes, artifact selection and conservative defaults. `--no-wizard` accepts defaults without prompts for automation; `--paging` opts into large paging/hibernation/existing dump files.
+2. **Interactive [collection wizard](docs/collection-wizard.md)** with estimated logical transfer sizes, artifact selection and conservative defaults. Use `-w` (`--no-wizard`) to collect with the defaults and your explicit options. Preview the files in a spreadsheet with `kumade collect-test --plan-format csv -o E:\Plans`.
 
-3. **[hibernation-file acquisition](docs/hibernation-acquisition.md)**: `--hibernation` adds `hiberfil.sys` without enabling other paging/dump files. The dedicated wizard choice shows its estimated size; `--paging` selections keep their scope. Uses verified copying and raw NTFS fallback without changing Windows power settings.
+3. **[Hibernation-file acquisition](docs/hibernation-acquisition.md)** includes `hiberfil.sys` by default. Use `--no-hibernation` to skip it or `--hibernation` to add it to a restricted selection. The wizard shows its estimated size.
 
 4. **[High-entropy binary collection](docs/high-entropy.md)**: `--high-entropy` scans selected source drives for PE executable-section packing candidates, copies them through normal acquisition, and records sealed CSV/JSONL analysis with source hashes.
 
@@ -77,7 +77,7 @@ for Kumade's measurements.
 
 8. **[Live-response inventory](docs/live-info.md)**: 59 structured Windows data sets in CSV, JSON or JSONL, with UTC observation times, PascalCase fields and sealed provenance. Included automatically in live collections; inventory-only `live-info` is also available.
 
-9. **Embedded acquisition catalog** with 44 artifact families, including event logs,
+9. **Embedded acquisition catalog** with 46 artifact families, including event logs,
   registry, Prefetch, Jump Lists, SRUM recovery families, browsers, Outlook,
   local GPO/SYSVOL, Defender, standard paging-file locations, etc...
 
