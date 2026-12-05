@@ -81,7 +81,7 @@ for Kumade's measurements.
   registry, Prefetch, Jump Lists, SRUM recovery families, browsers, Outlook,
   local GPO/SYSVOL, Defender, standard paging-file locations, etc...
 
-10. **Offline collection** from Windows volume directories on **Linux, macOS and Windows**.
+10. **Offline collection** from Windows volume directories on **Linux, macOS and Windows**. Releases include static Linux binaries for x64 and ARM64.
 
 11. **Read-only raw NTFS fallback** for discovered locked files and hidden metadata,
   including resident/nonresident data, named streams and sparse logical content.

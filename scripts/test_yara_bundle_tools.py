@@ -73,6 +73,26 @@ class Bundles(unittest.TestCase):
             self.assertNotIn('ZIP', notice)
             self.assertEqual(notice['ArchiveSHA256'], record['ArchiveSHA256'])
 
+    def test_linux_package_has_no_exe_suffix_and_keeps_the_executable_mode(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / 'target'
+            binary = target / 'x86_64-unknown-linux-musl/release/kumade'
+            binary.parent.mkdir(parents=True)
+            binary.write_bytes(b'fixture-elf')
+            metadata = json.dumps({'packages': [{'name': 'kumade', 'version': '0.1.0'}], 'target_directory': str(target)})
+            output = root / 'dist'
+            args = ['package_release.py', '--target', 'x86_64-unknown-linux-musl', '--platform', 'linux-x64-musl',
+                    '--output', str(output)]
+            with patch.object(sys, 'argv', args), patch.object(package_release.subprocess, 'check_output', return_value=metadata), contextlib.redirect_stdout(io.StringIO()):
+                package_release.main()
+            executable = output / 'kumade-0.1.0-linux-x64-musl'
+            self.assertEqual(executable.read_bytes(), b'fixture-elf')
+            self.assertEqual(executable.stat().st_mode & 0o777, 0o755)
+            with zipfile.ZipFile(output / 'kumade-0.1.0-linux-x64-musl.zip') as archive:
+                self.assertEqual(archive.namelist(), [executable.name])
+                self.assertEqual(archive.getinfo(executable.name).external_attr >> 16, 0o100755)
+
 
 if __name__ == '__main__':
     unittest.main()
