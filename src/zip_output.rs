@@ -15,7 +15,7 @@
 use crate::{
     collect::{self, Options, hash_reader},
     discovery::same_version,
-    model::{Fingerprint, Plan, PlannedFile, Record, Source, Summary, hex, utc_now},
+    model::{Plan, PlannedFile, Record, Source, Summary, hex, utc_now},
     paths, platform,
     raw::RawVolume,
     ui,
@@ -112,41 +112,61 @@ fn member_options(modified: Option<&str>, large: bool) -> SimpleFileOptions {
     options
 }
 
-type Streamed = (Result<(Fingerprint, Fingerprint)>, u64, String);
-
-/// Stream one source read into a new member. The outer error is a destination
-/// failure, which invalidates the archive; the inner result is the source read.
-fn stream(
-    zip: &mut ZipWriter<DiskFile>,
-    name: String,
-    options: SimpleFileOptions,
-    source: &Source,
-    item: &PlannedFile,
-    cache: &mut HashMap<PathBuf, RawVolume>,
-    method: &mut String,
-) -> Result<Streamed> {
-    zip.start_file(name, options)?;
-    let mut output = HashWriter {
-        zip,
-        digest: Sha256::new(),
-        bytes: 0,
-        write_failed: false,
-    };
-    let copied = collect::copy_source(
-        source,
-        item,
-        cache,
-        cfg!(windows),
-        method,
-        &mut output,
-        |_, _| Ok(()),
-    );
-    if output.write_failed {
-        return Err(copied
-            .err()
-            .unwrap_or_else(|| anyhow::anyhow!("Writing ZIP member failed")));
+fn partial_path(relative: &str, id: &str) -> String {
+    let partial = format!("{relative}.{}.partial", paths::encode_component(id));
+    if partial.rsplit('/').next().unwrap_or_default().len() > 255 {
+        // Leave a portable, extractable leaf even for a long original filename.
+        return format!(
+            "_KumadePartial/{}.partial",
+            crate::model::sha256(id.as_bytes())
+        );
     }
-    Ok((copied, output.bytes, hex(&output.digest.finalize())))
+    partial
+}
+
+/// A ZIP local header precedes the compressed bytes. On a short read, save
+/// just that last compressed member in the destination workspace, then replace
+/// its header and data. Both sequential and central-directory readers will see
+/// the partial name. The source may already have changed or disappeared.
+fn preserve_partial(
+    mut zip: ZipWriter<DiskFile>,
+    original: &str,
+    partial: &str,
+) -> Result<ZipWriter<DiskFile>> {
+    let disk = zip.get_ref().context("ZIP writer closed")?;
+    let scratch = disk.parent.join("captured-prefix.zip");
+    let saved = DiskFile {
+        file: File::options()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(&scratch)?,
+        parent: disk.parent.clone(),
+        reserve: disk.reserve,
+        allowance: 0,
+    };
+    let mut saved = ZipWriter::new(saved);
+    let mut original_archive = zip.finish_into_readable()?;
+    let last = original_archive
+        .len()
+        .checked_sub(1)
+        .context("Missing incomplete ZIP member")?;
+    let member = original_archive.by_index(last)?;
+    ensure!(
+        member.name()? == original,
+        "Expected incomplete member at the end of the ZIP"
+    );
+    saved.raw_copy_file_rename(member, partial)?;
+    let mut saved = saved.finish_into_readable()?;
+    // Keep the scratch archive on destination errors, alongside the checkpoint.
+    let mut disk = original_archive.into_inner();
+    disk.allowance = 0; // The scratch copy just consumed destination space.
+    zip = ZipWriter::new_append(disk)?;
+    zip.abort_file()?;
+    zip.raw_copy_file(saved.by_index(0)?)?;
+    drop(saved);
+    fs::remove_file(scratch)?;
+    Ok(zip)
 }
 
 pub(crate) struct Sink {
@@ -190,16 +210,31 @@ impl Sink {
                 item.before.as_ref().and_then(|b| b.modified_ns.as_deref()),
                 true,
             );
-            let (copied, size, hash) = stream(
-                &mut zip,
-                format!("{}/{relative}", self.run),
-                options,
+            let member_name = format!("{}/{relative}", self.run);
+            zip.start_file(&member_name, options)?;
+            let mut writer = HashWriter {
+                zip: &mut zip,
+                digest: Sha256::new(),
+                bytes: 0,
+                write_failed: false,
+            };
+            let copied = collect::copy_source(
                 source,
                 item,
                 cache,
+                cfg!(windows),
                 &mut row.method,
-            )?;
-            let (relative, size, hash) = match copied {
+                &mut writer,
+                |_, _| Ok(()),
+            );
+            if writer.write_failed {
+                return Err(copied
+                    .err()
+                    .unwrap_or_else(|| anyhow::anyhow!("Writing ZIP member failed")));
+            }
+            let size = writer.bytes;
+            let hash = hex(&writer.digest.finalize());
+            let relative = match copied {
                 Ok((before, after)) => {
                     row.logical_size = Some(before.size);
                     row.changed_during_read = !same_version(&before, &after)
@@ -217,7 +252,7 @@ impl Sink {
                     } else {
                         row.status = "Acquired".into();
                     }
-                    (relative, size, hash)
+                    relative
                 }
                 Err(e) if size == 0 => {
                     zip.abort_file()?;
@@ -235,37 +270,12 @@ impl Sink {
                     *lock = Some(zip);
                     return Ok(());
                 }
-                Err(first) => {
-                    // A member's name is written before its bytes. An extractor would
-                    // present this prefix as the complete artifact, so drop the member
-                    // and read the source again under a `.partial` name, the way a
-                    // directory collection names an incomplete copy. The row stays Failed.
-                    zip.abort_file()?;
-                    let partial = format!("{relative}.{}.partial", item.id);
-                    let (again, size, hash) = stream(
-                        &mut zip,
-                        format!("{}/{partial}", self.run),
-                        options,
-                        source,
-                        item,
-                        cache,
-                        &mut row.method,
-                    )?;
-                    row.reason = match again {
-                        Ok(_) => format!(
-                            "{first:#}; a second read completed and is kept under a .partial name"
-                        ),
-                        Err(e) if size == 0 => {
-                            zip.abort_file()?;
-                            row.reason = format!("{first:#}; a second read failed: {e:#}");
-                            *lock = Some(zip);
-                            return Ok(());
-                        }
-                        Err(e) => format!(
-                            "{first:#}; a second read also stopped early ({e:#}) and its bytes are kept under a .partial name"
-                        ),
-                    };
-                    (partial, size, hash)
+                Err(e) => {
+                    let partial = partial_path(&relative, &item.id);
+                    zip = preserve_partial(zip, &member_name, &format!("{}/{partial}", self.run))?;
+                    row.reason =
+                        format!("{e:#}; retained the first {size} bytes under a .partial name");
+                    partial
                 }
             };
             row.relative_output_path = Some(relative);
@@ -311,9 +321,10 @@ pub fn check_destination(output: &Path) -> Result<()> {
 
 pub fn collect(plan: &Plan, output: &Path, options: &Options) -> Result<Summary> {
     check_destination(output)?;
+    let output = paths::resolve_future(output)?;
     for source in &plan.sources {
         ensure!(
-            source.live || (!output.starts_with(&source.root) && !source.root.starts_with(output)),
+            source.live || (!output.starts_with(&source.root) && !source.root.starts_with(&output)),
             "ZIP destination and source trees must not overlap"
         );
     }
@@ -339,7 +350,7 @@ pub fn collect(plan: &Plan, output: &Path, options: &Options) -> Result<Summary>
         &plan.created_utc,
     )?;
     let mut create = File::options();
-    create.create_new(true).write(true);
+    create.create_new(true).read(true).write(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
@@ -445,7 +456,7 @@ pub fn collect(plan: &Plan, output: &Path, options: &Options) -> Result<Summary>
         // Same-filesystem, no-replace publication, including a racing collector.
         let mut temp = tempfile::TempPath::try_from_path(&partial)?;
         temp.disable_cleanup(true);
-        temp.persist_noclobber(output)?;
+        temp.persist_noclobber(&output)?;
         Ok(summary)
     })();
     drop(sink);
@@ -462,5 +473,22 @@ pub fn collect(plan: &Plan, output: &Path, options: &Options) -> Result<Summary>
                 work.keep().display()
             )
         }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn partial_member_names_fit_windows_and_unix_component_limits() {
+        let id = uuid::Uuid::new_v4().to_string();
+        assert_eq!(
+            partial_path("C/short.dat", &id),
+            format!("C/short.dat.{id}.partial")
+        );
+        let path = partial_path(&format!("C/{}.pf", "x".repeat(230)), &id);
+        assert!(path.starts_with("_KumadePartial/") && path.ends_with(".partial"));
+        assert!(path.len() < 255);
     }
 }

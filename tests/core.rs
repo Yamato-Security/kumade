@@ -1126,7 +1126,8 @@ fn zip_keeps_the_bytes_of_a_failed_read_under_a_partial_name() {
         (p, id, data, locker)
     };
     #[cfg(target_os = "linux")]
-    let (p, id) = {
+    let (p, id, mut opens) = {
+        use std::os::fd::{AsRawFd, FromRawFd};
         let mut p = plan(s.clone());
         let mut proc_source = s;
         proc_source.id = "D".into();
@@ -1134,12 +1135,29 @@ fn zip_keeps_the_bytes_of_a_failed_read_under_a_partial_name() {
         let mut item = p.files[0].clone();
         item.id = "short-read".into();
         item.source_id = "D".into();
-        item.relative_path = format!("{}/status", std::process::id()).into();
-        item.source_path = format!("/proc/{}/status", std::process::id()).into();
+        item.relative_path = fs::read_link("/proc/thread-self").unwrap().join("status");
+        item.source_path = proc_source.root.join(&item.relative_path);
+        let name = std::ffi::CString::new(item.source_path.to_str().unwrap()).unwrap();
+        // Observe opens of this test thread's proc file; the intervening close
+        // prevents Linux from coalescing a second open into the first event.
+        // SAFETY: inotify_init1 takes only valid flags and returns an owned fd.
+        let fd = unsafe { libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC) };
+        assert!(fd >= 0);
+        // SAFETY: this is the only owner of the successfully opened fd.
+        let opens = unsafe { File::from_raw_fd(fd) };
+        // SAFETY: both the inotify fd and the NUL-terminated path remain valid.
+        let watch = unsafe {
+            libc::inotify_add_watch(
+                opens.as_raw_fd(),
+                name.as_ptr(),
+                libc::IN_OPEN | libc::IN_CLOSE_NOWRITE,
+            )
+        };
+        assert!(watch >= 0);
         item.before = None;
         p.sources.push(proc_source);
         p.files.push(item);
-        (p, "short-read".to_string())
+        (p, "short-read".to_string(), opens)
     };
     let output = temp.path().join("case.zip");
     let summary = kumade::zip_output::collect(&p, &output, &options()).unwrap();
@@ -1147,6 +1165,16 @@ fn zip_keeps_the_bytes_of_a_failed_read_under_a_partial_name() {
         (summary.failed, summary.completeness.as_str()),
         (1, "Partial")
     );
+    #[cfg(target_os = "linux")]
+    {
+        let mut events = [0u8; 128];
+        let n = opens.read(&mut events).unwrap();
+        assert_eq!(
+            n,
+            2 * std::mem::size_of::<libc::inotify_event>(),
+            "expected a single open/close pair on the failed source"
+        );
+    }
     let restored = temp.path().join("restored");
     zip::ZipArchive::new(File::open(&output).unwrap())
         .unwrap()
@@ -1160,7 +1188,7 @@ fn zip_keeps_the_bytes_of_a_failed_read_under_a_partial_name() {
         .unwrap();
     assert_eq!(row.status, "Failed");
     assert!(!row.verified);
-    assert!(row.reason.contains("second read"), "{}", row.reason);
+    assert!(row.reason.contains("retained the first"), "{}", row.reason);
     let stored = row.relative_output_path.unwrap();
     let artifact = stored
         .strip_suffix(&format!(".{id}.partial"))
@@ -1169,6 +1197,24 @@ fn zip_keeps_the_bytes_of_a_failed_read_under_a_partial_name() {
     let bytes = fs::read(root.join(&stored)).unwrap();
     assert!(!bytes.is_empty());
     assert_eq!(bytes.len() as u64, row.bytes_read);
+    // Sequential extractors trust local headers. Check they also see only the
+    // partial name and the captured bytes, alongside the central-directory test.
+    let mut stream = std::io::BufReader::new(File::open(&output).unwrap());
+    let mut partial_members = 0;
+    let run = paths::run_name("HOST01", &p.created_utc).unwrap();
+    while let Some(mut member) = zip::read::read_zipfile_from_stream(&mut stream).unwrap() {
+        let name = member.name().unwrap();
+        assert_ne!(name, format!("{run}/{artifact}"));
+        if name == format!("{run}/{stored}") {
+            let mut prefix = Vec::new();
+            member.read_to_end(&mut prefix).unwrap();
+            assert_eq!(prefix, bytes);
+            partial_members += 1;
+        } else {
+            std::io::copy(&mut member, &mut std::io::sink()).unwrap();
+        }
+    }
+    assert_eq!(partial_members, 1);
     #[cfg(windows)]
     {
         assert!(bytes.len() <= 64 * 1024);
@@ -1207,4 +1253,17 @@ fn zip_keeps_verifiable_partial_evidence_when_entropy_observed_another_version()
         .find(|r| r.status == "Partial")
         .unwrap();
     assert!(row.verified && row.reason.contains("entropy"));
+}
+
+#[cfg(unix)]
+#[test]
+fn zip_rejects_an_aliased_source_destination_before_creating_directories() {
+    let (temp, source) = fixture();
+    let alias = temp.path().join("alias");
+    std::os::unix::fs::symlink(&source.root, &alias).unwrap();
+    let out = alias.join("new-output");
+    let error =
+        kumade::zip_output::collect(&plan(source), &out.join("case.zip"), &options()).unwrap_err();
+    assert!(error.to_string().contains("overlap"));
+    assert!(!out.exists());
 }
