@@ -21,6 +21,7 @@ Input:
 
 Output:
   -o, --output <DIR>               Destination directory on a different external physical drive
+      --hash                       Hash the acquired bytes with SHA-256 and verify them by reading back the saved image
       --reserve-mib <RESERVE_MIB>  Keep this much destination space free (MiB) [default: 2048]
 
 Volume Shadow Copies:

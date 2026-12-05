@@ -59,6 +59,7 @@ fn choices() -> Choices {
         output_explicit: false,
         threads: 4,
         image_source: None,
+        image_hash: false,
     }
 }
 #[test]
@@ -136,9 +137,10 @@ fn image_selection_stays_separate_from_artifact_collection() {
     let sizes = Sizes::discover(&p);
     let mut c = choices();
     c.artifacts = vec!["windows.prefetch".into()];
-    let mut io = Prompt::new(Cursor::new(b"y\n\n\n\n"), Vec::new());
+    let mut io = Prompt::new(Cursor::new(b"y\n\n\n\n\n"), Vec::new());
     let c = wizard::run(&mut io, &p, &r, &sizes, c, true, true).unwrap();
     assert_eq!(c.image_source, Some(0));
+    assert!(!c.image_hash);
     assert!(!c.vss);
 }
 fn cli(t: &Path, args: &[&str], answers: &str) -> std::process::Output {
@@ -447,8 +449,9 @@ fn historical_artifact_sources_are_not_partition_imaging_choices() {
     });
     p.sources.insert(0, historical);
     let sizes = Sizes::discover(&p);
-    let mut io = Prompt::new(Cursor::new(b"y\n\n\n\n"), Vec::new());
+    let mut io = Prompt::new(Cursor::new(b"y\n\n\ny\n\n"), Vec::new());
     let c = wizard::run(&mut io, &p, &r, &sizes, choices(), true, true).unwrap();
     assert_eq!(c.image_source, Some(1));
+    assert!(c.image_hash);
     assert!(p.sources[c.image_source.unwrap()].snapshot.is_none());
 }
