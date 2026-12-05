@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add `collect --zip [FILE_OR_DIR]` to stream selected disk artifacts into a Deflate ZIP64 archive and verify the completed collection before publication.
+
 - Show the command list at the top level and command-specific help for a bare
   command or `-h`. Use `doctor --check`, `list --builtin` and `list-vss --all`
   to run the default host, catalog and snapshot checks.

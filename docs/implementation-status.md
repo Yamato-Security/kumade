@@ -11,7 +11,7 @@ verification. Splitting the stable modules into workspace crates remains possibl
 
 | Command | Current behavior |
 |---|---|
-| `collect` / collection options without a subcommand | Acquire selected artifacts in a directory, VHDX or E01, or deliver them over SFTP or S3 |
+| `collect` / collection options without a subcommand | Acquire selected artifacts in a directory, ZIP, VHDX or E01, or deliver them over SFTP or S3 |
 | No arguments | Display help without starting collection |
 | `doctor` | Describe compiled capabilities and unfinished providers |
 | `list` | List embedded or explicitly supplied acquisition definitions |

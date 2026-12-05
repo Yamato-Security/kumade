@@ -972,3 +972,114 @@ fn raw_candidate_sizes_come_from_the_raw_provider_before_the_container_exists() 
         p.unknown_sizes
     );
 }
+
+#[test]
+fn zip_round_trip_preserves_paths_hashes_and_seal_without_overwriting() {
+    let (temp, s) = fixture();
+    let path = s.root.join("Windows/Prefetch/日本語.pf");
+    fs::write(&path, []).unwrap();
+    let p = plan(s);
+    let parent = temp.path().join("archives");
+    let name = paths::run_name("HOST01", &p.created_utc).unwrap();
+    let output = paths::image_destination(&parent, &name, "zip").unwrap();
+    let summary = kumade::zip_output::collect(&p, &output, &options()).unwrap();
+    assert_eq!(summary.collected, 3);
+    assert_eq!(fs::read_dir(&parent).unwrap().count(), 1);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(output.metadata().unwrap().permissions().mode() & 0o077, 0);
+    }
+    let original = collect::hash_file(&output).unwrap();
+    assert!(kumade::zip_output::collect(&p, &output, &options()).is_err());
+    assert_eq!(original, collect::hash_file(&output).unwrap());
+    let restored = temp.path().join("restored");
+    #[cfg(windows)]
+    {
+        let result = std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command",
+                "$ErrorActionPreference='Stop'; Expand-Archive -LiteralPath $env:KUMADE_ZIP_FIXTURE -DestinationPath $env:KUMADE_ZIP_RESTORED"])
+            .env("KUMADE_ZIP_FIXTURE", &output)
+            .env("KUMADE_ZIP_RESTORED", &restored)
+            .output().unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+    }
+    #[cfg(not(windows))]
+    zip::ZipArchive::new(File::open(&output).unwrap())
+        .unwrap()
+        .extract(&restored)
+        .unwrap();
+    let root = restored.join(&name);
+    assert_eq!(verify::verify(&root).unwrap().0, 3);
+    let rows = read_records(&root);
+    assert!(rows.iter().all(|r| r.verified && r.modified_utc.is_some()));
+    assert_eq!(
+        fs::read(root.join("C/Windows/Prefetch/日本語.pf")).unwrap(),
+        b""
+    );
+    let pf = root.join("C/Windows/Prefetch/PROGRAM.EXE.pf");
+    assert_eq!(fs::read(&pf).unwrap(), b"synthetic prefetch input");
+    fs::write(pf, b"altered").unwrap();
+    assert!(verify::verify(&root).is_err());
+}
+
+#[test]
+fn zip_recovers_raw_mft_and_named_stream_and_reports_missing_source() {
+    let (temp, mut s) = fixture();
+    s.raw_device = Some(ntfs_image());
+    let mut p = discovery::build_plan(
+        vec![s.clone()],
+        &rules(),
+        &["windows.ntfs.mft".into()],
+        false,
+    )
+    .unwrap();
+    let mut stream = p.files[0].clone();
+    stream.relative_path = "$Secure".into();
+    stream.source_path = s.root.join("$Secure");
+    stream.stream = Some("$SDS".into());
+    stream.id = "tested-stream".into();
+    stream.before = None;
+    let mut missing = stream.clone();
+    missing.id = "missing-file".into();
+    missing.before = Some(Fingerprint::default());
+    missing.relative_path = "vanished".into();
+    missing.source_path = s.root.join("vanished");
+    p.files.extend([stream, missing]);
+    let output = temp.path().join("raw.zip");
+    let summary = kumade::zip_output::collect(&p, &output, &options()).unwrap();
+    assert_eq!((summary.collected, summary.failed), (2, 1));
+    assert_eq!(summary.completeness, "Partial");
+    let restored = temp.path().join("restored");
+    zip::ZipArchive::new(File::open(&output).unwrap())
+        .unwrap()
+        .extract(&restored)
+        .unwrap();
+    let root = restored.join(paths::run_name("HOST01", &p.created_utc).unwrap());
+    assert_eq!(verify::verify(&root).unwrap(), (2, false));
+    let mut expected = Vec::new();
+    RawVolume::open(&ntfs_image())
+        .unwrap()
+        .copy_file(Path::new("$Secure"), Some("$SDS"), &mut expected)
+        .unwrap();
+    assert_eq!(
+        expected,
+        fs::read(root.join("_KumadeStreams/C/$Secure/$SDS")).unwrap()
+    );
+    assert_eq!(&fs::read(root.join("C/$MFT")).unwrap()[..4], b"FILE");
+}
+
+#[test]
+fn zip_never_publishes_an_archive_after_fatal_failure() {
+    let (temp, s) = fixture();
+    let output = temp.path().join("archives").join("case.zip");
+    let mut cfg = options();
+    cfg.reserve_bytes = u64::MAX;
+    let err = kumade::zip_output::collect(&plan(s), &output, &cfg).unwrap_err();
+    assert!(format!("{err:#}").contains("workspace retained"));
+    assert!(!output.exists());
+}

@@ -1,6 +1,6 @@
 # Collection wizard
 
-A collection needs an output: `-o DIR`, or `--vhdx`, `--e01`, `--sftp` or `--s3`.
+A collection needs an output: `-o DIR`, or `--zip`, `--vhdx`, `--e01`, `--sftp` or `--s3`.
 Once an output is given, `collect` runs the wizard. It asks which evidence and
 optional features to use, shows estimated logical transfer sizes, and confirms
 before snapshots, entropy analysis, process scanning or evidence output.
@@ -39,7 +39,7 @@ answers are reprompted. `--quiet` and `--sftp-password-stdin` need `--no-wizard`
 | Full-drive PE entropy discovery | Off |
 | Live process-memory YARA | Off; two workers by default, using Core on the standard binary or the embedded pack on bundled binaries |
 | VSS | Off |
-| Destination | Defaults to directory output. Windows also offers VHDX/E01. Select SFTP or S3 with explicit connection options. |
+| Destination | Defaults to directory output. The Windows wizard also offers VHDX, E01 and ZIP. Select SFTP or S3 with explicit connection options. |
 | Acquisition workers | Available logical CPUs, capped at four; `-T` accepts 1–128 |
 | Full partition imaging | Off; a separate guided mode using `forensic-copy` |
 | New physical RAM capture | Off; `--memory` requires a separately supplied DumpIt toolkit |

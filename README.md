@@ -208,6 +208,9 @@ On Windows, run an elevated PowerShell session for live collection:
 # Use crash-consistent snapshots of selected live volumes for locked files:
 .\kumade.exe collect --vss --volume C: -o E:\Evidence
 
+# Or save a verified ZIP archive:
+.\kumade.exe collect --no-wizard --zip E:\Evidence
+
 # Or save the entire acquisition in one new NTFS VHDX:
 .\kumade.exe --vhdx E:\Evidence
 

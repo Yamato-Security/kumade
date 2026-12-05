@@ -55,7 +55,13 @@ pub struct Options {
 }
 
 pub fn hash_file(path: &Path) -> Result<(u64, String)> {
-    let mut file = BufReader::with_capacity(BUFFER, platform::open_source(path)?);
+    hash_reader(BufReader::with_capacity(
+        BUFFER,
+        platform::open_source(path)?,
+    ))
+}
+
+pub(crate) fn hash_reader(mut file: impl Read) -> Result<(u64, String)> {
     let mut hash = Sha256::new();
     let mut bytes = 0u64;
     let mut buffer = vec![0u8; BUFFER];
@@ -175,6 +181,7 @@ struct DestinationPolicy<'a> {
     native_ntfs: bool,
     phased_s3: bool,
     hybrid: Option<&'a crate::s3_phases::hybrid::Disk>,
+    zip: Option<&'a crate::zip_output::Sink>,
     source_sparse: bool,
     host_reserve: Option<&'a HostReserve>,
 }
@@ -247,6 +254,9 @@ fn acquire_one_inner(
         }
         record.finished_utc = utc_now();
         return record;
+    }
+    if let Some(zip) = destination.zip {
+        return zip.acquire(record, source, item, raw_cache);
     }
     if let Some(disk) = destination.hybrid {
         return disk.acquire(record, source, item, raw_cache);
@@ -543,7 +553,7 @@ pub fn collect_with_capacity(
     options: &Options,
     capacity: Option<&mut CapacityHook<'_>>,
 ) -> Result<(PathBuf, Summary)> {
-    collect_inner(initial, parent, options, capacity, None)
+    collect_inner(initial, parent, options, capacity, None, None)
 }
 pub fn collect_phased(
     plan: &Plan,
@@ -551,7 +561,15 @@ pub fn collect_phased(
     options: &Options,
     phases: &crate::s3_phases::Run,
 ) -> Result<(PathBuf, Summary)> {
-    collect_inner(plan, parent, options, None, Some(phases))
+    collect_inner(plan, parent, options, None, Some(phases), None)
+}
+pub(crate) fn collect_into_zip(
+    plan: &Plan,
+    parent: &Path,
+    options: &Options,
+    zip: &crate::zip_output::Sink,
+) -> Result<(PathBuf, Summary)> {
+    collect_inner(plan, parent, options, None, None, Some(zip))
 }
 fn collect_inner(
     initial: &Plan,
@@ -559,6 +577,7 @@ fn collect_inner(
     options: &Options,
     mut capacity: Option<&mut CapacityHook<'_>>,
     phases: Option<&crate::s3_phases::Run>,
+    zip: Option<&crate::zip_output::Sink>,
 ) -> Result<(PathBuf, Summary)> {
     ensure!(
         options.remote.is_none() || !options.ntfs_metadata,
@@ -607,7 +626,11 @@ fn collect_inner(
     fs::create_dir_all(&parent)?;
     let hybrid = phases.and_then(|p| p.disk.as_ref());
     let streaming = options.remote.is_some() || hybrid.is_some();
-    let required_payload = if streaming { 0 } else { plan.known_bytes };
+    let required_payload = if streaming || zip.is_some() {
+        0
+    } else {
+        plan.known_bytes
+    };
     let available = fs2::available_space(&parent)?;
     ensure!(
         available
@@ -700,7 +723,10 @@ fn collect_inner(
             "hostname": computer, "Collector": "Kumade", "CollectionStartedUtc": plan.created_utc
         }),
     )?;
-    let mut run_metadata = serde_json::json!({"SchemaVersion":1,"RunId":run_id,"Version":env!("CARGO_PKG_VERSION"),"StartedUTC":plan.created_utc,"DirectoryTimestampTimezone":"UTC","FinalStateFile":"Summary.json","DestinationAccessControl":destination_acl,"DestinationOnLiveSource":plan.sources.iter().any(|s|s.live && (parent.starts_with(s.live_root()) || options.host_reserve.as_ref().is_some_and(|h| h.path.starts_with(s.live_root())))),"PhysicalHostDestination":options.host_reserve.as_ref().map(|h|h.path.display().to_string()),"EvidenceLayout":"DriveRoots","NativeNTFSStreams":options.ntfs_metadata,"LiveInfoEnabled":options.live_info.is_some(),"ProcessScanEnabled":options.process_scan.is_some(),"VolatilityOrdered":true,"CollectionOrder":["RAM request","Volatile process and network state","USN journal","NTFS transaction log","MFT","Event logs","Registry and active databases","Optional process YARA and remaining inventory","Other artifacts","Entropy analysis and extra binaries","Final metadata, seals and container encoding"],"RemoteDelivery":options.remote.as_ref().map(|r|r.id()),"EntropyDeferred":options.entropy.is_some(),"EntropyPreplanned":plan.entropy_scan.is_some() && options.entropy.is_none(),"VssEnabled":plan.sources.iter().any(|s|s.snapshot.is_some()),"ExistingVssEnabled":plan.sources.iter().any(|s|s.snapshot.as_ref().is_some_and(|v|v.owned_by_collector==Some(false))),"NTFSMetadataInventory":if options.ntfs_metadata || (cfg!(windows) && (options.remote.is_some() || phases.is_some())) {Some(metadata::FILES)}else{None},"Limitations":["New VSS snapshots are crash-consistent without application writers; historical writer consistency is unknown; live-response inventory is not snapshotted","Structural artifact validation is not implemented; Verified refers to stored-byte hashing","Acquisition is not an atomic machine snapshot"]});
+    let mut run_metadata = serde_json::json!({"SchemaVersion":1,"RunId":run_id,"Version":env!("CARGO_PKG_VERSION"),"StartedUTC":plan.created_utc,"DirectoryTimestampTimezone":"UTC","FinalStateFile":"Summary.json","DestinationAccessControl":destination_acl,"DestinationOnLiveSource":plan.sources.iter().any(|s|s.live && (parent.starts_with(s.live_root()) || options.host_reserve.as_ref().is_some_and(|h| h.path.starts_with(s.live_root())))),"PhysicalHostDestination":options.host_reserve.as_ref().map(|h|h.path.display().to_string()),"EvidenceLayout":"DriveRoots","NativeNTFSStreams":options.ntfs_metadata,"LiveInfoEnabled":options.live_info.is_some(),"ProcessScanEnabled":options.process_scan.is_some(),"VolatilityOrdered":true,"CollectionOrder":["RAM request","Volatile process and network state","USN journal","NTFS transaction log","MFT","Event logs","Registry and active databases","Optional process YARA and remaining inventory","Other artifacts","Entropy analysis and extra binaries","Final metadata, seals and container encoding"],"RemoteDelivery":options.remote.as_ref().map(|r|r.id()),"EntropyDeferred":options.entropy.is_some(),"EntropyPreplanned":plan.entropy_scan.is_some() && options.entropy.is_none(),"VssEnabled":plan.sources.iter().any(|s|s.snapshot.is_some()),"ExistingVssEnabled":plan.sources.iter().any(|s|s.snapshot.as_ref().is_some_and(|v|v.owned_by_collector==Some(false))),"NTFSMetadataInventory":if options.ntfs_metadata || (cfg!(windows) && (options.remote.is_some() || phases.is_some() || zip.is_some())) {Some(metadata::FILES)}else{None},"Limitations":["New VSS snapshots are crash-consistent without application writers; historical writer consistency is unknown; live-response inventory is not snapshotted","Structural artifact validation is not implemented; Verified refers to stored-byte hashing","Acquisition is not an atomic machine snapshot"]});
+    if zip.is_some() {
+        run_metadata["ArchiveFormat"] = "ZIP".into();
+    }
     if hybrid.is_some() {
         run_metadata["HybridS3"] = true.into();
     }
@@ -731,8 +757,8 @@ fn collect_inner(
         ui::status("Collecting evidence…");
         println!();
     }
-    let capture_metadata =
-        options.ntfs_metadata || (cfg!(windows) && (options.remote.is_some() || phases.is_some()));
+    let capture_metadata = options.ntfs_metadata
+        || (cfg!(windows) && (options.remote.is_some() || phases.is_some() || zip.is_some()));
     let mut ntfs_metadata = capture_metadata.then(Vec::<metadata::Snapshot>::new);
     let mut snapshot_keys = std::collections::HashSet::new();
     let mut sparse_sources = std::collections::HashSet::new();
@@ -804,7 +830,7 @@ fn collect_inner(
                 ui::status("Selected artifacts acquired; starting deferred entropy analysis…");
             }
             let mut copies = HashMap::new();
-            {
+            if zip.is_none() {
                 let acquired = records
                     .lock()
                     .map_err(|_| anyhow::anyhow!("Record state poisoned"))?;
@@ -844,7 +870,11 @@ fn collect_inner(
                 &copies,
             )?;
             #[cfg(windows)]
-            if options.ntfs_metadata || options.remote.is_some() || phases.is_some() {
+            if options.ntfs_metadata
+                || options.remote.is_some()
+                || phases.is_some()
+                || zip.is_some()
+            {
                 metadata::augment_streams(plan)?;
             }
             if let Some(hook) = capacity.as_mut() {
@@ -920,6 +950,7 @@ fn collect_inner(
                                 native_ntfs: options.ntfs_metadata,
                                 phased_s3: phases.is_some(),
                                 hybrid,
+                                zip,
                                 source_sparse: sparse_sources.contains(&(
                                     source.id.clone(),
                                     item.source_path.display().to_string(),
@@ -927,19 +958,17 @@ fn collect_inner(
                                 host_reserve: host_reserve.as_ref(),
                             },
                         );
-                        match journal.lock() {
-                            Ok(mut j) => {
-                                if let Err(e) = j.append(&record)
-                                    && let Ok(mut v) = journal_errors.lock()
-                                {
-                                    v.push(format!("{e:#}"));
-                                }
-                            }
-                            Err(e) => {
-                                if let Ok(mut v) = journal_errors.lock() {
-                                    v.push(e.to_string());
-                                }
-                            }
+                        let checkpoint = match zip {
+                            Some(sink) => sink.checkpoint(&record),
+                            None => journal
+                                .lock()
+                                .map_err(|_| anyhow::anyhow!("Journal poisoned"))
+                                .and_then(|mut j| j.append(&record)),
+                        };
+                        if let Err(e) = checkpoint
+                            && let Ok(mut failures) = journal_errors.lock()
+                        {
+                            failures.push(format!("{e:#}"));
                         }
                         if let Ok(mut v) = records.lock() {
                             v.push(record);
@@ -962,6 +991,34 @@ fn collect_inner(
         }
     }
     progress.finish_and_clear();
+    if let Some(zip) = zip {
+        if !options.quiet {
+            ui::status("Verifying ZIP payloads…");
+        }
+        let mut rows = records
+            .lock()
+            .map_err(|_| anyhow::anyhow!("Record state poisoned"))?;
+        let mut journal = journal
+            .lock()
+            .map_err(|_| anyhow::anyhow!("Journal poisoned"))?;
+        let disk_ids: std::collections::HashSet<_> =
+            plan.files.iter().map(|f| f.id.as_str()).collect();
+        let mut archive = zip.finish_payloads()?;
+        for row in rows
+            .iter_mut()
+            .filter(|r| disk_ids.contains(r.observation_id.as_str()))
+        {
+            if let Some(path) = &row.relative_output_path {
+                let (size, hash) = zip.read_digest(&mut archive, path)?;
+                ensure!(
+                    size == row.bytes_read && row.sha256.as_ref() == Some(&hash),
+                    "ZIP payload failed SHA-256 verification: {path}"
+                );
+                row.verified = true;
+            }
+            journal.append(row)?;
+        }
+    }
     journal
         .lock()
         .map_err(|_| anyhow::anyhow!("Manifest journal mutex poisoned"))?
@@ -1029,7 +1086,7 @@ fn collect_inner(
     if options.remote.is_some() {
         summary.completeness = "PendingServerReadbackVerification".into();
     }
-    let entropy_version_mismatches = if streaming {
+    let entropy_version_mismatches = if streaming || zip.is_some() {
         let expected: HashMap<_, _> = plan
             .files
             .iter()
@@ -1161,13 +1218,15 @@ fn collect_inner(
         .finish()?;
     if let Some(snapshots) = ntfs_metadata.as_mut() {
         if !options.quiet {
-            ui::status(if options.remote.is_some() || phases.is_some() {
-                "Sealing NTFS metadata inventory (no server-side restoration)…"
-            } else {
-                "Restoring NTFS metadata and original permissions…"
-            });
+            ui::status(
+                if options.remote.is_some() || phases.is_some() || zip.is_some() {
+                    "Sealing NTFS metadata inventory…"
+                } else {
+                    "Restoring NTFS metadata and original permissions…"
+                },
+            );
         }
-        if options.remote.is_some() || phases.is_some() {
+        if options.remote.is_some() || phases.is_some() || zip.is_some() {
             summary.metadata_errors = metadata::remote_inventory(snapshots, &records) as u64;
         } else {
             summary.metadata_errors = metadata::restore(&root, snapshots, &records) as u64;
@@ -1291,7 +1350,7 @@ fn collect_inner(
         if capture_metadata {
             ui::field("Metadata errors", ui::count(summary.metadata_errors));
         }
-        if !options.ntfs_metadata && options.remote.is_none() {
+        if !options.ntfs_metadata && options.remote.is_none() && zip.is_none() {
             ui::field(
                 "Results saved",
                 format!(
