@@ -19,6 +19,7 @@ HOST01_2026-11-25_09-00-00/
   YaraScan/
   client_info.json
   Plan.json
+  Run.json
   Manifest.csv
   Manifest.jsonl
   Coverage.csv
@@ -38,7 +39,17 @@ source volume; `D:` is not intrinsically restricted to NTFS metadata.
 The destination volume is excluded from live discovery unless it also hosts the
 running Windows installation. A destination on that system volume remains a
 live source: output writes change the endpoint. Prefer external storage and
-review the source/destination notices.
+review the source/destination notices. Kumade compares volume identities, so a
+GUID path or another mount point for the same destination counts as the same volume.
+Live discovery excludes removable media by default and records volumes whose
+filesystem it cannot read, including unformatted and BitLocker-locked volumes.
+
+On each selected fixed volume, Kumade checks for the requested catalogue families.
+These can include user profiles listed in `ProfileList`, `$Recycle.Bin`, IIS logs
+and SQL Server logs on a data drive. On NTFS it also looks for `$MFT`, `$LogFile`,
+the USN journal streams `$J` and `$Max`, `$Secure:$SDS`, `$Boot` and `$Bitmap`.
+Use `--artifact <ID>` to narrow the selection. The sealed `client_info.json` lets
+Juntei associate the drive folders with one computer. [Analyze a collection](analysis.md)
 
 ## Names and timestamps
 

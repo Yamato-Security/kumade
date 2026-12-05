@@ -18,6 +18,17 @@ with entropy/YARA off. The local combination with those scans enabled measured
 **8m 24s** through receiver verification. See the reports for repetitions,
 ranges, source gaps and the exact option sets.
 
+## Download the measurements
+
+| Experiment | Summary CSV | Individual runs |
+|---|---|---|
+| Collection options, including RAM, VSS, VHDX, E01 and YARA rule packs | [Option medians and differences](2026-11-25/Benchmark-Summary.csv) | [30 runs](2026-11-25/Benchmark-Runs.csv) |
+| Combined scans and SFTP delivery | [Collection and verified-finish times](2026-11-25/Benchmark-Extended-Summary.csv) | [8 runs](2026-11-25/Benchmark-Extended-Runs.csv) |
+
+The default C:-only collection took **41 seconds**. The files had a combined logical length of
+**5.180 GiB** and occupied **3.460 GiB** on disk because some streams were sparse. The VM was
+already running for these tests. The researchers left caches warm between runs.
+
 ## How to interpret the numbers
 
 - Feature interactions matter: do not add isolated timings to predict a combined run.
