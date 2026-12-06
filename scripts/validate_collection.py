@@ -20,9 +20,11 @@ import ntpath
 import re
 import shutil
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 from collections import Counter
 from pathlib import Path, PureWindowsPath
 
@@ -34,6 +36,7 @@ PARSERS = {
     "Prefetch": ("parse-file", "prefetch"),
     "EVTX": ("eid-metrics",),
 }
+SYSTEM_HIVES = {"system", "software", "sam", "security", "default"}
 FIELDS = ["ObservationId", "SourceId", "SourcePath", "RelativeOutputPath", "AcquisitionStatus",
           "Family", "Parser", "Result", "Records", "Detail"]
 
@@ -43,7 +46,7 @@ def family_of(row):
         return None
     source = PureWindowsPath(row["SourcePath"])
     name = source.name.lower()
-    system_hive = name in {"system", "software", "sam", "security", "default"} and (
+    system_hive = name in SYSTEM_HIVES and (
         source.parent.name.lower() in {"config", "regback"} or
         "windows.registry.system" in row["ArtifactIds"].split(";"))
     if system_hive or name in {"ntuser.dat", "usrclass.dat", "amcache.hve"}:
@@ -51,6 +54,13 @@ def family_of(row):
     if name == "$mft":
         return "MFT"
     return {".lnk": "LNK", ".evtx": "EVTX", ".pf": "Prefetch"}.get(PureWindowsPath(name).suffix)
+
+
+def empty_file_result(source_path):
+    source = PureWindowsPath(source_path)
+    if source.name.lower() in SYSTEM_HIVES and source.parent.match("Windows/System32/config/RegBack"):
+        return "Empty", 0, "Zero-byte RegBack backup placeholder"
+    return "Failed", 0, "Primary evidence file has 0 bytes"
 
 
 def evidence_file(root, relative):
@@ -80,7 +90,8 @@ def diagnostics(log):
             line = re.sub(r"\x1b\[[0-9;]*m", "", line).strip()
             if re.match(r"^(\[(ERROR|WARN(?:ING)?)\]|Could not parse\b|Error:)", line, re.I):
                 return line[:450]
-            if line.startswith(("Damaged entries:", "Damaged keys and values:", "With problems:")):
+            if line.startswith(("Damaged entries:", "Damaged keys and values:", "With problems:",
+                                "Dirty hives whose transaction logs were not applied")):
                 if any(int(n.replace(",", "")) for n in re.findall(r"\d[\d,]*", line)):
                     return line[:450]
     return ""
@@ -102,12 +113,21 @@ def count_records(path, family):
 
 def declared_length_issue(path, family):
     # A parser can recover complete records and silently ignore the lost tail.
-    # Check only the declared lower bound; intact files can have extra padding.
-    if family not in {"EVTX", "Registry"}:
+    if family not in {"EVTX", "Registry", "MFT"}:
         return ""
     with path.open("rb") as src:
         header = src.read(64)
         size = src.seek(0, 2)
+    if family == "MFT":
+        if not header.startswith(b"FILE") or len(header) < 32:
+            return "Cannot determine MFT record size from the first FILE header"
+        used, record_size = struct.unpack_from("<II", header, 24)
+        if record_size < 256 or record_size & (record_size - 1) or not 32 <= used <= record_size:
+            return "Invalid MFT record size in the first FILE header"
+        tail = size % record_size
+        if tail:
+            return f"Incomplete trailing MFT record: {tail} of {record_size} bytes"
+        return ""
     if family == "EVTX" and header.startswith(b"ElfFile\x00") and len(header) >= 44:
         header_block = int.from_bytes(header[40:42], "little")
         chunks = int.from_bytes(header[42:44], "little")
@@ -119,6 +139,38 @@ def declared_length_issue(path, family):
     if size < minimum:
         return f"Header declares at least {minimum} bytes; the stored file has {size}"
     return ""
+
+
+def empty_evtx_channel(path):
+    # Confirm the recognizable, initialized Windows empty-channel layout. A
+    # zero count alone can also mean a damaged log or an unreadable chunk.
+    with path.open("rb") as src:
+        size = src.seek(0, 2)
+        if size < 4096 + 65536 or (size - 4096) % 65536:
+            return False
+        src.seek(0)
+        header = src.read(128)
+        if len(header) != 128 or header[:8] != b"ElfFile\0":
+            return False
+        first, last, next_id, header_size, minor, major, block, chunks = struct.unpack_from(
+            "<QQQIHHHH", header, 8)
+        if ((first, last, next_id, header_size, major, block, chunks) != (0, 0, 1, 128, 3, 4096, 1)
+                or minor not in (1, 2) or zlib.crc32(header[:120]) != int.from_bytes(header[124:], "little")):
+            return False
+        src.seek(block)
+        chunk = src.read(512)
+        if len(chunk) != 512 or chunk[:8] != b"ElfChnk\0":
+            return False
+        # Empty record ranges use -1 sentinels. The next record would start
+        # at byte 512. Bytes beyond that offset are slack, outside the records.
+        if struct.unpack_from("<qqqqIIII", chunk, 8) != (1, -1, -1, -1, 128, 0, 512, 0):
+            return False
+        if zlib.crc32(chunk[:120] + chunk[128:]) != int.from_bytes(chunk[124:128], "little"):
+            return False
+        # Some logs have extra preallocated space. A second populated chunk
+        # contradicts the empty header, even if Hayabusa emitted zero rows.
+        src.seek(block + 65536)
+        return all(not data.strip(b"\0") for data in iter(lambda: src.read(65536), b""))
 
 
 def parse_one(path, family, program, work):
@@ -140,7 +192,9 @@ def parse_one(path, family, program, work):
         if issue:
             return ("Review" if records else "Failed"), records, issue
         if not records:
-            return "NoRecords", 0, "No records emitted; the file may be empty"
+            if family == "EVTX" and empty_evtx_channel(path):
+                return "Empty", 0, "Initialized EVTX channel with no active records"
+            return "NoRecords", 0, "Parser emitted no records; inspect the file"
         return "Parsed", records, ""
 
 
@@ -189,9 +243,7 @@ def main():
                     try:
                         path = evidence_file(root, relative)
                         if path.stat().st_size == 0:
-                            # Nothing to parse, and not a parser failure: Windows 10 1803
-                            # and later leave the RegBack hives as 0-byte files.
-                            result, count, detail = "Empty", 0, "The stored file has 0 bytes"
+                            result, count, detail = empty_file_result(row["SourcePath"])
                         else:
                             if family == "Registry":
                                 # Juntei can open these beside the hive for read-only replay.
@@ -204,8 +256,8 @@ def main():
                             result, count, detail = parse_one(path, family, program, output)
                     except (ValueError, OSError, csv.Error) as exc:
                         result, count, detail = "Failed", "", str(exc)
-                    if status == "Partial" and result == "Parsed":
-                        result, detail = "Review", "Parser returned records from a partial acquisition"
+                    if status == "Partial" and result in {"Parsed", "Empty"}:
+                        result, detail = "Review", f"Partial acquisition. {detail or 'Parser emitted records.'}"
                 if result == "Parsed":
                     passed[family] += 1
                 if result in {"Failed", "Review", "NoRecords"} or (family and status in {"Partial", "Failed"}):

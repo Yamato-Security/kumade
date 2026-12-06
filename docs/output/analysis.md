@@ -4,7 +4,7 @@ Kumade verifies that the retained bytes match its receipt. Juntei and Hayabusa a
 
 ## Start with a directory collection
 
-These PowerShell examples assume `kumade`, `juntei` and `hayabusa` are on your PATH. If you use the versioned release executables, substitute their full paths. Extract the whole Hayabusa package so its `rules` and `config` directories stay beside the executable. The commands below were checked with Juntei 1.1.0 and Hayabusa 4.5.1.
+These PowerShell examples assume `kumade`, `juntei` and `hayabusa` are on your PATH. If you use the versioned release executables, substitute their full paths. Extract the whole Hayabusa package so its `rules` and `config` directories stay beside the executable. The validator is tested against the Juntei `dev` branch and the latest published Hayabusa. The Windows compatibility job prints the Juntei commit and Hayabusa version for each run.
 
 On the source Windows system, an elevated collection to an external drive might look like this:
 
@@ -58,13 +58,13 @@ Create the restore parent beforehand. The restore reconstructs the drive folders
 
 ## Per-file structural validation
 
-From a Kumade source checkout, run the optional Python 3.10+ script on the verified directory. It invokes the installed release parsers. It never executes collected files. Give it a new, private output directory on the analysis disk, with room for the largest single-file parser CSV.
+From a Kumade source checkout, run the optional Python 3.10+ script on the verified directory. It invokes the parser binaries you specify. To reproduce a compatibility run, build Juntei from the commit printed by the Windows job with `cargo build --release --locked`. It never executes collected files. Give it a new, private output directory on the analysis disk, with room for the largest single-file parser CSV.
 
 ```powershell
 python scripts/validate_collection.py $collection --output "$analysis\Validation" --juntei juntei --hayabusa hayabusa
 ```
 
-`Validation/Validation.csv` has one row per `Manifest.jsonl` observation. Join on `ObservationId`. It also includes the acquisition status, source and stored paths, parser name, record count and the first reported problem. The script processes one file at a time and removes its scratch parser output. For EVTX and registry hives it also checks whether the stored file is shorter than the chunks or hive bins declared in its header. A readable prefix can still yield records from a truncated file.
+`Validation/Validation.csv` has one row per `Manifest.jsonl` observation. Join on `ObservationId`. It also includes the acquisition status, source and stored paths, parser name, record count and the first reported problem. The script processes one file at a time and removes its scratch parser output. For EVTX and registry hives it also checks whether the stored file is shorter than the chunks or hive bins declared in its header. For the MFT it reads the record size from the first FILE header and checks that the last record fits. A readable prefix can still yield records from a truncated file.
 
 | Family | Parser command | Meaning of the count |
 |---|---|---|
@@ -74,8 +74,15 @@ python scripts/validate_collection.py $collection --output "$analysis\Validation
 | Prefetch | Juntei `parse-file prefetch` | Parsed Prefetch files, independent of the execution count stored inside. |
 | EVTX | Hayabusa `eid-metrics` | Events summed across the per-channel, per-event-ID totals. No rule match is required. |
 
-`Parsed` means the parser emitted records with no recognized error or damage diagnostic. `Review` means there are records alongside a partial acquisition or reported problem. `Failed` covers unreadable input, parser errors and unusable output. `NoRecords` can mean a valid empty log and needs examiner review. `Empty` means the stored file has 0 bytes, so there is nothing to parse; Windows 10 1803 and later leave the hives in `Windows/System32/config/RegBack` this way. `Empty` rows are listed but are not counted as problems. `NotAcquired` and `NotChecked` distinguish an unavailable input from a family outside this profile. Parsing can succeed despite localized damage a parser does not report; it does not certify forensic completeness or source authenticity.
+| Result | Interpretation |
+|---|---|
+| `Parsed` | The parser emitted records and the validator found no structural problem or recognized diagnostic. This counts toward `--require`. |
+| `Review` | Inspect the detail and any recovered rows. Examples include a dirty hive whose transaction logs could not be applied, an incomplete final MFT record and a partial acquisition. |
+| `Failed` | A primary file is zero bytes, the parser failed, or the output is unusable. A zero-byte primary `config/SYSTEM` or `Security.evtx` belongs here. |
+| `Empty` | A standard zero-byte system hive backup under `Windows/System32/config/RegBack`, or a recognized EVTX channel whose intact file and chunk headers indicate no active records and for which Hayabusa reported zero events. Neither counts toward `--require`. EVTX slack can still contain historical data. |
+| `NoRecords` | The parser returned no rows and the validator could not confirm an expected empty file. Inspect the evidence. |
+| `NotAcquired` / `NotChecked` | The payload was unavailable or its artifact family falls outside this validation profile. |
 
-The script exits nonzero for a supported file that failed, needs review or produced zero records, or when no file parsed positively. Add `--require Registry MFT EVTX` (or any listed families) to also fail when an expected family has no positively parsed file. Leave it off for families you did not collect. Check `Coverage.csv` for acquisition gaps that produced no manifest row.
+The script exits nonzero if a supported file failed, needs review or has an unexplained zero-record result. It also exits nonzero if there are no positively parsed files, or an explicitly required family has none. For example, `--require EVTX` requires at least one EVTX with parsed events. A healthy empty channel alongside a readable populated log passes. Check `Coverage.csv` for acquisition gaps that produced no manifest row. Parser success alone cannot establish that the source was complete.
 
-The Windows compatibility workflow verifies a live runner collection, parses its SYSTEM hive, MFT and System event log using the latest published Juntei and Hayabusa, and checks positive counts. It also checks a generated shortcut and a known Prefetch fixture, since Server runners need not generate Prefetch. A second, deliberately unreadable EVTX must pass byte verification and fail structural validation. [Compatibility workflow](https://github.com/Yamato-Security/kumade/actions/workflows/analysis-pipeline.yml)
+The [Windows compatibility workflow](https://github.com/Yamato-Security/kumade/actions/workflows/analysis-pipeline.yml) builds Juntei from `dev` with its lockfile and verifies the Hayabusa release package digest. It collects the runner’s SYSTEM hive, MFT and System event log, then checks all five families using a generated shortcut and a known Prefetch fixture. Separate tests use dirty, truncated, corrupt and expected-empty inputs to verify the per-file results and exit status.

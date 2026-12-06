@@ -29,28 +29,45 @@ jobs:
         with:
           toolchain: 1.100.0
       - run: cargo build --locked
-      - name: Download and verify the latest published Windows x64 parser packages
+      - name: Check out Juntei dev
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Yamato-Security/juntei
+          ref: dev
+          path: juntei-src
+          persist-credentials: false
+      - name: Build and identify the Juntei parser under test
+        working-directory: juntei-src
+        env:
+          CARGO_PROFILE_DEV_DEBUG: '0'
+        run: |
+          git rev-parse HEAD
+          cargo build --locked --bin juntei --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $exe = (Resolve-Path target/x86_64-pc-windows-msvc/debug/juntei.exe).Path
+          "juntei=$exe" >> $env:GITHUB_ENV
+          & $exe --version
+
+      - name: Download and verify the latest published Hayabusa Windows x64 package
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          foreach ($name in 'juntei','hayabusa') {
-            $repo = "Yamato-Security/$name"
-            $release = gh api "repos/$repo/releases/latest" | ConvertFrom-Json
-            $version = $release.tag_name.TrimStart('v')
-            if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Unexpected $name release version" }
-            $stem = "$name-$version-win-x64"
-            $asset = @($release.assets | Where-Object name -eq "$stem.zip")
-            if ($asset.Count -ne 1 -or $asset[0].digest -notmatch '^sha256:[0-9a-f]{64}$') { throw "Missing digest for $stem" }
-            gh release download $release.tag_name --repo $repo --pattern "$stem.zip" --dir $env:RUNNER_TEMP
-            if ($LASTEXITCODE) { throw "Download failed for $stem" }
-            $zip = Join-Path $env:RUNNER_TEMP "$stem.zip"
-            if ("sha256:$((Get-FileHash $zip -Algorithm SHA256).Hash)" -ne $asset[0].digest) { throw "Digest mismatch for $stem" }
-            $dir = Join-Path $env:RUNNER_TEMP $name
-            Expand-Archive -LiteralPath $zip -DestinationPath $dir
-            "${name}=$(Join-Path $dir "$stem.exe")" >> $env:GITHUB_ENV
-            Write-Host "$name $version ($($asset[0].digest))"
-          }
+          $repo = 'Yamato-Security/hayabusa'
+          $release = gh api "repos/$repo/releases/latest" | ConvertFrom-Json
+          $version = $release.tag_name.TrimStart('v')
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Unexpected Hayabusa release version' }
+          $stem = "hayabusa-$version-win-x64"
+          $asset = @($release.assets | Where-Object name -eq "$stem.zip")
+          if ($asset.Count -ne 1 -or $asset[0].digest -notmatch '^sha256:[0-9a-f]{64}$') { throw "Missing digest for $stem" }
+          gh release download $release.tag_name --repo $repo --pattern "$stem.zip" --dir $env:RUNNER_TEMP
+          if ($LASTEXITCODE) { throw "Download failed for $stem" }
+          $zip = Join-Path $env:RUNNER_TEMP "$stem.zip"
+          if ("sha256:$((Get-FileHash $zip -Algorithm SHA256).Hash)" -ne $asset[0].digest) { throw "Digest mismatch for $stem" }
+          $dir = Join-Path $env:RUNNER_TEMP hayabusa
+          Expand-Archive -LiteralPath $zip -DestinationPath $dir
+          "hayabusa=$(Join-Path $dir "$stem.exe")" >> $env:GITHUB_ENV
+          Write-Host "Hayabusa $version ($($asset[0].digest))"
 
       - name: Collect and verify the runner, then parse each retained primary artifact
         shell: pwsh
@@ -61,7 +78,7 @@ jobs:
           $link.Save()
           # Windows Server runners need not generate Prefetch records.
           $pf = "$fixture/CMD.EXE-087B4001.pf"
-          Invoke-WebRequest 'https://raw.githubusercontent.com/Yamato-Security/juntei/62bd7dbe3b262902cf31db03790a489e7156f2bd/test_files/prefetch/CMD.EXE-087B4001.pf' -OutFile $pf
+          Copy-Item -LiteralPath 'juntei-src/test_files/prefetch/CMD.EXE-087B4001.pf' -Destination $pf
           if ((Get-FileHash $pf).Hash -ne '93ec53e941b285d1d2a11e1224ab2d5c7a1b8ac493ab8dec407f518c5655ae75') { throw 'Unexpected Prefetch fixture' }
           $kumade = (Resolve-Path target/debug/kumade.exe).Path
           $out = Join-Path $env:RUNNER_TEMP 'collected'
@@ -81,4 +98,4 @@ jobs:
           & $kumade verify $root
           if ($LASTEXITCODE) { throw 'Sealed collection changed during parsing' }
       - name: Exercise negative validation cases
-        run: python scripts/test_validate_collection.py --kumade target/debug/kumade.exe --juntei $env:juntei --hayabusa $env:hayabusa
+        run: python scripts/test_validate_collection.py --kumade target/debug/kumade.exe --juntei $env:juntei --hayabusa $env:hayabusa --juntei-fixtures juntei-src/test_files
