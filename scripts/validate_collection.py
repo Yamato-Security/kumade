@@ -188,15 +188,20 @@ def main():
                 else:
                     try:
                         path = evidence_file(root, relative)
-                        if family == "Registry":
-                            # Juntei can open these beside the hive for read-only replay.
-                            for ext in (".LOG", ".LOG1", ".LOG2"):
-                                try:
-                                    evidence_file(root, str(relative) + ext)
-                                except FileNotFoundError:
-                                    pass
-                        program = hayabusa if family == "EVTX" else juntei
-                        result, count, detail = parse_one(path, family, program, output)
+                        if path.stat().st_size == 0:
+                            # Nothing to parse, and not a parser failure: Windows 10 1803
+                            # and later leave the RegBack hives as 0-byte files.
+                            result, count, detail = "Empty", 0, "The stored file has 0 bytes"
+                        else:
+                            if family == "Registry":
+                                # Juntei can open these beside the hive for read-only replay.
+                                for ext in (".LOG", ".LOG1", ".LOG2"):
+                                    try:
+                                        evidence_file(root, str(relative) + ext)
+                                    except FileNotFoundError:
+                                        pass
+                            program = hayabusa if family == "EVTX" else juntei
+                            result, count, detail = parse_one(path, family, program, output)
                     except (ValueError, OSError, csv.Error) as exc:
                         result, count, detail = "Failed", "", str(exc)
                     if status == "Partial" and result == "Parsed":

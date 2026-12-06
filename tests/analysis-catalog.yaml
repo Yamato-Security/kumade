@@ -5,9 +5,9 @@ Artifacts:
     Category: EventLogs
     Patterns: ['Windows/System32/winevt/Logs/System.evtx']
   - Id: windows.registry.system
-    Name: Runner SYSTEM hive and recovery logs
+    Name: Runner SYSTEM hive, recovery logs and RegBack copies
     Category: Registry
-    Patterns: ['Windows/System32/config/SYSTEM', 'Windows/System32/config/SYSTEM.LOG*']
+    Patterns: ['Windows/System32/config/SYSTEM', 'Windows/System32/config/SYSTEM.LOG*', 'Windows/System32/config/RegBack/*']
   - Id: windows.ntfs.mft
     Name: Runner master file table
     Category: FileSystem

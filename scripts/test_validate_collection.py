@@ -61,6 +61,23 @@ def main():
         assert not (root / "analysis").exists()
         run(0, args.kumade, "verify", root)
 
+        # Windows 10 1803 and later leave the RegBack hives as 0-byte files.
+        regback = work / "R/Windows/System32/config/RegBack/SYSTEM"
+        regback.parent.mkdir(parents=True)
+        regback.write_bytes(b"")
+        empty = work / "empty-collected"
+        run(0, args.kumade, "collect", "-w", "-q", "-d", work / "R", "-o", empty,
+            "--artifact", "windows.registry.system", "--computer", "EMPTY")
+        (empty_root,) = empty.iterdir()
+        report = work / "empty-validation"
+        # Nothing parses positively, so the run fails, but the empty hive is no problem row.
+        result = run(1, sys.executable, Path(__file__).with_name("validate_collection.py"), empty_root,
+                     "--juntei", args.juntei, "--hayabusa", args.hayabusa, "--output", report)
+        assert "requiring review" not in result.stderr, result.stderr
+        with (report / "Validation.csv").open(encoding="utf-8", newline="") as rows:
+            (row,) = csv.DictReader(rows)
+        assert (row["Family"], row["Result"], row["Records"]) == ("Registry", "Empty", "0"), row
+
         for family, magic, body in (("EVTX", b"ElfFile\0", 65536), ("Registry", b"regf", 4096)):
             primary = work / family
             header = bytearray(4096)
