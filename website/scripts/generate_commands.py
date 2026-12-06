@@ -53,7 +53,7 @@ More workers need not improve a constrained disk or network path.
 '''),
     'forensic-copy': ('Create a bit-for-bit image of a partition on Windows or Linux', r'''This is separate from artifact collection. It writes a logical partition image
 and a receipt, not the physical whole disk and not only catalogue files.
-Use a destination on a different external physical disk.
+Use a destination on a different external physical disk, or stream directly with `--sftp`.
 
 ```powershell
 .\kumade.exe forensic-copy -s C: -o E:\Evidence
@@ -67,7 +67,9 @@ From a Linux live boot, mount the external destination and leave the source part
 sudo ./kumade forensic-copy -s /dev/nvme0n1p3 -o /mnt/evidence --hash
 ```
 
-The default performs a single copy pass and checks the saved image length.
+SFTP always hashes the image and the trusted receiver verifies it. See [streaming and restoration](../forensic-copy.md#stream-directly-to-an-analyst-workstation).
+
+Local output defaults to a single copy pass and checks the saved image length.
 For a read-only source, add `--hash` to compare the acquired stream's SHA-256
 with an independent readback of the saved image. A live volume can change
 during either mode. See [partition imaging](../forensic-copy.md).

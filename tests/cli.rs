@@ -776,8 +776,37 @@ fn forensic_copy_help_and_required_arguments() {
     }));
     assert!(text.contains("--output <DIR>"));
     assert!(text.contains("external physical drive"));
+    assert!(text.contains("--sftp <HOST>"));
+    assert!(!text.contains("--sftp-staging-dir"));
     for args in [
         vec!["forensic-copy", "-s", "C:"],
+        vec![
+            "forensic-copy",
+            "-s",
+            "C:",
+            "-o",
+            "local",
+            "--sftp",
+            "remote",
+        ],
+        vec![
+            "forensic-copy",
+            "-s",
+            "C:",
+            "-o",
+            "local",
+            "--sftp-user",
+            "test",
+        ],
+        vec![
+            "forensic-copy",
+            "-s",
+            "C:",
+            "--sftp",
+            "remote",
+            "--reserve-mib",
+            "10",
+        ],
         vec!["forensic-copy", "-o", "E:\\Evidence"],
     ] {
         assert_eq!(run(&args).status.code(), Some(2));

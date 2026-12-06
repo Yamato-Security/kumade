@@ -135,12 +135,12 @@ pub fn print() {
     #[cfg(target_os = "linux")]
     ui::field(
         "Partition imaging",
-        "forensic-copy (requires read access to an unmounted partition and a separate external destination disk)",
+        "forensic-copy (requires read access to an unmounted partition; destination: external disk or SFTP receiver)",
     );
     #[cfg(not(target_os = "linux"))]
     checks.live.show(
         "Partition imaging",
-        "forensic-copy (requires a separate external destination disk)",
+        "forensic-copy (destination: external disk or SFTP receiver)",
     );
     checks.ram.show(
         "RAM acquisition",

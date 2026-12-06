@@ -39,10 +39,10 @@ use std::{
 };
 use zeroize::Zeroizing;
 
-#[derive(clap::Args, Clone, Default)]
+#[derive(clap::Args, Clone, Debug, Default)]
 pub struct Args {
     /// Stream evidence to this SFTP host (no local payload copies)
-    #[arg(long, value_name="HOST", conflicts_with_all=["output","vhdx","e01"])]
+    #[arg(long, value_name = "HOST", conflicts_with = "output")]
     pub sftp: Option<String>,
     /// Temporary upload-only account name
     #[arg(long, requires = "sftp")]
@@ -57,11 +57,8 @@ pub struct Args {
     #[arg(long, requires = "sftp")]
     pub sftp_directory: Option<String>,
     /// Read the password from the first stdin line instead of a hidden terminal prompt
-    #[arg(long, requires = "sftp", requires = "no_wizard")]
-    pub sftp_password_stdin: bool,
-    /// Parent for private metadata-only staging (default: system temporary directory)
     #[arg(long, requires = "sftp")]
-    pub sftp_staging_dir: Option<PathBuf>,
+    pub sftp_password_stdin: bool,
     /// Per-operation network deadline in seconds (default: 60)
     #[arg(long, requires="sftp", value_parser=clap::value_parser!(u64).range(1..=3600))]
     pub sftp_timeout: Option<u64>,
@@ -1040,7 +1037,75 @@ impl Target {
             "Delivery publication already attempted; in-place retries are refused"
         );
         self.upload_tree(root, "")?;
-        self.event(&serde_json::json!({"Event":"End","FinishedUtc":utc_now(),"AcquisitionState":summary.completeness}))?;
+        self.finish_delivery(
+            self.delivery_kind,
+            &root
+                .file_name()
+                .context("Missing collection name")?
+                .to_string_lossy(),
+            &summary.completeness,
+            Some(summary),
+        )
+    }
+
+    #[cfg(any(windows, target_os = "linux", test))]
+    pub(crate) fn send_partition<V: Serialize>(
+        &self,
+        input: &mut impl Read,
+        report: &mut crate::forensic_copy::Report<V, String>,
+        quiet: bool,
+    ) -> Result<(String, String)> {
+        ensure!(
+            !self.publishing.swap(true, Ordering::SeqCst),
+            "Delivery already started"
+        );
+        let collection = paths::run_name(&report.computer, &report.started_utc)?;
+        self.event(&serde_json::json!({"Event":"BeginPartitionImage","Image":report.image,"Source":report.source,"ExpectedBytes":report.expected_bytes}))?;
+        let mut image = self.begin("payload-partition".into(), report.image.clone(), self.gzip)?;
+        let bar = crate::ui::progress_bar(report.expected_bytes, quiet);
+        let copied = crate::forensic_copy::copy_exact(
+            input,
+            &mut image,
+            report.expected_bytes,
+            &mut report.bytes_copied,
+            None,
+            |bytes| bar.set_position(bytes),
+        );
+        bar.finish_and_clear();
+        copied?;
+        let object = image
+            .finish()
+            .context("Partition upload was not acknowledged")?;
+        ensure!(
+            object.logical_bytes == report.expected_bytes,
+            "Partition upload length mismatch"
+        );
+        report.acquired_sha256 = Some(object.logical_sha256.clone());
+        report.finished_utc = Some(utc_now());
+        report.status = "Transferred".into();
+        self.retain("partition".into(), object)?;
+        let mut metadata =
+            self.begin("meta-partition".into(), "ForensicCopy.json".into(), false)?;
+        serde_json::to_writer_pretty(&mut metadata, report)?;
+        self.retain("report".into(), metadata.finish()?)?;
+        self.finish_delivery(
+            crate::forensic_copy::SFTP_KIND,
+            &collection,
+            "Transferred",
+            None,
+        )
+    }
+
+    fn finish_delivery(
+        &self,
+        kind: &str,
+        collection: &str,
+        state: &str,
+        summary: Option<&Summary>,
+    ) -> Result<(String, String)> {
+        self.event(
+            &serde_json::json!({"Event":"End","FinishedUtc":utc_now(),"AcquisitionState":state}),
+        )?;
         let journal = self
             .journal
             .lock()
@@ -1057,10 +1122,11 @@ impl Target {
             .cloned()
             .collect();
         let mut delivery = self.begin("delivery.json".into(), "Delivery.json".into(), false)?;
-        serde_json::to_writer(
-            &mut delivery,
-            &serde_json::json!({"SchemaVersion":1,"Kind":self.delivery_kind,"DeliveryId":self.id,"CollectionName":root.file_name().context("Missing collection name")?.to_string_lossy(),"Objects":objects,"Summary":summary,"ReadbackVerification":"PendingTrustedServerVerification","FinishedUtc":utc_now()}),
-        )?;
+        let mut descriptor = serde_json::json!({"SchemaVersion":1,"Kind":kind,"DeliveryId":self.id,"CollectionName":collection,"Objects":objects,"ReadbackVerification":"PendingTrustedServerVerification","FinishedUtc":utc_now()});
+        if let Some(summary) = summary {
+            descriptor["Summary"] = serde_json::to_value(summary)?;
+        }
+        serde_json::to_writer(&mut delivery, &descriptor)?;
         let name = delivery.name.clone();
         let expected = hex(&delivery.logical.clone().finalize());
         let object = delivery.finish().with_context(|| format!(

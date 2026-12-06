@@ -123,6 +123,7 @@ enum Command {
             "sftp_password_stdin", "sftp_staging_dir", "sftp_timeout", "sftp_retries",
             "sftp_no_compression"])
         .conflicts_with_all(["output", "vhdx", "e01", "s3", "zip"])),
+    group(clap::ArgGroup::new("sftp_stdin").args(["sftp_password_stdin"]).requires("no_wizard")),
     group(clap::ArgGroup::new("vss_options").multiple(true)
         .args(["vss_timeout"])
         .conflicts_with("sources")),
@@ -206,7 +207,7 @@ struct CollectionArgs {
         help_heading = "Local Output",
         long,
         value_name = "FILE_OR_DIR",
-        conflicts_with = "output"
+        conflicts_with_all = ["output", "sftp"]
     )]
     vhdx: Option<Option<PathBuf>>,
     /// Virtual capacity in GiB (default: automatic, dynamically allocated)
@@ -215,7 +216,7 @@ struct CollectionArgs {
     vhdx_size_gib: Option<u64>,
     /// Save to compressed E01 segments; a directory (or no value: Kumade-Results beside the executable) names them by hostname and UTC start time
     #[cfg_attr(target_os = "linux", arg(hide = true))]
-    #[arg(help_heading = "Local Output", long, value_name = "FILE_OR_DIR", conflicts_with_all = ["output", "vhdx"])]
+    #[arg(help_heading = "Local Output", long, value_name = "FILE_OR_DIR", conflicts_with_all = ["output", "vhdx", "sftp"])]
     e01: Option<Option<PathBuf>>,
     /// NTFS capacity in GiB before E01 compression (default: automatic)
     #[cfg_attr(target_os = "linux", arg(hide = true))]
@@ -351,6 +352,10 @@ struct CollectionArgs {
     #[command(flatten, next_help_heading = "High-Entropy File Scanning")]
     entropy: kumade::entropy::EntropyArgs,
 
+    /// Parent for private metadata-only staging (default: system temporary directory)
+    #[arg(long, requires = "sftp", help_heading = "SFTP Upload")]
+    sftp_staging_dir: Option<PathBuf>,
+
     #[command(flatten, next_help_heading = "SFTP Upload")]
     sftp: kumade::sftp::Args,
 
@@ -359,6 +364,10 @@ struct CollectionArgs {
 }
 
 #[derive(Args)]
+#[command(group(clap::ArgGroup::new("image_destination").args(["output", "sftp"]).required(true)),
+    group(clap::ArgGroup::new("image_sftp_options").multiple(true)
+    .args(["sftp_user", "sftp_host_key", "sftp_port", "sftp_directory", "sftp_password_stdin",
+           "sftp_timeout", "sftp_retries", "sftp_no_compression"]).conflicts_with("output")))]
 struct ForensicCopyArgs {
     /// Suppress progress and routine console messages
     #[arg(short, long)]
@@ -377,14 +386,28 @@ struct ForensicCopyArgs {
     source: String,
 
     /// Destination directory on a different external physical drive
-    #[arg(help_heading = "Output", short, long, value_name = "DIR")]
-    output: PathBuf,
-    /// Hash the acquired bytes with SHA-256 and verify them by reading back the saved image
+    #[arg(
+        help_heading = "Output",
+        short,
+        long,
+        value_name = "DIR",
+        required_unless_present = "sftp"
+    )]
+    output: Option<PathBuf>,
+    /// Verify a local image by SHA-256 readback (SFTP images are always hashed)
     #[arg(help_heading = "Output", long)]
     hash: bool,
     /// Keep this much destination space free (MiB)
-    #[arg(help_heading = "Output", long, default_value_t = 2048)]
+    #[arg(
+        help_heading = "Output",
+        long,
+        default_value_t = 2048,
+        conflicts_with = "sftp"
+    )]
     reserve_mib: u64,
+
+    #[command(flatten, next_help_heading = "SFTP Upload")]
+    sftp: kumade::sftp::Args,
 
     /// Create a temporary VSS snapshot and image the partition from it
     #[cfg_attr(target_os = "linux", arg(hide = true))]
@@ -597,7 +620,13 @@ fn run() -> Result<u8> {
         Some(Command::ForensicCopy(args)) => {
             kumade::forensic_copy::run(&kumade::forensic_copy::Options {
                 source: args.source,
-                output: args.output,
+                destination: match args.output {
+                    Some(path) => kumade::forensic_copy::Destination::Local(path),
+                    None => {
+                        args.sftp.validate()?;
+                        kumade::forensic_copy::Destination::Sftp(args.sftp)
+                    }
+                },
                 hash: args.hash,
                 reserve_mib: args.reserve_mib,
                 quiet: args.quiet,
@@ -749,7 +778,6 @@ fn run() -> Result<u8> {
             .staging_parent(options.memory_options.memory_staging_dir.as_deref())?
     } else if options.sftp.sftp.is_some() {
         options
-            .sftp
             .sftp_staging_dir
             .clone()
             .unwrap_or_else(std::env::temp_dir)
@@ -930,7 +958,9 @@ fn run() -> Result<u8> {
                 });
             kumade::forensic_copy::run(&kumade::forensic_copy::Options {
                 source: volume,
-                output: destination.join("DiskImages"),
+                destination: kumade::forensic_copy::Destination::Local(
+                    destination.join("DiskImages"),
+                ),
                 hash: choices.image_hash,
                 reserve_mib: options.reserve_mib,
                 quiet: options.quiet,

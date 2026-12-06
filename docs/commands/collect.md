@@ -48,7 +48,7 @@ Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a differen
 
     Collect DFIR artifacts
 
-    Usage: kumade collect [OPTIONS]
+    Usage: kumade.exe collect [OPTIONS]
 
     Options:
       -w, --no-wizard          Skip the wizard and use collection defaults plus any options you specify
@@ -124,13 +124,13 @@ Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a differen
           --entropy-all-files                                  Open every regular file instead of only the built-in extension list
 
     SFTP Upload:
+          --sftp-staging-dir <SFTP_STAGING_DIR>  Parent for private metadata-only staging (default: system temporary directory)
           --sftp <HOST>                          Stream evidence to this SFTP host (no local payload copies)
           --sftp-user <SFTP_USER>                Temporary upload-only account name
           --sftp-host-key <SFTP_HOST_KEY>        Required pinned SSH host-key fingerprint, e.g. SHA256:... from the server administrator
           --sftp-port <SFTP_PORT>                SFTP port (default: 22)
           --sftp-directory <SFTP_DIRECTORY>      Pre-provisioned upload directory inside the server chroot (default: /incoming)
           --sftp-password-stdin                  Read the password from the first stdin line instead of a hidden terminal prompt
-          --sftp-staging-dir <SFTP_STAGING_DIR>  Parent for private metadata-only staging (default: system temporary directory)
           --sftp-timeout <SFTP_TIMEOUT>          Per-operation network deadline in seconds (default: 60)
           --sftp-retries <SFTP_RETRIES>          Maximum reconnect attempts per collection with a resume-capable receiver (default: 3)
           --sftp-no-compression                  Disable gzip payload compression (sparse zero ranges will use network bandwidth)

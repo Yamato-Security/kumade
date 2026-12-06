@@ -86,7 +86,50 @@ before creating the output directory. In a virtual machine, those identities
 come from the guest kernel. Use independent backing disks at the hypervisor.
 VSS options apply to Windows only.
 
-## Output and verification
+## Stream directly to an analyst workstation
+
+With an updated Kumade on both ends, the collector can send a partition to an
+upload-only SFTP receiver without an external drive or a temporary local image.
+On the analyst's Linux workstation, start the receiver. Replace the example
+address with the workstation's reachable IP:
+
+```sh
+./kumade receive-sftp --listen 192.0.2.10:2222 -o /srv/evidence --expires 8h --max-gib 550 --max-decoded-gib 550
+```
+
+On the Linux live system, leave the source partition unmounted. Substitute the
+temporary username and pinned SSH fingerprint printed by the receiver. Kumade
+prompts for the password:
+
+```sh
+sudo ./kumade forensic-copy -s /dev/nvme0n1p3 --sftp 192.0.2.10 --sftp-port 2222 --sftp-user '<username>' --sftp-host-key 'SHA256:<fingerprint>'
+```
+
+On Windows, run the same command as Administrator with `-s C:` and optionally
+`--create-vss-snapshot`. The sender hashes the bytes as they are read, compresses
+them with gzip by default and streams them in bounded buffers. Use
+`--sftp-no-compression` for an uncompressed upload. Choose a credential lifetime
+long enough for the transfer. Size both receiver quotas for the partition plus
+metadata. The defaults are 100 GiB stored and 1,024 GiB decoded.
+
+After upload, compare the collector's **Delivery SHA256** with the receiver's
+`ReadbackReceipt.json`. A successful receiver reports `VerifiedPartitionImage`
+and records the hash of the decoded image in `PartitionImageSHA256`. To restore
+the ordinary `.dd` and `ForensicCopy.json` on the workstation:
+
+```sh
+./kumade verify-delivery --incoming '<session>/incoming' --delivery '<UUID>-delivery.json' --sha256 '<collector-delivery-sha256>' --uploader-revoked --receipt ./restore-receipt.json --restore ./restored-image --max-decoded-gib 550
+```
+
+The protected session directory is printed by the receiver. Allow extra space
+for the restored image. `ForensicCopy.json` records the sender's observations,
+so its readback stays pending even after the receiver issues its own receipt.
+A running sender can reconnect after a brief interruption using the built-in
+receiver. Restarting either process requires a fresh acquisition. A short
+source read or exhausted retries leave the run incomplete. See the
+[receiver guide](SFTP-Receiver.md) for quotas and recovery details.
+
+## Local output and verification
 
 ```text
 E:\Evidence\HOST01_2026-11-20_15-23-12\

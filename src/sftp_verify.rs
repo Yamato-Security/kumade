@@ -78,6 +78,11 @@ pub struct Receipt {
     pub stored_bytes: u64,
     pub logical_bytes: u64,
     pub payload_hashes_verified: bool,
+    #[serde(
+        rename = "PartitionImageSHA256",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub partition_image_sha256: Option<String>,
     pub acquisition_state: String,
     pub collector_acquisition_state: String,
     pub limitations: Vec<String>,
@@ -90,7 +95,7 @@ struct Delivery {
     delivery_id: String,
     collection_name: String,
     objects: Vec<Object>,
-    summary: Summary,
+    summary: Option<Summary>,
 }
 fn digest_valid(value: &str) -> bool {
     value.len() == 64
@@ -304,7 +309,7 @@ fn verify_objects(
     restore: Option<&Path>,
     closed: Option<&BTreeMap<String, crate::sftp_receive::Closed>>,
 ) -> Result<Receipt> {
-    let deadline = Instant::now() + Duration::from_secs(3600);
+    let started = Instant::now();
     ensure!(
         digest_valid(expected_hash),
         "Expected a 64-character lowercase Delivery SHA256"
@@ -319,13 +324,16 @@ fn verify_objects(
         "Delivery SHA256 mismatch"
     );
     let delivery: Delivery = serde_json::from_slice(&data)?;
+    let partition =
+        delivery.kind == crate::forensic_copy::SFTP_KIND && matches!(source, Source::Local(_));
     ensure!(
         delivery.schema_version == 1
-            && delivery.kind
-                == match source {
-                    Source::Local(_) => "KumadeSftpDelivery",
-                    Source::S3(_) => "KumadeS3Delivery",
-                },
+            && (partition
+                || delivery.kind
+                    == match source {
+                        Source::Local(_) => "KumadeSftpDelivery",
+                        Source::S3(_) => "KumadeS3Delivery",
+                    }),
         "Unsupported delivery schema"
     );
     let id = uuid::Uuid::parse_str(&delivery.delivery_id)?;
@@ -394,6 +402,13 @@ fn verify_objects(
             "Unlisted completed upload objects"
         );
     }
+    // Keep a bounded readback budget while allowing large partition images on slower receivers.
+    let extra_seconds = if partition {
+        logical_bytes / (4 * 1024 * 1024)
+    } else {
+        0
+    };
+    let deadline = started + Duration::from_secs(3600 + extra_seconds);
     let restore = if let Some(path) = restore {
         let path = crate::paths::resolve_future(path)?;
         ensure!(
@@ -416,7 +431,7 @@ fn verify_objects(
     for object in &delivery.objects {
         ensure!(
             Instant::now() < deadline,
-            "Readback verification exceeded one hour"
+            "Readback verification exceeded its time budget"
         );
         let mut stored = HashedReader::new(source.open(&object.name)?, object.stored_bytes);
         let mut reader = decoded(&mut stored, &object.encoding)?;
@@ -483,6 +498,117 @@ fn verify_objects(
             file.sync_all()?;
         }
     }
+    let (count, collector_state, partition_image_sha256) = if partition {
+        ensure!(
+            delivery.summary.is_none(),
+            "Unexpected triage summary on partition delivery"
+        );
+        let hash = verify_partition_report(source, &objects, &delivery)?;
+        (1, "Transferred".to_string(), Some(hash))
+    } else {
+        let summary = delivery
+            .summary
+            .as_ref()
+            .context("Missing collection summary")?;
+        let count = verify_collection(source, &objects, summary)?;
+        (count, summary.completeness.clone(), None)
+    };
+    if let Some((staged, destination)) = restore {
+        publish_restore(staged, &destination)?;
+    }
+    let acquisition_state = match collector_state.as_str() {
+        "Transferred" => "VerifiedPartitionImage",
+        "PendingServerReadbackVerification" => "CompleteWithinSelectedPrototypeScope",
+        _ => "Partial",
+    };
+    Ok(Receipt {
+        schema_version: 1,
+        kind: match source {
+            Source::Local(_) => "KumadeTrustedSftpReadback",
+            Source::S3(_) => "KumadeTrustedS3Readback",
+        }
+        .into(),
+        version: env!("CARGO_PKG_VERSION").into(),
+        verified_utc: utc_now(),
+        delivery_id: delivery.delivery_id,
+        delivery_sha256: expected_hash.into(),
+        collection_name: delivery.collection_name,
+        objects_verified: delivery.objects.len(),
+        payload_records_verified: count,
+        stored_bytes,
+        logical_bytes,
+        payload_hashes_verified: true,
+        partition_image_sha256,
+        acquisition_state: acquisition_state.into(),
+        collector_acquisition_state: collector_state,
+        limitations: if partition {
+            vec!["Readback verifies the transferred partition bytes. Compare DeliverySHA256 with the collector. A live source can change during acquisition.".into()]
+        } else {
+            vec!["Readback integrity does not establish source authenticity or acquisition completeness. Compare DeliverySHA256 with the collector over a trusted channel.".into(),"Source timestamps/ACLs and named streams remain inventories/exports, not native metadata restoration.".into()]
+        },
+    })
+}
+
+fn verify_partition_report(
+    source: &Source<'_>,
+    objects: &HashMap<&str, &Object>,
+    delivery: &Delivery,
+) -> Result<String> {
+    let required = |path: &str, suffix: &str| -> Result<&Object> {
+        let object = objects
+            .get(path)
+            .context("Missing partition delivery object")?;
+        ensure!(
+            object.name == format!("{}-{suffix}", delivery.delivery_id),
+            "Unexpected partition object name"
+        );
+        Ok(object)
+    };
+    ensure!(
+        objects.len() == 3,
+        "Unexpected partition delivery inventory"
+    );
+    required("RemoteJournal.jsonl", "journal.jsonl")?;
+    let metadata = required("ForensicCopy.json", "meta-partition")?;
+    let report: crate::forensic_copy::Report<serde_json::Value, String> =
+        serde_json::from_slice(&read_metadata(source, metadata)?)?;
+    ensure!(
+        report.schema_version == 1
+            && report.status == "Transferred"
+            && report.error.is_none()
+            && report.finished_utc.is_some()
+            && report.hash_requested
+            && !report.verified
+            && report.image_sha256.is_none()
+            && report.readback == "PendingTrustedServerVerification"
+            && crate::paths::run_name(&report.computer, &report.started_utc)?
+                == delivery.collection_name,
+        "Invalid partition acquisition report"
+    );
+    ensure!(
+        relative(&report.image)?.len() == 1 && report.image.ends_with(".dd"),
+        "Invalid partition image path"
+    );
+    let image = required(&report.image, "payload-partition")?;
+    ensure!(
+        report.expected_bytes > 0
+            && report.logical_sector_size.is_power_of_two()
+            && report
+                .expected_bytes
+                .is_multiple_of(u64::from(report.logical_sector_size))
+            && image.logical_bytes == report.expected_bytes
+            && report.bytes_copied == report.expected_bytes
+            && report.acquired_sha256.as_ref() == Some(&image.logical_sha256),
+        "Partition image length or SHA-256 differs from the acquisition report"
+    );
+    Ok(image.logical_sha256.clone())
+}
+
+fn verify_collection(
+    source: &Source<'_>,
+    objects: &HashMap<&str, &Object>,
+    delivery_summary: &Summary,
+) -> Result<usize> {
     for name in [
         "Plan.json",
         "Run.json",
@@ -505,7 +631,7 @@ fn verify_objects(
     };
     let summary: Summary = serde_json::from_slice(&metadata("Summary.json")?)?;
     ensure!(
-        serde_json::to_value(&summary)? == serde_json::to_value(&delivery.summary)?,
+        serde_json::to_value(&summary)? == serde_json::to_value(delivery_summary)?,
         "Summary differs from delivery"
     );
     ensure!(
@@ -646,10 +772,7 @@ fn verify_objects(
             && summary.bytes_acquired == bytes,
         "Summary counters differ from records"
     );
-    if let Some((staged, destination)) = restore {
-        publish_restore(staged, &destination)?;
-    }
-    Ok(Receipt{schema_version:1,kind:match source { Source::Local(_) => "KumadeTrustedSftpReadback", Source::S3(_) => "KumadeTrustedS3Readback" }.into(),version:env!("CARGO_PKG_VERSION").into(),verified_utc:utc_now(),delivery_id:delivery.delivery_id,delivery_sha256:expected_hash.into(),collection_name:delivery.collection_name,objects_verified:delivery.objects.len(),payload_records_verified:count,stored_bytes,logical_bytes,payload_hashes_verified:true,acquisition_state:if summary.completeness=="PendingServerReadbackVerification"{"CompleteWithinSelectedPrototypeScope".into()}else{"Partial".into()},collector_acquisition_state:summary.completeness,limitations:vec!["Readback integrity does not establish source authenticity or acquisition completeness. Compare DeliverySHA256 with the collector over a trusted channel.".into(),"Source timestamps/ACLs and named streams remain inventories/exports, not native metadata restoration.".into()]})
+    Ok(count)
 }
 
 pub(crate) fn publish_restore(staged: tempfile::TempDir, destination: &Path) -> Result<()> {
@@ -730,6 +853,129 @@ mod tests {
             "%2543lock$.pf"
         );
     }
+    struct IncomingDirectory(PathBuf);
+
+    impl crate::sftp::RemoteWrite for File {
+        fn finish(self: Box<Self>) -> Result<()> {
+            Ok(self.sync_all()?)
+        }
+    }
+
+    impl crate::sftp::Store for IncomingDirectory {
+        fn create(&self, name: &str, _: u32) -> Result<Box<dyn crate::sftp::RemoteWrite>> {
+            Ok(Box::new(File::create_new(self.0.join(name))?))
+        }
+    }
+    fn partition_report(length: usize) -> crate::forensic_copy::Report<String, String> {
+        crate::forensic_copy::Report {
+            schema_version: 1,
+            version: "test".into(),
+            computer: "TEST".into(),
+            started_utc: utc_now(),
+            finished_utc: None,
+            status: "InProgress".into(),
+            source: "/dev/sda1".into(),
+            destination: "SFTP test port 2222".into(),
+            expected_bytes: length as u64,
+            bytes_copied: 0,
+            logical_sector_size: 512,
+            image: "sda1.dd".into(),
+            hash_requested: true,
+            acquired_sha256: None,
+            image_sha256: None,
+            readback: "PendingTrustedServerVerification".into(),
+            verified: false,
+            consistency: "Test fixture".into(),
+            snapshot: None,
+            error: None,
+        }
+    }
+    #[test]
+    fn partition_delivery_requires_exact_report_length_and_hash_before_restore() {
+        let temp = tempfile::tempdir().unwrap();
+        let incoming = temp.path().join("incoming");
+        fs::create_dir(&incoming).unwrap();
+        let target = crate::sftp::Target::from_store(
+            std::sync::Arc::new(IncomingDirectory(incoming.clone())),
+            true,
+        )
+        .unwrap();
+        let data = vec![27; 8192];
+        let mut report = partition_report(data.len());
+        let (delivery, sha256) = target
+            .send_partition(&mut data.as_slice(), &mut report, true)
+            .unwrap();
+        let restore = temp.path().join("restore");
+        let mut inputs = Inputs {
+            incoming: incoming.clone(),
+            delivery: delivery.clone(),
+            sha256,
+            max_decoded_bytes: 65536,
+            restore: Some(restore.clone()),
+        };
+        let receipt = verify(&inputs, None).unwrap();
+        assert_eq!(receipt.acquisition_state, "VerifiedPartitionImage");
+        assert_eq!(
+            receipt.partition_image_sha256,
+            Some(crate::model::sha256(&data))
+        );
+        assert_eq!(fs::read(restore.join("sda1.dd")).unwrap(), data);
+        // A self-consistently rehashed inventory still cannot attest a truncated acquisition.
+        report.expected_bytes *= 2;
+        let bytes = serde_json::to_vec(&report).unwrap();
+        let mut descriptor: serde_json::Value =
+            serde_json::from_slice(&fs::read(incoming.join(&delivery)).unwrap()).unwrap();
+        let entry = descriptor["Objects"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|o| o["RelativePath"] == "ForensicCopy.json")
+            .unwrap();
+        fs::write(incoming.join(entry["Name"].as_str().unwrap()), &bytes).unwrap();
+        for key in ["StoredSha256", "LogicalSha256"] {
+            entry[key] = crate::model::sha256(&bytes).into();
+        }
+        for key in ["StoredBytes", "LogicalBytes"] {
+            entry[key] = bytes.len().into();
+        }
+        let bytes = serde_json::to_vec(&descriptor).unwrap();
+        fs::write(incoming.join(&delivery), &bytes).unwrap();
+        inputs.sha256 = crate::model::sha256(&bytes);
+        let invalid = temp.path().join("invalid");
+        inputs.restore = Some(invalid.clone());
+        assert!(
+            verify(&inputs, None)
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("acquisition report")
+        );
+        assert!(!invalid.exists());
+    }
+
+    #[test]
+    fn source_read_failure_never_seals_a_partition_delivery() {
+        let temp = tempfile::tempdir().unwrap();
+        let target = crate::sftp::Target::from_store(
+            std::sync::Arc::new(IncomingDirectory(temp.path().into())),
+            false,
+        )
+        .unwrap();
+        let mut report = partition_report(8192);
+        let data = vec![27; 4096];
+        let err = target
+            .send_partition(&mut data.as_slice(), &mut report, true)
+            .unwrap_err();
+        assert!(err.to_string().contains("ended early"));
+        assert_eq!(report.bytes_copied, 4096);
+        assert!(
+            !temp
+                .path()
+                .join(format!("{}-delivery.json", target.id()))
+                .exists()
+        );
+    }
+
     #[test]
     fn correct_stored_hash_does_not_allow_a_gzip_length_bomb() {
         let root = tempfile::tempdir().unwrap();

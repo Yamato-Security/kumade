@@ -382,24 +382,30 @@ pub(super) fn run(options: &Options) -> Result<()> {
         "Invalid source sector geometry"
     );
     // These checks precede any output-directory or file creation.
-    let parent = crate::paths::resolve_future(&options.output)?;
-    let destination = destination_info(&parent)?;
-    validate_destination(&source, &destination)?;
+    validate_source(&source)?;
     ensure!(
         source.extents[0].length == length,
         "Source extent and reported partition length disagree"
     );
-    let fsname = filesystem(&destination.volume_name)?;
-    let readback_sector = options
-        .hash
-        .then(|| destination_sector(&destination.volume_name))
-        .transpose()?;
-    validate_capacity(
-        length,
-        fs2::available_space(Path::new(&destination.volume_name))?,
-        options.reserve_mib,
-        &fsname,
-    )?;
+    let local = if let Destination::Local(path) = &options.destination {
+        let parent = crate::paths::resolve_future(path)?;
+        let destination = destination_info(&parent)?;
+        validate_destination(&source, &destination)?;
+        let fsname = filesystem(&destination.volume_name)?;
+        let readback_sector = options
+            .hash
+            .then(|| destination_sector(&destination.volume_name))
+            .transpose()?;
+        validate_capacity(
+            length,
+            fs2::available_space(Path::new(&destination.volume_name))?,
+            options.reserve_mib,
+            &fsname,
+        )?;
+        Some((parent, destination, readback_sector))
+    } else {
+        None
+    };
     let mut snapshots = if options.vss {
         if !options.quiet {
             crate::ui::status("Creating a crash-consistent VSS snapshot…");
@@ -441,18 +447,45 @@ pub(super) fn run(options: &Options) -> Result<()> {
     ioctl(&source_file, FSCTL_ALLOW_EXTENDED_DASD_IO, &[], 0)
         .context("Cannot enable complete read-only partition access")?;
     let source_reader = crate::raw::DeviceReader::new(source_file, length, sector as usize)?;
-    fs::create_dir_all(&parent)?;
-    let computer = crate::platform::computer_name();
-    let started_utc = crate::model::utc_now();
-    let output = parent.join(crate::paths::run_name(&computer, &started_utc)?);
-    fs::create_dir(&output).context("Output run already exists; no files were overwritten")?;
-    crate::platform::protect_output_root(&output)?;
     let label = if root.len() == 3 {
         root[..1].to_owned()
     } else {
         "Volume".into()
     };
     let image_name = format!("{label}.dd");
+    let consistency = if snapshot.is_some() {
+        "Crash-consistent VSS logical-volume view without application writers. Paging/hibernation and VSS-excluded data are not preserved as live physical media."
+    } else {
+        "Sequential raw read; no snapshot or source lock. A live writable source can change during acquisition."
+    };
+    let computer = crate::platform::computer_name();
+    if let Destination::Sftp(args) = &options.destination {
+        stream_partition(
+            source_reader,
+            args,
+            Partition {
+                source,
+                computer,
+                image: image_name,
+                length,
+                sector,
+                consistency,
+                snapshot,
+            },
+            options.quiet,
+        )?;
+        if let Some(s) = snapshots.as_mut() {
+            s.close()
+                .context("Image was transferred, but VSS cleanup failed")?;
+        }
+        return Ok(());
+    }
+    let (parent, destination, readback_sector) = local.context("Missing local destination")?;
+    fs::create_dir_all(&parent)?;
+    let started_utc = crate::model::utc_now();
+    let output = parent.join(crate::paths::run_name(&computer, &started_utc)?);
+    fs::create_dir(&output).context("Output run already exists; no files were overwritten")?;
+    crate::platform::protect_output_root(&output)?;
     let partial_name = format!("{image_name}.partial");
     let partial = output.join(&partial_name);
     let image = output.join(&image_name);
@@ -497,11 +530,7 @@ pub(super) fn run(options: &Options) -> Result<()> {
         image_sha256: None,
         readback: "None".into(),
         verified: false,
-        consistency: if snapshot.is_some() {
-            "Crash-consistent VSS logical-volume view without application writers. Paging/hibernation and VSS-excluded data are not preserved as live physical media.".into()
-        } else {
-            "Sequential raw read; no snapshot or source lock. A live writable source can change during acquisition.".into()
-        },
+        consistency: consistency.into(),
         snapshot,
         error: None,
     };
@@ -619,7 +648,7 @@ mod tests {
         let result = run(&Options {
             source: drive,
             hash: false,
-            output: output.clone(),
+            destination: Destination::Local(output.clone()),
             reserve_mib: 0,
             quiet: true,
             vss: false,

@@ -271,9 +271,37 @@ pub(super) fn run(options: &Options) -> Result<()> {
     );
     reader.rewind()?;
 
+    let computer = fs::read_to_string("/proc/sys/kernel/hostname")?
+        .trim()
+        .to_owned();
+    let label = Path::new(&source.volume.volume_name)
+        .file_name()
+        .context("Missing partition name")?;
+    let image_name = format!("{}.dd", label.display());
+    const CONSISTENCY: &str =
+        "Offline partition opened read-only with an exclusive Linux block-device claim.";
+    let output_dir = match &options.destination {
+        Destination::Sftp(args) => {
+            return stream_partition(
+                reader,
+                args,
+                Partition {
+                    source: source.volume,
+                    computer,
+                    image: image_name,
+                    length,
+                    sector: source.sector,
+                    consistency: CONSISTENCY,
+                    snapshot: None,
+                },
+                options.quiet,
+            );
+        }
+        Destination::Local(path) => path,
+    };
     // Pin the approved mount before creating even a directory. Resolve children
     // relative to held directory handles so a renamed/replaced mount cannot redirect writes.
-    let out = crate::paths::resolve_future(&options.output)?;
+    let out = crate::paths::resolve_future(output_dir)?;
     let mut ancestor = out.as_path();
     while !ancestor.try_exists()? {
         ancestor = ancestor.parent().context("No existing output parent")?;
@@ -303,18 +331,11 @@ pub(super) fn run(options: &Options) -> Result<()> {
     for name in out.strip_prefix(ancestor)?.iter() {
         parent = create_child(&parent, name, false)?;
     }
-    let computer = fs::read_to_string("/proc/sys/kernel/hostname")?
-        .trim()
-        .to_owned();
     let started = crate::model::utc_now();
     let run_name = crate::paths::run_name(&computer, &started)?;
     let folder = create_child(&parent, run_name.as_ref(), true)?;
     let root = fd_path(&folder);
     let output = out.join(&run_name);
-    let label = Path::new(&source.volume.volume_name)
-        .file_name()
-        .context("Missing partition name")?;
-    let image_name = format!("{}.dd", label.display());
     let partial_name = format!("{image_name}.partial");
     let partial = root.join(&partial_name);
     let mut receipt = new_file(&root.join("ForensicCopy.json"))?;
@@ -344,8 +365,7 @@ pub(super) fn run(options: &Options) -> Result<()> {
         verified: false,
         snapshot: None,
         error: None,
-        consistency:
-            "Offline partition opened read-only with an exclusive Linux block-device claim.".into(),
+        consistency: CONSISTENCY.into(),
     };
     write_report(&mut receipt, &report)?;
     folder.sync_all()?;

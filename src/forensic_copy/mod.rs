@@ -12,7 +12,7 @@
 // PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights
 // and limitations under the RPL.
 
-//! Raw logical-volume imaging. The destination is an ordinary file, never a disk device.
+//! Raw logical-volume imaging to an external file or an upload-only SFTP receiver.
 use anyhow::Result;
 #[cfg(any(windows, target_os = "linux", test))]
 use anyhow::{Context, ensure};
@@ -34,9 +34,15 @@ mod windows;
 use windows::{open_readback, promote_image};
 
 #[derive(Debug)]
+pub enum Destination {
+    Local(std::path::PathBuf),
+    Sftp(crate::sftp::Args),
+}
+
+#[derive(Debug)]
 pub struct Options {
     pub source: String,
-    pub output: std::path::PathBuf,
+    pub destination: Destination,
     pub reserve_mib: u64,
     pub hash: bool,
     pub quiet: bool,
@@ -71,7 +77,7 @@ pub struct Volume {
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
-pub struct Report<V = Volume> {
+pub struct Report<V = Volume, D = V> {
     pub schema_version: u32,
     pub version: String,
     pub computer: String,
@@ -79,7 +85,7 @@ pub struct Report<V = Volume> {
     pub finished_utc: Option<String>,
     pub status: String,
     pub source: V,
-    pub destination: V,
+    pub destination: D,
     pub expected_bytes: u64,
     pub bytes_copied: u64,
     pub logical_sector_size: u32,
@@ -99,6 +105,81 @@ pub struct Report<V = Volume> {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snapshot: Option<crate::vss::Snapshot>,
     pub error: Option<String>,
+}
+
+pub(crate) const SFTP_KIND: &str = "KumadeSftpPartitionImage";
+
+#[cfg(any(windows, target_os = "linux"))]
+struct Partition<V> {
+    source: V,
+    computer: String,
+    image: String,
+    length: u64,
+    sector: u32,
+    consistency: &'static str,
+    snapshot: Option<crate::vss::Snapshot>,
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+fn stream_partition(
+    mut input: impl Read,
+    args: &crate::sftp::Args,
+    partition: Partition<impl Serialize>,
+    quiet: bool,
+) -> Result<()> {
+    args.validate()?;
+    let host = args.sftp.as_deref().context("Missing SFTP host")?;
+    let mut report = Report {
+        schema_version: 1,
+        version: env!("CARGO_PKG_VERSION").into(),
+        computer: partition.computer,
+        started_utc: crate::model::utc_now(),
+        finished_utc: None,
+        status: "InProgress".into(),
+        source: partition.source,
+        destination: format!("SFTP {host} port {}", args.sftp_port.unwrap_or(22)),
+        expected_bytes: partition.length,
+        bytes_copied: 0,
+        logical_sector_size: partition.sector,
+        image: partition.image,
+        hash_requested: true,
+        acquired_sha256: None,
+        image_sha256: None,
+        readback: "PendingTrustedServerVerification".into(),
+        verified: false,
+        consistency: partition.consistency.into(),
+        snapshot: partition.snapshot,
+        error: None,
+    };
+    if !quiet {
+        crate::ui::banner();
+        crate::ui::field("Start time", &report.started_utc);
+        crate::ui::field(
+            "Partition size",
+            crate::collect::human_bytes(report.expected_bytes),
+        );
+        crate::ui::field("Destination", &report.destination);
+        crate::ui::status(&report.consistency);
+    }
+    let target = crate::sftp::Target::connect(args, args.password()?)?;
+    let (delivery, hash) = target
+        .send_partition(&mut input, &mut report, quiet)
+        .with_context(|| format!("SFTP partition delivery {}", target.id()))?;
+    crate::ui::field(
+        "Acquired SHA256",
+        report
+            .acquired_sha256
+            .as_deref()
+            .context("Missing acquisition hash")?,
+    );
+    crate::ui::field("Delivery", delivery);
+    crate::ui::field("Delivery SHA256", hash);
+    if !quiet {
+        crate::ui::status(
+            "Upload acknowledged. Compare Delivery SHA256 with the trusted receiver's readback receipt.",
+        );
+    }
+    Ok(())
 }
 
 fn previously_required_hash() -> bool {
@@ -128,35 +209,58 @@ fn validate_destination(source: &Volume, destination: &Volume) -> Result<()> {
             .eq_ignore_ascii_case(&destination.volume_name),
         "Source and destination are on the same volume"
     );
-    for (label, volume) in [("Source", source), ("Destination", destination)] {
-        ensure!(
-            !volume.extents.is_empty(),
-            "{label} has no physical disk extents"
-        );
-        for extent in &volume.extents {
-            ensure!(
-                extent.length > 0 && extent.starting_offset.checked_add(extent.length).is_some(),
-                "Invalid {label} disk extent"
-            );
-            ensure!(
-                volume
-                    .disks
-                    .iter()
-                    .any(|d| d.disk_number == extent.disk_number),
-                "{label} physical disk identity is incomplete"
-            );
-        }
-    }
-    ensure!(
-        source.extents.len() == 1,
-        "Only single-extent logical partitions are supported"
-    );
+    validate_source(source)?;
+    validate_extents(destination, "Destination")?;
     ensure!(
         !source.extents.iter().any(|s| destination
             .extents
             .iter()
             .any(|d| s.disk_number == d.disk_number)),
         "Destination is on the same physical disk as the source, even if the drive letters differ"
+    );
+    for disk in &destination.disks {
+        ensure!(
+            (1..=19).contains(&disk.bus_type) && !matches!(disk.bus_type, 8 | 9 | 14 | 15 | 16),
+            "Unsupported or unknown storage topology for destination disk {} (bus type {})",
+            disk.disk_number,
+            disk.bus_type
+        );
+    }
+    ensure!(
+        destination.disks.iter().all(external_disk),
+        "Destination must be an external drive (USB, FireWire, SD/MMC, or removable/hotplug storage)"
+    );
+    Ok(())
+}
+
+#[cfg(any(windows, test))]
+fn validate_extents(volume: &Volume, label: &str) -> Result<()> {
+    ensure!(
+        !volume.extents.is_empty(),
+        "{label} has no physical disk extents"
+    );
+    for extent in &volume.extents {
+        ensure!(
+            extent.length > 0 && extent.starting_offset.checked_add(extent.length).is_some(),
+            "Invalid {label} disk extent"
+        );
+        ensure!(
+            volume
+                .disks
+                .iter()
+                .any(|d| d.disk_number == extent.disk_number),
+            "{label} physical disk identity is incomplete"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(any(windows, test))]
+fn validate_source(source: &Volume) -> Result<()> {
+    validate_extents(source, "Source")?;
+    ensure!(
+        source.extents.len() == 1,
+        "Only single-extent logical partitions are supported"
     );
     // Only a local hardware-RAID source is added to the plain-disk policy.
     // iSCSI and Storage Spaces can themselves have virtual/file-backed storage:
@@ -170,18 +274,6 @@ fn validate_destination(source: &Volume, destination: &Volume) -> Result<()> {
             disk.bus_type
         );
     }
-    for disk in &destination.disks {
-        ensure!(
-            (1..=19).contains(&disk.bus_type) && !matches!(disk.bus_type, 8 | 9 | 14 | 15 | 16),
-            "Unsupported or unknown storage topology for destination disk {} (bus type {})",
-            disk.disk_number,
-            disk.bus_type
-        );
-    }
-    ensure!(
-        destination.disks.iter().all(external_disk),
-        "Destination must be an external drive (USB, FireWire, SD/MMC, or removable/hotplug storage)"
-    );
     Ok(())
 }
 
@@ -221,7 +313,7 @@ fn validate_capacity(
 /// Bound memory independently of partition size. Read errors, early EOF and write
 /// errors are fatal; never silently pad damaged/unreadable sectors with zeros.
 #[cfg(any(windows, target_os = "linux", test))]
-fn copy_exact(
+pub(crate) fn copy_exact(
     input: &mut impl Read,
     output: &mut impl Write,
     length: u64,
