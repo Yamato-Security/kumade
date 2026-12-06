@@ -106,7 +106,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for tool in ["kumade", "juntei", "hayabusa"]:
         parser.add_argument("--" + tool, required=True, type=Path)
-    parser.add_argument("--juntei-fixtures", required=True, type=Path, help="Juntei dev test_files directory")
+    parser.add_argument("--juntei-fixtures", required=True, type=Path, help="test_files directory from the Juntei release under test")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
