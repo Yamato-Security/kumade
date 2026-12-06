@@ -37,6 +37,44 @@ jobs:
       - run: sudo python3 scripts/test_sftp_openssh.py --binary target/debug/kumade
       - run: sudo python3 scripts/test_sftp_expiry.py
 
+  linux-musl:
+    name: Build (Linux ${{ matrix.arch }} musl)
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, arch: x64, target: x86_64-unknown-linux-musl }
+          - { os: ubuntu-24.04-arm, arch: aarch64, target: aarch64-unknown-linux-musl }
+    env:
+      BUILD_TARGET: ${{ matrix.target }}
+      CC_x86_64_unknown_linux_musl: musl-gcc
+      CC_aarch64_unknown_linux_musl: musl-gcc
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: 1.100.0
+          targets: ${{ matrix.target }}
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: cargo build --locked --target "$BUILD_TARGET"
+      - name: Check static executable
+        run: |
+          binary="target/$BUILD_TARGET/debug/kumade"
+          if command -v file >/dev/null; then file "$binary"; fi
+          if readelf -lW "$binary" | grep -q 'Requesting program interpreter'; then
+            echo "::error::$binary needs a dynamic loader"
+            exit 1
+          fi
+          if readelf -dW "$binary" | grep -q '(NEEDED)'; then
+            echo "::error::$binary needs shared libraries"
+            exit 1
+          fi
+      - name: Offline collection smoke test
+        run: python3 scripts/test_offline_collection.py --binary "target/$BUILD_TARGET/debug/kumade"
+
   windows-x86:
     name: Test (Windows x86)
     runs-on: windows-latest

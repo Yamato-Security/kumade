@@ -27,6 +27,9 @@ env:
   CARGO_TERM_COLOR: always
   # Also applies when building older release tags without an i686 target config.
   CARGO_TARGET_I686_PC_WINDOWS_MSVC_RUSTFLAGS: '-C target-feature=+crt-static'
+  # ring's C code for the static Linux builds; each runner compiles for its own architecture.
+  CC_x86_64_unknown_linux_musl: musl-gcc
+  CC_aarch64_unknown_linux_musl: musl-gcc
 
 jobs:
   forge:
@@ -60,6 +63,9 @@ jobs:
           - { os: windows-latest, target: i686-pc-windows-msvc, platform: win-x86, native: true }
           - { os: windows-latest, target: x86_64-pc-windows-msvc, platform: win-x64, native: true }
           - { os: windows-latest, target: aarch64-pc-windows-msvc, platform: win-aarch64, native: false }
+          # Static binaries for offline collection from mounted Windows volumes on any Linux.
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, platform: linux-x64-musl, native: true }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, platform: linux-aarch64-musl, native: true }
     steps:
       # Use the current packaging contract even when compiling an older tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -80,6 +86,9 @@ jobs:
         with:
           toolchain: 1.100.0
           targets: ${{ matrix.target }}
+      - name: Install musl C toolchain
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
       - name: Check version against release tag
         shell: bash
         run: |
@@ -111,6 +120,21 @@ jobs:
           $runtime = $imports | Where-Object { $_ -match '^(vcruntime|msvcp|msvcr|ucrtbase|api-ms-win-crt-)' }
           if ($runtime) { throw "Unexpected C runtime DLL dependency: $runtime" }
           Write-Host "Windows system DLLs: $($imports -join ', ')"
+      - name: Check static Linux executable
+        if: runner.os == 'Linux'
+        env:
+          BUILD_TARGET: ${{ matrix.target }}
+        run: |
+          binary="target/$BUILD_TARGET/release/kumade"
+          if command -v file >/dev/null; then file "$binary"; fi
+          if readelf -lW "$binary" | grep -q 'Requesting program interpreter'; then
+            echo "::error::$binary needs a dynamic loader"
+            exit 1
+          fi
+          if readelf -dW "$binary" | grep -q '(NEEDED)'; then
+            echo "::error::$binary needs shared libraries"
+            exit 1
+          fi
       - name: Smoke test
         if: matrix.native
         shell: bash
@@ -123,11 +147,23 @@ jobs:
           "$binary" --version
           "$binary" check-support
           "$binary" list-artifacts --builtin
+      - name: Offline collection smoke test
+        if: matrix.native && runner.os == 'Linux'
+        env:
+          BUILD_TARGET: ${{ matrix.target }}
+        # The test comes from the built source, so its commands match that version.
+        run: |
+          if [[ ! -f scripts/test_offline_collection.py ]]; then
+            echo "::warning::This source has no offline collection smoke test"
+            exit 0
+          fi
+          python3 scripts/test_offline_collection.py --binary "target/$BUILD_TARGET/release/kumade"
       - name: Package ZIP and standalone executable
         shell: bash
         run: python3 "$RUNNER_TEMP/kumade-package-release.py" --target ${{ matrix.target }} --platform ${{ matrix.platform }}
+      # Process-memory YARA scanning is Windows-only, so Linux gets the standard package.
       - name: Build and package offline YARA Forge variants
-        if: inputs.bundle_rules
+        if: inputs.bundle_rules && runner.os == 'Windows'
         shell: bash
         env:
           BUILD_TARGET: ${{ matrix.target }}
@@ -145,14 +181,18 @@ jobs:
           import hashlib, pathlib, zipfile
           output = pathlib.Path('dist')
           archives = list(output.glob('kumade-*.zip'))
-          executables = list(output.glob('*.exe'))
-          assert len(archives) == len(executables) and len(archives) in (1, 4)
+          windows = all('-win-' in path.name for path in archives)
+          executables = [p for p in output.iterdir() if p.name.startswith('kumade-') and p.suffix != '.zip']
+          assert len(archives) == len(executables) and len(archives) in ((1, 4) if windows else (1,))
           for path in archives:
-              executable = path.with_suffix('.exe')
+              executable = path.with_suffix('.exe' if windows else '')
+              assert executable.is_file()
               with zipfile.ZipFile(path) as archive:
                   assert archive.namelist() == [executable.name], 'ZIP must contain only the executable'
                   assert archive.testzip() is None
                   assert hashlib.sha256(archive.read(executable.name)).digest() == hashlib.sha256(executable.read_bytes()).digest()
+                  if not windows:
+                      assert archive.getinfo(executable.name).external_attr >> 16 == 0o100755
           assert (output / 'LICENSES.txt').is_file()
           PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

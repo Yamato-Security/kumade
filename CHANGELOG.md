@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Release packages include static Linux binaries for x64 and ARM64
+  (`linux-x64-musl`, `linux-aarch64-musl`) for offline collection from mounted
+  Windows volumes, verification and the SFTP receiver. CI builds both and runs
+  an offline collection on each.
+
 - Add `collect --zip [FILE_OR_DIR]` to stream selected disk artifacts into a Deflate ZIP64 archive and verify the completed collection before publication.
 
 - Show the command list at the top level and command-specific help with `-h`.
