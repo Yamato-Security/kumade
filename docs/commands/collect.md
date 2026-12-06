@@ -33,7 +33,7 @@ More workers need not improve a constrained disk or network path.
 
 Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a different source/release revision.
 
-??? info "Show full help"
+??? info "Show Windows help"
 
     ```text
     ┏┓┏━┳┓ ┏┳━┓┏━┳━━━┳━━━┳━━━┓
@@ -146,4 +146,4 @@ Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a differen
           --s3-part-mib <S3_PART_MIB>          Multipart buffer or recovery chunk size in MiB (default 8, range 5–256)
     ```
 
-[Download plain-text help](help/collect.txt).
+[Windows help](help/collect.txt) · [Linux offline help](help/collect-linux.txt).

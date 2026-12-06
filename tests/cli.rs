@@ -41,7 +41,24 @@ fn root_lists_commands_and_bare_commands_with_options_print_help() {
         .take_while(|line| !line.is_empty())
         .map(|line| line.split_whitespace().next().unwrap())
         .collect();
-    assert!(names.contains(&"help"));
+    for name in [
+        "check-support",
+        "collect",
+        "collect-test",
+        "help",
+        "list-artifacts",
+        "receive-sftp",
+        "resume-s3",
+        "update-rules",
+        "verify",
+        "verify-delivery",
+        "verify-s3",
+    ] {
+        assert!(names.contains(&name), "{name}");
+    }
+    for name in ["forensic-copy", "list-vss", "live-info", "scan-processes"] {
+        assert_eq!(names.contains(&name), !cfg!(target_os = "linux"), "{name}");
+    }
     assert!(names.is_sorted(), "command list is out of order: {names:?}");
     assert!(
         menu.lines()
@@ -92,7 +109,7 @@ fn root_lists_commands_and_bare_commands_with_options_print_help() {
         assert!(help.contains("--help"), "{command}");
         assert_eq!(
             help.contains("--vhdx "),
-            matches!(command, "collect" | "collect-test")
+            matches!(command, "collect" | "collect-test") && !cfg!(target_os = "linux")
         );
         for line in help.lines().skip_while(|line| !line.starts_with("Usage:")) {
             if !line.starts_with(' ') {
@@ -121,34 +138,73 @@ fn collection_help_keeps_provider_options_with_their_acquisition_method() {
     for command in ["collect", "collect-test"] {
         let output = run(&[command, "-h"]);
         let help = String::from_utf8(output.stdout).unwrap();
-        for (heading, options) in [
-            ("Options", &["--quiet", "--verbose"][..]),
-            ("Input", &["--source", "--volume"]),
+        let windows_help = !cfg!(target_os = "linux");
+        for (heading, options, visible) in [
+            ("Options", &["--quiet", "--verbose"][..], true),
+            ("Input", &["--source"], true),
+            ("Input", &["--volume"], windows_help),
             (
                 "Artifact Selection",
                 &["--catalog", "--artifact", "--paging", "--hibernation"],
+                true,
             ),
-            ("Local Output", &["--output", "--zip", "--vhdx", "--e01"]),
+            ("Local Output", &["--output", "--zip"], true),
+            (
+                "Local Output",
+                &["--vhdx", "--e01", "--vhdx-size-gib", "--e01-size-gib"],
+                windows_help,
+            ),
             (
                 "RAM Acquisition",
-                &["--memory", "--dumpit", "--no-memory-swapfile"],
+                &[
+                    "--memory",
+                    "--dumpit",
+                    "--dumpit-sha256",
+                    "--memory-staging-dir",
+                    "--memory-timeout",
+                    "--no-memory-pagefile",
+                    "--no-memory-swapfile",
+                ],
+                windows_help,
             ),
-            ("Live Response", &["--no-live-info", "--live-info-format"]),
+            (
+                "Live Response",
+                &[
+                    "--no-live-info",
+                    "--live-info-format",
+                    "--live-info-timeout",
+                ],
+                windows_help,
+            ),
             (
                 "Volume Shadow Copies",
-                &["--create-vss-snapshot", "--vss-snapshots"],
+                &["--create-vss-snapshot", "--vss-snapshots", "--vss-timeout"],
+                windows_help,
             ),
             (
                 "YARA Process Scanning",
-                &["--scan-processes", "--yara-rules"],
+                &[
+                    "--scan-processes",
+                    "--yara-rules",
+                    "--yara-ruleset",
+                    "--yara-release",
+                ],
+                windows_help,
             ),
             (
                 "High-Entropy File Scanning",
                 &["--high-entropy", "--entropy-scope"],
+                true,
             ),
-            ("SFTP Upload", &["--sftp", "--sftp-user"]),
-            ("S3 Upload", &["--s3", "--s3-region", "--s3-part-mib"]),
+            ("SFTP Upload", &["--sftp", "--sftp-user"], true),
+            ("S3 Upload", &["--s3", "--s3-region", "--s3-part-mib"], true),
         ] {
+            if !visible {
+                for option in options {
+                    assert!(!help.contains(option), "{command} shows {option} on Linux");
+                }
+                continue;
+            }
             let section = help
                 .split("\n\n")
                 .find(|section| section.lines().next() == Some(&format!("{heading}:")))
@@ -753,8 +809,11 @@ fn vss_flags_reject_offline_plans_and_invalid_timeouts_without_writing() {
     }
     let help = run(&["collect", "--help"]);
     let text = String::from_utf8(help.stdout).unwrap();
-    assert!(text.contains("--create-vss-snapshot"));
-    assert!(text.contains("--volume"));
+    assert_eq!(
+        text.contains("--create-vss-snapshot"),
+        !cfg!(target_os = "linux")
+    );
+    assert_eq!(text.contains("--volume"), !cfg!(target_os = "linux"));
     let help = run(&["forensic-copy", "--help"]);
     assert!(
         String::from_utf8(help.stdout)

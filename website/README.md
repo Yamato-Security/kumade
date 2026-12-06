@@ -35,6 +35,8 @@ To refresh command help after CLI changes:
 python website/scripts/generate_commands.py --binary target/release/kumade
 ```
 
+Run the generator on both Linux and Windows when changing platform-specific help. The Linux binary refreshes the offline menu and collection help snapshots; the Windows binary refreshes the full menu and collection help.
+
 The generator only invokes help/version commands. Do not run collections to build docs.
 The generated help tracks the source revision used to build that binary; it is
 not a claim that every download with the same version label has the same features.

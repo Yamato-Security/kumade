@@ -236,23 +236,37 @@ def main():
     binary = args.binary.resolve()
     env = dict(os.environ, NO_COLOR='1', COLUMNS='100')
     def run(*options):
-        result = subprocess.run([str(binary), *options], check=True, capture_output=True, text=True, env=env)
+        result = subprocess.run([str(binary), *options], check=True, capture_output=True, encoding="utf-8", env=env)
         return '\n'.join(line.rstrip() for line in result.stdout.splitlines()).strip()+'\n'
     version = run('--version').strip()
     destination = ROOT/'docs/commands'
     help_dir = destination/'help'
     help_dir.mkdir(parents=True, exist_ok=True)
-    (help_dir/'kumade.txt').write_text(run('--help'))
+    root_help = run('--help')
+    # The snapshots follow the menus exposed by the binary, including when run under emulation.
+    offline_menu = not any(line.split()[:1] == ['forensic-copy'] for line in root_help.splitlines())
+    suffix = '-linux' if offline_menu else ''
+    (help_dir/('kumade'+suffix+'.txt')).write_text(root_help, encoding='utf-8')
     for name, (title, explanation) in PAGES.items():
         help_text = run(name, '--help')
-        (help_dir/(name+'.txt')).write_text(help_text)
+        platform_options = name in ('collect', 'collect-test')
+        canonical_help = help_dir/(name+'.txt')
+        if platform_options and offline_menu:
+            (help_dir/(name+'-linux.txt')).write_text(help_text, encoding='utf-8')
+            help_text = canonical_help.read_text(encoding='utf-8')
+        else:
+            canonical_help.write_text(help_text, encoding='utf-8')
         page = '# `'+name+'`\n\n'+title+'.\n\n'+explanation.strip()+'\n\n'
         page += '## Full command help\n\n'
         page += 'Snapshot from `'+version+'`. Check your binary\'s `--help` when using a different source/release revision.\n\n'
-        page += '??? info "Show full help"\n\n    ```text\n'
+        label = 'Show Windows help' if platform_options else 'Show full help'
+        page += '??? info "'+label+'"\n\n    ```text\n'
         page += '\n'.join(('    '+line if line else '') for line in help_text.splitlines())+'\n    ```\n\n'
-        page += '[Download plain-text help](help/'+name+'.txt).\n'
-        (destination/(name+'.md')).write_text(page)
+        if platform_options:
+            page += '[Windows help](help/'+name+'.txt) · [Linux offline help](help/'+name+'-linux.txt).\n'
+        else:
+            page += '[Download plain-text help](help/'+name+'.txt).\n'
+        (destination/(name+'.md')).write_text(page, encoding='utf-8')
     index = ['# Commands', '',
              'Run `kumade.exe` or `kumade.exe -h` for the command list. '
              'Run `kumade.exe check-support` for the support report. Add `-h` to any command to see its usage and options. '
@@ -260,10 +274,12 @@ def main():
              '| Command | Purpose |', '|---|---|']
     for name, (title, _) in sorted(PAGES.items()):
         index.append('| [`'+name+'`]('+name+'.md) | '+title+' |')
-    index += ['', '[Root help snapshot](help/kumade.txt). '
+    index += ['', '[Windows command list](help/kumade.txt) · [Linux command list](help/kumade-linux.txt). '
+              'Linux supports collection from mounted Windows volumes. Partition imaging, live inventory, '
+              'VSS and process-memory scanning require Windows. See [offline collection](../collection/offline.md).', '',
               'These pages describe current source behavior. A release sharing the same version label may predate recent flags.', '',
               'Start with [installation](../getting-started/index.md) or [your first collection](../getting-started/first-collection.md).', '']
-    (destination/'index.md').write_text('\n'.join(index))
+    (destination/'index.md').write_text('\n'.join(index), encoding='utf-8')
     (ROOT/'website/command-reference.json').write_text(json.dumps({'Version':version, 'Commands':sorted(PAGES)},indent=2)+'\n')
     print('Generated',len(PAGES),'command pages and help snapshots from',version)
 

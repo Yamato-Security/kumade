@@ -19,6 +19,8 @@ Run `kumade.exe` or `kumade.exe -h` for the command list. Run `kumade.exe check-
 | [`verify-delivery`](verify-delivery.md) | Verify an SFTP delivery locally and optionally reconstruct files |
 | [`verify-s3`](verify-s3.md) | Verify an S3 collection against its delivery hash and optionally restore it |
 
-[Root help snapshot](help/kumade.txt). These pages describe current source behavior. A release sharing the same version label may predate recent flags.
+[Windows command list](help/kumade.txt) · [Linux command list](help/kumade-linux.txt). Linux supports collection from mounted Windows volumes. Partition imaging, live inventory, VSS and process-memory scanning require Windows. See [offline collection](../collection/offline.md).
+
+These pages describe current source behavior. A release sharing the same version label may predate recent flags.
 
 Start with [installation](../getting-started/index.md) or [your first collection](../getting-started/first-collection.md).

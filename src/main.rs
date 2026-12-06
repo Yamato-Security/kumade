@@ -54,8 +54,10 @@ enum Command {
     /// Check platform support and acquisition prerequisites
     CheckSupport,
     /// Create a bit-for-bit image of a logical Windows partition
+    #[command(hide = cfg!(target_os = "linux"))]
     ForensicCopy(ForensicCopyArgs),
     /// Capture live Windows response data
+    #[command(hide = cfg!(target_os = "linux"))]
     LiveInfo(LiveInfoArgs),
     /// List supported DFIR artifacts
     ListArtifacts {
@@ -67,6 +69,7 @@ enum Command {
         catalog: Option<PathBuf>,
     },
     /// List local Volume Shadow Copies
+    #[command(hide = cfg!(target_os = "linux"))]
     ListVss(kumade::vss_history::ListOptions),
     /// Download or update a compressed YARA Forge rule package
     UpdateRules(kumade::yara_rules::UpdateOptions),
@@ -87,6 +90,7 @@ enum Command {
     /// Verify an S3 collection against its delivery hash and optionally restore it
     VerifyS3(kumade::s3::VerifyArgs),
     /// Scan running Windows processes with YARA Forge or local YARA rules
+    #[command(hide = cfg!(target_os = "linux"))]
     ScanProcesses(kumade::yara_scan::Options),
     /// Verify the integrity of a local Kumade collection
     Verify {
@@ -138,6 +142,12 @@ struct CollectionArgs {
     verbose: bool,
 
     /// Mounted Windows volume directory; repeat for additional volumes
+    #[cfg_attr(
+        target_os = "linux",
+        arg(
+            help = "Mounted Windows volume directory (required on Linux); repeat for additional volumes"
+        )
+    )]
     #[arg(
         help_heading = "Input",
         short = 'd',
@@ -146,6 +156,7 @@ struct CollectionArgs {
     )]
     sources: Vec<PathBuf>,
     /// Select a live volume such as C:; repeat (default: all discovered fixed volumes)
+    #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(
         help_heading = "Input",
         long = "volume",
@@ -172,6 +183,12 @@ struct CollectionArgs {
     artifacts: Vec<String>,
 
     /// Output parent directory (required unless --zip, --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
+    #[cfg_attr(
+        target_os = "linux",
+        arg(
+            help = "Output directory for a local collection or discovery plan; collect also supports --zip, --sftp or --s3"
+        )
+    )]
     #[arg(help_heading = "Local Output", short, long, value_name = "DIR", required_unless_present_any = ["zip", "vhdx", "e01", "sftp", "s3"])]
     output: Option<PathBuf>,
     /// Keep this much destination space free (MiB)
@@ -181,6 +198,7 @@ struct CollectionArgs {
     #[arg(help_heading = "Local Output", long, value_name = "FILE_OR_DIR", conflicts_with_all = ["output", "vhdx", "e01", "sftp", "s3"])]
     zip: Option<Option<PathBuf>>,
     /// Save to an NTFS VHDX; a directory (or no value: Kumade-Results beside the executable) names it by hostname and UTC start time
+    #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(
         help_heading = "Local Output",
         long,
@@ -189,16 +207,20 @@ struct CollectionArgs {
     )]
     vhdx: Option<Option<PathBuf>>,
     /// Virtual capacity in GiB (default: automatic, dynamically allocated)
+    #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(help_heading = "Local Output", long, value_name = "GIB", requires = "vhdx", value_parser = clap::value_parser!(u64).range(1..=65536))]
     vhdx_size_gib: Option<u64>,
     /// Save to compressed E01 segments; a directory (or no value: Kumade-Results beside the executable) names them by hostname and UTC start time
+    #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(help_heading = "Local Output", long, value_name = "FILE_OR_DIR", conflicts_with_all = ["output", "vhdx"])]
     e01: Option<Option<PathBuf>>,
     /// NTFS capacity in GiB before E01 compression (default: automatic)
+    #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(help_heading = "Local Output", long, value_name = "GIB", requires = "e01", value_parser = clap::value_parser!(u64).range(1..=65536))]
     e01_size_gib: Option<u64>,
 
     /// Acquire physical RAM first with a separately supplied DumpIt toolkit
+    #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(help_heading = "RAM Acquisition", short = 'm', long)]
     memory: bool,
     #[command(flatten, next_help_heading = "RAM Acquisition")]
@@ -214,6 +236,10 @@ struct CollectionArgs {
     )]
     swapfile: bool,
     /// Exclude swapfile.sys from disk and RAM acquisition
+    #[cfg_attr(
+        target_os = "linux",
+        arg(help = "Exclude swapfile.sys from disk collection")
+    )]
     #[arg(help_heading = "Artifact Selection", long)]
     no_swapfile: bool,
     /// Include hiberfil.sys in disk collection (default: on)
@@ -248,9 +274,11 @@ struct CollectionArgs {
     no_minidumps: bool,
 
     /// Skip the automatic live-response inventory (offline sources always skip it)
+    #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(help_heading = "Live Response", long)]
     no_live_info: bool,
     /// Live-response inventory output format
+    #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(
         help_heading = "Live Response",
         long,
@@ -259,10 +287,12 @@ struct CollectionArgs {
     )]
     live_info_format: kumade::live_info::Format,
     /// Per-provider live-response deadline in seconds
+    #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(help_heading = "Live Response", long,default_value_t=90,value_parser=clap::value_parser!(u64).range(1..=3600))]
     live_info_timeout: u64,
 
     /// Create a temporary VSS snapshot and collect from it
+    #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(
         help_heading = "Volume Shadow Copies",
         long,
@@ -270,13 +300,16 @@ struct CollectionArgs {
     )]
     create_vss_snapshot: bool,
     /// Also collect from existing VSS snapshots. Omit SELECTION for all, or specify newest, a count per volume, or a GUID
+    #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(help_heading = "Volume Shadow Copies", long, num_args = 0..=1, default_missing_value = "all", value_name = "SELECTION", conflicts_with = "sources")]
     vss_snapshots: Option<kumade::vss_history::Selection>,
     /// VSS snapshot creation deadline in seconds
+    #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(help_heading = "Volume Shadow Copies", long, value_name = "SECONDS", requires = "create_vss_snapshot", value_parser = clap::value_parser!(u64).range(1..=3600))]
     vss_timeout: Option<u64>,
 
     /// Scan live process memory after hot disk artifacts (default: off)
+    #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(
         help_heading = "YARA Process Scanning",
         short = 'p',
@@ -285,6 +318,7 @@ struct CollectionArgs {
     )]
     scan_processes: bool,
     /// YARA Forge package (bundled selection by default, otherwise core)
+    #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(
         help_heading = "YARA Process Scanning",
         long,
@@ -294,6 +328,7 @@ struct CollectionArgs {
     )]
     yara_ruleset: Option<kumade::yara_scan::RuleSet>,
     /// Use a local Forge ZIP or YARA source for the process scan
+    #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(
         help_heading = "YARA Process Scanning",
         long,
@@ -301,6 +336,7 @@ struct CollectionArgs {
     )]
     yara_rules: Option<PathBuf>,
     /// YARA Forge release for the process scan (default: latest)
+    #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(
         help_heading = "YARA Process Scanning",
         long,

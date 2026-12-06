@@ -41,7 +41,7 @@ Read [size estimation](../collection-wizard.md#size-estimation).
 
 Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a different source/release revision.
 
-??? info "Show full help"
+??? info "Show Windows help"
 
     ```text
     ┏┓┏━┳┓ ┏┳━┓┏━┳━━━┳━━━┳━━━┓
@@ -155,4 +155,4 @@ Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a differen
           --s3-part-mib <S3_PART_MIB>          Multipart buffer or recovery chunk size in MiB (default 8, range 5–256)
     ```
 
-[Download plain-text help](help/collect-test.txt).
+[Windows help](help/collect-test.txt) · [Linux offline help](help/collect-test-linux.txt).

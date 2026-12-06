@@ -20,7 +20,10 @@ nonstandard profile paths that remain within a selected source.
 
 On Linux, use the static `linux-x64-musl` or `linux-aarch64-musl` release
 package (see [Install Kumade](../getting-started/index.md)). Mount the evidence
-volume read-only and pass the mount point. macOS needs a source build.
+volume read-only and pass the mount point with `-d`. Run `./kumade --help` for the
+[Linux command list](../commands/help/kumade-linux.txt) or `./kumade collect -h`
+for [offline collection options](../commands/help/collect-linux.txt).
+macOS needs a source build.
 Offline mode does not automatically read the analyst computer's Windows stores
 or acquire its RAM. Live inventory, VSS and live process YARA are not offline
 artifact analysis features. Entropy discovery can inspect offline PE files.

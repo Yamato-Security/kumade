@@ -17,21 +17,27 @@ use std::{
 #[group(id = "DumpItMemoryOptions")]
 pub struct Args {
     /// Do not copy active pagefiles during RAM capture (default: copy)
+    #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(long, visible_alias = "no-pagefile", requires = "memory")]
     pub no_memory_pagefile: bool,
     /// Skip swapfile.sys during RAM capture (default: copy if present)
+    #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(long, requires = "memory")]
     pub no_memory_swapfile: bool,
     /// DumpIt toolkit directory or executable (otherwise tools/DumpIt beside Kumade)
+    #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(long, value_name = "FILE_OR_DIR")]
     pub dumpit: Option<PathBuf>,
     /// Trust a different DumpIt release by its independently verified SHA-256
+    #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(long, value_name="SHA256", value_parser=parse_digest, requires="dumpit")]
     pub dumpit_sha256: Option<String>,
     /// RAM capture deadline in seconds
+    #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(long, default_value_t=1800, value_parser=clap::value_parser!(u64).range(1..=86400))]
     pub memory_timeout: u64,
     /// Explicit RAM staging parent (required with --memory and remote delivery; prefer external storage)
+    #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(long, value_name = "DIR")]
     pub memory_staging_dir: Option<PathBuf>,
 }
