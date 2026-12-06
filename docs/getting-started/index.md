@@ -2,8 +2,8 @@
 
 ## Download a release package
 
-Get the executable and `SHA256SUMS.txt` from the
-[official release page](https://github.com/Yamato-Security/kumade/releases/latest).
+The [v0.1.0 release](https://github.com/Yamato-Security/kumade/releases/tag/v0.1.0) provides Windows executables and `SHA256SUMS.txt`.
+For Linux, open a successful [Release packages run](https://github.com/Yamato-Security/kumade/actions/workflows/release.yml) and download `package-linux-x64-musl` or `package-linux-aarch64-musl` from its **Artifacts** section.
 
 | Computer | Package name |
 |---|---|
