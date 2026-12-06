@@ -45,6 +45,7 @@ fn root_lists_commands_and_bare_commands_with_options_print_help() {
         "check-support",
         "collect",
         "collect-test",
+        "forensic-copy",
         "help",
         "list-artifacts",
         "receive-sftp",
@@ -56,7 +57,7 @@ fn root_lists_commands_and_bare_commands_with_options_print_help() {
     ] {
         assert!(names.contains(&name), "{name}");
     }
-    for name in ["forensic-copy", "list-vss", "live-info", "scan-processes"] {
+    for name in ["list-vss", "live-info", "scan-processes"] {
         assert_eq!(names.contains(&name), !cfg!(target_os = "linux"), "{name}");
     }
     assert!(names.is_sorted(), "command list is out of order: {names:?}");
@@ -768,7 +769,11 @@ fn forensic_copy_help_and_required_arguments() {
     let help = run(&["forensic-copy", "--help"]);
     assert!(help.status.success());
     let text = String::from_utf8(help.stdout).unwrap();
-    assert!(text.contains("--source <VOLUME>"));
+    assert!(text.contains(if cfg!(target_os = "linux") {
+        "--source <PARTITION>"
+    } else {
+        "--source <VOLUME>"
+    }));
     assert!(text.contains("--output <DIR>"));
     assert!(text.contains("external physical drive"));
     for args in [
@@ -779,7 +784,7 @@ fn forensic_copy_help_and_required_arguments() {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 #[test]
 fn forensic_copy_rejects_unsupported_hosts_without_creating_output() {
     let temp = tempfile::tempdir().unwrap();
@@ -815,10 +820,11 @@ fn vss_flags_reject_offline_plans_and_invalid_timeouts_without_writing() {
     );
     assert_eq!(text.contains("--volume"), !cfg!(target_os = "linux"));
     let help = run(&["forensic-copy", "--help"]);
-    assert!(
+    assert_eq!(
         String::from_utf8(help.stdout)
             .unwrap()
-            .contains("--create-vss-snapshot")
+            .contains("--create-vss-snapshot"),
+        !cfg!(target_os = "linux")
     );
 }
 
@@ -1029,4 +1035,29 @@ fn csv_preview_rolls_back_if_an_existing_report_cannot_be_replaced() {
     );
     assert!(out.join("Sources.csv").is_symlink());
     assert_eq!(fs::read_dir(out).unwrap().count(), 2);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_imaging_needs_a_block_partition_and_refuses_vss_before_writing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("source");
+    fs::write(&src, b"ordinary file").unwrap();
+    let dest = tmp.path().join("output");
+    for (extra, expected) in [
+        (None, "partition block device"),
+        (
+            Some("--create-vss-snapshot"),
+            "VSS snapshots require Windows",
+        ),
+    ] {
+        let mut args = vec!["forensic-copy", "-s", arg(&src), "-o", arg(&dest)];
+        args.extend(extra);
+        let out = run(&args);
+        assert!(!out.status.success());
+        assert!(String::from_utf8_lossy(&out.stderr).contains(expected));
+        assert!(!dest.exists());
+    }
+    let support = run(&["check-support"]);
+    assert!(String::from_utf8_lossy(&support.stdout).contains("Partition imaging: forensic-copy"));
 }

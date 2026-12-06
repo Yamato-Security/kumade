@@ -51,7 +51,7 @@ Acquisition defaults to available logical CPUs capped at four. `-T` accepts
 1–128 workers, bounded by work items. `--reserve-mib` defaults to 2048.
 More workers need not improve a constrained disk or network path.
 '''),
-    'forensic-copy': ('Create a bit-for-bit image of a logical Windows partition', r'''This is separate from artifact collection. It writes a logical partition image
+    'forensic-copy': ('Create a bit-for-bit image of a partition on Windows or Linux', r'''This is separate from artifact collection. It writes a logical partition image
 and a receipt, not the physical whole disk and not only catalogue files.
 Use a destination on a different external physical disk.
 
@@ -59,6 +59,12 @@ Use a destination on a different external physical disk.
 .\kumade.exe forensic-copy -s C: -o E:\Evidence
 .\kumade.exe forensic-copy -s C: --create-vss-snapshot -o E:\Evidence
 .\kumade.exe forensic-copy -s D: -o E:\Evidence --hash
+```
+
+From a Linux live boot, mount the external destination and leave the source partition unmounted:
+
+```sh
+sudo ./kumade forensic-copy -s /dev/nvme0n1p3 -o /mnt/evidence --hash
 ```
 
 The default performs a single copy pass and checks the saved image length.
@@ -244,12 +250,12 @@ def main():
     help_dir.mkdir(parents=True, exist_ok=True)
     root_help = run('--help')
     # The snapshots follow the menus exposed by the binary, including when run under emulation.
-    offline_menu = not any(line.split()[:1] == ['forensic-copy'] for line in root_help.splitlines())
+    offline_menu = not any(line.split()[:1] == ['live-info'] for line in root_help.splitlines())
     suffix = '-linux' if offline_menu else ''
     (help_dir/('kumade'+suffix+'.txt')).write_text(root_help, encoding='utf-8')
     for name, (title, explanation) in PAGES.items():
         help_text = run(name, '--help')
-        platform_options = name in ('collect', 'collect-test')
+        platform_options = name in ('collect', 'collect-test', 'forensic-copy')
         canonical_help = help_dir/(name+'.txt')
         if platform_options and offline_menu:
             (help_dir/(name+'-linux.txt')).write_text(help_text, encoding='utf-8')
@@ -275,7 +281,7 @@ def main():
     for name, (title, _) in sorted(PAGES.items()):
         index.append('| [`'+name+'`]('+name+'.md) | '+title+' |')
     index += ['', '[Windows command list](help/kumade.txt) · [Linux command list](help/kumade-linux.txt). '
-              'Linux supports collection from mounted Windows volumes. Partition imaging, live inventory, '
+              'Linux supports raw imaging of unmounted partitions and artifact collection from mounted Windows volumes. Live inventory, '
               'VSS and process-memory scanning require Windows. See [offline collection](../collection/offline.md).', '',
               'These pages describe current source behavior. A release sharing the same version label may predate recent flags.', '',
               'Start with [installation](../getting-started/index.md) or [your first collection](../getting-started/first-collection.md).', '']

@@ -7,7 +7,7 @@ Run `kumade.exe` or `kumade.exe -h` for the command list. Run `kumade.exe check-
 | [`check-support`](check-support.md) | Check platform support and acquisition prerequisites |
 | [`collect`](collect.md) | Collect DFIR artifacts |
 | [`collect-test`](collect-test.md) | Discover files and write a plan without copying evidence |
-| [`forensic-copy`](forensic-copy.md) | Create a bit-for-bit image of a logical Windows partition |
+| [`forensic-copy`](forensic-copy.md) | Create a bit-for-bit image of a partition on Windows or Linux |
 | [`list-artifacts`](list-artifacts.md) | List supported DFIR artifacts |
 | [`list-vss`](list-vss.md) | List local Volume Shadow Copies |
 | [`live-info`](live-info.md) | Capture live Windows response data |
@@ -19,7 +19,7 @@ Run `kumade.exe` or `kumade.exe -h` for the command list. Run `kumade.exe check-
 | [`verify-delivery`](verify-delivery.md) | Verify an SFTP delivery locally and optionally reconstruct files |
 | [`verify-s3`](verify-s3.md) | Verify an S3 collection against its delivery hash and optionally restore it |
 
-[Windows command list](help/kumade.txt) · [Linux command list](help/kumade-linux.txt). Linux supports collection from mounted Windows volumes. Partition imaging, live inventory, VSS and process-memory scanning require Windows. See [offline collection](../collection/offline.md).
+[Windows command list](help/kumade.txt) · [Linux command list](help/kumade-linux.txt). Linux supports raw imaging of unmounted partitions and artifact collection from mounted Windows volumes. Live inventory, VSS and process-memory scanning require Windows. See [offline collection](../collection/offline.md).
 
 These pages describe current source behavior. A release sharing the same version label may predate recent flags.
 

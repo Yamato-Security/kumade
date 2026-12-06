@@ -14,16 +14,24 @@
 
 //! Raw logical-volume imaging. The destination is an ordinary file, never a disk device.
 use anyhow::Result;
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 use anyhow::{Context, ensure};
 use serde::{Deserialize, Serialize};
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 use sha2::{Digest, Sha256};
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 use std::io::{Read, Write};
+#[cfg(any(windows, target_os = "linux"))]
+use std::{fs::File, io::Seek, path::Path};
 
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+use {crate::collect::commit_payload as promote_image, linux::open_readback};
 #[cfg(windows)]
 mod windows;
+#[cfg(windows)]
+use windows::{open_readback, promote_image};
 
 #[derive(Debug)]
 pub struct Options {
@@ -63,15 +71,15 @@ pub struct Volume {
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
-pub struct Report {
+pub struct Report<V = Volume> {
     pub schema_version: u32,
     pub version: String,
     pub computer: String,
     pub started_utc: String,
     pub finished_utc: Option<String>,
     pub status: String,
-    pub source: Volume,
-    pub destination: Volume,
+    pub source: V,
+    pub destination: V,
     pub expected_bytes: u64,
     pub bytes_copied: u64,
     pub logical_sector_size: u32,
@@ -100,7 +108,9 @@ fn previously_required_hash() -> bool {
 pub fn run(options: &Options) -> Result<()> {
     #[cfg(windows)]
     return windows::run(options);
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    return linux::run(options);
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         let _ = options;
         anyhow::bail!("forensic-copy requires elevated Windows and an external destination drive")
@@ -180,7 +190,7 @@ fn external_disk(disk: &Disk) -> bool {
     matches!(disk.bus_type, 4 | 7 | 12 | 13) || disk.removable || disk.hotplug
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 fn validate_capacity(
     length: u64,
     available: u64,
@@ -210,7 +220,7 @@ fn validate_capacity(
 
 /// Bound memory independently of partition size. Read errors, early EOF and write
 /// errors are fatal; never silently pad damaged/unreadable sectors with zeros.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 fn copy_exact(
     input: &mut impl Read,
     output: &mut impl Write,
@@ -253,7 +263,7 @@ fn copy_exact(
     Ok(())
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 fn verify_image(
     input: &mut impl Read,
     length: u64,
@@ -286,7 +296,7 @@ fn verify_image(
 /// Verify the reopened file's real length before a bounded device reader can
 /// hide trailing data. The Windows caller denies write/delete sharing while
 /// this handle is open, keeping that file stable during verification.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 fn prepare_readback(
     file: std::fs::File,
     length: u64,
@@ -305,6 +315,87 @@ fn prepare_readback(
         )?)),
         None => Ok(Box::new(file)),
     }
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+fn write_report(file: &mut File, report: &Report<impl Serialize>) -> Result<()> {
+    file.rewind()?;
+    file.set_len(0)?;
+    serde_json::to_writer_pretty(&mut *file, report)?;
+    file.write_all(b"\n")?;
+    file.sync_all()?;
+    Ok(())
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+/// Finish a prepared acquisition. The optional sector size enables the SHA-256 pass.
+fn write_image(
+    mut source_reader: impl Read,
+    mut image_file: File,
+    partial: &Path,
+    image: &Path,
+    report: &mut Report<impl Serialize>,
+    readback_sector: Option<u32>,
+    quiet: bool,
+) -> Result<()> {
+    let length = report.expected_bytes;
+    let progress = crate::ui::progress_bar(length, quiet);
+    let copied = (|| -> Result<()> {
+        let mut hash = readback_sector.map(|_| Sha256::new());
+        copy_exact(
+            &mut source_reader,
+            &mut image_file,
+            length,
+            &mut report.bytes_copied,
+            hash.as_mut(),
+            |n| progress.set_position(n),
+        )?;
+        report.acquired_sha256 = hash.map(|hash| crate::model::hex(&hash.finalize()));
+        image_file
+            .sync_all()
+            .context("Cannot sync partition image")?;
+        ensure!(
+            image_file.metadata()?.len() == length,
+            "Saved image length differs from source partition"
+        );
+        Ok(())
+    })();
+    progress.finish_and_clear();
+    // Release the Linux device claim or Windows snapshot handle after the copy pass.
+    drop(source_reader);
+    // Readback reopens the saved file. Windows also requires the write handle
+    // to be closed before the final no-replace rename.
+    drop(image_file);
+    copied?;
+    if let Some(sector) = readback_sector {
+        if !quiet {
+            crate::ui::heading("Verifying partition image. Please wait.");
+        }
+        let verify_progress = crate::ui::progress_bar(length, quiet);
+        let verified = open_readback(partial, length, sector).and_then(|(mut reader, mode)| {
+            report.readback = mode.into();
+            verify_image(
+                &mut reader,
+                length,
+                report
+                    .acquired_sha256
+                    .as_deref()
+                    .context("Missing acquisition hash")?,
+                |n| verify_progress.set_position(n),
+            )
+        });
+        verify_progress.finish_and_clear();
+        report.image_sha256 = Some(verified?);
+    }
+    promote_image(partial, image)?;
+    report.verified = report.image_sha256.is_some();
+    report.status = if report.verified {
+        "Verified"
+    } else {
+        "Copied"
+    }
+    .into();
+    Ok(())
 }
 
 #[cfg(test)]

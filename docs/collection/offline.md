@@ -23,6 +23,7 @@ package (see [Install Kumade](../getting-started/index.md)). Mount the evidence
 volume read-only and pass the mount point with `-d`. Run `./kumade --help` for the
 [Linux command list](../commands/help/kumade-linux.txt) or `./kumade collect -h`
 for [offline collection options](../commands/help/collect-linux.txt).
+For a byte-for-byte partition image, leave the source unmounted and use [Linux forensic-copy](../forensic-copy.md#linux-live-boot).
 macOS needs a source build.
 Offline mode does not automatically read the analyst computer's Windows stores
 or acquire its RAM. Live inventory, VSS and live process YARA are not offline

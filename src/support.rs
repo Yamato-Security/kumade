@@ -132,6 +132,12 @@ pub fn print() {
     } else {
         ui::error_field("Bundled YARA Forge", &bundle);
     }
+    #[cfg(target_os = "linux")]
+    ui::field(
+        "Partition imaging",
+        "forensic-copy (requires read access to an unmounted partition and a separate external destination disk)",
+    );
+    #[cfg(not(target_os = "linux"))]
     checks.live.show(
         "Partition imaging",
         "forensic-copy (requires a separate external destination disk)",

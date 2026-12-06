@@ -54,7 +54,10 @@ enum Command {
     /// Check platform support and acquisition prerequisites
     CheckSupport,
     /// Create a bit-for-bit image of a logical Windows partition
-    #[command(hide = cfg!(target_os = "linux"))]
+    #[cfg_attr(
+        target_os = "linux",
+        command(about = "Create a bit-for-bit image of an offline partition")
+    )]
     ForensicCopy(ForensicCopyArgs),
     /// Capture live Windows response data
     #[command(hide = cfg!(target_os = "linux"))]
@@ -362,7 +365,15 @@ struct ForensicCopyArgs {
     quiet: bool,
 
     /// Logical volume to read, for example C: or a volume GUID
-    #[arg(help_heading = "Input", short = 's', long, value_name = "VOLUME")]
+    #[cfg_attr(
+        target_os = "linux",
+        arg(
+            value_name = "PARTITION",
+            help = "Unmounted partition block device, for example /dev/nvme0n1p3 or /dev/sda2"
+        )
+    )]
+    #[arg(help_heading = "Input", short = 's', long)]
+    #[cfg_attr(not(target_os = "linux"), arg(value_name = "VOLUME"))]
     source: String,
 
     /// Destination directory on a different external physical drive
@@ -376,9 +387,11 @@ struct ForensicCopyArgs {
     reserve_mib: u64,
 
     /// Create a temporary VSS snapshot and image the partition from it
+    #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(help_heading = "Volume Shadow Copies", long)]
     create_vss_snapshot: bool,
     /// VSS snapshot creation deadline in seconds
+    #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(help_heading = "Volume Shadow Copies", long, requires = "create_vss_snapshot", value_parser = clap::value_parser!(u64).range(1..=3600))]
     vss_timeout: Option<u64>,
 }

@@ -17,6 +17,7 @@ Commands:
   check-support    Check platform support and acquisition prerequisites
   collect          Collect DFIR artifacts
   collect-test     Discover files and write a plan without copying evidence
+  forensic-copy    Create a bit-for-bit image of an offline partition
   help             Print this message or the help of the given subcommand(s)
   list-artifacts   List supported DFIR artifacts
   receive-sftp     Receive evidence through a temporary upload-only SFTP account

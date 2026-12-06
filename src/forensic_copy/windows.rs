@@ -19,7 +19,6 @@ use super::*;
 use anyhow::{Context, bail};
 use std::{
     fs::{self, File, OpenOptions},
-    io::{Seek, SeekFrom},
     mem::{offset_of, size_of},
     os::windows::{ffi::OsStrExt, fs::OpenOptionsExt, io::AsRawHandle},
     path::Path,
@@ -285,7 +284,11 @@ fn destination_sector(volume_name: &str) -> Result<u32> {
 /// bytes come from the destination device rather than from pages still resident
 /// from the write; that needs sector-aligned reads, so an image whose length the
 /// destination sector size does not divide falls back to cached reads.
-fn open_readback(path: &Path, length: u64, sector: u32) -> Result<(Box<dyn Read>, &'static str)> {
+pub(super) fn open_readback(
+    path: &Path,
+    length: u64,
+    sector: u32,
+) -> Result<(Box<dyn Read>, &'static str)> {
     let mut opts = OpenOptions::new();
     opts.read(true).share_mode(FILE_SHARE_READ);
     let unbuffered = length.is_multiple_of(u64::from(sector));
@@ -328,15 +331,6 @@ fn handle_volume(file: &File) -> Result<Volume> {
     destination_info(Path::new(&path[..end]))
 }
 
-fn write_report(file: &mut File, report: &Report) -> Result<()> {
-    file.seek(SeekFrom::Start(0))?;
-    file.set_len(0)?;
-    serde_json::to_writer_pretty(&mut *file, report)?;
-    file.write_all(b"\n")?;
-    file.sync_all()?;
-    Ok(())
-}
-
 fn new_output(path: &Path) -> Result<File> {
     // Refuse pre-existing files and do not allow another process to replace the open image.
     Ok(OpenOptions::new()
@@ -348,7 +342,7 @@ fn new_output(path: &Path) -> Result<File> {
         .open(path)?)
 }
 
-fn promote_image(partial: &Path, image: &Path) -> Result<()> {
+pub(super) fn promote_image(partial: &Path, image: &Path) -> Result<()> {
     // SAFETY: terminated paths; flags=0 forbids replacing an existing destination.
     ensure!(
         // SAFETY: terminated paths, flags=0 disallow replacement.
@@ -570,80 +564,13 @@ pub(super) fn run(options: &Options) -> Result<()> {
     Ok(())
 }
 
-/// Finish a prepared acquisition. The optional sector size enables the SHA-256 pass.
-fn write_image(
-    mut source_reader: impl Read,
-    mut image_file: File,
-    partial: &Path,
-    image: &Path,
-    report: &mut Report,
-    readback_sector: Option<u32>,
-    quiet: bool,
-) -> Result<()> {
-    let length = report.expected_bytes;
-    let progress = crate::ui::progress_bar(length, quiet);
-    let copied = (|| -> Result<()> {
-        let mut hash = readback_sector.map(|_| Sha256::new());
-        copy_exact(
-            &mut source_reader,
-            &mut image_file,
-            length,
-            &mut report.bytes_copied,
-            hash.as_mut(),
-            |n| progress.set_position(n),
-        )?;
-        report.acquired_sha256 = hash.map(|hash| crate::model::hex(&hash.finalize()));
-        image_file
-            .sync_all()
-            .context("Cannot sync partition image")?;
-        ensure!(
-            image_file.metadata()?.len() == length,
-            "Saved image length differs from source partition"
-        );
-        Ok(())
-    })();
-    progress.finish_and_clear();
-    // Release raw snapshot handles before requester cleanup can delete the snapshot.
-    drop(source_reader);
-    // Close the write handle: verification reopens the image with the file cache
-    // bypassed, and the no-replace rename needs the file closed (Windows sharing rules).
-    drop(image_file);
-    copied?;
-    if let Some(sector) = readback_sector {
-        if !quiet {
-            crate::ui::heading("Verifying partition image. Please wait.");
-        }
-        let verify_progress = crate::ui::progress_bar(length, quiet);
-        let verified = open_readback(partial, length, sector).and_then(|(mut reader, mode)| {
-            report.readback = mode.into();
-            verify_image(
-                &mut reader,
-                length,
-                report
-                    .acquired_sha256
-                    .as_deref()
-                    .context("Missing acquisition hash")?,
-                |n| verify_progress.set_position(n),
-            )
-        });
-        verify_progress.finish_and_clear();
-        report.image_sha256 = Some(verified?);
-    }
-    promote_image(partial, image)?;
-    report.verified = report.image_sha256.is_some();
-    report.status = if report.verified {
-        "Verified"
-    } else {
-        "Copied"
-    }
-    .into();
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
+    use std::{
+        io::{Seek, SeekFrom},
+        path::PathBuf,
+    };
     #[test]
     fn source_parser_accepts_volumes_but_never_disk_devices_files_or_shares() {
         for text in ["C:", "c:\\", r"\\.\C:"] {

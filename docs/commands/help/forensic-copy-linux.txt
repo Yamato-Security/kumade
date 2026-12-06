@@ -1,0 +1,25 @@
+┏┓┏━┳┓ ┏┳━┓┏━┳━━━┳━━━┳━━━┓
+┃┃┃┏┛┃ ┃┃ ┗┛ ┃┏━┓┃┓┏┓┃┏━━┛
+┃┗┛┛┃┃ ┃┃┏┓┏┓┃┃ ┃┃┃┃┃┃┗━━┓
+┃┏┓┃┃┃ ┃┃┃┃┃┃┃┗━┛┃┃┃┃┃┏━━┛
+┃┃┃┗┓┗━┛┃┃┃┃┃┃┏━┓┃┛┗┛┃┗━━┓
+┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
+    by Yamato Security
+
+Version: 0.1.0
+
+Create a bit-for-bit image of an offline partition
+
+Usage: kumade forensic-copy [OPTIONS] --source <PARTITION> --output <DIR>
+
+Options:
+  -q, --quiet  Suppress progress and routine console messages
+  -h, --help   Print help
+
+Input:
+  -s, --source <PARTITION>  Unmounted partition block device, for example /dev/nvme0n1p3 or /dev/sda2
+
+Output:
+  -o, --output <DIR>               Destination directory on a different external physical drive
+      --hash                       Hash the acquired bytes with SHA-256 and verify them by reading back the saved image
+      --reserve-mib <RESERVE_MIB>  Keep this much destination space free (MiB) [default: 2048]
