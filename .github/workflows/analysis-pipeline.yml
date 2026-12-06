@@ -1,0 +1,101 @@
+name: Collection parser compatibility
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '15 3 * * 1'
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'artifacts/**'
+      - 'Cargo.*'
+      - 'scripts/validate_collection.py'
+      - 'scripts/test_validate_collection.py'
+      - 'tests/analysis-catalog.yaml'
+      - '.github/workflows/analysis-pipeline.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: 1.100.0
+      - run: cargo build --locked
+      - name: Check out Juntei dev
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Yamato-Security/juntei
+          ref: dev
+          path: juntei-src
+          persist-credentials: false
+      - name: Build and identify the Juntei parser under test
+        working-directory: juntei-src
+        env:
+          CARGO_PROFILE_DEV_DEBUG: '0'
+        run: |
+          git rev-parse HEAD
+          cargo build --locked --bin juntei --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $exe = (Resolve-Path target/x86_64-pc-windows-msvc/debug/juntei.exe).Path
+          "juntei=$exe" >> $env:GITHUB_ENV
+          & $exe --version
+
+      - name: Download and verify the latest published Hayabusa Windows x64 package
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $repo = 'Yamato-Security/hayabusa'
+          $release = gh api "repos/$repo/releases/latest" | ConvertFrom-Json
+          $version = $release.tag_name.TrimStart('v')
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Unexpected Hayabusa release version' }
+          $stem = "hayabusa-$version-win-x64"
+          $asset = @($release.assets | Where-Object name -eq "$stem.zip")
+          if ($asset.Count -ne 1 -or $asset[0].digest -notmatch '^sha256:[0-9a-f]{64}$') { throw "Missing digest for $stem" }
+          gh release download $release.tag_name --repo $repo --pattern "$stem.zip" --dir $env:RUNNER_TEMP
+          if ($LASTEXITCODE) { throw "Download failed for $stem" }
+          $zip = Join-Path $env:RUNNER_TEMP "$stem.zip"
+          if ("sha256:$((Get-FileHash $zip -Algorithm SHA256).Hash)" -ne $asset[0].digest) { throw "Digest mismatch for $stem" }
+          $dir = Join-Path $env:RUNNER_TEMP hayabusa
+          Expand-Archive -LiteralPath $zip -DestinationPath $dir
+          "hayabusa=$(Join-Path $dir "$stem.exe")" >> $env:GITHUB_ENV
+          Write-Host "Hayabusa $version ($($asset[0].digest))"
+
+      - name: Collect and verify the runner, then parse each retained primary artifact
+        shell: pwsh
+        run: |
+          $fixture = New-Item -Type Directory "$env:ProgramData/KumadePipeline"
+          $link = (New-Object -ComObject WScript.Shell).CreateShortcut("$fixture/Example.lnk")
+          $link.TargetPath = "$env:SystemRoot/System32/notepad.exe"
+          $link.Save()
+          # Windows Server runners need not generate Prefetch records.
+          $pf = "$fixture/CMD.EXE-087B4001.pf"
+          Copy-Item -LiteralPath 'juntei-src/test_files/prefetch/CMD.EXE-087B4001.pf' -Destination $pf
+          if ((Get-FileHash $pf).Hash -ne '93ec53e941b285d1d2a11e1224ab2d5c7a1b8ac493ab8dec407f518c5655ae75') { throw 'Unexpected Prefetch fixture' }
+          $kumade = (Resolve-Path target/debug/kumade.exe).Path
+          $out = Join-Path $env:RUNNER_TEMP 'collected'
+          & $kumade collect -w --no-live-info --volume $env:SystemDrive --create-vss-snapshot --catalog tests/analysis-catalog.yaml -o $out
+          if ($LASTEXITCODE) { throw "Collection exit $LASTEXITCODE" }
+          $roots = @(Get-ChildItem -Directory $out)
+          if ($roots.Count -ne 1) { throw 'Expected one collection root' }
+          $root = $roots[0].FullName
+          & $kumade verify $root
+          if ($LASTEXITCODE) { throw 'Collection verification failed' }
+          $report = Join-Path $env:RUNNER_TEMP validation
+          python scripts/validate_collection.py $root --output $report --juntei $env:juntei --hayabusa $env:hayabusa --require MFT Registry EVTX LNK Prefetch
+          if ($LASTEXITCODE) {
+            Import-Csv "$report/Validation.csv" | Where-Object Result -ne 'Parsed' | Select-Object ObservationId,Family,Result,Records,Detail | Format-Table -Wrap
+            throw 'Per-file parser validation failed'
+          }
+          & $kumade verify $root
+          if ($LASTEXITCODE) { throw 'Sealed collection changed during parsing' }
+      - name: Exercise negative validation cases
+        run: python scripts/test_validate_collection.py --kumade target/debug/kumade.exe --juntei $env:juntei --hayabusa $env:hayabusa --juntei-fixtures juntei-src/test_files

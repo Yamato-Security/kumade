@@ -43,7 +43,7 @@ or remove a failed/partial record merely to make the summary appear complete.
 A hash seal is not currently an authenticated signing identity. Hash agreement
 is not structural validation of a hive, database, EVTX or memory image. An
 attacker or administrator controlling both payload and seal is outside that
-stored-byte verification claim.
+stored-byte verification claim. For per-file parser results and their manifest observation IDs, see [structural validation](analysis.md#per-file-structural-validation).
 
 ## Remote verification
 

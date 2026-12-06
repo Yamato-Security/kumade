@@ -35,8 +35,8 @@ and [verification reports](../output/verification.md).
 
 ## Current development limits
 
-General raw enumeration of inaccessible directories, structural validation by
-artifact parsers, application-writer VSS coordination and Azure Blob upload
+See [per-file validation](../output/analysis.md#per-file-structural-validation) for the supported parser families.
+General raw enumeration of inaccessible directories, application-writer VSS coordination and Azure Blob upload
 are not implemented. Standard catalogue paths may miss custom application
 stores. Raw compressed/encrypted/reparse-backed content is refused rather than
 reported as correct logical content. After a collector restart, [S3 recovery](../S3.md#hybrid-collection)

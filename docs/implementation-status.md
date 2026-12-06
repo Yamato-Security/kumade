@@ -97,7 +97,7 @@ No live company system or private company evidence is used in platform CI.
    there is no automatic untrusted helper download.
 3. Broader historical VSS/provider qualification and application-writer coordination.
    Existing copies are listed by `list-vss` and collected with `--vss-snapshots`.
-4. Structural validation using existing Yamato parsers without altering originals.
+4. Extend [read-only structural validation](output/analysis.md#per-file-structural-validation) beyond the five core families covered by the Windows compatibility job.
 5. Disk-backed planning, device-aware concurrency and resuming interrupted local acquisitions.
 6. Portable definition import, streaming archives and additional cloud destinations.
 
