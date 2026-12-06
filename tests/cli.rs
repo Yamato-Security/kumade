@@ -41,7 +41,25 @@ fn root_lists_commands_and_bare_commands_with_options_print_help() {
         .take_while(|line| !line.is_empty())
         .map(|line| line.split_whitespace().next().unwrap())
         .collect();
-    assert!(names.contains(&"help"));
+    for name in [
+        "check-support",
+        "collect",
+        "collect-test",
+        "forensic-copy",
+        "help",
+        "list-artifacts",
+        "receive-sftp",
+        "resume-s3",
+        "update-rules",
+        "verify",
+        "verify-delivery",
+        "verify-s3",
+    ] {
+        assert!(names.contains(&name), "{name}");
+    }
+    for name in ["list-vss", "live-info", "scan-processes"] {
+        assert_eq!(names.contains(&name), !cfg!(target_os = "linux"), "{name}");
+    }
     assert!(names.is_sorted(), "command list is out of order: {names:?}");
     assert!(
         menu.lines()
@@ -92,7 +110,7 @@ fn root_lists_commands_and_bare_commands_with_options_print_help() {
         assert!(help.contains("--help"), "{command}");
         assert_eq!(
             help.contains("--vhdx "),
-            matches!(command, "collect" | "collect-test")
+            matches!(command, "collect" | "collect-test") && !cfg!(target_os = "linux")
         );
         for line in help.lines().skip_while(|line| !line.starts_with("Usage:")) {
             if !line.starts_with(' ') {
@@ -121,34 +139,73 @@ fn collection_help_keeps_provider_options_with_their_acquisition_method() {
     for command in ["collect", "collect-test"] {
         let output = run(&[command, "-h"]);
         let help = String::from_utf8(output.stdout).unwrap();
-        for (heading, options) in [
-            ("Options", &["--quiet", "--verbose"][..]),
-            ("Input", &["--source", "--volume"]),
+        let windows_help = !cfg!(target_os = "linux");
+        for (heading, options, visible) in [
+            ("Options", &["--quiet", "--verbose"][..], true),
+            ("Input", &["--source"], true),
+            ("Input", &["--volume"], windows_help),
             (
                 "Artifact Selection",
                 &["--catalog", "--artifact", "--paging", "--hibernation"],
+                true,
             ),
-            ("Local Output", &["--output", "--zip", "--vhdx", "--e01"]),
+            ("Local Output", &["--output", "--zip"], true),
+            (
+                "Local Output",
+                &["--vhdx", "--e01", "--vhdx-size-gib", "--e01-size-gib"],
+                windows_help,
+            ),
             (
                 "RAM Acquisition",
-                &["--memory", "--dumpit", "--no-memory-swapfile"],
+                &[
+                    "--memory",
+                    "--dumpit",
+                    "--dumpit-sha256",
+                    "--memory-staging-dir",
+                    "--memory-timeout",
+                    "--no-memory-pagefile",
+                    "--no-memory-swapfile",
+                ],
+                windows_help,
             ),
-            ("Live Response", &["--no-live-info", "--live-info-format"]),
+            (
+                "Live Response",
+                &[
+                    "--no-live-info",
+                    "--live-info-format",
+                    "--live-info-timeout",
+                ],
+                windows_help,
+            ),
             (
                 "Volume Shadow Copies",
-                &["--create-vss-snapshot", "--vss-snapshots"],
+                &["--create-vss-snapshot", "--vss-snapshots", "--vss-timeout"],
+                windows_help,
             ),
             (
                 "YARA Process Scanning",
-                &["--scan-processes", "--yara-rules"],
+                &[
+                    "--scan-processes",
+                    "--yara-rules",
+                    "--yara-ruleset",
+                    "--yara-release",
+                ],
+                windows_help,
             ),
             (
                 "High-Entropy File Scanning",
                 &["--high-entropy", "--entropy-scope"],
+                true,
             ),
-            ("SFTP Upload", &["--sftp", "--sftp-user"]),
-            ("S3 Upload", &["--s3", "--s3-region", "--s3-part-mib"]),
+            ("SFTP Upload", &["--sftp", "--sftp-user"], true),
+            ("S3 Upload", &["--s3", "--s3-region", "--s3-part-mib"], true),
         ] {
+            if !visible {
+                for option in options {
+                    assert!(!help.contains(option), "{command} shows {option} on Linux");
+                }
+                continue;
+            }
             let section = help
                 .split("\n\n")
                 .find(|section| section.lines().next() == Some(&format!("{heading}:")))
@@ -712,18 +769,51 @@ fn forensic_copy_help_and_required_arguments() {
     let help = run(&["forensic-copy", "--help"]);
     assert!(help.status.success());
     let text = String::from_utf8(help.stdout).unwrap();
-    assert!(text.contains("--source <VOLUME>"));
+    assert!(text.contains(if cfg!(target_os = "linux") {
+        "--source <PARTITION>"
+    } else {
+        "--source <VOLUME>"
+    }));
     assert!(text.contains("--output <DIR>"));
     assert!(text.contains("external physical drive"));
+    assert!(text.contains("--sftp <HOST>"));
+    assert!(!text.contains("--sftp-staging-dir"));
     for args in [
         vec!["forensic-copy", "-s", "C:"],
+        vec![
+            "forensic-copy",
+            "-s",
+            "C:",
+            "-o",
+            "local",
+            "--sftp",
+            "remote",
+        ],
+        vec![
+            "forensic-copy",
+            "-s",
+            "C:",
+            "-o",
+            "local",
+            "--sftp-user",
+            "test",
+        ],
+        vec![
+            "forensic-copy",
+            "-s",
+            "C:",
+            "--sftp",
+            "remote",
+            "--reserve-mib",
+            "10",
+        ],
         vec!["forensic-copy", "-o", "E:\\Evidence"],
     ] {
         assert_eq!(run(&args).status.code(), Some(2));
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 #[test]
 fn forensic_copy_rejects_unsupported_hosts_without_creating_output() {
     let temp = tempfile::tempdir().unwrap();
@@ -753,13 +843,17 @@ fn vss_flags_reject_offline_plans_and_invalid_timeouts_without_writing() {
     }
     let help = run(&["collect", "--help"]);
     let text = String::from_utf8(help.stdout).unwrap();
-    assert!(text.contains("--create-vss-snapshot"));
-    assert!(text.contains("--volume"));
+    assert_eq!(
+        text.contains("--create-vss-snapshot"),
+        !cfg!(target_os = "linux")
+    );
+    assert_eq!(text.contains("--volume"), !cfg!(target_os = "linux"));
     let help = run(&["forensic-copy", "--help"]);
-    assert!(
+    assert_eq!(
         String::from_utf8(help.stdout)
             .unwrap()
-            .contains("--create-vss-snapshot")
+            .contains("--create-vss-snapshot"),
+        !cfg!(target_os = "linux")
     );
 }
 
@@ -970,4 +1064,29 @@ fn csv_preview_rolls_back_if_an_existing_report_cannot_be_replaced() {
     );
     assert!(out.join("Sources.csv").is_symlink());
     assert_eq!(fs::read_dir(out).unwrap().count(), 2);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_imaging_needs_a_block_partition_and_refuses_vss_before_writing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("source");
+    fs::write(&src, b"ordinary file").unwrap();
+    let dest = tmp.path().join("output");
+    for (extra, expected) in [
+        (None, "partition block device"),
+        (
+            Some("--create-vss-snapshot"),
+            "VSS snapshots require Windows",
+        ),
+    ] {
+        let mut args = vec!["forensic-copy", "-s", arg(&src), "-o", arg(&dest)];
+        args.extend(extra);
+        let out = run(&args);
+        assert!(!out.status.success());
+        assert!(String::from_utf8_lossy(&out.stderr).contains(expected));
+        assert!(!dest.exists());
+    }
+    let support = run(&["check-support"]);
+    assert!(String::from_utf8_lossy(&support.stdout).contains("Partition imaging: forensic-copy"));
 }

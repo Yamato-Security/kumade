@@ -21,7 +21,7 @@ def main():
     for name in names:
         assert (ROOT/f'docs/commands/{name}.md').is_file(),name
         help_path = ROOT/f'docs/commands/help/{name}.txt'
-        assert 'Usage: kumade '+name in help_path.read_text(), name
+        assert re.search(r'^Usage: kumade(?:\.exe)? '+re.escape(name)+r'\b', help_path.read_text(encoding='utf-8'), re.M), name
     catalogue = yaml.safe_load((ROOT/'artifacts/default.yaml').read_text())['Artifacts']
     assert len({a['Id']for a in catalogue}) == len(catalogue)
     datasets = json.loads((ROOT/'src/live_info/datasets.json').read_text())

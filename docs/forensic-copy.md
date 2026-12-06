@@ -1,11 +1,11 @@
 # Raw partition imaging
 
 `forensic-copy` creates an uncompressed, byte-for-byte image of **one logical
-Windows partition**. It reads every byte Windows exposes for that volume,
+partition**. It reads every byte the operating system exposes for that partition,
 including allocated files, filesystem metadata, slack and unallocated space.
 This is separate from `collect`, which copies selected forensic artifacts.
 
-## Usage
+## Windows usage
 
 Run Kumade as Administrator. Attach an external destination disk with enough free space:
 
@@ -54,7 +54,82 @@ The command is sequential and uses bounded buffers; it does not allocate memory
 proportional to the partition size. No installed runtime, imaging helper or mount
 driver is required by the command.
 
-## Output and verification
+## Linux live boot
+
+Boot Linux and use `lsblk -o NAME,TYPE,SIZE,TRAN,MOUNTPOINTS` to identify the source
+partition and the separate external destination disk. Leave the source partition
+unmounted. Mount the destination filesystem and pass its directory with `-o`.
+The source may contain NTFS, BitLocker ciphertext or another filesystem. Kumade reads
+the partition as bytes and does not need to mount or decrypt it.
+
+```sh
+sudo ./kumade forensic-copy -s /dev/nvme0n1p3 -o /mnt/evidence --hash
+```
+
+With that source, the run directory on the destination contains `nvme0n1p3.dd`
+and `ForensicCopy.json`. Its hostname identifies the live Linux environment.
+The default copies once and checks the length. With `--hash`, Kumade also
+syncs the image, reopens it for buffered readback and compares its SHA-256.
+`sha256sum nvme0n1p3.dd` can independently verify the image later.
+
+Kumade opens the partition read-only and holds an exclusive block-device claim
+during copying. Unmount even a read-only filesystem before starting. A hardware
+write blocker can provide additional protection. The partition must be directly
+identifiable through sysfs. Whole-disk sources, loop devices, LVM/device-mapper
+and software RAID devices are outside the supported scope.
+
+Use a directly mounted USB, FireWire, SD or removable disk with an ext-family,
+XFS, kernel NTFS, exFAT or FAT filesystem. FAT limits each file to less than
+4 GiB. FUSE mounts (including ntfs-3g), network shares and storage with
+unresolved physical backing are unsupported. Kumade checks the underlying disks
+before creating the output directory. In a virtual machine, those identities
+come from the guest kernel. Use independent backing disks at the hypervisor.
+VSS options apply to Windows only.
+
+## Stream directly to an analyst workstation
+
+With an updated Kumade on both ends, the collector can send a partition to an
+upload-only SFTP receiver without an external drive or a temporary local image.
+On the analyst's Linux workstation, start the receiver. Replace the example
+address with the workstation's reachable IP:
+
+```sh
+./kumade receive-sftp --listen 192.0.2.10:2222 -o /srv/evidence --expires 8h --max-gib 550 --max-decoded-gib 550
+```
+
+On the Linux live system, leave the source partition unmounted. Substitute the
+temporary username and pinned SSH fingerprint printed by the receiver. Kumade
+prompts for the password:
+
+```sh
+sudo ./kumade forensic-copy -s /dev/nvme0n1p3 --sftp 192.0.2.10 --sftp-port 2222 --sftp-user '<username>' --sftp-host-key 'SHA256:<fingerprint>'
+```
+
+On Windows, run the same command as Administrator with `-s C:` and optionally
+`--create-vss-snapshot`. The sender hashes the bytes as they are read, compresses
+them with gzip by default and streams them in bounded buffers. Use
+`--sftp-no-compression` for an uncompressed upload. Choose a credential lifetime
+long enough for the transfer. Size both receiver quotas for the partition plus
+metadata. The defaults are 100 GiB stored and 1,024 GiB decoded.
+
+After upload, compare the collector's **Delivery SHA256** with the receiver's
+`ReadbackReceipt.json`. A successful receiver reports `VerifiedPartitionImage`
+and records the hash of the decoded image in `PartitionImageSHA256`. To restore
+the ordinary `.dd` and `ForensicCopy.json` on the workstation:
+
+```sh
+./kumade verify-delivery --incoming '<session>/incoming' --delivery '<UUID>-delivery.json' --sha256 '<collector-delivery-sha256>' --uploader-revoked --receipt ./restore-receipt.json --restore ./restored-image --max-decoded-gib 550
+```
+
+The protected session directory is printed by the receiver. Allow extra space
+for the restored image. `ForensicCopy.json` records the sender's observations,
+so its readback stays pending even after the receiver issues its own receipt.
+A running sender can reconnect after a brief interruption using the built-in
+receiver. Restarting either process requires a fresh acquisition. A short
+source read or exhausted retries leave the run incomplete. See the
+[receiver guide](SFTP-Receiver.md) for quotas and recovery details.
+
+## Local output and verification
 
 ```text
 E:\Evidence\HOST01_2026-11-20_15-23-12\
@@ -103,7 +178,7 @@ artifact collections, not these raw-image receipts.
 ## Destination protection
 
 The destination must be a different external physical disk, not merely a different
-letter or partition on the source disk. Kumade queries Windows volume extents and
+letter or partition on the source disk. On Windows, Kumade queries Windows volume extents and
 storage descriptors instead of comparing path strings. It rejects:
 
 - The same volume, including GUID/drive-letter aliases.
@@ -144,13 +219,13 @@ matches the acquired byte stream; it does not prove the live source stayed stati
 For consistent evidence, use an offline/read-only source or an appropriate
 write-blocking workflow. `--create-vss-snapshot` provides a crash-consistent logical snapshot instead; it does not coordinate application writers.
 
-The image reflects bytes exposed by the Windows logical-volume stack. Encryption
+On Windows, the image reflects bytes exposed by the Windows logical-volume stack. Encryption
 filters can affect that view; it is not a guarantee of the original encrypted
 physical-disk representation, and it is not a whole-disk image.
 
 ## Receipt fields
 
-All JSON keys use PascalCase. `Source` and `Destination` include `VolumeName`,
+All JSON keys use PascalCase. On Linux, `Source` and `Destination` contain the block device name, device and parent disk major:minor numbers, parent disk name, byte offset and byte length. On Windows, they include `VolumeName`,
 `Extents` (`DiskNumber`, `StartingOffset`, `Length`) and `Disks` (`DiskNumber`,
 `BusType`, `Removable`, `Hotplug`). `BusType` is the Windows `STORAGE_BUS_TYPE` value.
 
@@ -165,3 +240,5 @@ relative to the run directory. `StartedUtc`/`FinishedUtc` are UTC timestamps.
 - [Microsoft: CreateFile and raw volume handles](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew)
 - [Microsoft: physical disk extents of a volume](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-ioctl_volume_get_volume_disk_extents)
 - [Microsoft: access to a partition's final sectors](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-fsctl_allow_extended_dasd_io)
+
+- [Linux open(2): exclusive block-device claims](https://man7.org/linux/man-pages/man2/open.2.html)

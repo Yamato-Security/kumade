@@ -18,7 +18,7 @@ verification. Splitting the stable modules into workspace crates remains possibl
 | `collect-test` | Discover matching files and write a fresh `Plan.json` without copying payloads |
 | `list-vss` | List existing local shadow copies and their UTC creation times |
 | `verify` | Verify sealed metadata, observation accounting and every referenced payload |
-| `forensic-copy` | Copy a logical partition to a separate external drive with optional SHA-256 readback and VSS |
+| `forensic-copy` | Copy a logical partition to an external drive or stream it to an SFTP receiver. Local SHA-256 readback is optional. SFTP always hashes and the receiver verifies. Windows also supports VSS. |
 | `live-info` | Capture structured current host state without ordinary artifact acquisition |
 | `scan-processes` | Scan readable live process memory with YARA Forge or local rules |
 | `receive-sftp` | Run a temporary upload-only SFTP receiver with automatic trusted readback |

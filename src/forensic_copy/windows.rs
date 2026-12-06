@@ -19,7 +19,6 @@ use super::*;
 use anyhow::{Context, bail};
 use std::{
     fs::{self, File, OpenOptions},
-    io::{Seek, SeekFrom},
     mem::{offset_of, size_of},
     os::windows::{ffi::OsStrExt, fs::OpenOptionsExt, io::AsRawHandle},
     path::Path,
@@ -285,7 +284,11 @@ fn destination_sector(volume_name: &str) -> Result<u32> {
 /// bytes come from the destination device rather than from pages still resident
 /// from the write; that needs sector-aligned reads, so an image whose length the
 /// destination sector size does not divide falls back to cached reads.
-fn open_readback(path: &Path, length: u64, sector: u32) -> Result<(Box<dyn Read>, &'static str)> {
+pub(super) fn open_readback(
+    path: &Path,
+    length: u64,
+    sector: u32,
+) -> Result<(Box<dyn Read>, &'static str)> {
     let mut opts = OpenOptions::new();
     opts.read(true).share_mode(FILE_SHARE_READ);
     let unbuffered = length.is_multiple_of(u64::from(sector));
@@ -328,15 +331,6 @@ fn handle_volume(file: &File) -> Result<Volume> {
     destination_info(Path::new(&path[..end]))
 }
 
-fn write_report(file: &mut File, report: &Report) -> Result<()> {
-    file.seek(SeekFrom::Start(0))?;
-    file.set_len(0)?;
-    serde_json::to_writer_pretty(&mut *file, report)?;
-    file.write_all(b"\n")?;
-    file.sync_all()?;
-    Ok(())
-}
-
 fn new_output(path: &Path) -> Result<File> {
     // Refuse pre-existing files and do not allow another process to replace the open image.
     Ok(OpenOptions::new()
@@ -348,7 +342,7 @@ fn new_output(path: &Path) -> Result<File> {
         .open(path)?)
 }
 
-fn promote_image(partial: &Path, image: &Path) -> Result<()> {
+pub(super) fn promote_image(partial: &Path, image: &Path) -> Result<()> {
     // SAFETY: terminated paths; flags=0 forbids replacing an existing destination.
     ensure!(
         // SAFETY: terminated paths, flags=0 disallow replacement.
@@ -388,24 +382,30 @@ pub(super) fn run(options: &Options) -> Result<()> {
         "Invalid source sector geometry"
     );
     // These checks precede any output-directory or file creation.
-    let parent = crate::paths::resolve_future(&options.output)?;
-    let destination = destination_info(&parent)?;
-    validate_destination(&source, &destination)?;
+    validate_source(&source)?;
     ensure!(
         source.extents[0].length == length,
         "Source extent and reported partition length disagree"
     );
-    let fsname = filesystem(&destination.volume_name)?;
-    let readback_sector = options
-        .hash
-        .then(|| destination_sector(&destination.volume_name))
-        .transpose()?;
-    validate_capacity(
-        length,
-        fs2::available_space(Path::new(&destination.volume_name))?,
-        options.reserve_mib,
-        &fsname,
-    )?;
+    let local = if let Destination::Local(path) = &options.destination {
+        let parent = crate::paths::resolve_future(path)?;
+        let destination = destination_info(&parent)?;
+        validate_destination(&source, &destination)?;
+        let fsname = filesystem(&destination.volume_name)?;
+        let readback_sector = options
+            .hash
+            .then(|| destination_sector(&destination.volume_name))
+            .transpose()?;
+        validate_capacity(
+            length,
+            fs2::available_space(Path::new(&destination.volume_name))?,
+            options.reserve_mib,
+            &fsname,
+        )?;
+        Some((parent, destination, readback_sector))
+    } else {
+        None
+    };
     let mut snapshots = if options.vss {
         if !options.quiet {
             crate::ui::status("Creating a crash-consistent VSS snapshot…");
@@ -447,18 +447,45 @@ pub(super) fn run(options: &Options) -> Result<()> {
     ioctl(&source_file, FSCTL_ALLOW_EXTENDED_DASD_IO, &[], 0)
         .context("Cannot enable complete read-only partition access")?;
     let source_reader = crate::raw::DeviceReader::new(source_file, length, sector as usize)?;
-    fs::create_dir_all(&parent)?;
-    let computer = crate::platform::computer_name();
-    let started_utc = crate::model::utc_now();
-    let output = parent.join(crate::paths::run_name(&computer, &started_utc)?);
-    fs::create_dir(&output).context("Output run already exists; no files were overwritten")?;
-    crate::platform::protect_output_root(&output)?;
     let label = if root.len() == 3 {
         root[..1].to_owned()
     } else {
         "Volume".into()
     };
     let image_name = format!("{label}.dd");
+    let consistency = if snapshot.is_some() {
+        "Crash-consistent VSS logical-volume view without application writers. Paging/hibernation and VSS-excluded data are not preserved as live physical media."
+    } else {
+        "Sequential raw read; no snapshot or source lock. A live writable source can change during acquisition."
+    };
+    let computer = crate::platform::computer_name();
+    if let Destination::Sftp(args) = &options.destination {
+        stream_partition(
+            source_reader,
+            args,
+            Partition {
+                source,
+                computer,
+                image: image_name,
+                length,
+                sector,
+                consistency,
+                snapshot,
+            },
+            options.quiet,
+        )?;
+        if let Some(s) = snapshots.as_mut() {
+            s.close()
+                .context("Image was transferred, but VSS cleanup failed")?;
+        }
+        return Ok(());
+    }
+    let (parent, destination, readback_sector) = local.context("Missing local destination")?;
+    fs::create_dir_all(&parent)?;
+    let started_utc = crate::model::utc_now();
+    let output = parent.join(crate::paths::run_name(&computer, &started_utc)?);
+    fs::create_dir(&output).context("Output run already exists; no files were overwritten")?;
+    crate::platform::protect_output_root(&output)?;
     let partial_name = format!("{image_name}.partial");
     let partial = output.join(&partial_name);
     let image = output.join(&image_name);
@@ -503,11 +530,7 @@ pub(super) fn run(options: &Options) -> Result<()> {
         image_sha256: None,
         readback: "None".into(),
         verified: false,
-        consistency: if snapshot.is_some() {
-            "Crash-consistent VSS logical-volume view without application writers. Paging/hibernation and VSS-excluded data are not preserved as live physical media.".into()
-        } else {
-            "Sequential raw read; no snapshot or source lock. A live writable source can change during acquisition.".into()
-        },
+        consistency: consistency.into(),
         snapshot,
         error: None,
     };
@@ -570,80 +593,13 @@ pub(super) fn run(options: &Options) -> Result<()> {
     Ok(())
 }
 
-/// Finish a prepared acquisition. The optional sector size enables the SHA-256 pass.
-fn write_image(
-    mut source_reader: impl Read,
-    mut image_file: File,
-    partial: &Path,
-    image: &Path,
-    report: &mut Report,
-    readback_sector: Option<u32>,
-    quiet: bool,
-) -> Result<()> {
-    let length = report.expected_bytes;
-    let progress = crate::ui::progress_bar(length, quiet);
-    let copied = (|| -> Result<()> {
-        let mut hash = readback_sector.map(|_| Sha256::new());
-        copy_exact(
-            &mut source_reader,
-            &mut image_file,
-            length,
-            &mut report.bytes_copied,
-            hash.as_mut(),
-            |n| progress.set_position(n),
-        )?;
-        report.acquired_sha256 = hash.map(|hash| crate::model::hex(&hash.finalize()));
-        image_file
-            .sync_all()
-            .context("Cannot sync partition image")?;
-        ensure!(
-            image_file.metadata()?.len() == length,
-            "Saved image length differs from source partition"
-        );
-        Ok(())
-    })();
-    progress.finish_and_clear();
-    // Release raw snapshot handles before requester cleanup can delete the snapshot.
-    drop(source_reader);
-    // Close the write handle: verification reopens the image with the file cache
-    // bypassed, and the no-replace rename needs the file closed (Windows sharing rules).
-    drop(image_file);
-    copied?;
-    if let Some(sector) = readback_sector {
-        if !quiet {
-            crate::ui::heading("Verifying partition image. Please wait.");
-        }
-        let verify_progress = crate::ui::progress_bar(length, quiet);
-        let verified = open_readback(partial, length, sector).and_then(|(mut reader, mode)| {
-            report.readback = mode.into();
-            verify_image(
-                &mut reader,
-                length,
-                report
-                    .acquired_sha256
-                    .as_deref()
-                    .context("Missing acquisition hash")?,
-                |n| verify_progress.set_position(n),
-            )
-        });
-        verify_progress.finish_and_clear();
-        report.image_sha256 = Some(verified?);
-    }
-    promote_image(partial, image)?;
-    report.verified = report.image_sha256.is_some();
-    report.status = if report.verified {
-        "Verified"
-    } else {
-        "Copied"
-    }
-    .into();
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
+    use std::{
+        io::{Seek, SeekFrom},
+        path::PathBuf,
+    };
     #[test]
     fn source_parser_accepts_volumes_but_never_disk_devices_files_or_shares() {
         for text in ["C:", "c:\\", r"\\.\C:"] {
@@ -692,7 +648,7 @@ mod tests {
         let result = run(&Options {
             source: drive,
             hash: false,
-            output: output.clone(),
+            destination: Destination::Local(output.clone()),
             reserve_mib: 0,
             quiet: true,
             vss: false,

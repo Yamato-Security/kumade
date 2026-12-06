@@ -33,10 +33,9 @@ The optional RAM provider is separate; follow [RAM setup](../memory-acquisition.
 
 The Linux executables are statically linked with musl, so they run on any
 distribution without installing libraries. Use them to
-[collect from a mounted Windows volume](../collection/offline.md), to verify a
+[collect from a mounted Windows volume](../collection/offline.md), to [image an unmounted partition](../forensic-copy.md#linux-live-boot), to verify a
 collection, and for the [SFTP receiver](../commands/receive-sftp.md) and S3
-verification. Live and raw acquisition, VSS, VHDX/E01 output and partition
-imaging need Kumade on Windows.
+verification. Live Windows acquisition, raw NTFS artifact access, VSS and VHDX/E01 output require Windows.
 
 ```sh
 sha256sum kumade-0.1.0-linux-x64-musl

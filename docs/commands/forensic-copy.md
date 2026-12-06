@@ -1,10 +1,10 @@
 # `forensic-copy`
 
-Create a bit-for-bit image of a logical Windows partition.
+Create a bit-for-bit image of a partition on Windows or Linux.
 
 This is separate from artifact collection. It writes a logical partition image
 and a receipt, not the physical whole disk and not only catalogue files.
-Use a destination on a different external physical disk.
+Use a destination on a different external physical disk, or stream directly with `--sftp`.
 
 ```powershell
 .\kumade.exe forensic-copy -s C: -o E:\Evidence
@@ -12,7 +12,15 @@ Use a destination on a different external physical disk.
 .\kumade.exe forensic-copy -s D: -o E:\Evidence --hash
 ```
 
-The default performs a single copy pass and checks the saved image length.
+From a Linux live boot, mount the external destination and leave the source partition unmounted:
+
+```sh
+sudo ./kumade forensic-copy -s /dev/nvme0n1p3 -o /mnt/evidence --hash
+```
+
+SFTP always hashes the image and the trusted receiver verifies it. See [streaming and restoration](../forensic-copy.md#stream-directly-to-an-analyst-workstation).
+
+Local output defaults to a single copy pass and checks the saved image length.
 For a read-only source, add `--hash` to compare the acquired stream's SHA-256
 with an independent readback of the saved image. A live volume can change
 during either mode. See [partition imaging](../forensic-copy.md).
@@ -21,7 +29,7 @@ during either mode. See [partition imaging](../forensic-copy.md).
 
 Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a different source/release revision.
 
-??? info "Show full help"
+??? info "Show Windows help"
 
     ```text
     ┏┓┏━┳┓ ┏┳━┓┏━┳━━━┳━━━┳━━━┓
@@ -36,7 +44,7 @@ Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a differen
 
     Create a bit-for-bit image of a logical Windows partition
 
-    Usage: kumade forensic-copy [OPTIONS] --source <VOLUME> --output <DIR>
+    Usage: kumade.exe forensic-copy [OPTIONS] --source <VOLUME> <--output <DIR>|--sftp <HOST>>
 
     Options:
       -q, --quiet  Suppress progress and routine console messages
@@ -47,12 +55,23 @@ Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a differen
 
     Output:
       -o, --output <DIR>               Destination directory on a different external physical drive
-          --hash                       Hash the acquired bytes with SHA-256 and verify them by reading back the saved image
+          --hash                       Verify a local image by SHA-256 readback (SFTP images are always hashed)
           --reserve-mib <RESERVE_MIB>  Keep this much destination space free (MiB) [default: 2048]
+
+    SFTP Upload:
+          --sftp <HOST>                      Stream evidence to this SFTP host (no local payload copies)
+          --sftp-user <SFTP_USER>            Temporary upload-only account name
+          --sftp-host-key <SFTP_HOST_KEY>    Required pinned SSH host-key fingerprint, e.g. SHA256:... from the server administrator
+          --sftp-port <SFTP_PORT>            SFTP port (default: 22)
+          --sftp-directory <SFTP_DIRECTORY>  Pre-provisioned upload directory inside the server chroot (default: /incoming)
+          --sftp-password-stdin              Read the password from the first stdin line instead of a hidden terminal prompt
+          --sftp-timeout <SFTP_TIMEOUT>      Per-operation network deadline in seconds (default: 60)
+          --sftp-retries <SFTP_RETRIES>      Maximum reconnect attempts per collection with a resume-capable receiver (default: 3)
+          --sftp-no-compression              Disable gzip payload compression (sparse zero ranges will use network bandwidth)
 
     Volume Shadow Copies:
           --create-vss-snapshot        Create a temporary VSS snapshot and image the partition from it
           --vss-timeout <VSS_TIMEOUT>  VSS snapshot creation deadline in seconds
     ```
 
-[Download plain-text help](help/forensic-copy.txt).
+[Windows help](help/forensic-copy.txt) · [Linux offline help](help/forensic-copy-linux.txt).

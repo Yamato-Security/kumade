@@ -12,23 +12,37 @@
 // PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights
 // and limitations under the RPL.
 
-//! Raw logical-volume imaging. The destination is an ordinary file, never a disk device.
+//! Raw logical-volume imaging to an external file or an upload-only SFTP receiver.
 use anyhow::Result;
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 use anyhow::{Context, ensure};
 use serde::{Deserialize, Serialize};
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 use sha2::{Digest, Sha256};
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 use std::io::{Read, Write};
+#[cfg(any(windows, target_os = "linux"))]
+use std::{fs::File, io::Seek, path::Path};
 
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+use {crate::collect::commit_payload as promote_image, linux::open_readback};
 #[cfg(windows)]
 mod windows;
+#[cfg(windows)]
+use windows::{open_readback, promote_image};
+
+#[derive(Debug)]
+pub enum Destination {
+    Local(std::path::PathBuf),
+    Sftp(crate::sftp::Args),
+}
 
 #[derive(Debug)]
 pub struct Options {
     pub source: String,
-    pub output: std::path::PathBuf,
+    pub destination: Destination,
     pub reserve_mib: u64,
     pub hash: bool,
     pub quiet: bool,
@@ -63,15 +77,15 @@ pub struct Volume {
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
-pub struct Report {
+pub struct Report<V = Volume, D = V> {
     pub schema_version: u32,
     pub version: String,
     pub computer: String,
     pub started_utc: String,
     pub finished_utc: Option<String>,
     pub status: String,
-    pub source: Volume,
-    pub destination: Volume,
+    pub source: V,
+    pub destination: D,
     pub expected_bytes: u64,
     pub bytes_copied: u64,
     pub logical_sector_size: u32,
@@ -93,6 +107,81 @@ pub struct Report {
     pub error: Option<String>,
 }
 
+pub(crate) const SFTP_KIND: &str = "KumadeSftpPartitionImage";
+
+#[cfg(any(windows, target_os = "linux"))]
+struct Partition<V> {
+    source: V,
+    computer: String,
+    image: String,
+    length: u64,
+    sector: u32,
+    consistency: &'static str,
+    snapshot: Option<crate::vss::Snapshot>,
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+fn stream_partition(
+    mut input: impl Read,
+    args: &crate::sftp::Args,
+    partition: Partition<impl Serialize>,
+    quiet: bool,
+) -> Result<()> {
+    args.validate()?;
+    let host = args.sftp.as_deref().context("Missing SFTP host")?;
+    let mut report = Report {
+        schema_version: 1,
+        version: env!("CARGO_PKG_VERSION").into(),
+        computer: partition.computer,
+        started_utc: crate::model::utc_now(),
+        finished_utc: None,
+        status: "InProgress".into(),
+        source: partition.source,
+        destination: format!("SFTP {host} port {}", args.sftp_port.unwrap_or(22)),
+        expected_bytes: partition.length,
+        bytes_copied: 0,
+        logical_sector_size: partition.sector,
+        image: partition.image,
+        hash_requested: true,
+        acquired_sha256: None,
+        image_sha256: None,
+        readback: "PendingTrustedServerVerification".into(),
+        verified: false,
+        consistency: partition.consistency.into(),
+        snapshot: partition.snapshot,
+        error: None,
+    };
+    if !quiet {
+        crate::ui::banner();
+        crate::ui::field("Start time", &report.started_utc);
+        crate::ui::field(
+            "Partition size",
+            crate::collect::human_bytes(report.expected_bytes),
+        );
+        crate::ui::field("Destination", &report.destination);
+        crate::ui::status(&report.consistency);
+    }
+    let target = crate::sftp::Target::connect(args, args.password()?)?;
+    let (delivery, hash) = target
+        .send_partition(&mut input, &mut report, quiet)
+        .with_context(|| format!("SFTP partition delivery {}", target.id()))?;
+    crate::ui::field(
+        "Acquired SHA256",
+        report
+            .acquired_sha256
+            .as_deref()
+            .context("Missing acquisition hash")?,
+    );
+    crate::ui::field("Delivery", delivery);
+    crate::ui::field("Delivery SHA256", hash);
+    if !quiet {
+        crate::ui::status(
+            "Upload acknowledged. Compare Delivery SHA256 with the trusted receiver's readback receipt.",
+        );
+    }
+    Ok(())
+}
+
 fn previously_required_hash() -> bool {
     true
 }
@@ -100,7 +189,9 @@ fn previously_required_hash() -> bool {
 pub fn run(options: &Options) -> Result<()> {
     #[cfg(windows)]
     return windows::run(options);
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    return linux::run(options);
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         let _ = options;
         anyhow::bail!("forensic-copy requires elevated Windows and an external destination drive")
@@ -118,29 +209,8 @@ fn validate_destination(source: &Volume, destination: &Volume) -> Result<()> {
             .eq_ignore_ascii_case(&destination.volume_name),
         "Source and destination are on the same volume"
     );
-    for (label, volume) in [("Source", source), ("Destination", destination)] {
-        ensure!(
-            !volume.extents.is_empty(),
-            "{label} has no physical disk extents"
-        );
-        for extent in &volume.extents {
-            ensure!(
-                extent.length > 0 && extent.starting_offset.checked_add(extent.length).is_some(),
-                "Invalid {label} disk extent"
-            );
-            ensure!(
-                volume
-                    .disks
-                    .iter()
-                    .any(|d| d.disk_number == extent.disk_number),
-                "{label} physical disk identity is incomplete"
-            );
-        }
-    }
-    ensure!(
-        source.extents.len() == 1,
-        "Only single-extent logical partitions are supported"
-    );
+    validate_source(source)?;
+    validate_extents(destination, "Destination")?;
     ensure!(
         !source.extents.iter().any(|s| destination
             .extents
@@ -148,18 +218,6 @@ fn validate_destination(source: &Volume, destination: &Volume) -> Result<()> {
             .any(|d| s.disk_number == d.disk_number)),
         "Destination is on the same physical disk as the source, even if the drive letters differ"
     );
-    // Only a local hardware-RAID source is added to the plain-disk policy.
-    // iSCSI and Storage Spaces can themselves have virtual/file-backed storage:
-    // their exported disk numbers do not establish independent backing disks.
-    // Keep those blocked until their complete backing storage can be resolved.
-    for disk in &source.disks {
-        ensure!(
-            (1..=19).contains(&disk.bus_type) && !matches!(disk.bus_type, 9 | 14 | 15 | 16),
-            "Unsupported or unknown storage topology for source disk {} (bus type {})",
-            disk.disk_number,
-            disk.bus_type
-        );
-    }
     for disk in &destination.disks {
         ensure!(
             (1..=19).contains(&disk.bus_type) && !matches!(disk.bus_type, 8 | 9 | 14 | 15 | 16),
@@ -176,11 +234,55 @@ fn validate_destination(source: &Volume, destination: &Volume) -> Result<()> {
 }
 
 #[cfg(any(windows, test))]
+fn validate_extents(volume: &Volume, label: &str) -> Result<()> {
+    ensure!(
+        !volume.extents.is_empty(),
+        "{label} has no physical disk extents"
+    );
+    for extent in &volume.extents {
+        ensure!(
+            extent.length > 0 && extent.starting_offset.checked_add(extent.length).is_some(),
+            "Invalid {label} disk extent"
+        );
+        ensure!(
+            volume
+                .disks
+                .iter()
+                .any(|d| d.disk_number == extent.disk_number),
+            "{label} physical disk identity is incomplete"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(any(windows, test))]
+fn validate_source(source: &Volume) -> Result<()> {
+    validate_extents(source, "Source")?;
+    ensure!(
+        source.extents.len() == 1,
+        "Only single-extent logical partitions are supported"
+    );
+    // Only a local hardware-RAID source is added to the plain-disk policy.
+    // iSCSI and Storage Spaces can themselves have virtual/file-backed storage:
+    // their exported disk numbers do not establish independent backing disks.
+    // Keep those blocked until their complete backing storage can be resolved.
+    for disk in &source.disks {
+        ensure!(
+            (1..=19).contains(&disk.bus_type) && !matches!(disk.bus_type, 9 | 14 | 15 | 16),
+            "Unsupported or unknown storage topology for source disk {} (bus type {})",
+            disk.disk_number,
+            disk.bus_type
+        );
+    }
+    Ok(())
+}
+
+#[cfg(any(windows, test))]
 fn external_disk(disk: &Disk) -> bool {
     matches!(disk.bus_type, 4 | 7 | 12 | 13) || disk.removable || disk.hotplug
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 fn validate_capacity(
     length: u64,
     available: u64,
@@ -210,8 +312,8 @@ fn validate_capacity(
 
 /// Bound memory independently of partition size. Read errors, early EOF and write
 /// errors are fatal; never silently pad damaged/unreadable sectors with zeros.
-#[cfg(any(windows, test))]
-fn copy_exact(
+#[cfg(any(windows, target_os = "linux", test))]
+pub(crate) fn copy_exact(
     input: &mut impl Read,
     output: &mut impl Write,
     length: u64,
@@ -253,7 +355,7 @@ fn copy_exact(
     Ok(())
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 fn verify_image(
     input: &mut impl Read,
     length: u64,
@@ -286,7 +388,7 @@ fn verify_image(
 /// Verify the reopened file's real length before a bounded device reader can
 /// hide trailing data. The Windows caller denies write/delete sharing while
 /// this handle is open, keeping that file stable during verification.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 fn prepare_readback(
     file: std::fs::File,
     length: u64,
@@ -305,6 +407,87 @@ fn prepare_readback(
         )?)),
         None => Ok(Box::new(file)),
     }
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+fn write_report(file: &mut File, report: &Report<impl Serialize>) -> Result<()> {
+    file.rewind()?;
+    file.set_len(0)?;
+    serde_json::to_writer_pretty(&mut *file, report)?;
+    file.write_all(b"\n")?;
+    file.sync_all()?;
+    Ok(())
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+/// Finish a prepared acquisition. The optional sector size enables the SHA-256 pass.
+fn write_image(
+    mut source_reader: impl Read,
+    mut image_file: File,
+    partial: &Path,
+    image: &Path,
+    report: &mut Report<impl Serialize>,
+    readback_sector: Option<u32>,
+    quiet: bool,
+) -> Result<()> {
+    let length = report.expected_bytes;
+    let progress = crate::ui::progress_bar(length, quiet);
+    let copied = (|| -> Result<()> {
+        let mut hash = readback_sector.map(|_| Sha256::new());
+        copy_exact(
+            &mut source_reader,
+            &mut image_file,
+            length,
+            &mut report.bytes_copied,
+            hash.as_mut(),
+            |n| progress.set_position(n),
+        )?;
+        report.acquired_sha256 = hash.map(|hash| crate::model::hex(&hash.finalize()));
+        image_file
+            .sync_all()
+            .context("Cannot sync partition image")?;
+        ensure!(
+            image_file.metadata()?.len() == length,
+            "Saved image length differs from source partition"
+        );
+        Ok(())
+    })();
+    progress.finish_and_clear();
+    // Release the Linux device claim or Windows snapshot handle after the copy pass.
+    drop(source_reader);
+    // Readback reopens the saved file. Windows also requires the write handle
+    // to be closed before the final no-replace rename.
+    drop(image_file);
+    copied?;
+    if let Some(sector) = readback_sector {
+        if !quiet {
+            crate::ui::heading("Verifying partition image. Please wait.");
+        }
+        let verify_progress = crate::ui::progress_bar(length, quiet);
+        let verified = open_readback(partial, length, sector).and_then(|(mut reader, mode)| {
+            report.readback = mode.into();
+            verify_image(
+                &mut reader,
+                length,
+                report
+                    .acquired_sha256
+                    .as_deref()
+                    .context("Missing acquisition hash")?,
+                |n| verify_progress.set_position(n),
+            )
+        });
+        verify_progress.finish_and_clear();
+        report.image_sha256 = Some(verified?);
+    }
+    promote_image(partial, image)?;
+    report.verified = report.image_sha256.is_some();
+    report.status = if report.verified {
+        "Verified"
+    } else {
+        "Copied"
+    }
+    .into();
+    Ok(())
 }
 
 #[cfg(test)]

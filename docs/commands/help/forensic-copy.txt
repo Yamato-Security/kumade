@@ -10,7 +10,7 @@ Version: 0.1.0
 
 Create a bit-for-bit image of a logical Windows partition
 
-Usage: kumade forensic-copy [OPTIONS] --source <VOLUME> --output <DIR>
+Usage: kumade.exe forensic-copy [OPTIONS] --source <VOLUME> <--output <DIR>|--sftp <HOST>>
 
 Options:
   -q, --quiet  Suppress progress and routine console messages
@@ -21,8 +21,19 @@ Input:
 
 Output:
   -o, --output <DIR>               Destination directory on a different external physical drive
-      --hash                       Hash the acquired bytes with SHA-256 and verify them by reading back the saved image
+      --hash                       Verify a local image by SHA-256 readback (SFTP images are always hashed)
       --reserve-mib <RESERVE_MIB>  Keep this much destination space free (MiB) [default: 2048]
+
+SFTP Upload:
+      --sftp <HOST>                      Stream evidence to this SFTP host (no local payload copies)
+      --sftp-user <SFTP_USER>            Temporary upload-only account name
+      --sftp-host-key <SFTP_HOST_KEY>    Required pinned SSH host-key fingerprint, e.g. SHA256:... from the server administrator
+      --sftp-port <SFTP_PORT>            SFTP port (default: 22)
+      --sftp-directory <SFTP_DIRECTORY>  Pre-provisioned upload directory inside the server chroot (default: /incoming)
+      --sftp-password-stdin              Read the password from the first stdin line instead of a hidden terminal prompt
+      --sftp-timeout <SFTP_TIMEOUT>      Per-operation network deadline in seconds (default: 60)
+      --sftp-retries <SFTP_RETRIES>      Maximum reconnect attempts per collection with a resume-capable receiver (default: 3)
+      --sftp-no-compression              Disable gzip payload compression (sparse zero ranges will use network bandwidth)
 
 Volume Shadow Copies:
       --create-vss-snapshot        Create a temporary VSS snapshot and image the partition from it

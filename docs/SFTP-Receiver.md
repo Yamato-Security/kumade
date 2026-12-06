@@ -6,6 +6,10 @@ system upload account, Python runtime, administrator account or filesystem mount
 is required. Firewall policy may require administrator help. Store evidence on a
 trusted filesystem with persistent access controls (NTFS on Windows).
 
+The same receiver accepts a complete raw partition from `forensic-copy --sftp`
+on Windows or a Linux live boot. See [stream a partition and restore its .dd](forensic-copy.md#stream-directly-to-an-analyst-workstation).
+Use the built-in `verify-delivery` for partition images.
+
 ## Start a receiver
 
 ```powershell

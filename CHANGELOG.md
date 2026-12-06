@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Stream a raw Windows or Linux partition directly to an upload-only receiver with `forensic-copy --sftp`. The receiver verifies the partition length and SHA-256 and can restore the `.dd` image. The collector needs no local image space.
+
+- On Linux, `forensic-copy` images an unmounted partition to a separate external disk. Add `--hash` to verify the saved image by SHA-256 readback. Linux help shows the commands and collection options available for offline investigations.
+
 - Release packages include static Linux binaries for x64 and ARM64
   (`linux-x64-musl`, `linux-aarch64-musl`) for offline collection from mounted
   Windows volumes, verification and the SFTP receiver. CI builds both and runs
