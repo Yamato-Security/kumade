@@ -4,7 +4,7 @@ Kumade verifies that the retained bytes match its receipt. Juntei and Hayabusa a
 
 ## Start with a directory collection
 
-These PowerShell examples assume `kumade`, `juntei` and `hayabusa` are on your PATH. If you use the versioned release executables, substitute their full paths. Extract the whole Hayabusa package so its `rules` and `config` directories stay beside the executable. The validator is tested against the Juntei `dev` branch and the latest published Hayabusa. The Windows compatibility job prints the Juntei commit and Hayabusa version for each run.
+These PowerShell examples assume `kumade`, `juntei` and `hayabusa` are on your PATH. If you use the versioned release executables, substitute their full paths. Extract the whole Hayabusa package so its `rules` and `config` directories stay beside the executable. The validator is tested against [Juntei v1.2.0](https://github.com/Yamato-Security/juntei/releases/tag/v1.2.0) and the latest published Hayabusa. The Windows compatibility job prints the Juntei commit and Hayabusa version for each run.
 
 On the source Windows system, an elevated collection to an external drive might look like this:
 
@@ -58,7 +58,7 @@ Create the restore parent beforehand. The restore reconstructs the drive folders
 
 ## Per-file structural validation
 
-From a Kumade source checkout, run the optional Python 3.10+ script on the verified directory. It invokes the parser binaries you specify. To reproduce a compatibility run, build Juntei from the commit printed by the Windows job with `cargo build --release --locked`. It never executes collected files. Give it a new, private output directory on the analysis disk, with room for the largest single-file parser CSV.
+From a Kumade source checkout, run the optional Python 3.10+ script on the verified directory. It invokes the parser binaries you specify. To reproduce a compatibility run, use the Juntei v1.2.0 release executable and the Hayabusa version printed by the Windows job. It never executes collected files. Give it a new, private output directory on the analysis disk, with room for the largest single-file parser CSV.
 
 ```powershell
 python scripts/validate_collection.py $collection --output "$analysis\Validation" --juntei juntei --hayabusa hayabusa
@@ -85,4 +85,4 @@ python scripts/validate_collection.py $collection --output "$analysis\Validation
 
 The script exits nonzero if a supported file failed, needs review or has an unexplained zero-record result. It also exits nonzero if there are no positively parsed files, or an explicitly required family has none. For example, `--require EVTX` requires at least one EVTX with parsed events. A healthy empty channel alongside a readable populated log passes. Check `Coverage.csv` for acquisition gaps that produced no manifest row. Parser success alone cannot establish that the source was complete.
 
-The [Windows compatibility workflow](https://github.com/Yamato-Security/kumade/actions/workflows/analysis-pipeline.yml) builds Juntei from `dev` with its lockfile and verifies the Hayabusa release package digest. It collects the runner’s SYSTEM hive, MFT and System event log, then checks all five families using a generated shortcut and a known Prefetch fixture. Separate tests use dirty, truncated, corrupt and expected-empty inputs to verify the per-file results and exit status.
+The [Windows compatibility workflow](https://github.com/Yamato-Security/kumade/actions/workflows/analysis-pipeline.yml) builds Juntei from the pinned v1.2.0 release commit with its lockfile and verifies the Hayabusa release package digest. It collects the runner’s SYSTEM hive, MFT and System event log, then checks all five families using a generated shortcut and a known Prefetch fixture. Separate tests use dirty, truncated, corrupt and expected-empty inputs to verify the per-file results and exit status.

@@ -29,11 +29,11 @@ jobs:
         with:
           toolchain: 1.100.0
       - run: cargo build --locked
-      - name: Check out Juntei dev
+      - name: Check out Juntei v1.2.0
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Yamato-Security/juntei
-          ref: dev
+          ref: 8c953a0a8d23a056f4c03344ee284e49c90c7dbe # v1.2.0
           path: juntei-src
           persist-credentials: false
       - name: Build and identify the Juntei parser under test
