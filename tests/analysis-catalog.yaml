@@ -1,0 +1,23 @@
+SchemaVersion: 1
+Artifacts:
+  - Id: windows.eventlogs
+    Name: Runner System event log
+    Category: EventLogs
+    Patterns: ['Windows/System32/winevt/Logs/System.evtx']
+  - Id: windows.registry.system
+    Name: Runner SYSTEM hive and recovery logs
+    Category: Registry
+    Patterns: ['Windows/System32/config/SYSTEM', 'Windows/System32/config/SYSTEM.LOG*']
+  - Id: windows.ntfs.mft
+    Name: Runner master file table
+    Category: FileSystem
+    Patterns: ['$MFT']
+    RawPaths: ['$MFT']
+  - Id: windows.recent
+    Name: CI shortcut
+    Category: FileAndFolderOpening
+    Patterns: ['ProgramData/KumadePipeline/Example.lnk']
+  - Id: windows.prefetch
+    Name: Public Prefetch test file
+    Category: ProcessExecution
+    Patterns: ['ProgramData/KumadePipeline/CMD.EXE-087B4001.pf']
