@@ -28,7 +28,7 @@ The following table shows how Kumade compares to other popular Windows DFIR tria
 |---|:---:|:---:|:---:|:---:|:---:|
 | Fast, targeted artifact collection¹ | ○ | ○ | ○ | ○ | ○ |
 | Standalone Windows base collector² | ○ | ○ | △ | × | △ |
-| Native Linux binary for collecting evidence on a Linux machine⁸ | ○ | × | × | × | ○ |
+| Native Linux binary for collecting evidence to a Linux machine⁸ | ○ | × | × | × | ○ |
 | Customize collection without rebuilding | ○ | ○ | ○ | △ | ○ |
 | Locked-file collection / raw NTFS reads | ○ | ○ | ○ | ○ | ○ |
 | VSS-backed artifact collection | ○ | ○ | ○ | × | × |
@@ -55,7 +55,7 @@ The following table shows how Kumade compares to other popular Windows DFIR tria
 5. **Commercial use:** This row means no collector license fee for paid third-party engagements, subject to each license. External memory providers and downloaded rules keep their own terms. Tool B's published terms exclude third-party-network / paid-engagement use, although internal-company, educational and government uses are treated separately.
 6. **Development activity:** This row rates visible collector-engine activity as of 2026-11-25: ○ ongoing updates, △ intermittent updates, × no public engine update found within the preceding 12 months. Tool A's latest release reviewed was August 2026; Tool B's published engine changelog ends in December 2022; Tool C's latest release was October 2024; Tool D's latest release was February 2021. Tool B's community collection definitions still receive updates, including November 2026; its × does not mean those definitions or vendor support have ended.
 7. **Hibernation file:** Kumade includes `hiberfil.sys` in its default disk collection. Tool A supplies an opt-in paging/hibernation definition that must be loaded. Tool B includes the file in its supplied memory-files target. Tool C has no hibernation-file collection path in its shipped configuration/source. Tool D can use a user-specified path with its raw NTFS collector, but has no dedicated supplied hibernation definition (△). These ratings describe documented configurations; live locked-file acquisition was not benchmarked across the other tools.
-8. **Linux.** Kumade’s [release-package workflow](https://github.com/Yamato-Security/kumade/actions/workflows/release.yml) provides static x64 and ARM64 binaries. Use `collect` on a mounted Windows volume or `receive-sftp` to collect uploads from remote machines. Tool D provides a Linux x64 collector. Tools B and D can also upload to a separately configured Linux SFTP server.
+8. **Linux.** Kumade’s [release-package workflow](https://github.com/Yamato-Security/kumade/actions/workflows/release.yml) provides static x64 and ARM64 binaries. For offline collection, boot the computer from a live Linux USB drive, mount the Windows partition read-only, and pass its mount point to `kumade collect -d`. To receive evidence from remote machines, run `receive-sftp` on the Linux machine. Tool D provides a Linux x64 collector. Tools B and D can also upload to a separately configured Linux SFTP server.
 
 See the **[comparison guide](https://yamato-security.github.io/kumade/tool-comparison/)**
 for capability details and the **[collection benchmarks](https://yamato-security.github.io/kumade/benchmarks/)**
