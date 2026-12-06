@@ -38,7 +38,13 @@ fn support_report_matches_the_live_acquisition_privilege_gate() {
     match kumade::platform::enable_backup_privilege() {
         Ok(()) => {
             assert_eq!(status, "Available");
-            assert!(row("Partition imaging: ").contains("external destination"));
+            let imaging = row("Partition imaging: ");
+            for capability in ["forensic-copy", "external disk", "SFTP receiver"] {
+                assert!(
+                    imaging.contains(capability),
+                    "missing {capability}: {imaging}"
+                );
+            }
             let vss = row("VSS acquisition: ");
             if kumade::platform::require_native_build("VSS acquisition").is_ok() {
                 assert!(vss.contains("--create-vss-snapshot"), "{vss}");
