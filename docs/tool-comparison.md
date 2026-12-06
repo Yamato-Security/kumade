@@ -1,6 +1,6 @@
 # Collector comparison
 
-**Platform availability reviewed 7 December 2026. Other capabilities reviewed 25 November 2026.** This compares Kumade's implemented collector
+This compares Kumade's implemented collector
 capabilities with four anonymized tools. The ratings come from public project
 documentation, source where available, release history and license terms.
 They do not establish identical artifact coverage or a speed ranking.
