@@ -64,7 +64,7 @@ From a Kumade source checkout, run the optional Python 3.10+ script on the verif
 python scripts/validate_collection.py $collection --output "$analysis\Validation" --juntei juntei --hayabusa hayabusa
 ```
 
-`Validation/Validation.csv` has one row per `Manifest.jsonl` observation. Join on `ObservationId`. It also includes the acquisition status, source and stored paths, parser name, record count and the first reported problem. The script processes one file at a time and removes its scratch parser output.
+`Validation/Validation.csv` has one row per `Manifest.jsonl` observation. Join on `ObservationId`. It also includes the acquisition status, source and stored paths, parser name, record count and the first reported problem. The script processes one file at a time and removes its scratch parser output. For EVTX and registry hives it also checks whether the stored file is shorter than the chunks or hive bins declared in its header. A readable prefix can still yield records from a truncated file.
 
 | Family | Parser command | Meaning of the count |
 |---|---|---|

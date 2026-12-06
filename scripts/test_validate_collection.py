@@ -21,7 +21,7 @@ import subprocess
 import sys
 import tempfile
 
-from validate_collection import count_records, evidence_file
+from validate_collection import count_records, declared_length_issue, evidence_file
 
 
 def run(expected, *args):
@@ -60,6 +60,21 @@ def main():
         run(2, *command, "--output", root / "analysis")
         assert not (root / "analysis").exists()
         run(0, args.kumade, "verify", root)
+
+        for family, magic, body in (("EVTX", b"ElfFile\0", 65536), ("Registry", b"regf", 4096)):
+            primary = work / family
+            header = bytearray(4096)
+            header[:len(magic)] = magic
+            if family == "EVTX":
+                header[40:42] = (4096).to_bytes(2, "little")
+                header[42:44] = (1).to_bytes(2, "little")
+            else:
+                header[40:44] = body.to_bytes(4, "little")
+            primary.write_bytes(header + bytes(body - 1))
+            assert declared_length_issue(primary, family)
+            with primary.open("ab") as stream:
+                stream.write(b"xx")
+            assert not declared_length_issue(primary, family)
 
         metrics = work / "metrics.csv"
         metrics.write_text('Total,ID,Event\n7,42,"two\nlines"\n3,45,other\n', encoding="utf-8")

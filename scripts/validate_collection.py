@@ -100,6 +100,27 @@ def count_records(path, family):
         return sum(1 for _ in reader)
 
 
+def declared_length_issue(path, family):
+    # A parser can recover complete records and silently ignore the lost tail.
+    # Check only the declared lower bound; intact files can have extra padding.
+    if family not in {"EVTX", "Registry"}:
+        return ""
+    with path.open("rb") as src:
+        header = src.read(64)
+        size = src.seek(0, 2)
+    if family == "EVTX" and header.startswith(b"ElfFile\x00") and len(header) >= 44:
+        header_block = int.from_bytes(header[40:42], "little")
+        chunks = int.from_bytes(header[42:44], "little")
+        minimum = header_block + chunks * 65536
+    elif family == "Registry" and header.startswith(b"regf") and len(header) >= 44:
+        minimum = 4096 + int.from_bytes(header[40:44], "little")
+    else:
+        return ""
+    if size < minimum:
+        return f"Header declares at least {minimum} bytes; the stored file has {size}"
+    return ""
+
+
 def parse_one(path, family, program, work):
     # One scratch directory per file. Late errors never reuse a sibling's output.
     with tempfile.TemporaryDirectory(dir=work) as directory:
@@ -110,7 +131,7 @@ def parse_one(path, family, program, work):
         args += ["-v", "-Q", "--threads", "1"] if family == "EVTX" else ["-t", "csv"]
         with log.open("wb") as output:
             run = subprocess.run(args, cwd=scratch, stdout=output, stderr=subprocess.STDOUT)
-        issue = diagnostics(log)
+        issue = diagnostics(log) or declared_length_issue(path, family)
         if run.returncode:
             return "Failed", 0, f"Parser exit {run.returncode}. {issue}".strip()
         if not result.is_file():
