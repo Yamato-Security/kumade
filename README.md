@@ -83,25 +83,31 @@ for Kumade's measurements.
   registry, Prefetch, Jump Lists, SRUM recovery families, browsers, Outlook,
   local GPO/SYSVOL, Defender, standard paging-file locations, etc...
 
-10. **Offline collection** from Windows volume directories on **Linux, macOS and Windows**.
+10.  **Offline collection** of a read-only mounted Windows volume on a live Linux bootup or remote collection to a Linux machine.
 
-11. **Read-only raw NTFS fallback** for discovered locked files and hidden metadata,
+11.  **Read-only raw NTFS fallback** for discovered locked files and hidden metadata,
   including resident/nonresident data, named streams and sparse logical content.
 
-12. **Parallel acquisition**, bounded copy/hash buffers, sparse output where supported,
+12.  **Parallel acquisition**, bounded copy/hash buffers, sparse output where supported,
   SHA-256 verification, original access/modified times and separate provenance.
 
-13. **JSONL/CSV manifests**, family coverage, explicit failures, metadata seals and a
+13.  **JSONL/CSV manifests**, family coverage, explicit failures, metadata seals and a
   verifier that rejects modified payloads and unsafe manifest paths.
 
-14. **[NTFS VHDX output](docs/vhdx-output.md)** with direct acquisition into
+14.  **[NTFS VHDX output](docs/vhdx-output.md)** with direct acquisition into
   a dynamic image, native alternate streams and explicit NTFS metadata preservation.
 
-15. **[Compressed E01 output](docs/e01-output.md)**, with the same NTFS
+15.  **[Compressed E01 output](docs/e01-output.md)**, with the same NTFS
   preservation, split EWF1 segments, automatic hash verification and a receipt.
 
-16. **[S3](docs/S3.md) and [SFTP](docs/SFTP.md) delivery** with a temporary upload-only account and receiver verification.
+16.  **[S3](docs/S3.md) and [SFTP](docs/SFTP.md) delivery** with a temporary upload-only account and receiver verification.
 
-17. **[ZIP output](docs/output/zip.md)** with Deflate compression, ZIP64 support and SHA-256 readback before publication.
+17.  **[ZIP output](docs/output/zip.md)** with Deflate compression, ZIP64 support and SHA-256 readback before publication.
+
+## Acknowledgements
+
+This tool was inspired from [Washizukami-Collector](https://github.com/tadmaddad/Washizukami-Collector) by [@tadmaddad](https://x.com/tadmaddad)
+
+# Detailed Documentation
 
 **[Read the detailed Kumade documentation here!](https://yamato-security.github.io/kumade/)**

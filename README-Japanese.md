@@ -8,11 +8,12 @@
 
 **Yamato Security が開発する Windows 向け DFIR 証拠収集ツール**
 
-Kumade（くまで）は、Windows のデジタルフォレンジックとインシデント対応（DFIR）に使う、無償のオープンソースツールです。名前は、文字どおり「熊の手」と書く日本の道具「熊手」に由来します。英語での発音の目安は「Koo-Mah-Day」で、最初の「Koo」をやや強く発音します。[神社などで授与される縁起物の熊手](https://www.kanpai-japan.com/japan-lifestyle/kumade)が福をかき集めるように、Kumade は調査に必要な証拠をかき集めます。
+Kumadeは、Windows のデジタルフォレンジックとインシデント対応（DFIR）に使う、無償のオープンソースツールです。
+[神社などで授与される縁起物の熊手](https://www.kanpai-japan.com/japan-lifestyle/kumade)が福をかき集めるように、Kumade は調査に必要な証拠をかき集めます。
 
 収集した証拠は、Yamato Security の [Juntei](https://yamato-security.github.io/juntei/) や [Hayabusa](https://yamato-security.github.io/hayabusa/) で解析できます。
 
-**[Kumade の詳細ドキュメント（英語）](https://yamato-security.github.io/kumade/)** では、インストール方法、コマンド、収集手順、出力形式、ベンチマークを解説しています。
+**[Kumade の詳細ドキュメント](https://yamato-security.github.io/kumade/)** では、インストール方法、コマンド、収集手順、出力形式、ベンチマークを解説しています。
 
 ## 証拠収集ツールの比較
 
@@ -75,4 +76,12 @@ Kumade と、Windows の DFIR トリアージで使われる他の収集ツー�
 16. **[Amazon S3](docs/S3.md)／[SFTP](docs/SFTP.md) への転送**　S3 では一時的な AWS 認証情報を、SFTP ではアップロード専用の一時アカウントを使います。転送先のデータを読み返して検証できます。
 17. **[ZIP 出力](docs/output/zip.md)**　Deflate 圧縮と ZIP64 に対応し、保存したデータを読み返して SHA-256 を照合してから出力します。
 
-**[Kumade の詳細ドキュメントを読む（英語）](https://yamato-security.github.io/kumade/)**
+## 謝辞
+
+本ツールは、[@tadmaddad](https://x.com/tadmaddad) 氏が開発した
+[Washizukami-Collector](https://github.com/tadmaddad/Washizukami-Collector)
+に着想を得て開発しました。
+
+# 詳細ドキュメント
+
+**[Kumade の詳細ドキュメントを読む](https://yamato-security.github.io/kumade/)**
