@@ -25,6 +25,7 @@ use kumade::{
 };
 use std::{
     collections::HashSet,
+    io::IsTerminal,
     path::{Path, PathBuf},
     process::ExitCode,
 };
@@ -949,6 +950,11 @@ fn run() -> Result<u8> {
             cfg!(windows),
             live,
         )?;
+        // With redirected I/O, Enter isn't echoed to the output after the prompt.
+        if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
+            println!();
+        }
+        println!();
         if let Some(index) = choices.image_source {
             let source = preflight
                 .sources

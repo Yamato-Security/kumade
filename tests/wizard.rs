@@ -332,6 +332,10 @@ fn cli_wizard_defaults_and_transfers_match_actual_manifest() {
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     let text = String::from_utf8_lossy(&o.stdout);
     assert!(text.contains("Estimated transfer: 8 B"));
+    assert!(
+        text.replace("\r\n", "\n")
+            .contains("Start collection? (Y/n): \n\n")
+    );
     assert!(text.contains("Custom paging artifacts (6 B; 1 files/streams)? (y/N)"));
     let rows = manifest(t.path());
     assert_eq!(rows.len(), 1);
