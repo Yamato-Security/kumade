@@ -66,8 +66,8 @@ Artifacts:
     Category: Network
     Patterns: ['Windows/System32/sru/**']
   - Id: windows.sum
-    Name: System usage metrics database family
-    Category: Accounts
+    Name: Windows Server User Access Logging (UAL) database files
+    Category: Windows Server User Access Logging (UAL)
     Patterns: ['Windows/System32/LogFiles/SUM/**']
   - Id: windows.bits
     Name: BITS queue stores

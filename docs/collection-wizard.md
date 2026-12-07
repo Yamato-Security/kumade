@@ -84,6 +84,7 @@ VSS snapshot? (y/N):
 NTFS and file system artifacts (28.0 GiB; 12 files/streams)? (Y/n):
 Windows event logs (2.0 GiB; 180 files/streams)? (Y/n):
 Registry hives (310.0 MiB; 24 files/streams)? (Y/n):
+Windows Server User Access Logging (UAL) (0 B; 0 files/streams) skipped
 Process-memory YARA scan? (y/N):
 Process execution artifacts (40.0 MiB; 212 files/streams)? (Y/n):
 Mail (0 B; 0 files/streams) skipped
@@ -97,6 +98,10 @@ Acquisition workers [4]:
 Estimated transfer: 35.0 GiB (430 files/streams)
 Start collection? (Y/n):
 ```
+
+The UAL row counts files in `Windows/System32/LogFiles/SUM`. For local users
+and group memberships, see `LiveInfo/LocalUsers.csv` and
+`LiveInfo/GroupMemberships.csv` when live inventory is enabled with CSV output.
 
 The title and input prompts are green. Skipped categories are orange, transfer estimates are white, and errors are red. When a feature
 cannot be enabled, for example because DumpIt is missing or the binary does not
