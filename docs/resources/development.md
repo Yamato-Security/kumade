@@ -40,9 +40,7 @@ See [website maintenance instructions](https://github.com/Yamato-Security/kumade
 Pull requests build without deployment credentials. The `main` branch deploys
 the validated HTML through GitHub Pages.
 
-## Current implementation and future design
+## Implementation status
 
-The [architecture document](../architecture.md) is a proposal, not a list of
-implemented features. [Implementation status](../implementation-status.md)
-separates the two. Proposed providers, cloud destinations or resume semantics
-must not be advertised as working until implemented and qualified.
+[Implementation status](../implementation-status.md) lists the features available in Kumade.
+Document new providers, cloud destinations and resume behavior once they have been implemented and tested.

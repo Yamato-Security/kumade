@@ -8,6 +8,8 @@ edit_uri: ''
 copyright: Copyright &copy; 2026 Shirofune Security Co., Ltd.
 docs_dir: ../docs
 site_dir: site
+exclude_docs: |
+  /architecture.md
 watch:
   - ../art
   - ../artifacts
@@ -161,5 +163,4 @@ nav:
       - Further reading: resources/index.md
       - Acknowledgements: resources/acknowledgements.md
       - Development: resources/development.md
-      - Architecture proposal: architecture.md
       - License: resources/license.md

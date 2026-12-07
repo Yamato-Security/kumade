@@ -6,7 +6,7 @@
 ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
     by Yamato Security
 
-Version: 0.1.0
+Version: 1.0.0
 
 Scan running Windows processes with YARA Forge or local YARA rules
 

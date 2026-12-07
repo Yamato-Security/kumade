@@ -8,7 +8,7 @@ reconstruct the collection. See [S3 setup and verification](../S3.md).
 
 ## Full command help
 
-Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a different source/release revision.
+Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a different source/release revision.
 
 ??? info "Show full help"
 
@@ -21,7 +21,7 @@ Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a differen
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 0.1.0
+    Version: 1.0.0
 
     Verify an S3 collection against its delivery hash and optionally restore it
 

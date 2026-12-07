@@ -5,6 +5,8 @@ hide:
 
 # Kumade
 
+**v1.0.0 — Initial Release**
+
 <div class="km-hero" markdown>
 
 ![Kumade — Windows triage collector](assets/kumade-golden-waves.png){ .km-hero-art width="1254" height="1254" }

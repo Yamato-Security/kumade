@@ -33,7 +33,7 @@ provenance are still written to the requested results directory.
 
 ```powershell
 # Offline collection with a bundled binary:
-.\kumade-0.1.0-win-aarch64-yara-core.exe collect --no-wizard --scan-processes -o E:\Evidence
+.\kumade-1.0.0-win-aarch64-yara-core.exe collect --no-wizard --scan-processes -o E:\Evidence
 
 # Download the latest selected pack as one versioned ZIP:
 .\kumade.exe update-rules --ruleset core -o E:\YaraRules
