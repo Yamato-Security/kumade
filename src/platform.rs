@@ -787,8 +787,8 @@ mod windows {
                         expected.data4,
                     )
             }
-            // SAFETY: PartitionStyle selects the MBR arm.
             PARTITION_STYLE_MBR => {
+                // SAFETY: PartitionStyle selects the MBR arm.
                 u32::from(unsafe { info.Anonymous.Mbr.PartitionType }) == PARTITION_MSFT_RECOVERY
             }
             _ => false,
