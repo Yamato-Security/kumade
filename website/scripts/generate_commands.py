@@ -25,7 +25,7 @@ Use the native package for the host architecture. See
 [capabilities](../overview/capabilities.md) and [installation](../getting-started/index.md).
 '''),
     'collect': ('Collect DFIR artifacts', r'''Use an elevated, native Windows build for live/raw evidence. With no source,
-Kumade discovers fixed volumes and uses its artifact catalog to select evidence.
+Kumade discovers fixed volumes and uses its artifact catalog to select evidence. Add `--include-recovery-partitions` to include Windows recovery partitions (WinRE), or name one explicitly with `--volume`.
 Use `--artifact` to narrow the scope or `-d` to specify an offline source.
 The wizard also offers memory acquisition and partition imaging on supported systems.
 
@@ -121,6 +121,7 @@ Blue means every matched size is unknown, orange means no matches or no sources,
 “No matches” means discovery found no candidates in the locations it searched. Incomplete coverage is marked separately.
 A file or stream may match several artifact families. The overall total counts it once.
 Excluded items show how to enable them. High-entropy binaries appear with `-e` or `--high-entropy` and the process scan with `-p` or `--scan-processes`. Active pagefiles appear under live acquisitions and are paired with RAM using `-m`. The separate live acquisitions list shows RAM, its paired files, live inventory and YARA. `-m` selects the RAM phase for a live collection. Previewing it does not run DumpIt or add hypothetical bytes to the disk totals. `Plan.json` records these choices under `MemoryRequested` and `LiveAcquisition`.
+Live previews list skipped Windows recovery partitions (WinRE) as `Excluded`. Add `--include-recovery-partitions` to preview their artifacts too.
 The discovery issue total is broken down by status. Use `-q` to skip the console breakdown.
 
 The CSV preview writes five UTF-8 tables directly in the output directory:

@@ -12,6 +12,12 @@ which also reads active pagefiles and the Windows swapfile during the RAM phase.
 The default scope does not mean every file on the computer. A catalogue match
 is a collection candidate, not a conclusion about malicious activity.
 
+Live Windows discovery skips partitions marked as Windows recovery partitions, including WinRE.
+Add `--include-recovery-partitions` to `collect` or `collect-test` to include them alongside other volumes.
+To select just one recovery partition, pass its drive letter or volume GUID to `--volume`.
+Kumade checks the GPT or MBR partition type. A data volume named “Recovery” remains eligible.
+If Windows cannot identify the partition type, Kumade keeps the volume eligible.
+
 ## Plan a narrower collection
 
 ```powershell

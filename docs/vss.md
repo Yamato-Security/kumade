@@ -19,7 +19,7 @@ historical sources separate and cleans up only the newly created set.
 For artifact collection, `--volume` accepts repeated local drive roots or volume
 GUIDs and filters the normal live fixed-volume discovery. The destination volume
 is still excluded unless it is the running Windows volume. Without `--volume`,
-VSS is requested for all discovered live sources. If a selected volume does not
+VSS is requested for all discovered live sources. Recovery partitions are skipped by default. Use `--include-recovery-partitions` to request them too. If a selected volume does not
 support the provider, it is explicitly reported as `Unsupported` and not read live;
 other supported sources can still be acquired, with a partial result. If no
 supported sources remain, acquisition fails before output creation. Capability is

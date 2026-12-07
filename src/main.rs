@@ -160,7 +160,7 @@ struct CollectionArgs {
         value_name = "DIR"
     )]
     sources: Vec<PathBuf>,
-    /// Select a live volume such as C:; repeat (default: all discovered fixed volumes)
+    /// Select a specific live volume such as C: (repeatable)
     #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(
         help_heading = "Input",
@@ -169,6 +169,10 @@ struct CollectionArgs {
         conflicts_with = "sources"
     )]
     volumes: Vec<String>,
+    /// Include Windows recovery partitions (WinRE) in automatic live volume discovery
+    #[cfg_attr(target_os = "linux", arg(hide = true))]
+    #[arg(help_heading = "Input", long, conflicts_with = "sources")]
+    include_recovery_partitions: bool,
     /// Computer name for offline evidence
     #[arg(help_heading = "Input", long)]
     computer: Option<String>,
@@ -511,11 +515,17 @@ fn sources(options: &CollectionArgs, destination: &Path) -> Result<SourceDiscove
             options.computer.is_none(),
             "--computer applies to offline --source inputs"
         );
-        return platform::live_sources(if options.remote() && !options.s3.phased() {
+        let output_volume = if options.remote() && !options.s3.phased() {
             None
         } else {
             Some(destination)
-        });
+        };
+        // Naming volumes explicitly is itself an opt-in. select_sources limits
+        // the result to exactly those volumes before VSS or artifact discovery.
+        return platform::discover_live_sources(
+            output_volume,
+            options.include_recovery_partitions || !options.volumes.is_empty(),
+        );
     }
     let computer = options.computer.as_deref().unwrap_or("OfflineComputer");
     ensure!(
