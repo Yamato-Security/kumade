@@ -483,7 +483,11 @@ fn live_size_and_timestamp_changes_are_observations_in_directory_and_zip() {
         (2, 0, 0)
     );
     let zip = temp.path().join("case.zip");
+    // The CLI enables these privileges before capturing the ZIP's NTFS metadata.
+    #[cfg(windows)]
+    kumade::metadata::enable_inventory_privileges().unwrap();
     let summary = kumade::zip_output::collect(&plan, &zip, &options()).unwrap();
+    assert_eq!(summary.metadata_errors, 0, "{summary:?}");
     assert_eq!(
         (summary.collected, summary.partial, summary.failed),
         (2, 0, 0)

@@ -206,7 +206,9 @@ def main(binary):
             with (restored / "Errors.csv").open(newline="") as f:
                 row, = csv.DictReader(f)
             assert row["Status"] == "Partial" and row["SourcePath"].endswith("TOOLS.pf")
-            assert "ended early" in row["Reason"] and int(row["LogicalSize"]) == len(original)
+            groups = json.loads((restored / "Summary.json").read_text())["FileErrorGroups"]
+            assert [(g["Reason"], g["Count"]) for g in groups] == [("Unexpected end of input", 1)], groups
+            assert int(row["LogicalSize"]) == len(original) and int(row["SourceReadRetries"]) == 2, row
             assert int(row["BytesRead"]) == len(prefix) and row["SHA-256"] == hashlib.sha256(prefix).hexdigest()
             saved = "_KumadePartial/" + row["ObservationId"] + ".partial"
             assert row["RelativeOutputPath"] == saved and (restored / saved).read_bytes() == prefix
