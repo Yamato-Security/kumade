@@ -60,8 +60,6 @@ pub struct Choices {
     pub output: Output,
     pub output_explicit: bool,
     pub threads: usize,
-    pub image_source: Option<usize>,
-    pub image_hash: bool,
 }
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub struct Estimate {
@@ -400,42 +398,6 @@ pub fn run<R: BufRead, W: Write>(
 ) -> Result<Choices> {
     let title = prompt.paint("\nCollection wizard:", GREEN);
     writeln!(prompt.output, "{title}")?;
-    if windows && live && !choices.output_explicit && prompt.yes("Full partition imaging", false)? {
-        // Historical copies contribute artifact sizes, but are not live partition
-        // choices. Keep the original plan index separate from the menu number.
-        let image_sources: Vec<_> = plan
-            .sources
-            .iter()
-            .enumerate()
-            .filter(|(_, source)| source.snapshot.is_none())
-            .collect();
-        for (i, (_, source)) in image_sources.iter().enumerate() {
-            let label = fs2::total_space(&source.root)
-                .map(crate::collect::human_bytes)
-                .unwrap_or_else(|_| "unknown size".into());
-            prompt.say(&format!("  {}. {} ({label})", i + 1, source.id))?;
-        }
-        ensure!(
-            !image_sources.is_empty(),
-            "No source volumes available for imaging"
-        );
-        let menu_index = prompt.number("Source volume", 1, image_sources.len())? - 1;
-        let index = image_sources[menu_index].0;
-        let vss_unavailable = choices.vss_unavailable.clone();
-        choices.vss = prompt.feature("VSS snapshot", vss_unavailable.as_deref(), choices.vss)?;
-        choices.image_hash = prompt.yes("SHA-256 verification", false)?;
-        choices.image_source = Some(index);
-        let size = fs2::total_space(&plan.sources[index].root)
-            .map(crate::collect::human_bytes)
-            .unwrap_or_else(|_| "unknown size".into());
-        prompt.say(&format!("Estimated transfer: {size}"))?;
-        ensure!(
-            prompt.yes("Start partition imaging", true)?,
-            "Wizard cancelled; collection was not started"
-        );
-        return Ok(choices);
-    }
-
     let live_windows = windows && live;
     if live_windows {
         let label = match choices.memory_bytes {

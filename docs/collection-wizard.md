@@ -25,6 +25,9 @@ and explicit collection flags take effect. The wizard also runs when stdin is
 redirected, reading the answers from it. EOF, `q`, or a declined final
 confirmation exits without starting collection. Invalid yes/no and numeric
 answers are reprompted. `--quiet` and `--sftp-password-stdin` need `--no-wizard`.
+If you pipe answers into the live Windows wizard, remove the old answer to
+`Full partition imaging?`. The wizard now starts with RAM capture. When RAM
+capture is unavailable, the first input goes to the live system inventory question.
 
 ## Defaults
 
@@ -49,7 +52,6 @@ See [acquisition order](acquisition-order.md) for every step.
 | Full-drive PE entropy discovery | Off. Enable with `-e` or `--high-entropy`. |
 | SHA-256 and destination readback | Local copies are checked by the collector. Remote readback uses the SFTP receiver or `verify-s3` on the analyst workstation. |
 | Destination | Defaults to directory output. Windows also offers ZIP, VHDX and E01. Select SFTP or S3 with explicit connection options. |
-| Full partition imaging | Off; a separate guided mode using `forensic-copy` |
 
 Each disk family has its own wizard choice and estimate. With an explicit `--artifact` selection, use
 `--swapfile`, `--hibernation`, `--crash-dump` or `--minidumps` to add just that family.
@@ -76,7 +78,6 @@ illustrate a live Windows collection:
 
 ```text
 Collection wizard:
-Full partition imaging? (y/N):
 Error: RAM capture (4.0 GiB) cannot be enabled because DumpIt.exe was not found.
 Live system inventory? (Y/n):
 VSS snapshot? (y/N):
@@ -166,14 +167,9 @@ malware verdicts. See [process-scan semantics](yara-process-scan.md).
 
 ## Partition imaging
 
-On live Windows, before artifact selection, the wizard can switch to full
-partition imaging. This is an alternative to ordinary triage, not a silent
-additional full-disk copy. It lists selected source volumes with estimated
-capacity, then asks for a source volume, optional VSS and optional SHA-256
-verification before confirming. SHA-256 defaults to No. Selecting Yes adds a
-full read of the saved image, equivalent to `forensic-copy --hash`. The existing
-`forensic-copy` backend writes under the selected destination's `DiskImages/`
-directory and enforces its physical-disk/external-destination/free-space rules.
-It does not format the external destination or overwrite a source disk.
-Imaging is not offered for offline directories or an explicitly selected
-ZIP, VHDX or E01 artifact-output mode. Standalone `forensic-copy` remains available.
+For a bit-for-bit copy of a partition, use [`forensic-copy`](forensic-copy.md).
+For example, to image `C:` to an external drive on Windows, run:
+
+```powershell
+.\kumade.exe forensic-copy -s C: -o E:\Evidence
+```

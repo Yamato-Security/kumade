@@ -5,7 +5,7 @@ Collect DFIR artifacts.
 Use an elevated, native Windows build for live/raw evidence. With no source,
 Kumade discovers fixed volumes and uses its artifact catalog to select evidence. Add `--include-recovery-partitions` to include Windows recovery partitions (WinRE), or name one explicitly with `--volume`.
 Use `--artifact` to narrow the scope or `-d` to specify an offline source.
-The wizard also offers memory acquisition and partition imaging on supported systems.
+On live Windows, the wizard starts with RAM capture. To image an entire partition, use [`forensic-copy`](forensic-copy.md).
 
 ```powershell
 .\kumade.exe collect -o E:\Evidence

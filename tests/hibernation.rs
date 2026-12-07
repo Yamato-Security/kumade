@@ -353,8 +353,6 @@ fn wizard_can_choose_hibernation_without_the_broad_paging_group() {
         output: Output::Directory,
         output_explicit: true,
         threads: 2,
-        image_source: None,
-        image_hash: false,
     };
     // Hibernation yes, broad paging no, entropy no, workers default, start yes.
     let mut io = Prompt::new(Cursor::new(b"y\nn\nn\n\n\n"), Vec::new());

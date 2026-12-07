@@ -125,7 +125,7 @@
 
 - Add an interactive collection wizard with per-category and deduplicated total
   logical transfer estimates, explicit unknown sizes, optional VSS, entropy and
-  live process YARA scanning, output choices and a partition-imaging path.
+  live process YARA scanning, and output choices. Use `forensic-copy` for partition imaging.
   Confirm before snapshots/scans/output; support `--yes`/`--no-wizard` for scripts
   and `--wizard` for explicit guided input. Default paging/hibernation/existing
   dumps off (`--paging` or explicit artifact selection enables them); default

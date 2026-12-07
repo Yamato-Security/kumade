@@ -59,8 +59,6 @@ fn choices() -> Choices {
         output: Output::Directory,
         output_explicit: false,
         threads: 4,
-        image_source: None,
-        image_hash: false,
     }
 }
 #[test]
@@ -272,18 +270,6 @@ fn explicit_artifact_scope_is_not_expanded_to_other_category_members() {
     let mut io = Prompt::new(Cursor::new(b"\n\n\n\n"), Vec::new());
     let c = wizard::run(&mut io, &p, &r, &sizes, c, false, false).unwrap();
     assert_eq!(c.artifacts, vec!["windows.prefetch"]);
-}
-#[test]
-fn image_selection_stays_separate_from_artifact_collection() {
-    let (_t, p, r) = fixture();
-    let sizes = Sizes::discover(&p);
-    let mut c = choices();
-    c.artifacts = vec!["windows.prefetch".into()];
-    let mut io = Prompt::new(Cursor::new(b"y\n\n\n\n\n"), Vec::new());
-    let c = wizard::run(&mut io, &p, &r, &sizes, c, true, true).unwrap();
-    assert_eq!(c.image_source, Some(0));
-    assert!(!c.image_hash);
-    assert!(!c.vss);
 }
 fn cli(t: &Path, args: &[&str], answers: &str) -> std::process::Output {
     let source = t.join("source");
@@ -550,11 +536,10 @@ fn cli_wizard_sizes_the_paging_family_added_to_an_explicit_scope() {
 }
 
 #[test]
-fn live_wizard_exposes_opt_in_ram_with_physical_size() {
+fn live_collection_starts_with_opt_in_ram_and_its_size() {
     let (_t, p, r) = fixture();
     let sizes = Sizes::discover(&p);
     let mut c = choices();
-    c.output_explicit = true;
     c.memory_bytes = Some(4 * 1024 * 1024 * 1024);
     let mut output = Vec::new();
     let c = wizard::run(
@@ -571,35 +556,8 @@ fn live_wizard_exposes_opt_in_ram_with_physical_size() {
     assert!(
         String::from_utf8(output)
             .unwrap()
-            .contains("RAM capture (4.0 GiB)? (y/N)")
+            .starts_with("\nCollection wizard:\nRAM capture (4.0 GiB)? (y/N): ")
     );
-}
-
-#[test]
-fn historical_artifact_sources_are_not_partition_imaging_choices() {
-    let (_t, mut p, r) = fixture();
-    let mut historical = p.sources[0].clone();
-    historical.id = "HISTORICAL-SNAPSHOT".into();
-    historical.snapshot = Some(kumade::vss::Snapshot {
-        snapshot_id: uuid::Uuid::from_u128(1).to_string(),
-        snapshot_set_id: uuid::Uuid::from_u128(2).to_string(),
-        provider_id: uuid::Uuid::from_u128(3).to_string(),
-        original_volume: "C".into(),
-        original_root: historical.root.clone(),
-        device_object: historical.root.clone(),
-        created_utc: "2026-10-20T09:00:00Z".into(),
-        attributes: 0,
-        consistency: "UnknownHistorical".into(),
-        writers_participated: None,
-        owned_by_collector: Some(false),
-    });
-    p.sources.insert(0, historical);
-    let sizes = Sizes::discover(&p);
-    let mut io = Prompt::new(Cursor::new(b"y\n\n\ny\n\n"), Vec::new());
-    let c = wizard::run(&mut io, &p, &r, &sizes, choices(), true, true).unwrap();
-    assert_eq!(c.image_source, Some(1));
-    assert!(c.image_hash);
-    assert!(p.sources[c.image_source.unwrap()].snapshot.is_none());
 }
 
 fn ordered_fixture() -> (tempfile::TempDir, Plan, Rules) {

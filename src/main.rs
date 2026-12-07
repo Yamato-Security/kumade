@@ -946,8 +946,6 @@ fn run() -> Result<u8> {
             },
             output_explicit: options.remote() || options.archive_extension().is_some(),
             threads: options.threads,
-            image_source: None,
-            image_hash: false,
         };
         let live = options.sources.is_empty();
         let choices = kumade::wizard::run(
@@ -965,35 +963,6 @@ fn run() -> Result<u8> {
             println!();
         }
         println!();
-        if let Some(index) = choices.image_source {
-            let source = preflight
-                .sources
-                .get(index)
-                .context("Selected partition source is unavailable")?;
-            let volume = source
-                .raw_device
-                .as_ref()
-                .map(|p| p.to_string_lossy().into_owned())
-                .unwrap_or_else(|| {
-                    if source.id.len() == 1 && source.id.as_bytes()[0].is_ascii_alphabetic() {
-                        format!("{}:", source.id)
-                    } else {
-                        source.root.to_string_lossy().into_owned()
-                    }
-                });
-            kumade::forensic_copy::run(&kumade::forensic_copy::Options {
-                source: volume,
-                destination: kumade::forensic_copy::Destination::Local(
-                    destination.join("DiskImages"),
-                ),
-                hash: choices.image_hash,
-                reserve_mib: options.reserve_mib,
-                quiet: options.quiet,
-                vss: choices.vss,
-                vss_timeout: options.vss_timeout.unwrap_or(120),
-            })?;
-            return Ok(0);
-        }
         options.memory = choices.memory;
         selected = choices.artifacts;
         options.no_live_info = !choices.live_info;
