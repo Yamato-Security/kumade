@@ -348,11 +348,11 @@ fn ea(file: &File) -> Result<Vec<u8>> {
             &mut status,
             bytes.as_mut_ptr().cast(),
             bytes.len() as u32,
-            false,
+            u8::from(false),
             ptr::null(),
             0,
             ptr::null(),
-            true,
+            u8::from(true),
         )
     };
     if code == STATUS_NO_EAS_ON_FILE {

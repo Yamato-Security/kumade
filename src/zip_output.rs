@@ -124,6 +124,16 @@ fn partial_path(relative: &str, id: &str) -> String {
     partial
 }
 
+fn discard_last_member(zip: &mut ZipWriter<DiskFile>) -> Result<()> {
+    // Kumade writes distinct members sequentially. abort_file rewinds the writer,
+    // but leaves the old member and any previous central directory on disk.
+    // A shorter replacement would leave padding visible to streaming readers.
+    zip.abort_file()?;
+    let mut file = &zip.get_ref().context("ZIP writer closed")?.file;
+    file.set_len(file.stream_position()?)?;
+    Ok(())
+}
+
 /// A ZIP local header precedes the compressed bytes. On a short read, save
 /// just that last compressed member in the destination workspace, then replace
 /// its header and data. Both sequential and central-directory readers will see
@@ -162,7 +172,7 @@ fn preserve_partial(
     let mut disk = original_archive.into_inner();
     disk.allowance = 0; // The scratch copy just consumed destination space.
     zip = ZipWriter::new_append(disk)?;
-    zip.abort_file()?;
+    discard_last_member(&mut zip)?;
     zip.raw_copy_file(saved.by_index(0)?)?;
     drop(saved);
     fs::remove_file(scratch)?;
@@ -255,7 +265,7 @@ impl Sink {
                     relative
                 }
                 Err(e) if size == 0 => {
-                    zip.abort_file()?;
+                    discard_last_member(&mut zip)?;
                     if item.before.is_none()
                         && crate::raw::is_missing(&e)
                         && source
