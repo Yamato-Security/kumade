@@ -985,14 +985,29 @@ fn collect_inner(
     // followed by less volatile disk evidence. Every batch has a completion barrier.
     for section in 0..=2 {
         if section == 1 {
-            process_scan_status = process_scan(&root, options)?;
-            live_info = options
-                .live_info
-                .as_ref()
-                .map(|config| {
-                    crate::live_info::collect_remaining_into(&root, config, prior_live.take())
-                })
-                .transpose()?;
+            // File workers have finished their batch. Keep the disk counter and
+            // elapsed time visible while these phases use its message line.
+            if let Some(config) = &options.process_scan {
+                let label = "Scanning live process memory with YARA…";
+                if !progress.is_hidden() {
+                    progress.set_message(label);
+                } else if !options.quiet {
+                    ui::status(label);
+                }
+                process_scan_status = Some(process_scan(&root, config)?);
+            }
+            if let Some(config) = &options.live_info {
+                let mut config = config.clone();
+                if !progress.is_hidden() {
+                    progress.set_message("Collecting remaining live response inventory…");
+                    config.quiet = true;
+                }
+                live_info = Some(crate::live_info::collect_remaining_into(
+                    &root,
+                    &config,
+                    prior_live.take(),
+                )?);
+            }
         }
         let previous_ids: std::collections::HashSet<_> =
             plan.files.iter().map(|f| f.id.clone()).collect();
@@ -1000,9 +1015,6 @@ fn collect_inner(
             let Some(settings) = &options.entropy else {
                 continue;
             };
-            if !options.quiet {
-                ui::status("Selected artifacts acquired; starting deferred entropy analysis…");
-            }
             let mut copies = HashMap::new();
             if zip.is_none() {
                 let acquired = records
@@ -1035,14 +1047,20 @@ fn collect_inner(
                 outputs.push(capture.root.clone());
             }
             crate::entropy::exclude_output_paths(&mut settings, &plan.sources, &outputs)?;
-            crate::entropy::augment_with_copies(
-                plan,
-                &settings,
-                &root,
-                options.threads,
-                options.quiet,
-                &copies,
-            )?;
+            // The full-drive scan has its own spinner and prints its own results.
+            progress.suspend(|| {
+                if !options.quiet {
+                    ui::status("Selected artifacts acquired; starting deferred entropy analysis…");
+                }
+                crate::entropy::augment_with_copies(
+                    plan,
+                    &settings,
+                    &root,
+                    options.threads,
+                    options.quiet,
+                    &copies,
+                )
+            })?;
             #[cfg(windows)]
             if options.ntfs_metadata
                 || options.remote.is_some()
@@ -1663,31 +1681,23 @@ pub(crate) fn commit_payload(from: &Path, to: &Path) -> Result<()> {
     }
 }
 
-fn process_scan(root: &Path, options: &Options) -> Result<Option<String>> {
-    let status = if let Some(config) = &options.process_scan {
-        if !options.quiet {
-            ui::status("Scanning live process memory with YARA…");
+fn process_scan(root: &Path, config: &crate::yara_scan::Options) -> Result<String> {
+    let mut config = config.clone();
+    config.output = root.join("YaraScan");
+    config.quiet = true;
+    Ok(match crate::yara_scan::run(&config) {
+        Ok(0) => "Success".into(),
+        Ok(_) => "Partial".into(),
+        Err(error) => {
+            fs::create_dir_all(&config.output)?;
+            platform::protect_output_root(&config.output)?;
+            write_json_new(
+                &config.output.join("Failure.json"),
+                &serde_json::json!({"Status":"Failed","Error":format!("{error:#}")}),
+            )?;
+            "Failed".into()
         }
-        let mut config = config.clone();
-        config.output = root.join("YaraScan");
-        config.quiet = true;
-        Some(match crate::yara_scan::run(&config) {
-            Ok(0) => "Success".into(),
-            Ok(_) => "Partial".into(),
-            Err(error) => {
-                fs::create_dir_all(&config.output)?;
-                platform::protect_output_root(&config.output)?;
-                write_json_new(
-                    &config.output.join("Failure.json"),
-                    &serde_json::json!({"Status":"Failed","Error":format!("{error:#}")}),
-                )?;
-                "Failed".into()
-            }
-        })
-    } else {
-        None
-    };
-    Ok(status)
+    })
 }
 
 #[cfg(test)]

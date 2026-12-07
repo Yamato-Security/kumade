@@ -401,10 +401,104 @@ impl Capture {
     /// Only this run's owned staging tree is removed, after the final output has sealed.
     pub fn cleanup(&self) -> Result<()> {
         self.validate(&self.computer, self.memory.is_some())?;
-        fs::remove_dir_all(&self.root)
-            .context("Final evidence saved, but early staging cleanup failed")?;
+        let removed = fs::remove_dir_all(&self.root);
+        #[cfg(windows)]
+        let removed = match removed {
+            Err(e)
+                if e.raw_os_error()
+                    == Some(windows_sys::Win32::Foundation::ERROR_INVALID_PARAMETER as i32) =>
+            {
+                remove_stage_by_path(&self.root)
+            }
+            other => other,
+        };
+        removed.context("Final evidence saved, but early staging cleanup failed")?;
         self.cleaned.store(true, Ordering::Relaxed);
         Ok(())
+    }
+}
+
+/// Some Windows share providers reject the handle-relative recursive removal
+/// used by the standard library. Pin each parent while removing its children
+/// by name, and refuse to traverse reparse points.
+#[cfg(windows)]
+fn remove_stage_by_path(dir: &Path) -> std::io::Result<()> {
+    use std::io;
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    use windows_sys::Win32::Storage::FileSystem::*;
+
+    let pinned = fs::OpenOptions::new()
+        .access_mode(FILE_READ_ATTRIBUTES)
+        .share_mode(FILE_SHARE_READ)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(dir)?;
+    let metadata = pinned.metadata()?;
+    if !metadata.is_dir() || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Unexpected staging directory type",
+        ));
+    }
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        let metadata = fs::symlink_metadata(&path)?;
+        if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Unexpected reparse point in staging directory",
+            ));
+        }
+        if metadata.is_dir() {
+            remove_stage_by_path(&path)?;
+        } else {
+            fs::remove_file(&path)?;
+        }
+    }
+    drop(pinned);
+    fs::remove_dir(dir)
+}
+
+#[cfg(all(test, windows))]
+mod share_cleanup_tests {
+    use super::*;
+
+    #[test]
+    fn removes_only_the_staged_tree() {
+        let temp = tempfile::tempdir().unwrap();
+        let stage = temp.path().join("stage");
+        let payloads = stage.join("LiveInfo");
+        fs::create_dir_all(&payloads).unwrap();
+        fs::write(payloads.join("TimeZone.jsonl"), b"fixture").unwrap();
+        fs::write(stage.join("Seal.json"), b"fixture").unwrap();
+        let sibling = temp.path().join("saved");
+        fs::write(&sibling, b"keep").unwrap();
+        remove_stage_by_path(&stage).unwrap();
+        assert!(!stage.exists());
+        assert_eq!(fs::read(sibling).unwrap(), b"keep");
+    }
+
+    #[test]
+    fn refuses_directory_junctions_and_preserves_their_targets() {
+        let temp = tempfile::tempdir().unwrap();
+        let stage = temp.path().join("stage");
+        let saved = temp.path().join("saved");
+        fs::create_dir(&stage).unwrap();
+        fs::create_dir(&saved).unwrap();
+        fs::write(saved.join("payload"), b"keep").unwrap();
+        let junction = stage.join("unexpected");
+        assert!(
+            std::process::Command::new("cmd")
+                .args(["/D", "/C", "mklink", "/J"])
+                .arg(&junction)
+                .arg(&saved)
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
+        assert!(remove_stage_by_path(&stage).is_err());
+        assert_eq!(fs::read(saved.join("payload")).unwrap(), b"keep");
+        fs::remove_dir(junction).unwrap();
     }
 }
 
