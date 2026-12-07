@@ -2,6 +2,7 @@
 
 ## 1.0.0 — Initial Release — 2026-12-07
 
+- The collection wizard asks its questions in the order Kumade collects the evidence, with short questions such as `RAM capture? (y/N):`. Its title is green and its questions are white. When a feature cannot be enabled, for example because DumpIt.exe was not found, it says why in red and moves on, and it lists categories with no files or no bytes as skipped.
 - Refresh Rust dependencies, including the Windows API bindings, SSH and S3 clients, and the multiline progress bar fix.
 - Preserve sequential ZIP extraction after a source read fails by removing stale bytes before writing the replacement member.
 

@@ -48,8 +48,9 @@ fn choices() -> Choices {
         restrict_artifacts: false,
         excluded_artifacts: vec![],
         local_yara: false,
-        vss_available: true,
-        yara_available: true,
+        memory_unavailable: None,
+        vss_unavailable: None,
+        yara_unavailable: None,
         live_info: true,
         vss: false,
         entropy: false,
@@ -190,7 +191,7 @@ fn cli_wizard_defaults_and_transfers_match_actual_manifest() {
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     let text = String::from_utf8_lossy(&o.stdout);
     assert!(text.contains("Estimated transfer: 8B"));
-    assert!(text.contains("Custom paging artifacts (6B; 1 files/streams) (y/N)"));
+    assert!(text.contains("Custom paging artifacts (6B; 1 files/streams)? (y/N)"));
     let rows = manifest(t.path());
     assert_eq!(rows.len(), 1);
     assert!(rows[0].source_path.ends_with("ONE.pf"));
@@ -393,11 +394,11 @@ fn cli_wizard_sizes_the_paging_family_added_to_an_explicit_scope() {
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     let text = String::from_utf8_lossy(&o.stdout);
     assert!(
-        text.contains("Custom paging artifacts (6B; 1 files/streams) (Y/n)"),
+        text.contains("Custom paging artifacts (6B; 1 files/streams)? (Y/n)"),
         "{text}"
     );
     assert!(
-        text.contains("Estimated transfer: 14B / 2 files/streams"),
+        text.contains("Estimated transfer: 14B (2 files/streams)"),
         "{text}"
     );
     assert_eq!(manifest(t.path()).len(), 2);
@@ -425,7 +426,7 @@ fn live_wizard_exposes_opt_in_ram_with_physical_size() {
     assert!(
         String::from_utf8(output)
             .unwrap()
-            .contains("Physical RAM (4.0 GiB plus selected paging and swap files; requires DumpIt, captured first) (y/N)")
+            .contains("RAM capture (4.0GiB)? (y/N)")
     );
 }
 
@@ -454,4 +455,180 @@ fn historical_artifact_sources_are_not_partition_imaging_choices() {
     assert_eq!(c.image_source, Some(1));
     assert!(c.image_hash);
     assert!(p.sources[c.image_source.unwrap()].snapshot.is_none());
+}
+
+fn ordered_fixture() -> (tempfile::TempDir, Plan, Rules) {
+    let t = tempfile::tempdir().unwrap();
+    let root = t.path().join("source");
+    fs::create_dir_all(root.join("Windows/Prefetch")).unwrap();
+    fs::create_dir_all(root.join("Windows/System32/winevt/Logs")).unwrap();
+    fs::write(root.join("Windows/Prefetch/ONE.pf"), b"evidence").unwrap();
+    fs::write(
+        root.join("Windows/System32/winevt/Logs/System.evtx"),
+        b"events",
+    )
+    .unwrap();
+    fs::write(root.join("$MFT"), b"mft").unwrap();
+    fs::write(root.join("swapfile.sys"), b"paging").unwrap();
+    let source = discovery::directory_source(&root, "C", "HOST").unwrap();
+    // Catalog order deliberately differs from acquisition order.
+    let r = Rules::load(
+        "SchemaVersion: 1\nArtifacts:\n \
+         - {Id: windows.paging, Name: Paging, Category: Memory, Patterns: ['swapfile.sys']}\n \
+         - {Id: windows.prefetch, Name: Prefetch, Category: ProcessExecution, Patterns: ['Windows/Prefetch/*']}\n \
+         - {Id: windows.accounts, Name: Accounts, Category: Accounts, Patterns: ['Windows/System32/config/SAM']}\n \
+         - {Id: windows.eventlogs, Name: Event logs, Category: EventLogs, Patterns: ['Windows/System32/winevt/Logs/*.evtx']}\n \
+         - {Id: windows.ntfs.mft, Name: MFT, Category: FileSystem, Patterns: ['$MFT']}\n",
+    )
+    .unwrap();
+    let ids: Vec<String> = r.catalog.artifacts.iter().map(|a| a.id.clone()).collect();
+    let p = discovery::build_plan(vec![source], &r, &ids, false).unwrap();
+    (t, p, r)
+}
+
+fn position(text: &str, needle: &str) -> usize {
+    text.find(needle)
+        .unwrap_or_else(|| panic!("missing {needle:?} in:\n{text}"))
+}
+
+#[test]
+fn questions_follow_acquisition_order_and_skip_unavailable_or_empty_items() {
+    let (_t, p, r) = ordered_fixture();
+    let sizes = Sizes::discover(&p);
+    let mut c = choices();
+    c.artifacts = r.catalog.artifacts.iter().map(|a| a.id.clone()).collect();
+    c.output_explicit = true;
+    c.memory = true;
+    c.memory_unavailable = Some("DumpIt.exe was not found".into());
+    let mut output = Vec::new();
+    let c = wizard::run(
+        &mut Prompt::new(Cursor::new("\n".repeat(30)), &mut output),
+        &p,
+        &r,
+        &sizes,
+        c,
+        true,
+        true,
+    )
+    .unwrap();
+    let text = String::from_utf8(output).unwrap();
+    assert!(text.starts_with("\nCollection wizard:\n"), "{text}");
+    assert!(!text.contains("Sizes are estimated"), "{text}");
+    let order = [
+        "Error: RAM capture cannot be enabled because DumpIt.exe was not found.",
+        "Live system inventory? (Y/n): ",
+        "VSS snapshot? (y/N): ",
+        "NTFS and file system artifacts (3B; 1 files/streams)? (Y/n): ",
+        "Windows event logs (6B; 1 files/streams)? (Y/n): ",
+        "Process-memory YARA scan? (y/N): ",
+        "Process execution artifacts (8B; 1 files/streams)? (Y/n): ",
+        "Accounts (0B; 0 files/streams) skipped",
+        "Custom paging artifacts (6B; 1 files/streams)? (Y/n): ",
+        "High-entropy PE scan? (y/N): ",
+        "Acquisition workers [4]: ",
+        "Estimated transfer: 23B (4 files/streams)",
+        "Start collection? (Y/n): ",
+    ];
+    let positions: Vec<usize> = order.iter().map(|line| position(&text, line)).collect();
+    assert!(positions.windows(2).all(|w| w[0] < w[1]), "{text}");
+    assert!(!c.memory, "an unavailable feature must not stay enabled");
+    assert!(!c.artifacts.contains(&"windows.accounts".to_string()));
+    assert_eq!(c.artifacts.len(), 4);
+}
+
+#[test]
+fn unavailable_vss_and_yara_are_reported_without_consuming_answers() {
+    let (_t, p, r) = fixture();
+    let sizes = Sizes::discover(&p);
+    let mut c = choices();
+    c.output_explicit = true;
+    c.vss_unavailable = Some("Kumade is not running as Administrator".into());
+    c.yara_unavailable = Some("this Kumade build does not match the Windows architecture".into());
+    let mut output = Vec::new();
+    // RAM, inventory, Core, paging, entropy, workers, start.
+    let c = wizard::run(
+        &mut Prompt::new(Cursor::new("n\nn\n\n\n\n\n\n"), &mut output),
+        &p,
+        &r,
+        &sizes,
+        c,
+        true,
+        true,
+    )
+    .unwrap();
+    let text = String::from_utf8(output).unwrap();
+    assert!(text.contains(
+        "Error: VSS snapshot cannot be enabled because Kumade is not running as Administrator."
+    ));
+    assert!(text.contains("Error: Process-memory YARA scan cannot be enabled because this Kumade build does not match the Windows architecture."));
+    assert!(!c.vss && !c.yara && !c.memory && !c.live_info);
+    assert_eq!(c.artifacts, vec!["windows.prefetch"]);
+}
+
+#[test]
+fn colored_prompts_use_kumade_colors() {
+    let (_t, p, r) = fixture();
+    let sizes = Sizes::discover(&p);
+    let mut c = choices();
+    c.output_explicit = true;
+    c.memory_unavailable = Some("DumpIt.exe was not found".into());
+    let mut output = Vec::new();
+    wizard::run(
+        &mut Prompt::new(Cursor::new("\n".repeat(30)), &mut output).colored(true),
+        &p,
+        &r,
+        &sizes,
+        c,
+        true,
+        true,
+    )
+    .unwrap();
+    let text = String::from_utf8(output).unwrap();
+    assert!(
+        text.contains("\x1b[38;2;0;255;0m\nCollection wizard:\x1b[0m"),
+        "{text:?}"
+    );
+    assert!(
+        text.contains("\x1b[38;2;255;0;0mError: RAM capture cannot be enabled"),
+        "{text:?}"
+    );
+    assert!(
+        text.contains("\x1b[38;2;255;255;255mLive system inventory? (Y/n): \x1b[0m"),
+        "{text:?}"
+    );
+}
+
+#[test]
+fn host_check_errors_become_short_reasons() {
+    let reason = |e: anyhow::Error| wizard::unavailable_reason(&e);
+    assert_eq!(
+        reason(anyhow::anyhow!(
+            "VSS acquisition requires a native-architecture build running without WOW64 or emulation; use Kumade's win-aarch64 build on this Windows"
+        )),
+        "this Kumade build does not match the Windows architecture; use the win-aarch64 build"
+    );
+    assert_eq!(
+        reason(
+            anyhow::anyhow!("os error")
+                .context("VSS acquisition requires an elevated Administrator session")
+        ),
+        "Kumade is not running as Administrator"
+    );
+    assert_eq!(
+        reason(
+            anyhow::anyhow!("No such file")
+                .context("Cannot find aarch64 DumpIt; use --dumpit <toolkit-directory>")
+        ),
+        "DumpIt.exe was not found"
+    );
+    assert_eq!(
+        reason(anyhow::anyhow!(
+            "Unrecognized DumpIt SHA-256; verify the vendor binary independently before using --dumpit-sha256"
+        )),
+        "DumpIt.exe is not a recognized DumpIt release"
+    );
+    assert_eq!(
+        reason(anyhow::anyhow!("Something Else failed.")),
+        "something Else failed"
+    );
 }

@@ -70,24 +70,40 @@ into a container.
 
 ## Example questions
 
-The actual categories and values are generated from the selected catalogue and
-source metadata. These numbers illustrate the display:
+The wizard asks in the order Kumade acquires the evidence. The actual categories
+and values come from the selected catalogue and source metadata. These numbers
+illustrate a live Windows collection:
 
 ```text
-Windows event logs (2GiB; 180 files/streams) (Y/n):
-NTFS and file system artifacts (28GiB; 12 files/streams) (Y/n):
-Hibernation file only (hiberfil.sys) (4GiB; 1 files/streams) (Y/n):
-Disk swapfile (swapfile.sys) (256MiB; 1 files/streams) (Y/n):
-Live system inventory (output size unknown; two query workers) (Y/n):
-VSS (30GiB selected evidence; snapshot growth unknown) (y/N):
-Process-memory YARA scan (output size unknown; two scan workers) (y/N):
-High-entropy PE scan (additional transfer size unknown until analysis) (y/N):
-VHDX output (30GiB input; native NTFS metadata) (y/N):
-E01 output (30GiB input; compressed size unknown) (y/N):
+Collection wizard:
+Full partition imaging? (y/N):
+Error: RAM capture cannot be enabled because DumpIt.exe was not found.
+Live system inventory? (Y/n):
+VSS snapshot? (y/N):
+NTFS and file system artifacts (28GiB; 12 files/streams)? (Y/n):
+Windows event logs (2GiB; 180 files/streams)? (Y/n):
+Registry hives (310MiB; 24 files/streams)? (Y/n):
+Process-memory YARA scan? (y/N):
+Process execution artifacts (40MiB; 212 files/streams)? (Y/n):
+Mail (0B; 0 files/streams) skipped
+Hibernation file only (hiberfil.sys) (4GiB; 1 files/streams)? (Y/n):
+Disk swapfile (swapfile.sys) (256MiB; 1 files/streams)? (Y/n):
+High-entropy PE scan? (y/N):
+VHDX output? (y/N):
+E01 output? (y/N):
+ZIP output? (y/N):
 Acquisition workers [4]:
-Estimated transfer: 30GiB / 192 files/streams, plus inventory, reports, additional ADS and any entropy candidates.
-Start collection (Y/n):
+Estimated transfer: 35GiB (430 files/streams)
+Start collection? (Y/n):
 ```
+
+The title is green, questions are white and errors are red. When a feature
+cannot be enabled, for example because DumpIt is missing or the binary does not
+match the native architecture, the wizard says why in red and goes on to the
+next question. A category with no matching files or only empty files is listed
+as skipped. Press Enter to accept the default shown in capitals, or enter `q` to
+cancel. Category sizes are estimated logical input bytes and can overlap; the
+estimated transfer counts each file once.
 
 A VSS snapshot is not a second evidence transfer. Its displayed byte count is
 the evidence currently selected; additional snapshot growth depends on source

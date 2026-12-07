@@ -317,11 +317,11 @@ fn explicit_wizard_scope_has_a_separate_hibernation_prompt_and_accurate_estimate
     );
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(
-        text.contains("Hibernation file only (hiberfil.sys) (23B; 1 files/streams) (Y/n)"),
+        text.contains("Hibernation file only (hiberfil.sys) (23B; 1 files/streams)? (Y/n)"),
         "{text}"
     );
     assert!(
-        text.contains("Estimated transfer: 31B / 2 files/streams"),
+        text.contains("Estimated transfer: 31B (2 files/streams)"),
         "{text}"
     );
     assert!(!text.contains("Custom paging artifacts ("), "{text}");
@@ -342,8 +342,9 @@ fn wizard_can_choose_hibernation_without_the_broad_paging_group() {
         restrict_artifacts: false,
         excluded_artifacts: vec![],
         local_yara: false,
-        vss_available: false,
-        yara_available: false,
+        memory_unavailable: None,
+        vss_unavailable: None,
+        yara_unavailable: None,
         live_info: false,
         vss: false,
         entropy: false,

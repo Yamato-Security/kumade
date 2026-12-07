@@ -26,14 +26,15 @@ use unicode_width::UnicodeWidthStr;
 pub const LOGO: &str = include_str!("../art/logo.txt");
 pub const GREEN: Color = Color::TrueColor(0, 255, 0);
 pub const RED: Color = Color::TrueColor(255, 0, 0);
-const WHITE: Color = Color::TrueColor(255, 255, 255);
+pub const WHITE: Color = Color::TrueColor(255, 255, 255);
 static PRINTED_HUMAN_OUTPUT: AtomicBool = AtomicBool::new(false);
 
-fn colors_enabled() -> bool {
+/// Whether standard output gets terminal colors (off with `NO_COLOR` or when redirected).
+pub fn colors_enabled() -> bool {
     std::env::var_os("NO_COLOR").is_none() && console::colors_enabled()
 }
 
-fn paint(text: &str, color: Color, enabled: bool) -> String {
+pub fn paint(text: &str, color: Color, enabled: bool) -> String {
     Style::new()
         .for_stdout()
         .fg(color)

@@ -151,7 +151,19 @@ fn tool_path(args: &Args, arch: Architecture) -> Result<PathBuf> {
 /// Validate the default provider exactly as capture would, without starting it.
 #[cfg(windows)]
 pub(crate) fn check_default_tool() -> Result<()> {
-    trusted_tool(&Args::default(), native_architecture()?).map(|_| ())
+    check_tool(&Args::default())
+}
+
+/// Validate the configured provider (`--dumpit`, `--dumpit-sha256`) as capture would,
+/// without starting it. The collection wizard uses this before offering RAM capture.
+pub fn check_tool(args: &Args) -> Result<()> {
+    #[cfg(windows)]
+    return trusted_tool(args, native_architecture()?).map(|_| ());
+    #[cfg(not(windows))]
+    {
+        let _ = args;
+        bail!("RAM capture requires Windows")
+    }
 }
 
 /// Keep the verified executable open with write/delete sharing denied until the child exits.

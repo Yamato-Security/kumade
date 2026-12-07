@@ -894,6 +894,7 @@ fn run() -> Result<u8> {
             options.memory,
         )?;
         let sizes = kumade::wizard::Sizes::discover(&preflight);
+        let live_windows = cfg!(windows) && options.sources.is_empty();
         let choices = kumade::wizard::Choices {
             memory: options.memory,
             memory_bytes: kumade::memory::physical_bytes().ok(),
@@ -905,12 +906,19 @@ fn run() -> Result<u8> {
             entropy: options.entropy.high_entropy,
             yara: options.scan_processes,
             local_yara: options.yara_rules.is_some(),
-            vss_available: options.sources.is_empty()
-                && cfg!(windows)
-                && kumade::vss::check_host().is_ok(),
-            yara_available: options.sources.is_empty()
-                && cfg!(windows)
-                && kumade::yara_scan::check_host().is_ok(),
+            // Only live Windows collections ask about RAM, VSS and process scans.
+            memory_unavailable: live_windows
+                .then(|| kumade::memory::check_tool(&options.memory_options).err())
+                .flatten()
+                .map(|e| kumade::wizard::unavailable_reason(&e)),
+            vss_unavailable: live_windows
+                .then(|| kumade::vss::check_host().err())
+                .flatten()
+                .map(|e| kumade::wizard::unavailable_reason(&e)),
+            yara_unavailable: live_windows
+                .then(|| kumade::yara_scan::check_host().err())
+                .flatten()
+                .map(|e| kumade::wizard::unavailable_reason(&e)),
             yara_ruleset: options.yara_ruleset.unwrap_or_default(),
             output: if options.s3.s3.is_some() {
                 kumade::wizard::Output::S3
@@ -932,7 +940,8 @@ fn run() -> Result<u8> {
         };
         let live = options.sources.is_empty();
         let choices = kumade::wizard::run(
-            &mut kumade::wizard::Prompt::new(std::io::stdin().lock(), std::io::stdout().lock()),
+            &mut kumade::wizard::Prompt::new(std::io::stdin().lock(), std::io::stdout().lock())
+                .colored(kumade::ui::colors_enabled()),
             &preflight,
             &rules,
             &sizes,
