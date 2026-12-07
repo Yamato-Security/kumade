@@ -78,6 +78,13 @@ pub fn green_diagnostic_label(text: &str) -> String {
     paint(text, GREEN, stderr_colors_enabled())
 }
 
+pub fn diagnostic_field(label: &str, value: &str) {
+    eprintln!(
+        "{}",
+        field_line(label, value, WHITE, stderr_colors_enabled())
+    );
+}
+
 pub fn runtime_error(message: impl Display) {
     red_message(format_args!("Error: {message}"));
 }

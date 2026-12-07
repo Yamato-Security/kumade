@@ -1215,12 +1215,12 @@ fn run() -> Result<u8> {
     plan.created_utc = started_utc;
     if !options.quiet {
         for issue in &discovered.issues {
-            let kind = if issue.status == "Excluded" {
-                ui::green_diagnostic_label("Source excluded:")
+            let detail = format!("{} ({})", issue.path, issue.reason);
+            if issue.status == "Excluded" {
+                ui::diagnostic_field("Source excluded", &detail);
             } else {
-                "Source unavailable:".to_owned()
-            };
-            eprintln!("{kind} {} ({})", issue.path, issue.reason);
+                eprintln!("Source unavailable: {detail}");
+            }
         }
     }
     plan.issues.extend(discovered.issues);
