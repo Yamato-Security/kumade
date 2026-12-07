@@ -413,27 +413,16 @@ pub fn run<R: BufRead, W: Write>(
             choices.vss_snapshots = None;
         } else {
             use crate::vss_history::Selection;
-            choices.vss = prompt.yes(
-                "Create a new VSS snapshot for a stable copy of current files",
-                choices.vss,
-            )?;
-            let enabled = choices.vss_snapshots.is_some();
-            let selection = choices.vss_snapshots.take().unwrap_or(Selection::All);
-            let scope = match &selection {
-                Selection::All => "all existing VSS snapshots".to_owned(),
-                Selection::Newest(1) => {
-                    "the newest existing VSS snapshot on each volume".to_owned()
-                }
-                Selection::Newest(n) => {
-                    format!("the newest {n} existing VSS snapshots on each volume")
-                }
-                Selection::Id(id) => format!("existing VSS snapshot {id}"),
-            };
-            if prompt.yes(
-                &format!("Also collect earlier file versions from {scope}"),
-                enabled,
-            )? {
-                choices.vss_snapshots = Some(selection);
+            choices.vss = prompt.yes("Copy from new VSS snapshop", choices.vss)?;
+            let selection = choices.vss_snapshots.take();
+            if let Some(scope) = &selection {
+                prompt.say(
+                    &format!("Historical scope from --vss-snapshots: {scope}"),
+                    WHITE,
+                )?;
+            }
+            if prompt.yes("Historical VSS snapshots", selection.is_some())? {
+                choices.vss_snapshots = Some(selection.unwrap_or(Selection::All));
             }
         }
     } else {

@@ -81,8 +81,8 @@ illustrate a live Windows collection:
 Collection wizard:
 RAM capture (4.0 GiB) cannot be enabled because DumpIt.exe was not found.
 Live system inventory? (Y/n):
-Create a new VSS snapshot for a stable copy of current files? (y/N):
-Also collect earlier file versions from all existing VSS snapshots? (y/N):
+Copy from new VSS snapshop? (y/N):
+Historical VSS snapshots? (y/N):
 NTFS and file system artifacts (28.0 GiB; 12 files/streams)? (Y/n):
 Windows event logs (2.0 GiB; 180 files/streams)? (Y/n):
 Registry hives (310.0 MiB; 24 files/streams)? (Y/n):

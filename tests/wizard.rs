@@ -667,8 +667,8 @@ fn questions_follow_acquisition_order_and_skip_unavailable_or_empty_items() {
     let order = [
         "RAM capture (4.0 GiB) cannot be enabled because DumpIt.exe was not found.",
         "Live system inventory? (Y/n): ",
-        "Create a new VSS snapshot for a stable copy of current files? (y/N): ",
-        "Also collect earlier file versions from all existing VSS snapshots? (y/N): ",
+        "Copy from new VSS snapshop? (y/N): ",
+        "Historical VSS snapshots? (y/N): ",
         "NTFS and file system artifacts (3 B; 1 files/streams)? (Y/n): ",
         "Windows event logs (6 B; 1 files/streams)? (Y/n): ",
         "Process-memory YARA scan? (y/N): ",
@@ -745,10 +745,7 @@ fn colored_prompts_use_kumade_colors() {
     );
     for (question, choices) in [
         ("Live system inventory?", "(Y/n):"),
-        (
-            "Create a new VSS snapshot for a stable copy of current files?",
-            "(y/N):",
-        ),
+        ("Copy from new VSS snapshop?", "(y/N):"),
         ("Start collection?", "(Y/n):"),
     ] {
         assert!(
