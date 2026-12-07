@@ -4,22 +4,51 @@
 use crate::{collect::human_bytes, model::Source, ui};
 use std::collections::HashSet;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct VolumeSpace {
+    total: u64,
+    unused: u64,
+}
+
+impl VolumeSpace {
+    fn new(total: u64, unused: u64) -> Option<Self> {
+        (unused <= total).then_some(Self { total, unused })
+    }
+
+    pub fn used(self) -> u64 {
+        self.total - self.unused
+    }
+}
+
+impl std::fmt::Display for VolumeSpace {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} Used / {} Unused / {} Total",
+            human_bytes(self.used()),
+            human_bytes(self.unused),
+            human_bytes(self.total)
+        )
+    }
+}
+
 /// Sample the original volumes before acquisition creates snapshots or writes evidence.
 /// An extracted directory has no trustworthy original-volume usage.
-pub fn source_used_bytes(sources: &[Source]) -> Option<u64> {
+pub fn source_volume_space(sources: &[Source]) -> Option<VolumeSpace> {
     let mut seen = HashSet::new();
-    let mut used = 0u64;
+    let mut sum = VolumeSpace::default();
     for source in sources {
-        let (id, volume_used) = volume_usage(source)?;
+        let (id, space) = volume_usage(source)?;
         if seen.insert(id) {
-            used = used.checked_add(volume_used)?;
+            sum.total = sum.total.checked_add(space.total)?;
+            sum.unused = sum.unused.checked_add(space.unused)?;
         }
     }
-    (!sources.is_empty()).then_some(used)
+    (!sources.is_empty()).then_some(sum)
 }
 
 #[cfg(windows)]
-fn volume_usage(source: &Source) -> Option<(String, u64)> {
+fn volume_usage(source: &Source) -> Option<(String, VolumeSpace)> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::{
         GetDiskFreeSpaceExW, GetVolumeNameForVolumeMountPointW,
@@ -52,11 +81,11 @@ fn volume_usage(source: &Source) -> Option<(String, u64)> {
         // A per-user quota can also limit the returned total capacity.
         return None;
     }
-    Some((id, total.checked_sub(free)?))
+    Some((id, VolumeSpace::new(total, free)?))
 }
 
 #[cfg(target_os = "linux")]
-fn volume_usage(source: &Source) -> Option<(u64, u64)> {
+fn volume_usage(source: &Source) -> Option<(u64, VolumeSpace)> {
     use std::os::unix::{ffi::OsStrExt, fs::MetadataExt};
     let root = source.live_root();
     let mut encoded = Vec::new();
@@ -82,12 +111,12 @@ fn volume_usage(source: &Source) -> Option<(u64, u64)> {
     let stat = fs2::statvfs(root).ok()?;
     Some((
         root.metadata().ok()?.dev(),
-        stat.total_space().checked_sub(stat.free_space())?,
+        VolumeSpace::new(stat.total_space(), stat.free_space())?,
     ))
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
-fn volume_usage(_: &Source) -> Option<(u64, u64)> {
+fn volume_usage(_: &Source) -> Option<(u64, VolumeSpace)> {
     None
 }
 
@@ -135,11 +164,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn displays_source_capacity_and_rejects_impossible_values() {
+        let gib = 1 << 30;
+        let space = VolumeSpace::new(100 * gib, 60 * gib).unwrap();
+        assert_eq!(space.used(), 40 * gib);
+        assert_eq!(
+            space.to_string(),
+            "40.0 GiB Used / 60.0 GiB Unused / 100.0 GiB Total"
+        );
+        assert!(VolumeSpace::new(10, 11).is_none());
+    }
+
+    #[test]
     fn an_extracted_folder_does_not_inherit_analyst_disk_usage() {
         let temp = tempfile::tempdir().unwrap();
         let folder = crate::discovery::directory_source(temp.path(), "C", "Host").unwrap();
-        assert_eq!(source_used_bytes(&[folder]), None);
-        assert_eq!(source_used_bytes(&[]), None);
+        assert_eq!(source_volume_space(&[folder]), None);
+        assert_eq!(source_volume_space(&[]), None);
     }
 
     #[test]

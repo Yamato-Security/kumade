@@ -792,8 +792,6 @@ fn run() -> Result<u8> {
         ui::banner();
         ui::field("Start time", chrono::Utc::now().format("%Y-%m-%d %H:%M:%S"));
         ui::field("Timezone", "UTC");
-        println!();
-        ui::status("Discovering artifacts…");
     }
     ensure!(
         options.threads > 0 && options.threads <= MAX_THREADS,
@@ -823,11 +821,28 @@ fn run() -> Result<u8> {
     let destination = paths::resolve_future(&destination)?;
     let mut discovered = sources(&options, &destination)?;
     kumade::vss::select_sources(&mut discovered, &options.volumes)?;
-    let source_volume_used_bytes = if plan_only {
-        None
-    } else {
-        kumade::reduction::source_used_bytes(&discovered.sources)
-    };
+    let space = kumade::reduction::source_volume_space(&discovered.sources);
+    let source_volume_used_bytes = space.map(|s| s.used());
+    if !options.quiet {
+        let hostname = if !options.sources.is_empty() && options.computer.is_none() {
+            "Unknown (offline source)"
+        } else {
+            discovered
+                .sources
+                .first()
+                .map_or("Unknown", |s| s.computer.as_str())
+        };
+        ui::field("Hostname", hostname);
+        ui::field(
+            "Hard drive size",
+            space.map_or_else(
+                || "Unavailable (original source volume usage is unknown)".to_owned(),
+                |s| s.to_string(),
+            ),
+        );
+        println!();
+        ui::status("Discovering artifacts…");
+    }
     let mut history = SourceDiscovery::default();
     ensure!(
         !options.scan_processes || cfg!(windows),
