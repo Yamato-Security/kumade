@@ -2,6 +2,7 @@
 
 ## 1.0.0 — Initial Release — 2026-12-07
 
+- Recover files such as Brave LevelDB lock markers through raw NTFS when Windows opens the file but locks the first read.
 - Preserve readable NTFS clusters at the end of a live Windows volume when a raw cache read spans its unreadable tail.
 - Retry transient source read failures up to twice per file and show grouped file errors and retry outcomes in the collection summary.
 - Count successful live reads as collected when only the source size or timestamps changed. The manifest retains the change flag.

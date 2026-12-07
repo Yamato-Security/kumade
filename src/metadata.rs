@@ -26,6 +26,8 @@ use std::{
 #[path = "metadata_windows.rs"]
 mod windows;
 #[cfg(windows)]
+pub(crate) use windows::volume_file_reference;
+#[cfg(windows)]
 pub use windows::{
     augment_streams, enable_inventory_privileges, enable_privileges, file_identity,
     usn_journal_live_bytes,

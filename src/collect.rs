@@ -656,7 +656,9 @@ pub(crate) fn copy_source<W: Write>(
         item.source_path.clone()
     };
     let retries = &mut record.source_read_retries;
-    match crate::source_retry::read(retries, |_| platform::open_source(&native_path)) {
+    let (native_error, expected_identity) = match crate::source_retry::read(retries, |_| {
+        platform::open_source(&native_path)
+    }) {
         Ok(mut input) => {
             platform::validate_open_file(&input, &source.root)?;
             let before = crate::source_retry::read(retries, |_| {
@@ -677,75 +679,93 @@ pub(crate) fn copy_source<W: Write>(
             } else {
                 before.size.checked_add(1).context("Source size overflow")?
             };
-            let copied = crate::source_retry::copy(
-                limit,
-                64 * 1024,
-                retries,
-                writer,
-                |offset, retry, buf| {
-                    if retry {
-                        input.seek(io::SeekFrom::Start(offset))?;
-                    }
-                    let n = input.read(buf)?;
-                    if n == 0
-                        && offset < before.size
-                        && !(live && input.metadata()?.len() == offset)
-                    {
-                        return Err(io::Error::new(
-                            io::ErrorKind::UnexpectedEof,
-                            "Source ended before its opening size",
-                        )
-                        .into());
-                    }
-                    Ok(n)
-                },
-            )?;
-            // An empty file can still be locked. Probe it so that a zero-byte
-            // limit does not turn an actual read error into a successful copy.
-            let data_beyond_empty = live
-                && before.size == 0
-                && crate::source_retry::read(retries, |_| Ok(input.read(&mut [0u8; 1])?))? > 0;
-            let after = crate::source_retry::read(retries, |_| {
-                source_fingerprint(&input, capture_identity)
-            })?;
-            ensure!(
-                (!data_beyond_empty || after.size > 0)
-                    && (copied == before.size || (live && copied == after.size)),
-                "Source changed size or ended early during acquisition"
-            );
-            Ok((before, after))
-        }
-        Err(native_error) => {
-            let Some(device) = &source.raw_device else {
-                return Err(native_error)
-                    .context("Native read failed; source has no raw NTFS provider");
+            let mut locked_at_start = false;
+            let mut read = |offset, retry, buf: &mut [u8]| -> Result<usize> {
+                locked_at_start = false;
+                if retry {
+                    input.seek(io::SeekFrom::Start(offset))?;
+                }
+                let n = input.read(buf).inspect_err(|e| {
+                    locked_at_start =
+                        cfg!(windows) && offset == 0 && matches!(e.raw_os_error(), Some(32 | 33));
+                })?;
+                if n == 0 && offset < before.size && !(live && input.metadata()?.len() == offset) {
+                    return Err(io::Error::new(
+                        io::ErrorKind::UnexpectedEof,
+                        "Source ended before its opening size",
+                    )
+                    .into());
+                }
+                Ok(n)
             };
-            record.method = if source.snapshot.is_some() {
-                "VssRawNTFS"
+            let read_result = if live && before.size == 0 {
+                // An empty but locked file still needs a real read.
+                crate::source_retry::read(retries, |retry| read(0, retry, &mut [0; 1]))
+                    .map(|n| (0, n > 0))
             } else {
-                "RawNTFS"
+                crate::source_retry::copy(limit, 64 * 1024, retries, writer, read)
+                    .map(|copied| (copied, false))
+            };
+            match read_result {
+                Ok((copied, data_beyond_empty)) => {
+                    let after = crate::source_retry::read(retries, |_| {
+                        source_fingerprint(&input, capture_identity)
+                    })?;
+                    ensure!(
+                        (!data_beyond_empty || after.size > 0)
+                            && (copied == before.size || (live && copied == after.size)),
+                        "Source changed size or ended early during acquisition"
+                    );
+                    return Ok((before, after));
+                }
+                Err(error) if locked_at_start && source.raw_device.is_some() => {
+                    #[cfg(windows)]
+                    {
+                        (error, Some(metadata::volume_file_reference(&input)?))
+                    }
+                    #[cfg(not(windows))]
+                    {
+                        return Err(error);
+                    }
+                }
+                Err(error) => return Err(error),
             }
-            .into();
-            if !raw_cache.contains_key(device) {
-                raw_cache.insert(
-                    device.clone(),
-                    crate::source_retry::read(retries, |_| RawVolume::open(device))?,
-                );
-            }
-            let result = raw_cache
-                .get_mut(device)
-                .context("Raw provider missing")?
-                .copy_with_retries(
-                    &item.relative_path,
-                    item.stream.as_deref(),
-                    writer,
-                    &mut attributes,
-                    retries,
-                )?;
-
-            Ok((result.before, result.after))
         }
+        Err(error) => (error, None),
+    };
+    let Some(device) = &source.raw_device else {
+        return Err(native_error).context("Native read failed; source has no raw NTFS provider");
+    };
+    record.method = if source.snapshot.is_some() {
+        "VssRawNTFS"
+    } else {
+        "RawNTFS"
     }
+    .into();
+    if !raw_cache.contains_key(device) {
+        raw_cache.insert(
+            device.clone(),
+            crate::source_retry::read(retries, |_| RawVolume::open(device))?,
+        );
+    }
+    let result = raw_cache
+        .get_mut(device)
+        .context("Raw provider missing")?
+        .copy_with_retries(
+            &item.relative_path,
+            item.stream.as_deref(),
+            writer,
+            &mut attributes,
+            retries,
+            expected_identity,
+        );
+    let result = match result {
+        Err(e) if expected_identity.is_some() && crate::raw::is_missing(&e) => {
+            bail!("Locked file disappeared before raw acquisition: {e:#}");
+        }
+        other => other?,
+    };
+    Ok((result.before, result.after))
 }
 
 struct Journal {

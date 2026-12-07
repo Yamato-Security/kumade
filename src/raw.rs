@@ -339,7 +339,7 @@ impl RawVolume {
         writer: &mut W,
         attributes: impl FnMut(u32, &mut W) -> Result<()>,
     ) -> Result<RawResult> {
-        self.copy_with_retries(relative, stream, writer, attributes, &mut 0)
+        self.copy_with_retries(relative, stream, writer, attributes, &mut 0, None)
     }
 
     pub(crate) fn copy_with_retries<W: Write>(
@@ -349,6 +349,7 @@ impl RawVolume {
         writer: &mut W,
         mut attributes: impl FnMut(u32, &mut W) -> Result<()>,
         retries: &mut u8,
+        expected_identity: Option<(u32, u64)>,
     ) -> Result<RawResult> {
         let file = crate::source_retry::read(retries, |_| {
             self.device.invalidate();
@@ -356,6 +357,14 @@ impl RawVolume {
         })?;
         let entry_number = file.file_record_number();
         let sequence = file.sequence_number();
+        if let Some((volume, reference)) = expected_identity {
+            // NTFS exposes the low 32 bits of its serial through GetFileInformationByHandle.
+            ensure!(
+                volume == self.ntfs.serial_number() as u32
+                    && reference == (u64::from(sequence) << 48 | entry_number),
+                "Raw file identity differs from the locked Windows handle"
+            );
+        }
         let info = file.info()?;
         let item = crate::source_retry::read(retries, |retry| {
             if retry {
@@ -525,6 +534,32 @@ pub(crate) fn device_geometry(file: &File) -> Result<(u64, usize)> {
 #[cfg(test)]
 mod time_tests {
     use super::filetime;
+
+    #[test]
+    fn raw_fallback_rejects_another_file_before_writing_any_payload() {
+        use std::path::Path;
+        let mut raw = super::RawVolume::open(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ntfs-testfs1.img"),
+        )
+        .unwrap();
+        let volume = raw.ntfs.serial_number() as u32;
+        for identity in [(volume, u64::MAX), (!volume, 0)] {
+            let mut bytes = Vec::new();
+            let err = raw
+                .copy_with_retries(
+                    Path::new("$MFT"),
+                    None,
+                    &mut bytes,
+                    |_, _| Ok(()),
+                    &mut 0,
+                    Some(identity),
+                )
+                .err()
+                .expect("identity must be rejected");
+            assert!(err.to_string().contains("identity differs"));
+            assert!(bytes.is_empty());
+        }
+    }
 
     #[test]
     fn unset_ntfs_time_is_not_an_observation_at_the_windows_epoch() {

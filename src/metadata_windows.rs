@@ -380,6 +380,11 @@ fn note(snapshot: &mut Snapshot, text: &str) {
 }
 
 pub fn file_identity(file: &File) -> Result<String> {
+    let (volume, reference) = volume_file_reference(file)?;
+    Ok(format!("win:{volume:08x}:{reference:016x}"))
+}
+
+pub(crate) fn volume_file_reference(file: &File) -> Result<(u32, u64)> {
     let mut identity = BY_HANDLE_FILE_INFORMATION::default();
     // SAFETY: live source handle and correctly sized file information output.
     ensure!(
@@ -388,10 +393,9 @@ pub fn file_identity(file: &File) -> Result<String> {
         "Cannot capture source file identity: {}",
         std::io::Error::last_os_error()
     );
-    Ok(format!(
-        "win:{:08x}:{:016x}",
+    Ok((
         identity.dwVolumeSerialNumber,
-        (u64::from(identity.nFileIndexHigh) << 32) | u64::from(identity.nFileIndexLow)
+        (u64::from(identity.nFileIndexHigh) << 32) | u64::from(identity.nFileIndexLow),
     ))
 }
 
