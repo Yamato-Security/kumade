@@ -1034,6 +1034,15 @@ impl Target {
         Ok(())
     }
     pub fn publish(&self, root: &Path, summary: &Summary) -> Result<(String, String)> {
+        self.publish_with_size(root, summary)
+            .map(|(name, digest, _)| (name, digest))
+    }
+
+    pub fn publish_with_size(
+        &self,
+        root: &Path,
+        summary: &Summary,
+    ) -> Result<(String, String, u64)> {
         ensure!(
             !self.publishing.swap(true, Ordering::SeqCst),
             "Delivery publication already attempted; in-place retries are refused"
@@ -1096,6 +1105,7 @@ impl Target {
             "Transferred",
             None,
         )
+        .map(|(name, digest, _)| (name, digest))
     }
 
     fn finish_delivery(
@@ -1104,7 +1114,7 @@ impl Target {
         collection: &str,
         state: &str,
         summary: Option<&Summary>,
-    ) -> Result<(String, String)> {
+    ) -> Result<(String, String, u64)> {
         self.event(
             &serde_json::json!({"Event":"End","FinishedUtc":utc_now(),"AcquisitionState":state}),
         )?;
@@ -1134,7 +1144,13 @@ impl Target {
         let object = delivery.finish().with_context(|| format!(
             "Delivery acknowledgement unavailable for {name} (expected SHA-256 {expected}). Compare these values with the trusted receiver receipt"
         ))?;
-        Ok((object.name, object.logical_sha256))
+        let bytes = objects
+            .iter()
+            .try_fold(object.stored_bytes, |total, entry| {
+                total.checked_add(entry.stored_bytes)
+            })
+            .context("Delivery size overflow")?;
+        Ok((object.name, object.logical_sha256, bytes))
     }
 }
 pub fn validate_object_name(name: &str) -> Result<()> {

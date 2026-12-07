@@ -129,8 +129,12 @@ fn direct_streaming_roundtrip_seals_and_server_restorer() {
     assert!(!records[0].verified);
     assert_eq!(records[0].sha256, Some(sha256(&bytes)));
     assert!(kumade::verify::verify(&root).is_err());
-    let (name, digest) = target.publish(&root, &summary).unwrap();
+    let (name, digest, stored_bytes) = target.publish_with_size(&root, &summary).unwrap();
     let objects = store.objects.lock().unwrap();
+    assert_eq!(
+        stored_bytes,
+        objects.values().map(|data| data.len() as u64).sum::<u64>()
+    );
     let delivery: serde_json::Value = serde_json::from_slice(&objects[&name]).unwrap();
     assert_eq!(sha256(&objects[&name]), digest);
     let payload = delivery["Objects"]

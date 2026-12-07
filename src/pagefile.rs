@@ -579,6 +579,7 @@ mod tests {
             known_bytes: 300,
             unknown_sizes: 0,
             memory_requested: true,
+            source_volume_used_bytes: None,
             live_acquisition: None,
             entropy_scan: None,
         };

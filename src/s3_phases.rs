@@ -359,7 +359,7 @@ pub struct Run {
     _acquisition_lock: File,
     root: PathBuf,
     signal: Option<mpsc::Sender<()>>,
-    worker: Option<JoinHandle<Result<()>>>,
+    worker: Option<JoinHandle<Result<(String, u64)>>>,
 }
 impl Run {
     pub fn workspace(&self) -> &Path {
@@ -438,12 +438,14 @@ impl Run {
             None
         };
         let worker = thread::spawn(move || {
-            let result = (|| -> Result<()> {
+            let result = (|| {
+                let mut sizes = PublishedSize::default();
                 let mut uploader = Uploader::open(&workspace, &dest, &connection)?;
                 for () in rx {
-                    uploader.publish_available()?;
+                    uploader
+                        .publish_tracking(|manifest, length| sizes.include(manifest, length))?;
                 }
-                Ok(())
+                Ok((uploader.location.uri(), sizes.bytes))
             })();
             if let Err(error) = &result {
                 eprintln!(
@@ -506,11 +508,14 @@ impl Run {
             },
         )
     }
-    pub fn complete(mut self, root: &Path, summary: &Summary) -> Result<()> {
+    pub fn complete_with_size(mut self, root: &Path, summary: &Summary) -> Result<(String, u64)> {
         self.queue("collection", &collection_plan(&self.root, root, summary)?)?;
         self.join()
     }
-    fn join(&mut self) -> Result<()> {
+    pub fn complete(self, root: &Path, summary: &Summary) -> Result<()> {
+        self.complete_with_size(root, summary).map(|_| ())
+    }
+    fn join(&mut self) -> Result<(String, u64)> {
         self.signal.take();
         self.worker
             .take()
@@ -536,6 +541,31 @@ fn open_lock(root: &Path, name: &str) -> Result<File> {
         .open(paths::safe_join(root, name)?)?;
     platform::validate_open_file(&file, root)?;
     Ok(file)
+}
+// Count only objects referenced by acknowledged manifests. Several phases may
+// reference the same S3 object, including chunks streamed by the hybrid reader.
+#[derive(Default)]
+struct PublishedSize {
+    keys: HashSet<String>,
+    bytes: u64,
+}
+impl PublishedSize {
+    fn include(&mut self, manifest: &Manifest, manifest_bytes: u64) -> Result<()> {
+        self.bytes = self
+            .bytes
+            .checked_add(manifest_bytes)
+            .context("Delivery size overflow")?;
+        for chunk in manifest.files.iter().flat_map(|member| &member.chunks) {
+            if !self.keys.contains(&chunk.key) {
+                self.keys.insert(chunk.key.clone());
+                self.bytes = self
+                    .bytes
+                    .checked_add(chunk.bytes)
+                    .context("Delivery size overflow")?;
+            }
+        }
+        Ok(())
+    }
 }
 struct Uploader {
     root: PathBuf,
@@ -693,6 +723,12 @@ impl Uploader {
         Ok(Member { file, chunks })
     }
     fn publish_available(&mut self) -> Result<()> {
+        self.publish_tracking(|_, _| Ok(()))
+    }
+    fn publish_tracking(
+        &mut self,
+        mut acknowledged: impl FnMut(&Manifest, u64) -> Result<()>,
+    ) -> Result<()> {
         for scope in PHASES {
             let marker = self.root.join(format!("{scope}-published.json"));
             let path = self.root.join(format!("{scope}-plan.json"));
@@ -730,6 +766,7 @@ impl Uploader {
                 partial: manifest.partial,
             };
             let uri = format!("{}/{}", self.location.uri(), name);
+            let manifest_bytes = data.len() as u64;
             self.bucket
                 .put(&self.location.key(&name)?, data)
                 .with_context(|| {
@@ -739,6 +776,7 @@ impl Uploader {
                     )
                 })?;
             save(&marker, &published)?;
+            acknowledged(&manifest, manifest_bytes)?;
             print_phase(scope, &self.location, &published);
         }
         Ok(())
@@ -1067,4 +1105,25 @@ pub(crate) fn verify(args: &VerifyArgs, bucket: &Bucket, name: &str) -> Result<u
     ui::field("Verified S3 phase", &m.phase);
     ui::field("Receipt", receipt.display());
     Ok(if m.partial { 3 } else { 0 })
+}
+
+#[cfg(test)]
+mod published_size_tests {
+    use super::*;
+
+    #[test]
+    fn counts_shared_chunks_once_and_each_manifest_in_full() {
+        let manifest: Manifest = serde_json::from_value(serde_json::json!({
+            "Kind":"KumadeS3PhaseV1", "Session":Uuid::nil(), "Phase":"collection",
+            "Computer":"host", "StartedUtc":"", "Partial":false, "Observations":[],
+            "Files":[{"Path":"file", "Bytes":20, "Sha256":"", "Chunks":[
+                {"Key":"a","Bytes":10,"Sha256":""}, {"Key":"b","Bytes":10,"Sha256":""}
+            ]}]
+        }))
+        .unwrap();
+        let mut size = PublishedSize::default();
+        size.include(&manifest, 4).unwrap();
+        size.include(&manifest, 5).unwrap();
+        assert_eq!(size.bytes, 29);
+    }
 }

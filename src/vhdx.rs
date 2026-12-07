@@ -887,14 +887,16 @@ mod windows {
             .finish()
             .with_context(|| format!("VHDX finalization failed: {}", path.display()))?;
         if !options.quiet && staging_limit.is_none() {
+            let bytes = fs::metadata(&path)?.len();
             ui::field(
                 "Results saved",
                 format!(
                     "{} ( 1 file / {} )",
                     path.display(),
-                    collect::human_bytes(fs::metadata(&path)?.len())
+                    collect::human_bytes(bytes)
                 ),
             );
+            crate::reduction::print(plan.source_volume_used_bytes, bytes);
         }
         if owns_early && let Some(capture) = &options.early {
             capture.cleanup()?;

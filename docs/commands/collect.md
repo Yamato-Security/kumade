@@ -29,6 +29,12 @@ Acquisition defaults to available logical CPUs capped at four. `-T` accepts
 1–128 workers, bounded by work items. `--reserve-mib` defaults to 2048.
 More workers need not improve a constrained disk or network path.
 
+## Reading the reduction figure
+
+`Results saved` gives the final size. The next line, `Reduction`, shows how much smaller the collection is than the space in use on the selected source volumes when discovery started. For example, saving 6 GiB from 60 GiB used gives a reduction of 54 GiB (90%). Each volume counts once, including when several VSS snapshots are collected. A larger output is reported as an increase.
+
+Directory output uses the sum of saved file lengths. ZIP and VHDX use the finished container length, E01 includes every segment, and remote deliveries count the stored objects referenced by the acknowledged delivery. An extracted offline folder has no original drive usage to measure, so its reduction is shown as unavailable. The percentage describes collection size and does not measure evidence completeness.
+
 ## Full command help
 
 Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a different source/release revision.

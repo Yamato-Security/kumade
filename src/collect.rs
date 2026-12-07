@@ -1018,6 +1018,7 @@ fn collect_inner(
     if !options.quiet {
         println!();
         ui::status("Collecting evidence…");
+        println!();
     }
     let capture_metadata = options.ntfs_metadata
         || (cfg!(windows) && (options.remote.is_some() || phases.is_some() || zip.is_some()));
@@ -1025,9 +1026,6 @@ fn collect_inner(
     let mut snapshot_keys = std::collections::HashSet::new();
     let mut sparse_sources = std::collections::HashSet::new();
     let progress = ui::progress_bar(plan.files.len() as u64, options.quiet || options.verbose);
-    if !options.quiet && progress.is_hidden() {
-        println!();
-    }
     let started = plan.created_utc.clone();
     let timer = Instant::now();
     let memory_record = early
@@ -1627,7 +1625,9 @@ fn collect_inner(
     if !options.quiet {
         let mut file_count = 0u64;
         let mut output_bytes = 0u64;
-        if !options.ntfs_metadata {
+        let report_directory =
+            !options.ntfs_metadata && options.remote.is_none() && phases.is_none() && zip.is_none();
+        if report_directory {
             for entry in walkdir::WalkDir::new(&root).follow_links(false) {
                 let entry = entry?;
                 if entry.file_type().is_file() {
@@ -1682,7 +1682,7 @@ fn collect_inner(
         if capture_metadata {
             ui::field("Metadata errors", ui::count(summary.metadata_errors));
         }
-        if !options.ntfs_metadata && options.remote.is_none() && zip.is_none() {
+        if report_directory {
             ui::field(
                 "Results saved",
                 format!(
@@ -1692,6 +1692,7 @@ fn collect_inner(
                     human_bytes(output_bytes)
                 ),
             );
+            crate::reduction::print(plan.source_volume_used_bytes, output_bytes);
         }
         if let Some(status) = &summary.process_scan_status {
             ui::field("Process scan", format!("{status} (see YaraScan/)"));

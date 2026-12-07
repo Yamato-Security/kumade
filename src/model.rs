@@ -140,6 +140,8 @@ pub struct Plan {
     pub schema_version: u32,
     pub created_utc: String,
     pub catalog_sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_volume_used_bytes: Option<u64>,
     pub sources: Vec<Source>,
     pub files: Vec<PlannedFile>,
     pub coverage: Vec<Coverage>,

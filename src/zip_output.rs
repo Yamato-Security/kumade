@@ -459,7 +459,20 @@ pub fn collect(plan: &Plan, output: &Path, options: &Options) -> Result<Summary>
         Ok(summary) => {
             work.close()
                 .context("ZIP published; removing temporary workspace failed")?;
-            ui::field("ZIP saved", output.display());
+            if options.quiet {
+                ui::field("ZIP saved", output.display());
+            } else {
+                let bytes = fs::metadata(&output)?.len();
+                ui::field(
+                    "Results saved",
+                    format!(
+                        "{} ( 1 file / {} )",
+                        output.display(),
+                        crate::collect::human_bytes(bytes)
+                    ),
+                );
+                crate::reduction::print(plan.source_volume_used_bytes, bytes);
+            }
             Ok(summary)
         }
         Err(error) => Err(error).with_context(|| {

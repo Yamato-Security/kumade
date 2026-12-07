@@ -823,6 +823,11 @@ fn run() -> Result<u8> {
     let destination = paths::resolve_future(&destination)?;
     let mut discovered = sources(&options, &destination)?;
     kumade::vss::select_sources(&mut discovered, &options.volumes)?;
+    let source_volume_used_bytes = if plan_only {
+        None
+    } else {
+        kumade::reduction::source_used_bytes(&discovered.sources)
+    };
     let mut history = SourceDiscovery::default();
     ensure!(
         !options.scan_processes || cfg!(windows),
@@ -1202,6 +1207,7 @@ fn run() -> Result<u8> {
         );
     }
     let mut plan = kumade::wizard::build_plan(sources, &rules, &selected, options.memory)?;
+    plan.source_volume_used_bytes = source_volume_used_bytes;
     plan.live_acquisition = Some(kumade::model::LiveAcquisition {
         live_source: options.sources.is_empty(),
         paired_pagefiles: options.memory && !options.memory_options.no_memory_pagefile,
@@ -1355,12 +1361,15 @@ fn run() -> Result<u8> {
         ui::field("VSS cleanup", "Owned snapshot set released");
     }
     if let Some(phases) = phases.take() {
-        phases.complete(
+        let (uri, bytes) = phases.complete_with_size(
             remote_root
                 .as_deref()
                 .context("Missing staged collection")?,
             &summary,
         )?;
+        if !options.quiet {
+            kumade::reduction::report_delivery(&uri, bytes, source_volume_used_bytes);
+        }
         // Volatile capture and disk evidence remain available until trusted readback.
         return Ok(if summary.completeness == "Partial" {
             3
@@ -1369,13 +1378,17 @@ fn run() -> Result<u8> {
         });
     }
     if let Some(target) = &remote {
-        let (name, digest) = target.publish(
+        let (name, digest, bytes) = target.publish_with_size(
             remote_root.as_deref().context("Missing metadata root")?,
             &summary,
         )?;
         // Print the receipt even in quiet mode: it is the operator's trust anchor.
-        ui::field("Remote delivery", s3_delivery.as_deref().unwrap_or(&name));
+        let destination = s3_delivery.as_deref().unwrap_or(&name);
+        ui::field("Remote delivery", destination);
         ui::field("Delivery SHA256", digest);
+        if !options.quiet {
+            kumade::reduction::report_delivery(destination, bytes, source_volume_used_bytes);
+        }
         ui::field(
             "Integrity",
             if s3_delivery.is_some() {

@@ -211,6 +211,7 @@ pub fn build_plan(
         known_bytes: 0,
         unknown_sizes: 0,
         memory_requested: memory,
+        source_volume_used_bytes: None,
         live_acquisition: None,
         entropy_scan: None,
     })
