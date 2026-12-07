@@ -20,7 +20,7 @@ use crate::{
     discovery,
     model::*,
     raw::RawVolume,
-    ui::{GREEN, RED, WHITE},
+    ui::{GREEN, ORANGE, RED, WHITE},
 };
 use anyhow::{Context, Result, ensure};
 use std::{
@@ -212,7 +212,7 @@ impl<R: BufRead, W: Write> Prompt<R, W> {
             colors: false,
         }
     }
-    /// Use green for the title and input prompts, white for information, and red for errors.
+    /// Enable terminal colors for prompts and status messages.
     pub fn colored(mut self, enabled: bool) -> Self {
         self.colors = enabled;
         self
@@ -220,15 +220,13 @@ impl<R: BufRead, W: Write> Prompt<R, W> {
     fn paint(&self, text: &str, color: console::Color) -> String {
         crate::ui::paint(text, color, self.colors)
     }
-    fn say(&mut self, text: &str) -> Result<()> {
-        let text = self.paint(text, WHITE);
+    fn say(&mut self, text: &str, color: console::Color) -> Result<()> {
+        let text = self.paint(text, color);
         writeln!(self.output, "{text}")?;
         Ok(())
     }
     fn error(&mut self, text: &str) -> Result<()> {
-        let text = self.paint(text, RED);
-        writeln!(self.output, "{text}")?;
-        Ok(())
+        self.say(text, RED)
     }
     fn line(&mut self, label: &str) -> Result<String> {
         // Catalog descriptions and volume labels are data, never terminal controls.
@@ -449,7 +447,7 @@ pub fn run<R: BufRead, W: Write>(
                     && incomplete_sources.contains(&row.source_id)
             });
             if !incomplete {
-                prompt.say(&format!("{label} skipped"))?;
+                prompt.say(&format!("{label} skipped"), ORANGE)?;
                 continue;
             }
             label.push_str(" [discovery incomplete]");
@@ -481,18 +479,24 @@ pub fn run<R: BufRead, W: Write>(
         let ram = choices
             .memory_bytes
             .map_or_else(|| "size unknown".to_owned(), crate::collect::human_bytes);
-        prompt.say(&format!(
-            "Estimated transfer: {} (disk: {} across {} files/streams, RAM: {ram})",
-            total.label(),
-            disk.label(),
-            disk.files
-        ))?;
+        prompt.say(
+            &format!(
+                "Estimated transfer: {} (disk: {} across {} files/streams, RAM: {ram})",
+                total.label(),
+                disk.label(),
+                disk.files
+            ),
+            WHITE,
+        )?;
     } else {
-        prompt.say(&format!(
-            "Estimated transfer: {} ({} files/streams)",
-            disk.label(),
-            disk.files
-        ))?;
+        prompt.say(
+            &format!(
+                "Estimated transfer: {} ({} files/streams)",
+                disk.label(),
+                disk.files
+            ),
+            WHITE,
+        )?;
     }
     ensure!(
         !choices.artifacts.is_empty()

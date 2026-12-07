@@ -30,7 +30,7 @@ impl RowGroup {
         match self {
             Self::Known(_) => ui::GREEN,
             Self::Unknown => Color::TrueColor(80, 160, 255),
-            Self::NoMatches => Color::TrueColor(255, 165, 0),
+            Self::NoMatches => ui::ORANGE,
             Self::Excluded => ui::RED,
         }
     }

@@ -98,7 +98,7 @@ Estimated transfer: 35.0 GiB (430 files/streams)
 Start collection? (Y/n):
 ```
 
-The title and input prompts are green. Informational text is white and errors are red. When a feature
+The title and input prompts are green. Skipped categories are orange, transfer estimates are white, and errors are red. When a feature
 cannot be enabled, for example because DumpIt is missing or the binary does not
 match the native architecture, the wizard says why in red and goes on to the
 next question. The wizard skips a category when discovery finds no matches and

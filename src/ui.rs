@@ -25,6 +25,7 @@ use unicode_width::UnicodeWidthStr;
 
 pub const LOGO: &str = include_str!("../art/logo.txt");
 pub const GREEN: Color = Color::TrueColor(0, 255, 0);
+pub const ORANGE: Color = Color::TrueColor(255, 165, 0);
 pub const RED: Color = Color::TrueColor(255, 0, 0);
 pub const WHITE: Color = Color::TrueColor(255, 255, 255);
 static PRINTED_HUMAN_OUTPUT: AtomicBool = AtomicBool::new(false);

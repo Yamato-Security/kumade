@@ -671,7 +671,7 @@ fn unavailable_vss_and_yara_are_reported_without_consuming_answers() {
 
 #[test]
 fn colored_prompts_use_kumade_colors() {
-    let (_t, p, r) = fixture();
+    let (_t, p, r) = ordered_fixture();
     let sizes = Sizes::discover(&p);
     let mut c = choices();
     c.output_explicit = true;
@@ -694,6 +694,10 @@ fn colored_prompts_use_kumade_colors() {
     );
     assert!(
         text.contains("\x1b[38;2;255;0;0mError: RAM capture cannot be enabled"),
+        "{text:?}"
+    );
+    assert!(
+        text.contains("\x1b[38;2;255;165;0mAccounts (0 B; 0 files/streams) skipped\x1b[0m"),
         "{text:?}"
     );
     for label in [
