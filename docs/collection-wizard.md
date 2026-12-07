@@ -103,7 +103,7 @@ The UAL row counts files in `Windows/System32/LogFiles/SUM`. For local users
 and group memberships, see `LiveInfo/LocalUsers.csv` and
 `LiveInfo/GroupMemberships.csv` when live inventory is enabled with CSV output.
 
-The title and input prompts are green. Skipped categories are orange, transfer estimates are white, and errors are red. When a feature
+Progress messages and transfer estimates are white. Field labels, section headings and input prompts are green. Skipped categories are orange, and errors are red. When a feature
 cannot be enabled, for example because DumpIt is missing or the binary does not
 match the native architecture, the wizard says why in red and goes on to the
 next question. The wizard skips a category when discovery finds no matches and

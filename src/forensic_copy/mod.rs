@@ -461,7 +461,7 @@ fn write_image(
     copied?;
     if let Some(sector) = readback_sector {
         if !quiet {
-            crate::ui::heading("Verifying partition image. Please wait.");
+            crate::ui::status("Verifying partition image. Please wait.");
         }
         let verify_progress = crate::ui::progress_bar(length, quiet);
         let verified = open_readback(partial, length, sector).and_then(|(mut reader, mode)| {

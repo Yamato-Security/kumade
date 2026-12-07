@@ -542,7 +542,7 @@ pub(super) fn run(options: &Options) -> Result<()> {
         crate::ui::field("Partition size", crate::collect::human_bytes(length));
         crate::ui::field("Destination", output.display());
         crate::ui::status(&report.consistency);
-        crate::ui::heading("Copying partition. Please wait.");
+        crate::ui::status("Copying partition. Please wait.");
     }
     let result = write_image(
         source_reader,

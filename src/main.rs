@@ -697,7 +697,7 @@ fn run() -> Result<u8> {
         Some(Command::ListArtifacts { catalog, .. }) => {
             ui::banner();
             let rules = rules(catalog.as_deref())?;
-            ui::heading(&format!(
+            ui::status(&format!(
                 "{:<30} {:<24} {}",
                 "Artifact", "Category", "Description"
             ));
@@ -774,7 +774,7 @@ fn run() -> Result<u8> {
         ui::field("Start time", chrono::Utc::now().format("%Y-%m-%d %H:%M:%S"));
         ui::field("Timezone", "UTC");
         println!();
-        ui::heading("Discovering artifacts…");
+        ui::status("Discovering artifacts…");
     }
     ensure!(
         options.threads > 0 && options.threads <= MAX_THREADS,

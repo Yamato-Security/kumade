@@ -590,6 +590,12 @@ fn runtime_errors_use_red_on_stderr_with_a_blank_line_before_and_after() {
             .output()
             .unwrap();
         assert_eq!(output.status.code(), Some(2));
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert!(stdout.contains("Discovering artifacts…"));
+        assert_eq!(
+            stdout.contains("\x1b[38;2;255;255;255mDiscovering artifacts…\x1b[0m"),
+            color
+        );
         let stderr = String::from_utf8(output.stderr).unwrap();
         assert_eq!(stderr.starts_with("\n\x1b[38;2;255;0;0mError:"), color);
         assert_eq!(stderr.contains('\x1b'), color);
