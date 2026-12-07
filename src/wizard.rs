@@ -425,7 +425,7 @@ pub fn run<R: BufRead, W: Write>(
             choices.vss_snapshots = None;
         } else {
             use crate::vss_history::Selection;
-            choices.vss = prompt.yes("Copy from new VSS snapshop", choices.vss)?;
+            choices.vss = prompt.yes("Copy from new VSS snapshot", choices.vss)?;
             let selection = choices.vss_snapshots.take();
             if let Some(scope) = &selection {
                 prompt.say(

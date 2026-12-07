@@ -81,7 +81,7 @@ illustrate a live Windows collection:
 Collection wizard:
 RAM capture (4.0 GiB) cannot be enabled because DumpIt.exe was not found.
 Live system inventory? (Y/n):
-Copy from new VSS snapshop? (y/N):
+Copy from new VSS snapshot? (y/N):
 Historical VSS snapshots? (y/N):
 Estimating transfer sizes from file and NTFS metadata…
 NTFS and file system artifacts (28.0 GiB; 12 files/streams)? (Y/n):
