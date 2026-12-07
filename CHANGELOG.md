@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 — Initial Release — 2026-12-07
+
+- Refresh Rust dependencies, including the Windows API bindings, SSH and S3 clients, and the multiline progress bar fix.
+- Preserve sequential ZIP extraction after a source read fails by removing stale bytes before writing the replacement member.
 
 - Stream a raw Windows or Linux partition directly to an upload-only receiver with `forensic-copy --sftp`. The receiver verifies the partition length and SHA-256 and can restore the `.dd` image. The collector needs no local image space.
 

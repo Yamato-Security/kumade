@@ -1,7 +1,6 @@
 # Kumade implementation status
 
-Updated 27 November 2026. The architecture document is the target design;
-this file distinguishes it from the code actually implemented.
+This page lists the features implemented in Kumade.
 
 The first increment uses one Rust package with separate library modules for
 catalogue matching, discovery, acquisition, NTFS access, Windows APIs and
@@ -39,7 +38,7 @@ file/stream being copied in full, one line per attempt, instead of displaying
 the progress bar. Parallel copies can appear in any order; their final outcome
 is recorded in the manifest. `--quiet` and `--verbose` are mutually exclusive.
 
-The [command reference](commands/index.md) documents the exposed commands and their current help. Proposed capabilities in the architecture are not implied to work.
+The [command reference](commands/index.md) documents the exposed commands and their current help.
 
 `collect --e01 FILE` packages the same NTFS acquisition in compressed EWF1
 segments. Conversion uses an owned temporary VHDX, read-only disk streaming,

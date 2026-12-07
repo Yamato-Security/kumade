@@ -94,7 +94,7 @@ CI), Windows Server 2022 (CI) and Windows 11 ARM64. Windows 10 builds before
 back to the information mask those kernels understand, but the fallback itself
 is untested.
 
-The following sections retain the initial release validation for context.
+The following sections record the v0.1.0 validation.
 
 ## Automated checks
 
@@ -173,9 +173,9 @@ above now cover several of those gaps. Broader controlled-system testing remains
 necessary before production use: privilege
 adjustment, device geometry, locked hives/event logs, access-denied directories,
 long names, destination ACLs and FAT/exFAT behavior all need live qualification.
-The initial release did not implement RAM/VSS providers. Current source now
-implements external DumpIt, paired pagefiles, owned VSS and SFTP delivery;
-see the feature guides and [later benchmark conditions](benchmarks/index.md).
+The v0.1.0 tests predate support for RAM and VSS acquisition. Kumade v1.0.0
+supports external DumpIt, paired pagefiles, owned VSS and SFTP delivery.
+See the feature guides and [later benchmark conditions](benchmarks/index.md).
 Run `python scripts/test_s3_hybrid.py --binary target/debug/kumade` for the hybrid end-to-end test. It starts the executable without an S3 mode flag, checks workspace placement and rejection of staging inside an evidence tree, and tests staging footprint, interrupted transfers, a killed collector, restore after removal of the source, and NTFS alternate streams on Windows. It also drops chunk acknowledgements, denies a write and shortens an open source file, then checks the restored partial bytes and digest. The phase suite also recovers synthetic RAM, pagefiles and process tables from a hybrid workspace.
 
 Direct S3 delivery tests exercise multipart part replay, lost acknowledgements at each publication stage, aborted uploads, conflicting objects, invalid checksums, recovery after a lost final response, and verified restore with synthetic evidence. Run `python scripts/test_s3.py --binary target/debug/kumade` (append `.exe` on Windows). Broader platform qualification is still required.

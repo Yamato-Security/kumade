@@ -16,7 +16,7 @@ silently load a catalogue found beside the executable. See the
 
 ## Full command help
 
-Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a different source/release revision.
+Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a different source/release revision.
 
 ??? info "Show full help"
 
@@ -29,7 +29,7 @@ Snapshot from `kumade 0.1.0`. Check your binary's `--help` when using a differen
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 0.1.0
+    Version: 1.0.0
 
     List supported DFIR artifacts
 

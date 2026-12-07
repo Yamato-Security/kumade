@@ -2,8 +2,8 @@
 
 ## Download a release package
 
-The [v0.1.0 release](https://github.com/Yamato-Security/kumade/releases/tag/v0.1.0) provides Windows executables and `SHA256SUMS.txt`.
-For Linux, open a successful [Release packages run](https://github.com/Yamato-Security/kumade/actions/workflows/release.yml) and download `package-linux-x64-musl` or `package-linux-aarch64-musl` from its **Artifacts** section.
+These instructions are for **Kumade v1.0.0 — Initial Release**.
+Look for the matching version on the [GitHub Releases page](https://github.com/Yamato-Security/kumade/releases). For builds awaiting publication, download the artifact for your platform from a successful [Release packages run](https://github.com/Yamato-Security/kumade/actions/workflows/release.yml) and check the version with `kumade --version`.
 
 | Computer | Package name |
 |---|---|
@@ -22,7 +22,7 @@ testing even when a package builds successfully.
 Optional: check the downloaded file against its entry in `SHA256SUMS.txt`:
 
 ```powershell
-Get-FileHash .\kumade-0.1.0-win-x64.exe -Algorithm SHA256
+Get-FileHash .\kumade-1.0.0-win-x64.exe -Algorithm SHA256
 ```
 
 Rename your executable to `kumade.exe` for the examples in this site.
@@ -38,9 +38,9 @@ collection, and for the [SFTP receiver](../commands/receive-sftp.md) and S3
 verification. Live Windows acquisition, raw NTFS artifact access, VSS and VHDX/E01 output require Windows.
 
 ```sh
-sha256sum kumade-0.1.0-linux-x64-musl
-chmod +x kumade-0.1.0-linux-x64-musl
-mv kumade-0.1.0-linux-x64-musl kumade
+sha256sum kumade-1.0.0-linux-x64-musl
+chmod +x kumade-1.0.0-linux-x64-musl
+mv kumade-1.0.0-linux-x64-musl kumade
 ./kumade --version
 ```
 

@@ -131,7 +131,16 @@ pub(crate) fn rule_url(set: RuleSet, release: &str) -> Result<String> {
     Ok(format!("{base}/yara-forge-rules-{}.zip", set.name()))
 }
 fn agent() -> ureq::Agent {
+    #[expect(
+        deprecated,
+        reason = "use the same ring TLS backend as S3 on every release target"
+    )]
+    let crypto = rustls::crypto::ring::default_provider();
+    let tls = ureq::tls::TlsConfig::builder()
+        .unversioned_rustls_crypto_provider(crypto.into())
+        .build();
     ureq::Agent::config_builder()
+        .tls_config(tls)
         .https_only(true)
         .timeout_global(Some(Duration::from_secs(120)))
         .build()
