@@ -3,7 +3,7 @@
 Collect DFIR artifacts.
 
 Use an elevated, native Windows build for live/raw evidence. With no source,
-Kumade discovers fixed volumes and uses its artifact catalog to select evidence.
+Kumade discovers fixed volumes and uses its artifact catalog to select evidence. Add `--include-recovery-partitions` to include Windows recovery partitions (WinRE), or name one explicitly with `--volume`.
 Use `--artifact` to narrow the scope or `-d` to specify an offline source.
 The wizard also offers memory acquisition and partition imaging on supported systems.
 
@@ -58,10 +58,11 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
       -h, --help               Print help
 
     Input:
-      -d, --source <DIR>         Mounted Windows volume directory; repeat for additional volumes
-          --volume <VOLUME>      Select a live volume such as C:; repeat (default: all discovered fixed volumes)
-          --computer <COMPUTER>  Computer name for offline evidence
-          --profile-root <DIR>   Additional local profile root under a selected source
+      -d, --source <DIR>                 Mounted Windows volume directory; repeat for additional volumes
+          --volume <VOLUME>              Select a specific live volume such as C: (repeatable)
+          --include-recovery-partitions  Include Windows recovery partitions (WinRE) in automatic live volume discovery
+          --computer <COMPUTER>          Computer name for offline evidence
+          --profile-root <DIR>           Additional local profile root under a selected source
 
     Artifact Selection:
           --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded

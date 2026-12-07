@@ -10,6 +10,7 @@ Blue means every matched size is unknown, orange means no matches or no sources,
 “No matches” means discovery found no candidates in the locations it searched. Incomplete coverage is marked separately.
 A file or stream may match several artifact families. The overall total counts it once.
 Excluded items show how to enable them. High-entropy binaries appear with `-e` or `--high-entropy` and the process scan with `-p` or `--scan-processes`. Active pagefiles appear under live acquisitions and are paired with RAM using `-m`. The separate live acquisitions list shows RAM, its paired files, live inventory and YARA. `-m` selects the RAM phase for a live collection. Previewing it does not run DumpIt or add hypothetical bytes to the disk totals. `Plan.json` records these choices under `MemoryRequested` and `LiveAcquisition`.
+Live previews list skipped Windows recovery partitions (WinRE) as `Excluded`. Add `--include-recovery-partitions` to preview their artifacts too.
 The discovery issue total is broken down by status. Use `-q` to skip the console breakdown.
 
 The CSV preview writes five UTF-8 tables directly in the output directory:
@@ -66,10 +67,11 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
       -h, --help               Print help
 
     Input:
-      -d, --source <DIR>         Mounted Windows volume directory; repeat for additional volumes
-          --volume <VOLUME>      Select a live volume such as C:; repeat (default: all discovered fixed volumes)
-          --computer <COMPUTER>  Computer name for offline evidence
-          --profile-root <DIR>   Additional local profile root under a selected source
+      -d, --source <DIR>                 Mounted Windows volume directory; repeat for additional volumes
+          --volume <VOLUME>              Select a specific live volume such as C: (repeatable)
+          --include-recovery-partitions  Include Windows recovery partitions (WinRE) in automatic live volume discovery
+          --computer <COMPUTER>          Computer name for offline evidence
+          --profile-root <DIR>           Additional local profile root under a selected source
 
     Artifact Selection:
           --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded
