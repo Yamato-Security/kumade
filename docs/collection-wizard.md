@@ -28,6 +28,7 @@ answers are reprompted. `--quiet` and `--sftp-password-stdin` need `--no-wizard`
 If you pipe answers into the live Windows wizard, remove the old answer to
 `Full partition imaging?`. The wizard now starts with RAM capture. When RAM
 capture is unavailable, the first input goes to the live system inventory question.
+On supported Windows hosts, provide separate answers for creating a new snapshot and reading existing snapshots.
 
 ## Defaults
 
@@ -80,7 +81,8 @@ illustrate a live Windows collection:
 Collection wizard:
 RAM capture (4.0 GiB) cannot be enabled because DumpIt.exe was not found.
 Live system inventory? (Y/n):
-VSS snapshot? (y/N):
+Create a new VSS snapshot for a stable copy of current files? (y/N):
+Also collect earlier file versions from all existing VSS snapshots? (y/N):
 NTFS and file system artifacts (28.0 GiB; 12 files/streams)? (Y/n):
 Windows event logs (2.0 GiB; 180 files/streams)? (Y/n):
 Registry hives (310.0 MiB; 24 files/streams)? (Y/n):
@@ -113,10 +115,12 @@ If discovery is incomplete, the wizard offers the category so acquisition can re
 and report any remaining gaps. Press Enter to accept the default shown in capitals,
 or enter `q` to cancel.
 
-A VSS snapshot is not a second evidence transfer. Its displayed byte count is
-the evidence currently selected; additional snapshot growth depends on source
-writes and collection duration and is unknown. VSS is crash-consistent and does
-not coordinate application writers.
+Each VSS question controls a different source of evidence. Both default to **No**.
+
+- **Create a new snapshot** reads current disk artifacts as they were at one point in time. Kumade creates the temporary snapshot after confirmation and releases it after collection. The snapshot is crash-consistent and does not coordinate application writers.
+- **Collect earlier file versions** copies matching artifacts from snapshots that already existed. The wizard defaults to all existing snapshots when you answer Yes. To narrow the scope, start with `--vss-snapshots newest`, a count per volume, or a snapshot GUID. Kumade includes the selected historical files in the transfer estimate and saves them separately, even when their contents are identical.
+
+For both a stable current copy and a history of earlier versions, answer **Yes** to both questions.
 
 ## Size estimation
 

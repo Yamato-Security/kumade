@@ -53,6 +53,7 @@ fn choices() -> Choices {
         yara_unavailable: None,
         live_info: true,
         vss: false,
+        vss_snapshots: None,
         entropy: false,
         yara: false,
         yara_ruleset: kumade::yara_scan::RuleSet::Core,
@@ -135,13 +136,11 @@ fn zero_length_file_stays_in_scope_for_metadata_and_named_streams() {
     )
     .unwrap();
     let preflight = discovery::build_plan(old_plan.sources, &rules, &[], false).unwrap();
-    let sizes = Sizes::discover(&preflight);
     let mut output = Vec::new();
     let selected = wizard::run(
         &mut Prompt::new(Cursor::new("\n".repeat(20)), &mut output),
-        &preflight,
+        |_| Ok(preflight.clone()),
         &rules,
-        &sizes,
         choices(),
         false,
         false,
@@ -211,7 +210,6 @@ fn incomplete_discovery_survives_wizard_selection_and_reports_partial() {
 #[test]
 fn final_estimate_includes_selected_live_ram_and_marks_unknown_ram_size() {
     let (_temp, plan, rules) = fixture();
-    let sizes = Sizes::discover(&plan);
     for (bytes, expected) in [
         (
             Some(4 << 30),
@@ -229,9 +227,8 @@ fn final_estimate_includes_selected_live_ram_and_marks_unknown_ram_size() {
         let mut output = Vec::new();
         let selected = wizard::run(
             &mut Prompt::new(Cursor::new("\n".repeat(20)), &mut output),
-            &plan,
+            |_| Ok(plan.clone()),
             &rules,
-            &sizes,
             c,
             true,
             true,
@@ -244,9 +241,8 @@ fn final_estimate_includes_selected_live_ram_and_marks_unknown_ram_size() {
 #[test]
 fn accepting_defaults_keeps_heavy_work_off() {
     let (_t, p, r) = fixture();
-    let sizes = Sizes::discover(&p);
     let mut io = Prompt::new(Cursor::new(b"\n\n\n\n\n"), Vec::new());
-    let c = wizard::run(&mut io, &p, &r, &sizes, choices(), false, false).unwrap();
+    let c = wizard::run(&mut io, |_| Ok(p.clone()), &r, choices(), false, false).unwrap();
     assert_eq!(c.artifacts, vec!["windows.prefetch"]);
     assert!(!c.vss && !c.entropy && !c.yara && !c.live_info);
     assert_eq!(c.output, Output::Directory);
@@ -254,9 +250,8 @@ fn accepting_defaults_keeps_heavy_work_off() {
 #[test]
 fn selecting_nothing_never_means_collect_everything() {
     let (_t, p, r) = fixture();
-    let sizes = Sizes::discover(&p);
     let mut io = Prompt::new(Cursor::new(b"n\nn\nn\n\n"), Vec::new());
-    assert!(wizard::run(&mut io, &p, &r, &sizes, choices(), false, false).is_err());
+    assert!(wizard::run(&mut io, |_| Ok(p.clone()), &r, choices(), false, false).is_err());
     let p = wizard::build_plan(p.sources, &r, &[], false).unwrap();
     assert!(p.files.is_empty());
     assert!(p.coverage.iter().all(|r| r.status == "Excluded"));
@@ -264,11 +259,10 @@ fn selecting_nothing_never_means_collect_everything() {
 #[test]
 fn explicit_artifact_scope_is_not_expanded_to_other_category_members() {
     let (_t, p, r) = fixture();
-    let sizes = Sizes::discover(&p);
     let mut c = choices();
     c.restrict_artifacts = true;
     let mut io = Prompt::new(Cursor::new(b"\n\n\n\n"), Vec::new());
-    let c = wizard::run(&mut io, &p, &r, &sizes, c, false, false).unwrap();
+    let c = wizard::run(&mut io, |_| Ok(p.clone()), &r, c, false, false).unwrap();
     assert_eq!(c.artifacts, vec!["windows.prefetch"]);
 }
 fn cli(t: &Path, args: &[&str], answers: &str) -> std::process::Output {
@@ -508,9 +502,8 @@ fn custom_category_cannot_accidentally_enable_paging_by_default() {
     let (_t, mut p, _r) = fixture();
     let r=Rules::load("SchemaVersion: 1\nArtifacts:\n - {Id: windows.prefetch, Name: Prefetch, Category: Memory, Patterns: ['Windows/Prefetch/*']}\n - {Id: windows.paging, Name: Paging, Category: Memory, Patterns: ['swapfile.sys']}\n").unwrap();
     p = discovery::build_plan(p.sources, &r, &[], false).unwrap();
-    let sizes = Sizes::discover(&p);
     let mut io = Prompt::new(Cursor::new(b"\n\n\n\n\n"), Vec::new());
-    let c = wizard::run(&mut io, &p, &r, &sizes, choices(), false, false).unwrap();
+    let c = wizard::run(&mut io, |_| Ok(p.clone()), &r, choices(), false, false).unwrap();
     assert_eq!(c.artifacts, vec!["windows.prefetch"]);
 }
 
@@ -538,15 +531,13 @@ fn cli_wizard_sizes_the_paging_family_added_to_an_explicit_scope() {
 #[test]
 fn live_collection_starts_with_opt_in_ram_and_its_size() {
     let (_t, p, r) = fixture();
-    let sizes = Sizes::discover(&p);
     let mut c = choices();
     c.memory_bytes = Some(4 * 1024 * 1024 * 1024);
     let mut output = Vec::new();
     let c = wizard::run(
         &mut Prompt::new(Cursor::new("\n".repeat(30)), &mut output),
-        &p,
+        |_| Ok(p.clone()),
         &r,
-        &sizes,
         c,
         true,
         true,
@@ -558,6 +549,63 @@ fn live_collection_starts_with_opt_in_ram_and_its_size() {
             .unwrap()
             .starts_with("\nCollection wizard:\nRAM capture (4.0 GiB)? (y/N): ")
     );
+}
+
+#[test]
+fn new_and_historical_snapshots_are_independent_and_history_is_selected_before_sizing() {
+    use kumade::vss_history::Selection;
+    let (t, p, r) = fixture();
+    let old_root = t.path().join("historical-volume");
+    fs::create_dir_all(old_root.join("Windows/Prefetch")).unwrap();
+    fs::write(old_root.join("Windows/Prefetch/ONE.pf"), b"older").unwrap();
+    let old_source = discovery::directory_source(&old_root, "C-VSS-test", "HOST").unwrap();
+    for (new, history, initial, expected) in [
+        ("", "", None, None),
+        ("y", "", None, None),
+        ("n", "y", None, Some(Selection::All)),
+        ("y", "y", None, Some(Selection::All)),
+        (
+            "y",
+            "",
+            Some(Selection::Newest(2)),
+            Some(Selection::Newest(2)),
+        ),
+        ("n", "n", Some(Selection::Newest(2)), None),
+    ] {
+        let mut c = choices();
+        c.vss_snapshots = initial;
+        c.output_explicit = true;
+        let answers = format!("n\nn\n{new}\n{history}\n{}", "\n".repeat(25));
+        let mut output = Vec::new();
+        let selected = wizard::run(
+            &mut Prompt::new(Cursor::new(answers), &mut output),
+            |choices| {
+                assert_eq!(choices.vss_snapshots, expected);
+                let mut sources = p.sources.clone();
+                if choices.vss_snapshots.is_some() {
+                    sources.push(old_source.clone());
+                }
+                discovery::build_plan(sources, &r, &[], false)
+            },
+            &r,
+            c,
+            true,
+            true,
+        )
+        .unwrap();
+        assert_eq!(selected.vss, new == "y");
+        assert_eq!(selected.vss_snapshots, expected);
+        let output = String::from_utf8(output).unwrap();
+        let estimate = if expected.is_some() {
+            "13 B (2 files/streams)"
+        } else {
+            "8 B (1 files/streams)"
+        };
+        assert!(
+            output.contains(&format!("Estimated transfer: {estimate}")),
+            "{output}"
+        );
+    }
 }
 
 fn ordered_fixture() -> (tempfile::TempDir, Plan, Rules) {
@@ -597,7 +645,6 @@ fn position(text: &str, needle: &str) -> usize {
 #[test]
 fn questions_follow_acquisition_order_and_skip_unavailable_or_empty_items() {
     let (_t, p, r) = ordered_fixture();
-    let sizes = Sizes::discover(&p);
     let mut c = choices();
     c.artifacts = r.catalog.artifacts.iter().map(|a| a.id.clone()).collect();
     c.output_explicit = true;
@@ -607,9 +654,8 @@ fn questions_follow_acquisition_order_and_skip_unavailable_or_empty_items() {
     let mut output = Vec::new();
     let c = wizard::run(
         &mut Prompt::new(Cursor::new("\n".repeat(30)), &mut output),
-        &p,
+        |_| Ok(p.clone()),
         &r,
-        &sizes,
         c,
         true,
         true,
@@ -621,7 +667,8 @@ fn questions_follow_acquisition_order_and_skip_unavailable_or_empty_items() {
     let order = [
         "RAM capture (4.0 GiB) cannot be enabled because DumpIt.exe was not found.",
         "Live system inventory? (Y/n): ",
-        "VSS snapshot? (y/N): ",
+        "Create a new VSS snapshot for a stable copy of current files? (y/N): ",
+        "Also collect earlier file versions from all existing VSS snapshots? (y/N): ",
         "NTFS and file system artifacts (3 B; 1 files/streams)? (Y/n): ",
         "Windows event logs (6 B; 1 files/streams)? (Y/n): ",
         "Process-memory YARA scan? (y/N): ",
@@ -643,7 +690,6 @@ fn questions_follow_acquisition_order_and_skip_unavailable_or_empty_items() {
 #[test]
 fn unavailable_vss_and_yara_are_reported_without_consuming_answers() {
     let (_t, p, r) = fixture();
-    let sizes = Sizes::discover(&p);
     let mut c = choices();
     c.output_explicit = true;
     c.vss_unavailable = Some("Kumade is not running as Administrator".into());
@@ -652,9 +698,8 @@ fn unavailable_vss_and_yara_are_reported_without_consuming_answers() {
     // RAM, inventory, Core, paging, entropy, workers, start.
     let c = wizard::run(
         &mut Prompt::new(Cursor::new("n\nn\n\n\n\n\n\n"), &mut output),
-        &p,
+        |_| Ok(p.clone()),
         &r,
-        &sizes,
         c,
         true,
         true,
@@ -662,7 +707,7 @@ fn unavailable_vss_and_yara_are_reported_without_consuming_answers() {
     .unwrap();
     let text = String::from_utf8(output).unwrap();
     assert!(text.contains(
-        "VSS snapshot cannot be enabled because Kumade is not running as Administrator."
+        "VSS snapshot options are unavailable because Kumade is not running as Administrator."
     ));
     assert!(text.contains("Process-memory YARA scan cannot be enabled because this Kumade build does not match the Windows architecture."));
     assert!(!c.vss && !c.yara && !c.memory && !c.live_info);
@@ -672,16 +717,14 @@ fn unavailable_vss_and_yara_are_reported_without_consuming_answers() {
 #[test]
 fn colored_prompts_use_kumade_colors() {
     let (_t, p, r) = ordered_fixture();
-    let sizes = Sizes::discover(&p);
     let mut c = choices();
     c.output_explicit = true;
     c.memory_unavailable = Some("DumpIt.exe was not found".into());
     let mut output = Vec::new();
     wizard::run(
         &mut Prompt::new(Cursor::new("\n".repeat(30)), &mut output).colored(true),
-        &p,
+        |_| Ok(p.clone()),
         &r,
-        &sizes,
         c,
         true,
         true,
@@ -702,7 +745,10 @@ fn colored_prompts_use_kumade_colors() {
     );
     for (question, choices) in [
         ("Live system inventory?", "(Y/n):"),
-        ("VSS snapshot?", "(y/N):"),
+        (
+            "Create a new VSS snapshot for a stable copy of current files?",
+            "(y/N):",
+        ),
         ("Start collection?", "(Y/n):"),
     ] {
         assert!(

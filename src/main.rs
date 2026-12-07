@@ -509,6 +509,25 @@ impl CollectionArgs {
     }
 }
 
+fn historical_sources(
+    sources: &[Source],
+    selection: Option<&kumade::vss_history::Selection>,
+    quiet: bool,
+) -> Result<SourceDiscovery> {
+    let Some(selection) = selection else {
+        return Ok(SourceDiscovery::default());
+    };
+    let history = kumade::vss_history::prepare(sources, selection)?;
+    if !quiet {
+        ui::field("Existing VSS snapshots", history.sources.len());
+        ui::field(
+            "Historical evidence",
+            "Kept separately; identical versions are not omitted",
+        );
+    }
+    Ok(history)
+}
+
 fn sources(options: &CollectionArgs, destination: &Path) -> Result<SourceDiscovery> {
     if options.sources.is_empty() {
         ensure!(
@@ -804,22 +823,7 @@ fn run() -> Result<u8> {
     let destination = paths::resolve_future(&destination)?;
     let mut discovered = sources(&options, &destination)?;
     kumade::vss::select_sources(&mut discovered, &options.volumes)?;
-    // Fix the historical selection before creating any new snapshot set. Existing
-    // snapshots are read-only sources; no cleanup session ever takes their IDs.
-    let mut history = if let Some(selection) = &options.vss_snapshots {
-        let result = kumade::vss_history::prepare(&discovered.sources, selection)?;
-        if !options.quiet {
-            ui::field("Existing VSS snapshots", result.sources.len());
-            ui::field(
-                "Historical evidence",
-                "Kept separately; identical versions are not omitted",
-            );
-        }
-        result
-    } else {
-        SourceDiscovery::default()
-    };
-    discovered.issues.append(&mut history.issues);
+    let mut history = SourceDiscovery::default();
     ensure!(
         !options.scan_processes || cfg!(windows),
         "Process-memory YARA scanning requires Windows"
@@ -883,28 +887,6 @@ fn run() -> Result<u8> {
     options.memory_options.no_memory_swapfile |= options.no_swapfile;
     let mut selected = defaults.clone();
     if interactive {
-        if !options.quiet {
-            ui::status("Estimating transfer sizes from file and NTFS metadata…");
-        }
-        // An open scope is sized over the whole catalog so every group has an
-        // estimate; an explicit scope is sized after optional family flags have been applied.
-        let preflight_ids: &[String] = if options.artifacts.is_empty() {
-            &[]
-        } else {
-            &defaults
-        };
-        let preflight = discovery::build_plan(
-            discovered
-                .sources
-                .iter()
-                .chain(&history.sources)
-                .cloned()
-                .collect(),
-            &rules,
-            preflight_ids,
-            options.memory,
-        )?;
-        let sizes = kumade::wizard::Sizes::discover(&preflight);
         let live_windows = cfg!(windows) && options.sources.is_empty();
         let choices = kumade::wizard::Choices {
             memory: options.memory,
@@ -914,6 +896,7 @@ fn run() -> Result<u8> {
             excluded_artifacts: excluded_artifacts.clone(),
             live_info: !options.no_live_info,
             vss: options.create_vss_snapshot,
+            vss_snapshots: options.vss_snapshots.clone(),
             entropy: options.entropy.high_entropy,
             yara: options.scan_processes,
             local_yara: options.yara_rules.is_some(),
@@ -951,9 +934,33 @@ fn run() -> Result<u8> {
         let choices = kumade::wizard::run(
             &mut kumade::wizard::Prompt::new(std::io::stdin().lock(), std::io::stdout().lock())
                 .colored(kumade::ui::colors_enabled()),
-            &preflight,
+            |choices| {
+                // Include historical files in the size estimate and fix their snapshot IDs
+                // before acquisition can create a new snapshot.
+                history = historical_sources(
+                    &discovered.sources,
+                    choices.vss_snapshots.as_ref(),
+                    options.quiet,
+                )?;
+                ui::status("Estimating transfer sizes from file and NTFS metadata…");
+                let ids = if choices.restrict_artifacts {
+                    choices.artifacts.as_slice()
+                } else {
+                    &[]
+                };
+                discovery::build_plan(
+                    discovered
+                        .sources
+                        .iter()
+                        .chain(&history.sources)
+                        .cloned()
+                        .collect(),
+                    &rules,
+                    ids,
+                    choices.memory,
+                )
+            },
             &rules,
-            &sizes,
             choices,
             cfg!(windows),
             live,
@@ -967,6 +974,7 @@ fn run() -> Result<u8> {
         selected = choices.artifacts;
         options.no_live_info = !choices.live_info;
         options.create_vss_snapshot = choices.vss;
+        options.vss_snapshots = choices.vss_snapshots;
         options.entropy.high_entropy = choices.entropy;
         options.scan_processes = choices.yara;
         options.yara_ruleset = Some(choices.yara_ruleset);
@@ -990,7 +998,14 @@ fn run() -> Result<u8> {
                 }
             }
         }
+    } else {
+        history = historical_sources(
+            &discovered.sources,
+            options.vss_snapshots.as_ref(),
+            options.quiet,
+        )?;
     }
+    discovered.issues.append(&mut history.issues);
     ensure!(
         plan_only
             || !selected.is_empty()

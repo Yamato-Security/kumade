@@ -54,6 +54,7 @@ pub struct Choices {
     pub yara_unavailable: Option<String>,
     pub live_info: bool,
     pub vss: bool,
+    pub vss_snapshots: Option<crate::vss_history::Selection>,
     pub entropy: bool,
     pub yara: bool,
     pub yara_ruleset: crate::yara_scan::RuleSet,
@@ -387,9 +388,8 @@ const HOT_DISK_GROUPS: usize = 5;
 
 pub fn run<R: BufRead, W: Write>(
     prompt: &mut Prompt<R, W>,
-    plan: &Plan,
+    preflight: impl FnOnce(&Choices) -> Result<Plan>,
     rules: &Rules,
-    sizes: &Sizes,
     mut choices: Choices,
     windows: bool,
     live: bool,
@@ -405,16 +405,48 @@ pub fn run<R: BufRead, W: Write>(
         let unavailable = choices.memory_unavailable.clone();
         choices.memory = prompt.feature(&label, unavailable.as_deref(), choices.memory)?;
         choices.live_info = prompt.yes("Live system inventory", choices.live_info)?;
-        let unavailable = choices.vss_unavailable.clone();
-        choices.vss = prompt.feature("VSS snapshot", unavailable.as_deref(), choices.vss)?;
+        if let Some(reason) = &choices.vss_unavailable {
+            prompt.error(&format!(
+                "VSS snapshot options are unavailable because {reason}."
+            ))?;
+            choices.vss = false;
+            choices.vss_snapshots = None;
+        } else {
+            use crate::vss_history::Selection;
+            choices.vss = prompt.yes(
+                "Create a new VSS snapshot for a stable copy of current files",
+                choices.vss,
+            )?;
+            let enabled = choices.vss_snapshots.is_some();
+            let selection = choices.vss_snapshots.take().unwrap_or(Selection::All);
+            let scope = match &selection {
+                Selection::All => "all existing VSS snapshots".to_owned(),
+                Selection::Newest(1) => {
+                    "the newest existing VSS snapshot on each volume".to_owned()
+                }
+                Selection::Newest(n) => {
+                    format!("the newest {n} existing VSS snapshots on each volume")
+                }
+                Selection::Id(id) => format!("existing VSS snapshot {id}"),
+            };
+            if prompt.yes(
+                &format!("Also collect earlier file versions from {scope}"),
+                enabled,
+            )? {
+                choices.vss_snapshots = Some(selection);
+            }
+        }
     } else {
         // Offline sources have no live inventory, snapshots or processes. An explicit
         // --memory request stays as given; acquisition records it as unavailable.
         choices.live_info = false;
         choices.vss = false;
+        choices.vss_snapshots = None;
         choices.yara = false;
     }
 
+    let plan = preflight(&choices)?;
+    let sizes = Sizes::discover(&plan);
     let categories = ordered_categories(&choices, rules);
     let selected: HashSet<_> = choices.artifacts.iter().cloned().collect();
     let incomplete_sources: HashSet<_> = plan
@@ -431,7 +463,7 @@ pub fn run<R: BufRead, W: Write>(
             yara_asked = true;
         }
         let set = ids.iter().cloned().collect();
-        let estimate = sizes.selected(plan, &set)?;
+        let estimate = sizes.selected(&plan, &set)?;
         let mut label = format!(
             "{} ({}; {} files/streams)",
             display_category(&category),
@@ -472,7 +504,7 @@ pub fn run<R: BufRead, W: Write>(
         };
     }
     choices.threads = prompt.number("Acquisition workers", choices.threads, 128)?;
-    let disk = sizes.selected(plan, &choices.artifacts.iter().cloned().collect())?;
+    let disk = sizes.selected(&plan, &choices.artifacts.iter().cloned().collect())?;
     if live_windows && choices.memory {
         let mut total = disk;
         total.add_file(choices.memory_bytes)?;

@@ -334,7 +334,6 @@ fn wizard_can_choose_hibernation_without_the_broad_paging_group() {
     let rules = Rules::load("SchemaVersion: 1\nArtifacts:\n - {Id: windows.hibernation, Name: Hibernation, Category: Memory, Patterns: ['hiberfil.sys']}\n - {Id: windows.paging, Name: Paging, Category: Memory, Patterns: ['pagefile.sys', 'hiberfil.sys']}\n").unwrap();
     let source = discovery::directory_source(&root, "C", "HIBERNATION-TEST").unwrap();
     let plan = discovery::build_plan(vec![source], &rules, &[], false).unwrap();
-    let sizes = Sizes::discover(&plan);
     let choices = Choices {
         memory: false,
         memory_bytes: None,
@@ -347,6 +346,7 @@ fn wizard_can_choose_hibernation_without_the_broad_paging_group() {
         yara_unavailable: None,
         live_info: false,
         vss: false,
+        vss_snapshots: None,
         entropy: false,
         yara: false,
         yara_ruleset: kumade::yara_scan::RuleSet::Core,
@@ -356,7 +356,8 @@ fn wizard_can_choose_hibernation_without_the_broad_paging_group() {
     };
     // Hibernation yes, broad paging no, entropy no, workers default, start yes.
     let mut io = Prompt::new(Cursor::new(b"y\nn\nn\n\n\n"), Vec::new());
-    let selected = wizard::run(&mut io, &plan, &rules, &sizes, choices, false, false).unwrap();
+    let selected =
+        wizard::run(&mut io, |_| Ok(plan.clone()), &rules, choices, false, false).unwrap();
     assert_eq!(selected.artifacts, ["windows.hibernation"]);
     drop(temp);
 }
