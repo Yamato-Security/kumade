@@ -619,7 +619,7 @@ fn questions_follow_acquisition_order_and_skip_unavailable_or_empty_items() {
     assert!(text.starts_with("\nCollection wizard:\n"), "{text}");
     assert!(!text.contains("Sizes are estimated"), "{text}");
     let order = [
-        "Error: RAM capture (4.0 GiB) cannot be enabled because DumpIt.exe was not found.",
+        "RAM capture (4.0 GiB) cannot be enabled because DumpIt.exe was not found.",
         "Live system inventory? (Y/n): ",
         "VSS snapshot? (y/N): ",
         "NTFS and file system artifacts (3 B; 1 files/streams)? (Y/n): ",
@@ -662,9 +662,9 @@ fn unavailable_vss_and_yara_are_reported_without_consuming_answers() {
     .unwrap();
     let text = String::from_utf8(output).unwrap();
     assert!(text.contains(
-        "Error: VSS snapshot cannot be enabled because Kumade is not running as Administrator."
+        "VSS snapshot cannot be enabled because Kumade is not running as Administrator."
     ));
-    assert!(text.contains("Error: Process-memory YARA scan cannot be enabled because this Kumade build does not match the Windows architecture."));
+    assert!(text.contains("Process-memory YARA scan cannot be enabled because this Kumade build does not match the Windows architecture."));
     assert!(!c.vss && !c.yara && !c.memory && !c.live_info);
     assert_eq!(c.artifacts, vec!["windows.prefetch"]);
 }
@@ -693,7 +693,7 @@ fn colored_prompts_use_kumade_colors() {
         "{text:?}"
     );
     assert!(
-        text.contains("\x1b[38;2;255;0;0mError: RAM capture cannot be enabled"),
+        text.contains("\x1b[38;2;255;0;0mRAM capture cannot be enabled"),
         "{text:?}"
     );
     assert!(

@@ -282,9 +282,7 @@ impl<R: BufRead, W: Write> Prompt<R, W> {
     fn feature(&mut self, label: &str, unavailable: Option<&str>, default: bool) -> Result<bool> {
         match unavailable {
             Some(reason) => {
-                self.error(&format!(
-                    "Error: {label} cannot be enabled because {reason}."
-                ))?;
+                self.error(&format!("{label} cannot be enabled because {reason}."))?;
                 Ok(false)
             }
             None => self.yes(label, default),

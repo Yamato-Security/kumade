@@ -78,7 +78,7 @@ illustrate a live Windows collection:
 
 ```text
 Collection wizard:
-Error: RAM capture (4.0 GiB) cannot be enabled because DumpIt.exe was not found.
+RAM capture (4.0 GiB) cannot be enabled because DumpIt.exe was not found.
 Live system inventory? (Y/n):
 VSS snapshot? (y/N):
 NTFS and file system artifacts (28.0 GiB; 12 files/streams)? (Y/n):
