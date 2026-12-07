@@ -1,7 +1,7 @@
 # Your first collection
 
 Use an evidence destination with enough free space. The examples use `E:`;
-replace it with your actual destination. Prefer an external disk to reduce
+replace it with your actual destination. Use an external disk to reduce
 writes to the computer you are investigating.
 
 ## 1. Check the host and catalogue
@@ -21,11 +21,11 @@ protected file or memory page will be readable.
 ```
 
 Review the artifact categories and estimated transfer sizes. Defaults collect
-the supported catalogue families and live inventory; paging, new RAM, VSS,
-entropy discovery and YARA are separate choices. `-w` (`--no-wizard`) skips the
+the supported catalogue families and live inventory; paging, RAM capture, VSS,
+entropy discovery and YARA are optional choices. `-w` (`--no-wizard`) skips the
 wizard and applies any options you specify to those defaults.
 
-To automate the same feature defaults:
+Run the following command to skip the wizard ard and use the defaults:
 
 ```powershell
 .\kumade.exe collect -w -o E:\Evidence
@@ -50,7 +50,7 @@ Open `Summary.json` and `Coverage.csv`, then inspect `DiscoveryIssues.csv` and
 `Errors.csv`. Exit code `3` means a partial result. A stored file may be verified
 while its source changed during the read.
 
-## 4. Verify the retained collection
+## 4. Optional: Verify the collection
 
 ```powershell
 .\kumade.exe verify E:\Evidence\HOST01_2026-11-25_09-00-00

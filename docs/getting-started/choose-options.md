@@ -31,8 +31,7 @@ and container readback. Remote delivery adds network transfer and independent re
 features can cost more than adding their isolated timings.
 
 The [benchmarks](../benchmarks/index.md) include both individual options and
-combined runs. They are measurements on a specific VM, not completion-time
-promises for other systems.
+combined runs.
 
 ## Modes that cannot be combined
 

@@ -10,7 +10,7 @@ hide:
 ![Kumade — Windows triage collector](assets/kumade-golden-waves.png){ .km-hero-art width="1254" height="1254" }
 
 <p class="tagline"><strong>Windows evidence collection by Yamato Security.</strong><br>
-Collect forensic artifacts, preserve live-response context, and deliver evidence
+Collect Windows forensic artifacts, preserve live-response context, and deliver evidence
 for investigation with Hayabusa, Takajo and Juntei.</p>
 
 <div class="km-cta" markdown>
@@ -93,9 +93,4 @@ From an elevated Windows PowerShell terminal, with an evidence destination on `E
 
 The second command opens the collection wizard. For unattended collection with
 feature defaults, use `collect --no-wizard -o E:\Evidence`. RAM, VSS, entropy and
-YARA are opt-in. See the [first-collection guide](getting-started/first-collection.md).
-
-Kumade is in active development under **RPL-1.5**. This documentation tracks
-`main`; check your binary's help and release notes when a feature is missing.
-Hash verification establishes stored-byte integrity, not complete coverage,
-an atomic snapshot or the structural validity of every artifact.
+YARA scans are opt-in. See the [first-collection guide](getting-started/first-collection.md) for more information.

@@ -17,21 +17,9 @@
 | Partition imaging | Logical partition to `.dd` on a separate physical disk | Not a physical whole-disk image or an atomic live acquisition |
 
 Use `kumade check-support` with the binary and architecture you intend to run.
-A successful cross-build is not qualification of every Windows version.
 The [validation history](../testing.md) and [benchmarks](../benchmarks/index.md)
 state the actual tested environments.
 
-## Integrity, consistency and completeness are different
-
-**Integrity** asks whether the retained bytes match the recorded hashes.
-**Consistency** asks whether the related evidence represents a coherent point
-in time. **Completeness** asks whether the requested, applicable evidence was
-actually obtained. A verified partial collection remains partial.
-
-Live reads, inventory queries, memory acquisition and output writes can change
-the endpoint. VSS is crash-consistent, not application-coordinated. Preserve
-source evidence where possible and review the [acquisition order](../acquisition-order.md)
-and [verification reports](../output/verification.md).
 
 ## Current development limits
 
