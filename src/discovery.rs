@@ -318,8 +318,11 @@ pub fn build_plan(
             if indexes.is_empty() {
                 continue;
             }
-            let meta = match entry.metadata() {
-                Ok(m) => Some(fingerprint(&m)),
+            let (meta, app_exec_link) = match entry.metadata() {
+                Ok(m) => (
+                    Some(fingerprint(&m)),
+                    crate::platform::is_app_exec_link(entry.path(), &m),
+                ),
                 Err(e) => {
                     plan.issues.push(Issue {
                         source_id: source.id.clone(),
@@ -327,7 +330,7 @@ pub fn build_plan(
                         status: "Failed".into(),
                         reason: format!("Cannot stat discovered file: {e}"),
                     });
-                    None
+                    (None, false)
                 }
             };
             let key = (source.id.clone(), relative.to_owned(), None);
@@ -348,6 +351,7 @@ pub fn build_plan(
                     stream: None,
                     artifacts: ids,
                     before: meta,
+                    app_exec_link,
                     expected_sha256: None,
                 },
             );
@@ -388,6 +392,7 @@ pub fn build_plan(
                             stream,
                             artifacts: vec![d.id.clone()],
                             before: None,
+                            app_exec_link: false,
                             expected_sha256: None,
                         },
                     );

@@ -1148,6 +1148,7 @@ pub fn augment_with_copies(
             stream: None,
             artifacts: vec![ARTIFACT.into()],
             before: row.fingerprint.clone(),
+            app_exec_link: false,
             expected_sha256: Some(analysis.sha256.clone()),
         });
         row.observation_id = Some(id);

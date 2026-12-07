@@ -81,6 +81,9 @@ pub struct PlannedFile {
     pub stream: Option<String>,
     pub artifacts: Vec<String>,
     pub before: Option<Fingerprint>,
+    /// The unnamed object is a Windows app execution alias, saved as inert reparse data.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub app_exec_link: bool,
     /// Hash of content analyzed by an opt-in discovery filter; acquisition must agree.
     #[serde(
         default,
@@ -88,6 +91,17 @@ pub struct PlannedFile {
         rename = "ExpectedSHA256"
     )]
     pub expected_sha256: Option<String>,
+}
+
+impl PlannedFile {
+    pub(crate) fn alias_output(&self) -> Option<PathBuf> {
+        (self.app_exec_link && self.stream.is_none()).then(|| {
+            PathBuf::from("ReparsePoints").join(format!(
+                "{}.appexeclink.bin",
+                crate::paths::encode_component(&self.id)
+            ))
+        })
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

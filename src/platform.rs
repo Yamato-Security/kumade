@@ -267,6 +267,18 @@ pub fn is_reparse_directory(path: &Path) -> bool {
 
 /// Check the object actually opened, rather than trusting its earlier pathname.
 pub fn validate_open_file(file: &File, root: &Path) -> Result<()> {
+    validate_open_path(file, root)?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if file.metadata()?.file_attributes() & 0x400 != 0 {
+            bail!("Reparse-point payload is not acquired through native reads");
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_open_path(file: &File, root: &Path) -> Result<()> {
     if !file.metadata()?.is_file() {
         bail!("Source is not a regular file");
     }
@@ -344,12 +356,23 @@ pub fn validate_open_file(file: &File, root: &Path) -> Result<()> {
         {
             bail!("Opened source escaped its planned root");
         }
-        use std::os::windows::fs::MetadataExt;
-        if file.metadata()?.file_attributes() & 0x400 != 0 {
-            bail!("Reparse-point payload is not acquired through native reads");
-        }
     }
     Ok(())
+}
+
+pub(crate) fn is_app_exec_link(path: &Path, metadata: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+        metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+            && open_source(path).is_ok_and(|file| crate::app_exec_link::has_tag(&file))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (path, metadata);
+        false
+    }
 }
 
 /// Default live discovery skips recovery partitions and secondary output volumes.

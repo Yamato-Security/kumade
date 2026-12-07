@@ -1165,6 +1165,9 @@ pub fn validate_object_name(name: &str) -> Result<()> {
     Ok(())
 }
 pub(crate) fn relative_payload(item: &PlannedFile) -> Result<String> {
+    if let Some(path) = item.alias_output() {
+        return paths::relative_text(&path);
+    }
     if item.stream.is_some() {
         // Keep unnamed files and named streams in disjoint namespaces.
         let p =

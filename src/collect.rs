@@ -440,7 +440,17 @@ fn acquire_one_inner(
         return crate::sftp::acquire(record, source, item, raw_cache, target);
     }
     let outcome = (|| -> Result<()> {
-        let relative = if destination.phased_s3 {
+        let relative = if let Some(sidecar) = item.alias_output() {
+            if native_ntfs {
+                let original = metadata::output_relative(&source.id, &item.relative_path, None)?;
+                fs::create_dir_all(
+                    root.join(original)
+                        .parent()
+                        .context("Missing alias parent")?,
+                )?;
+            }
+            sidecar
+        } else if destination.phased_s3 {
             PathBuf::from(crate::sftp::relative_payload(item)?)
         } else if native_ntfs {
             metadata::output_relative(&source.id, &item.relative_path, item.stream.as_deref())?
@@ -650,6 +660,35 @@ pub(crate) fn copy_source<W: Write>(
     writer: &mut W,
     mut attributes: impl FnMut(u32, &mut W) -> Result<()>,
 ) -> Result<(Fingerprint, Fingerprint)> {
+    #[cfg(windows)]
+    if item.app_exec_link && item.stream.is_none() {
+        let input = platform::open_source(&item.source_path)?;
+        platform::validate_open_path(&input, &source.root)?;
+        let before = source_fingerprint(&input, capture_identity)?;
+        ensure!(
+            before.size == 0,
+            "App execution alias also contains file data; metadata alone is incomplete"
+        );
+        let data = crate::app_exec_link::read(&input)?;
+        let after = source_fingerprint(&input, capture_identity)?;
+        ensure!(
+            after.size == 0,
+            "Alias file data changed during acquisition"
+        );
+        writer.write_all(&data)?;
+        record.method = if source.snapshot.is_some() {
+            "VssAppExecLink"
+        } else {
+            "AppExecLink"
+        }
+        .into();
+        return Ok((before, after));
+    }
+    #[cfg(not(windows))]
+    ensure!(
+        !item.app_exec_link,
+        "Reading Windows app execution aliases requires Windows"
+    );
     let native_path = if let Some(stream) = &item.stream {
         PathBuf::from(format!("{}:{stream}", item.source_path.display()))
     } else {

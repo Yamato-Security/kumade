@@ -223,6 +223,7 @@ fn input(computer: &str, kind: Kind, path: &Path) -> Result<Option<Input>> {
             identity: Some(stat.identity),
             ..Default::default()
         }),
+        app_exec_link: false,
         expected_sha256: None,
     };
     Ok(Some(Input { source, file }))
@@ -562,6 +563,7 @@ mod tests {
                 size: 100,
                 ..Default::default()
             }),
+            app_exec_link: false,
             expected_sha256: None,
         };
         let mut plan = Plan {
@@ -624,6 +626,7 @@ mod tests {
                     size: 18,
                     ..Default::default()
                 }),
+                app_exec_link: false,
                 expected_sha256: None,
             },
         };

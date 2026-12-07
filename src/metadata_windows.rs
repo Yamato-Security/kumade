@@ -150,7 +150,7 @@ fn open_metadata(path: &Path, write: bool) -> Result<File> {
         .open(path)?)
 }
 
-fn basic(file: &File) -> Result<FILE_BASIC_INFO> {
+fn basic(file: &File, allow_alias: bool) -> Result<FILE_BASIC_INFO> {
     let mut info = FILE_BASIC_INFO::default();
     // SAFETY: handle is live and output is exactly FILE_BASIC_INFO-sized.
     ensure!(
@@ -167,7 +167,8 @@ fn basic(file: &File) -> Result<FILE_BASIC_INFO> {
         std::io::Error::last_os_error()
     );
     ensure!(
-        info.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT == 0,
+        info.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT == 0
+            || (allow_alias && crate::app_exec_link::has_tag(file)),
         "Reparse-backed metadata restoration is unsupported"
     );
     Ok(info)
@@ -401,7 +402,10 @@ pub(crate) fn volume_file_reference(file: &File) -> Result<(u32, u64)> {
 
 pub fn capture(path: &Path, snapshot: &mut Snapshot) -> Result<()> {
     let file = open_metadata(path, false).context(super::MetadataOpenFailed)?;
-    let info = basic(&file)?;
+    let info = basic(
+        &file,
+        snapshot.relative_output_path.starts_with("ReparsePoints/"),
+    )?;
     snapshot.creation_filetime = Some(info.CreationTime);
     snapshot.access_filetime = Some(info.LastAccessTime);
     snapshot.write_filetime = Some(info.LastWriteTime);
@@ -579,7 +583,7 @@ pub fn restore_times(path: &Path, snapshot: &Snapshot) -> Result<()> {
             std::io::Error::last_os_error()
         ));
     } else {
-        match basic(&file) {
+        match basic(&file, false) {
             Ok(actual) => {
                 if [
                     actual.CreationTime,
@@ -705,6 +709,7 @@ pub fn augment_streams(plan: &mut Plan) -> Result<()> {
                         let mut item = file.clone();
                         item.id = uuid::Uuid::new_v4().to_string();
                         item.stream = Some(stream.into());
+                        item.app_exec_link = false;
                         item.expected_sha256 = None; // The entropy digest belongs to unnamed DATA, not this ADS.
                         let size = data.StreamSize as u64;
                         item.before = Some(Fingerprint {

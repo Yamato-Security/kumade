@@ -142,6 +142,7 @@ pub(crate) fn prepare(plan: &Plan, files: &[&PlannedFile]) -> Vec<Snapshot> {
             Ok(v) => v,
             Err(_) => continue, // The acquisition reports this invalid planned path.
         };
+        let output = item.alias_output().unwrap_or(output);
         let raw = item.before.is_none();
         targets
             .entry((source.id.clone(), item.relative_path.clone()))
@@ -479,6 +480,15 @@ pub(crate) fn restore(root: &Path, snapshots: &mut [Snapshot], records: &[Record
                     .push_str("Captured metadata does not identify the acquired file generation");
                 continue;
             }
+        }
+        if !snapshot.directory && snapshot.relative_output_path.starts_with("ReparsePoints/") {
+            snapshot.restore_status = if snapshot.capture_status == "Captured" {
+                "InventoryOnly"
+            } else {
+                "CaptureFailed"
+            }
+            .into();
+            continue;
         }
         let result = paths::safe_join(root, &snapshot.relative_output_path).and_then(|path| {
             #[cfg(windows)]
