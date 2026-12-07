@@ -100,10 +100,12 @@ Start collection? (Y/n):
 The title is green, questions are white and errors are red. When a feature
 cannot be enabled, for example because DumpIt is missing or the binary does not
 match the native architecture, the wizard says why in red and goes on to the
-next question. A category with no matching files or only empty files is listed
-as skipped. Press Enter to accept the default shown in capitals, or enter `q` to
-cancel. Category sizes are estimated logical input bytes and can overlap; the
-estimated transfer counts each file once.
+next question. The wizard skips a category when discovery finds no matches and
+completes successfully on the relevant sources. It keeps zero-byte files eligible
+because their names, timestamps and NTFS alternate data streams can carry evidence.
+If discovery is incomplete, the wizard offers the category so acquisition can retry
+and report any remaining gaps. Press Enter to accept the default shown in capitals,
+or enter `q` to cancel.
 
 A VSS snapshot is not a second evidence transfer. Its displayed byte count is
 the evidence currently selected; additional snapshot growth depends on source
@@ -120,7 +122,11 @@ never presented as known zero-byte transfers. Genuinely absent raw candidates
 contribute zero bytes.
 
 Category sizes may overlap because a file can match several artifact families.
-The final total deduplicates planned file/stream identities. Different source
+The final total counts each planned file or stream once. When you select live RAM
+capture, it also includes the estimated RAM dump size and shows the disk and RAM
+amounts separately. If Windows cannot report the physical memory size, the wizard
+marks RAM as an unknown-size item. Additional paired paging data and dump headers
+can increase the transfer. Different source
 paths, hard links, or identical file content collected from different locations
 remain separate observations, consistent with normal acquisition.
 

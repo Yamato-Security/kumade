@@ -102,6 +102,147 @@ fn estimates_count_shared_files_once_and_keep_unknown_sizes_visible() {
     assert_eq!(e.unknown, 1);
     assert!(e.label().contains("unknown-size"));
 }
+
+#[test]
+fn raw_estimate_counts_a_present_empty_file_but_omits_a_confirmed_missing_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut source = discovery::directory_source(temp.path(), "C", "HOST").unwrap();
+    source.raw_device =
+        Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ntfs-testfs1.img"));
+    let rules = Rules::load("SchemaVersion: 1\nArtifacts:\n - {Id: markers, Name: Markers, Category: Test, RawPaths: ['empty-file', 'missing-file']}").unwrap();
+    let plan = discovery::build_plan(vec![source], &rules, &[], false).unwrap();
+    assert_eq!(plan.files.len(), 2);
+    let estimate = Sizes::discover(&plan)
+        .selected(&plan, &["markers".to_owned()].into())
+        .unwrap();
+    assert_eq!(
+        estimate,
+        wizard::Estimate {
+            files: 1,
+            bytes: 0,
+            unknown: 0
+        }
+    );
+}
+
+#[test]
+fn zero_length_file_stays_in_scope_for_metadata_and_named_streams() {
+    let (temp, old_plan, rules) = fixture();
+    let base = temp.path().join("source/Windows/Prefetch/ONE.pf");
+    fs::write(&base, []).unwrap();
+    #[cfg(windows)]
+    fs::write(
+        base.with_file_name("ONE.pf:AnalystNote"),
+        b"named stream evidence",
+    )
+    .unwrap();
+    let preflight = discovery::build_plan(old_plan.sources, &rules, &[], false).unwrap();
+    let sizes = Sizes::discover(&preflight);
+    let mut output = Vec::new();
+    let selected = wizard::run(
+        &mut Prompt::new(Cursor::new("\n".repeat(20)), &mut output),
+        &preflight,
+        &rules,
+        &sizes,
+        choices(),
+        false,
+        false,
+    )
+    .unwrap();
+    assert!(
+        String::from_utf8(output)
+            .unwrap()
+            .contains("Core (0B; 1 files/streams)? (Y/n)")
+    );
+    let plan = wizard::build_plan(preflight.sources, &rules, &selected.artifacts, false).unwrap();
+    assert_eq!(plan.files.len(), 1);
+    assert_eq!(plan.files[0].before.as_ref().unwrap().size, 0);
+    #[cfg(windows)]
+    {
+        let mut plan = plan;
+        kumade::metadata::augment_streams(&mut plan).unwrap();
+        assert!(
+            plan.files
+                .iter()
+                .any(|f| f.stream.as_deref() == Some("AnalystNote"))
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn incomplete_discovery_survives_wizard_selection_and_reports_partial() {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+    let (temp, _, _) = fixture();
+    // An unrepresentable filename gives deterministic incomplete discovery even as root.
+    let prefetch = temp.path().join("source/Windows/Prefetch");
+    fs::rename(
+        prefetch.join("ONE.pf"),
+        prefetch.join(OsStr::from_bytes(b"\xff.pf")),
+    )
+    .unwrap();
+    let result = cli(
+        temp.path(),
+        &["--artifact", "windows.prefetch", "--paging"],
+        &"\n".repeat(20),
+    );
+    assert_eq!(
+        result.status.code(),
+        Some(3),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert!(String::from_utf8_lossy(&result.stdout).contains("[discovery incomplete]? (Y/n)"));
+    let run = fs::read_dir(temp.path().join("results"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let plan: Plan =
+        serde_json::from_reader(fs::File::open(run.join("Plan.json")).unwrap()).unwrap();
+    assert!(plan.issues.iter().any(|i| i.status == "Unsupported"));
+    assert!(
+        plan.coverage
+            .iter()
+            .any(|c| c.artifact_id == "windows.prefetch" && c.status == "Unknown")
+    );
+    assert_eq!(manifest(temp.path()).len(), 1);
+}
+
+#[test]
+fn final_estimate_includes_selected_live_ram_and_marks_unknown_ram_size() {
+    let (_temp, plan, rules) = fixture();
+    let sizes = Sizes::discover(&plan);
+    for (bytes, expected) in [
+        (
+            Some(4 << 30),
+            "Estimated transfer: 4.0GiB (disk: 8B across 1 files/streams, RAM: 4.0GiB)",
+        ),
+        (
+            None,
+            "Estimated transfer: 8B known + 1 unknown-size item (disk: 8B across 1 files/streams, RAM: size unknown)",
+        ),
+    ] {
+        let mut c = choices();
+        c.memory = true;
+        c.memory_bytes = bytes;
+        c.output_explicit = true;
+        let mut output = Vec::new();
+        let selected = wizard::run(
+            &mut Prompt::new(Cursor::new("\n".repeat(20)), &mut output),
+            &plan,
+            &rules,
+            &sizes,
+            c,
+            true,
+            true,
+        )
+        .unwrap();
+        assert!(selected.memory);
+        assert!(String::from_utf8(output).unwrap().contains(expected));
+    }
+}
 #[test]
 fn accepting_defaults_keeps_heavy_work_off() {
     let (_t, p, r) = fixture();

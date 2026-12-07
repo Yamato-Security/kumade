@@ -86,7 +86,9 @@ impl Estimate {
 
     pub fn label(self) -> String {
         let size = crate::collect::human_bytes(self.bytes).replace(' ', "");
-        if self.unknown > 0 {
+        if self.unknown == 1 {
+            format!("{size} known + 1 unknown-size item")
+        } else if self.unknown > 1 {
             format!("{size} known + {} unknown-size items", self.unknown)
         } else {
             size
@@ -114,7 +116,8 @@ impl Sizes {
                 if let Some(raw) = raw {
                     match raw.stat(&file.relative_path, file.stream.as_deref()) {
                         Ok(stat) => size = Some(stat.size),
-                        Err(e) if crate::raw::is_missing(&e) => size = Some(0),
+                        // A confirmed missing raw candidate is not a zero-byte file.
+                        Err(e) if crate::raw::is_missing(&e) => continue,
                         Err(_) => {}
                     }
                 }
@@ -130,7 +133,9 @@ impl Sizes {
             .iter()
             .filter(|f| f.artifacts.iter().any(|id| ids.contains(id)))
         {
-            out.add_file(self.0.get(&file.id).copied().flatten())?;
+            if let Some(&size) = self.0.get(&file.id) {
+                out.add_file(size)?;
+            }
         }
         Ok(out)
     }
@@ -456,6 +461,12 @@ pub fn run<R: BufRead, W: Write>(
 
     let categories = ordered_categories(&choices, rules);
     let selected: HashSet<_> = choices.artifacts.iter().cloned().collect();
+    let incomplete_sources: HashSet<_> = plan
+        .issues
+        .iter()
+        .filter(|issue| matches!(issue.status.as_str(), "Failed" | "Unsupported"))
+        .map(|issue| &issue.source_id)
+        .collect();
     choices.artifacts.clear();
     let mut yara_asked = !live_windows;
     for (category, ids, priority) in categories {
@@ -465,15 +476,25 @@ pub fn run<R: BufRead, W: Write>(
         }
         let set = ids.iter().cloned().collect();
         let estimate = sizes.selected(plan, &set)?;
-        let label = format!(
+        let mut label = format!(
             "{} ({}; {} files/streams)",
             display_category(&category),
             estimate.label(),
             estimate.files
         );
-        if estimate.files == 0 || (estimate.bytes == 0 && estimate.unknown == 0) {
-            prompt.say(&format!("{label} skipped"))?;
-            continue;
+        if estimate.files == 0 {
+            // Discovery failures are recorded per source. Keep affected families
+            // eligible so acquisition can retry and report any remaining gaps.
+            let incomplete = plan.coverage.iter().any(|row| {
+                set.contains(&row.artifact_id)
+                    && row.status != "Excluded"
+                    && incomplete_sources.contains(&row.source_id)
+            });
+            if !incomplete {
+                prompt.say(&format!("{label} skipped"))?;
+                continue;
+            }
+            label.push_str(" [discovery incomplete]");
         }
         if prompt.yes(&label, ids.iter().any(|id| selected.contains(id)))? {
             choices.artifacts.extend(ids);
@@ -495,12 +516,27 @@ pub fn run<R: BufRead, W: Write>(
         };
     }
     choices.threads = prompt.number("Acquisition workers", choices.threads, 128)?;
-    let total = sizes.selected(plan, &choices.artifacts.iter().cloned().collect())?;
-    prompt.say(&format!(
-        "Estimated transfer: {} ({} files/streams)",
-        total.label(),
-        total.files
-    ))?;
+    let disk = sizes.selected(plan, &choices.artifacts.iter().cloned().collect())?;
+    if live_windows && choices.memory {
+        let mut total = disk;
+        total.add_file(choices.memory_bytes)?;
+        let ram = choices.memory_bytes.map_or_else(
+            || "size unknown".to_owned(),
+            |b| crate::collect::human_bytes(b).replace(' ', ""),
+        );
+        prompt.say(&format!(
+            "Estimated transfer: {} (disk: {} across {} files/streams, RAM: {ram})",
+            total.label(),
+            disk.label(),
+            disk.files
+        ))?;
+    } else {
+        prompt.say(&format!(
+            "Estimated transfer: {} ({} files/streams)",
+            disk.label(),
+            disk.files
+        ))?;
+    }
     ensure!(
         !choices.artifacts.is_empty()
             || choices.entropy
