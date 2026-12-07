@@ -774,7 +774,7 @@ fn run() -> Result<u8> {
         ui::field("Start time", chrono::Utc::now().format("%Y-%m-%d %H:%M:%S"));
         ui::field("Timezone", "UTC");
         println!();
-        ui::status("Discovering artifacts…");
+        ui::heading("Discovering artifacts…");
     }
     ensure!(
         options.threads > 0 && options.threads <= MAX_THREADS,
