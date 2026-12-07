@@ -28,24 +28,28 @@ answers are reprompted. `--quiet` and `--sftp-password-stdin` need `--no-wizard`
 
 ## Defaults
 
+The rows follow the order in which Kumade acquires the evidence. The swapfile,
+hibernation file and existing dumps are copied together in the last disk group.
+See [acquisition order](acquisition-order.md) for every step.
+
 | Feature | Default |
 |---|---|
+| New physical RAM capture | Off; `--memory` requires a separately supplied DumpIt toolkit |
+| Paging files and swapfile paired with new RAM | Both on with `-m`. Skip each independently with `--no-memory-pagefile` or `--no-memory-swapfile`. |
+| Live inventory | On for live collection, with at most two query workers. The fast queries run right after RAM; the slower ones run after the hot disk artifacts. |
+| New VSS snapshot | Off. Enable with `--create-vss-snapshot`. |
+| Existing VSS snapshots | Off. Use `--vss-snapshots newest` for the newest snapshot per selected volume, or `--vss-snapshots all` for all of them. |
+| Native/raw locked-file reads | Enabled where supported; not an optional integrity shortcut |
+| Acquisition workers | Available logical CPUs, capped at four; `-T` accepts 1–128 |
+| Live process-memory YARA | Off. Enable with `-p` or `--scan-processes`. Runs after the hot disk artifacts. Defaults to two workers and the bundled ruleset, or Core for the standard binary. |
 | Disk swapfile (`swapfile.sys`) | On. Disable with `--no-swapfile`. |
 | Hibernation file (`hiberfil.sys`) | On. Disable with `--no-hibernation`. |
 | Existing crash dump (`Windows/MEMORY.DMP`) | On. Disable with `--no-crash-dump`. |
 | Existing minidumps (`Windows/Minidump`) | On. Disable with `--no-minidumps`. |
-| Live inventory | On for live collection, with at most two query workers |
-| Native/raw locked-file reads | Enabled where supported; not an optional integrity shortcut |
-| SHA-256 and destination readback | Local copies are checked by the collector. Remote readback uses the SFTP receiver or `verify-s3` on the analyst workstation. |
 | Full-drive PE entropy discovery | Off. Enable with `-e` or `--high-entropy`. |
-| Live process-memory YARA | Off. Enable with `-p` or `--scan-processes`. Defaults to two workers and the bundled ruleset, or Core for the standard binary. |
-| New VSS snapshot | Off. Enable with `--create-vss-snapshot`. |
-| Existing VSS snapshots | Off. Use `--vss-snapshots newest` for the newest snapshot per selected volume, or `--vss-snapshots all` for all of them. |
+| SHA-256 and destination readback | Local copies are checked by the collector. Remote readback uses the SFTP receiver or `verify-s3` on the analyst workstation. |
 | Destination | Defaults to directory output. Windows also offers ZIP, VHDX and E01. Select SFTP or S3 with explicit connection options. |
-| Acquisition workers | Available logical CPUs, capped at four; `-T` accepts 1–128 |
 | Full partition imaging | Off; a separate guided mode using `forensic-copy` |
-| New physical RAM capture | Off; `--memory` requires a separately supplied DumpIt toolkit |
-| Paging files and swapfile paired with new RAM | Both on with `-m`. Skip each independently with `--no-memory-pagefile` or `--no-memory-swapfile`. |
 
 Each disk family has its own wizard choice and estimate. With an explicit `--artifact` selection, use
 `--swapfile`, `--hibernation`, `--crash-dump` or `--minidumps` to add just that family.
