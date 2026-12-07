@@ -25,9 +25,21 @@ use crate::{
 use anyhow::{Context, Result, ensure};
 use std::{
     collections::{HashMap, HashSet},
+    fmt,
     io::{BufRead, Write},
     path::PathBuf,
 };
+
+#[derive(Debug)]
+pub struct Cancelled;
+
+impl fmt::Display for Cancelled {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Wizard cancelled; collection was not started")
+    }
+}
+
+impl std::error::Error for Cancelled {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Output {
@@ -251,7 +263,7 @@ impl<R: BufRead, W: Write> Prompt<R, W> {
         let value = line.trim();
         ensure!(
             !matches!(value.to_ascii_lowercase().as_str(), "q" | "quit"),
-            "Wizard cancelled; collection was not started"
+            Cancelled
         );
         Ok(value.to_owned())
     }
@@ -527,10 +539,7 @@ pub fn run<R: BufRead, W: Write>(
             || choices.memory,
         "Nothing selected for collection"
     );
-    ensure!(
-        prompt.yes("Start collection", true)?,
-        "Wizard cancelled; collection was not started"
-    );
+    ensure!(prompt.yes("Start collection", true)?, Cancelled);
     Ok(choices)
 }
 

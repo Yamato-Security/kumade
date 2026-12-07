@@ -79,12 +79,16 @@ pub fn green_diagnostic_label(text: &str) -> String {
 }
 
 pub fn runtime_error(message: impl Display) {
+    red_message(format_args!("Error: {message}"));
+}
+
+pub fn red_message(message: impl Display) {
     let enabled = stderr_colors_enabled();
     let line = Style::new()
         .for_stderr()
         .fg(RED)
         .force_styling(enabled)
-        .apply_to(format!("Error: {}", safe_text(&message.to_string())));
+        .apply_to(safe_text(&message.to_string()));
     let _ = writeln!(io::stderr().lock(), "\n{line}\n");
 }
 

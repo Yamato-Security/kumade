@@ -83,6 +83,7 @@ RAM capture (4.0 GiB) cannot be enabled because DumpIt.exe was not found.
 Live system inventory? (Y/n):
 Copy from new VSS snapshop? (y/N):
 Historical VSS snapshots? (y/N):
+Estimating transfer sizes from file and NTFS metadata…
 NTFS and file system artifacts (28.0 GiB; 12 files/streams)? (Y/n):
 Windows event logs (2.0 GiB; 180 files/streams)? (Y/n):
 Registry hives (310.0 MiB; 24 files/streams)? (Y/n):

@@ -1396,7 +1396,11 @@ fn main() -> ExitCode {
             ExitCode::from(code)
         }
         Err(error) => {
-            ui::runtime_error(format_args!("{error:#}"));
+            if error.is::<kumade::wizard::Cancelled>() {
+                ui::red_message(error);
+            } else {
+                ui::runtime_error(format_args!("{error:#}"));
+            }
             ExitCode::from(2)
         }
     }

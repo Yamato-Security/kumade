@@ -341,11 +341,23 @@ fn cli_wizard_can_include_paging() {
 fn cli_eof_and_cancellation_create_no_collection() {
     for input in [
         "".to_string(),
+        "q\n".to_string(),
+        "QUIT\n".to_string(),
         format!("\n\n\n{}\nn\n", if cfg!(windows) { "\n\n\n" } else { "" }),
     ] {
         let (t, _p, _r) = fixture();
         let o = cli(t.path(), &[], &input);
-        assert!(!o.status.success());
+        assert_eq!(o.status.code(), Some(2));
+        let stderr = String::from_utf8(o.stderr).unwrap();
+        let message = console::strip_ansi_codes(&stderr);
+        if input.is_empty() {
+            assert!(message.trim().starts_with("Error: Wizard input ended"));
+        } else {
+            assert_eq!(
+                message.trim(),
+                "Wizard cancelled; collection was not started"
+            );
+        }
         assert!(!t.path().join("results").exists());
     }
 }
