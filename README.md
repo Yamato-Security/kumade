@@ -47,6 +47,7 @@ The following table shows how Kumade compares to other popular Windows DFIR tria
 | Free for commercial engagements⁷ | ○ | ○ | × | ○ | ○ |
 | Open-source collector | ○ | ○ | × | ○ | ○ |
 | Recent collector-engine development⁸ | ○ | △ | × | × | × |
+| Extensive documentation⁹ | ○ | ○ | ○ | × | △ |
 
 1. **Speed:** ○ means designed for targeted triage, not a measured speed ranking. Kumade's default C:-only collection took only **41s** in the documented Windows 11 ARM64 VM test.
 2. **Standalone:** Kumade and Tool A embed their base acquisition definitions. Tool B uses external definitions and a .NET Framework runtime; Tool C requires supporting DLLs; Tool D's self-contained package unpacks a bundled runtime into a cache. Optional memory providers and rule files are outside the standalone base-collection claim.
@@ -56,6 +57,7 @@ The following table shows how Kumade compares to other popular Windows DFIR tria
 6. **Inventory and YARA:** Kumade provides structured live inventory and a built-in process-memory YARA engine. Tool A integrates an external YARA-X executable to scan persistence-linked files. Tool B can invoke external inventory/scanning tools through modules (△)
 7. **Commercial use:** This row means no collector license fee for paid third-party engagements, subject to each license. External memory providers and downloaded rules keep their own terms. Tool B's published terms exclude third-party-network / paid-engagement use, although internal-company, educational and government uses are treated separately.
 8. **Development activity:** This row rates visible collector-engine activity as of 2026-11-25: ○ ongoing updates, △ intermittent updates, × no public engine update found within the preceding 12 months. Tool A's latest release reviewed was August 2026; Tool B's published engine changelog ends in December 2022; Tool C's latest release was October 2024; Tool D's latest release was February 2021. Tool B's community collection definitions still receive updates, including November 2026; its × does not mean those definitions or vendor support have ended.
+9. **Documentation:** ○ means usage, configuration and output are documented in depth, beyond a short README. Kumade's [documentation site](https://yamato-security.github.io/kumade/) covers installation, every command, collection and delivery guides, output formats and benchmarks. Tool A documents its modes, collected artifacts, output and customization in detailed English and Japanese READMEs and guide pages. Tool B has a dedicated documentation site for its targets, modules, usage, logging and SFTP mode. Tool D documents its options, default collection paths and examples in one README (△). Tool C's README lists the collected data and build components, without a usage or configuration reference (×). Reviewed 2026-12-07.
 
 See the **[comparison guide](https://yamato-security.github.io/kumade/tool-comparison/)**
 for capability details and the **[collection benchmarks](https://yamato-security.github.io/kumade/benchmarks/)**
