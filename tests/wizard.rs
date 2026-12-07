@@ -700,16 +700,19 @@ fn colored_prompts_use_kumade_colors() {
         text.contains("\x1b[38;2;255;165;0mAccounts (0 B; 0 files/streams) skipped\x1b[0m"),
         "{text:?}"
     );
-    for label in [
-        "Live system inventory? (Y/n): ",
-        "Acquisition workers [4]: ",
-        "Start collection? (Y/n): ",
+    for (question, choices) in [
+        ("Live system inventory?", "(Y/n):"),
+        ("VSS snapshot?", "(y/N):"),
+        ("Start collection?", "(Y/n):"),
     ] {
         assert!(
-            text.contains(&format!("\x1b[38;2;0;255;0m{label}\x1b[0m")),
+            text.contains(&format!(
+                "\x1b[38;2;0;255;0m{question}\x1b[0m \x1b[38;2;255;255;255m{choices}\x1b[0m "
+            )),
             "{text:?}"
         );
     }
+    assert!(text.contains("\x1b[38;2;0;255;0mAcquisition workers [4]: \x1b[0m"));
     assert!(
         text.contains("\x1b[38;2;255;255;255mEstimated transfer:"),
         "{text:?}"

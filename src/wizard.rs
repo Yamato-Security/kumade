@@ -228,7 +228,7 @@ impl<R: BufRead, W: Write> Prompt<R, W> {
     fn error(&mut self, text: &str) -> Result<()> {
         self.say(text, RED)
     }
-    fn line(&mut self, label: &str) -> Result<String> {
+    fn line(&mut self, label: &str, choices: Option<&str>) -> Result<String> {
         // Catalog descriptions and volume labels are data, never terminal controls.
         let label: String = label
             .chars()
@@ -236,6 +236,10 @@ impl<R: BufRead, W: Write> Prompt<R, W> {
             .collect();
         let label = self.paint(&label, GREEN);
         write!(self.output, "{label}")?;
+        if let Some(choices) = choices {
+            let choices = self.paint(choices, WHITE);
+            write!(self.output, " {choices} ")?;
+        }
         self.output.flush()?;
         let mut line = String::new();
         ensure!(
@@ -251,11 +255,9 @@ impl<R: BufRead, W: Write> Prompt<R, W> {
         Ok(value.to_owned())
     }
     pub fn yes(&mut self, label: &str, default: bool) -> Result<bool> {
+        let choices = if default { "(Y/n):" } else { "(y/N):" };
         loop {
-            let value = self.line(&format!(
-                "{label}? ({}): ",
-                if default { "Y/n" } else { "y/N" }
-            ))?;
+            let value = self.line(&format!("{label}?"), Some(choices))?;
             match value.to_ascii_lowercase().as_str() {
                 "" => return Ok(default),
                 "y" | "yes" => return Ok(true),
@@ -266,7 +268,7 @@ impl<R: BufRead, W: Write> Prompt<R, W> {
     }
     fn number(&mut self, label: &str, default: usize, max: usize) -> Result<usize> {
         loop {
-            let value = self.line(&format!("{label} [{default}]: "))?;
+            let value = self.line(&format!("{label} [{default}]: "), None)?;
             if value.is_empty() {
                 return Ok(default);
             }
