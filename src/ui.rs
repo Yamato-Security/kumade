@@ -115,6 +115,7 @@ pub fn count(value: u64) -> HumanCount {
     HumanCount(value)
 }
 
+// The leading blank row belongs to the bar so it is redrawn after a stage message.
 fn progress_template(enabled: bool, length: u64, columns: usize) -> String {
     let total = HumanCount(length);
     let overhead = format!("[00:00:00] {total} / {total} ⠋ [] 100%").width();
@@ -131,13 +132,13 @@ fn progress_template(enabled: bool, length: u64, columns: usize) -> String {
         ("", "{wide_bar}")
     } else {
         return format!(
-            "{}\n\n{}",
+            "\n{}\n\n{}",
             paint("{spinner}", GREEN, enabled),
             paint("{wide_msg}", WHITE, enabled)
         );
     };
     format!(
-        "{}{} {}{}{}",
+        "\n{}{} {}{}{}",
         paint(prefix, WHITE, enabled),
         paint("{spinner}", GREEN, enabled),
         paint("[", WHITE, enabled),
@@ -170,7 +171,7 @@ pub fn scan_spinner(quiet: bool) -> ProgressBar {
     let bar = ProgressBar::with_draw_target(None, ProgressDrawTarget::stdout_with_hz(10));
     bar.set_style(
         ProgressStyle::with_template(&format!(
-            "{} {} {}\n\n{}",
+            "\n{} {} {}\n\n{}",
             paint("[{elapsed_precise}]", WHITE, colors_enabled()),
             paint("{spinner}", GREEN, colors_enabled()),
             paint("{human_pos} files inspected", WHITE, colors_enabled()),
@@ -231,17 +232,19 @@ mod tests {
         let normal = progress_template(false, 37_279, 80);
         assert_eq!(
             normal,
-            "[{elapsed_precise}] {human_pos} / {human_len} {spinner} [{bar:40}] {percent}%\n\n{wide_msg}"
+            "\n[{elapsed_precise}] {human_pos} / {human_len} {spinner} [{bar:40}] {percent}%\n\n{wide_msg}"
         );
         let colored = progress_template(true, 37_279, 80);
         assert!(colored.contains("\x1b[38;2;0;255;0m{spinner}\x1b[0m"));
         assert!(colored.contains("\x1b[38;2;0;255;0m{bar:40}\x1b[0m"));
         for width in [0, 5, 15, 30, 50, 80, 120] {
             for enabled in [false, true] {
-                assert!(
-                    ProgressStyle::with_template(&progress_template(enabled, 1_000_000, width))
-                        .is_ok()
+                let template = progress_template(enabled, 1_000_000, width);
+                assert_eq!(
+                    template.lines().take_while(|line| line.is_empty()).count(),
+                    1
                 );
+                assert!(ProgressStyle::with_template(&template).is_ok());
             }
         }
         assert!(!progress_template(false, 1_000_000, 30).contains("{human_len}"));

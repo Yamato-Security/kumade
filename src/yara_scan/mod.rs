@@ -383,7 +383,6 @@ fn run_with(
     if !options.quiet {
         crate::ui::field("Rules", rules);
         crate::ui::field("Threads", options.threads);
-        println!();
     }
     let bar = crate::ui::progress_bar(processes.len() as u64, options.quiet);
     let pool = rayon::ThreadPoolBuilder::new()
@@ -485,6 +484,7 @@ fn run_with(
     )?;
     // Summary.json is the completion marker; retain the start journal for interrupted-run diagnosis.
     if !options.quiet {
+        println!();
         crate::ui::heading("Results Summary:");
         crate::ui::field("Scanned", succeeded);
         crate::ui::field("Incomplete", incomplete);

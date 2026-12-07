@@ -929,7 +929,6 @@ fn collect_inner(
     if !options.quiet {
         println!();
         ui::status("Collecting evidence…");
-        println!();
     }
     let capture_metadata = options.ntfs_metadata
         || (cfg!(windows) && (options.remote.is_some() || phases.is_some() || zip.is_some()));
@@ -937,6 +936,9 @@ fn collect_inner(
     let mut snapshot_keys = std::collections::HashSet::new();
     let mut sparse_sources = std::collections::HashSet::new();
     let progress = ui::progress_bar(plan.files.len() as u64, options.quiet || options.verbose);
+    if !options.quiet && progress.is_hidden() {
+        println!();
+    }
     let started = plan.created_utc.clone();
     let timer = Instant::now();
     let memory_record = early
