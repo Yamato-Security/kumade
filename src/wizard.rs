@@ -95,6 +95,10 @@ impl Estimate {
         Ok(())
     }
 
+    pub fn category_label(self, name: &str) -> String {
+        format!("{name} ({}; {} files/streams)", self.label(), self.files)
+    }
+
     pub fn label(self) -> String {
         let size = crate::collect::human_bytes(self.bytes);
         if self.unknown == 1 {
@@ -367,19 +371,19 @@ fn display_category(s: &str) -> &str {
 }
 
 /// Catalog categories in acquisition order, with the earliest disk group of each.
-fn ordered_categories(choices: &Choices, rules: &Rules) -> Vec<(String, Vec<String>, usize)> {
-    let selected: HashSet<_> = choices.artifacts.iter().collect();
-    let mut categories: Vec<(String, Vec<String>, usize)> = Vec::new();
+pub fn ordered_categories(
+    rules: &Rules,
+    include: impl Fn(&str) -> bool,
+) -> Vec<(&str, Vec<String>, usize)> {
+    let mut categories: Vec<(&str, Vec<String>, usize)> = Vec::new();
     for d in &rules.catalog.artifacts {
-        if choices.excluded_artifacts.contains(&d.id)
-            || (choices.restrict_artifacts && !selected.contains(&d.id))
-        {
+        if !include(&d.id) {
             continue;
         }
         let category = match d.id.as_str() {
-            "windows.paging" => "Paging".to_string(),
-            "windows.hibernation" => "Hibernation".to_string(),
-            _ => d.category.clone(),
+            "windows.paging" => "Paging",
+            "windows.hibernation" => "Hibernation",
+            _ => &d.category,
         };
         let priority = crate::ordering::artifact_priority(&d.id);
         match categories.iter_mut().find(|(name, _, _)| *name == category) {
@@ -392,7 +396,28 @@ fn ordered_categories(choices: &Choices, rules: &Rules) -> Vec<(String, Vec<Stri
     }
     // Stable: categories in the same group keep their catalog order.
     categories.sort_by_key(|(_, _, priority)| *priority);
+    for (name, _, _) in &mut categories {
+        *name = display_category(name);
+    }
     categories
+}
+
+/// Discovery failures can leave a selected family with no known matches.
+pub fn incomplete_artifacts(plan: &Plan) -> HashSet<&str> {
+    let sources: HashSet<_> = plan
+        .issues
+        .iter()
+        .filter(|issue| matches!(issue.status.as_str(), "Failed" | "Unsupported"))
+        .map(|issue| &issue.source_id)
+        .collect();
+    plan.coverage
+        .iter()
+        .filter(|row| {
+            row.status != "Excluded"
+                && (row.status == "Unknown" || sources.contains(&row.source_id))
+        })
+        .map(|row| row.artifact_id.as_str())
+        .collect()
 }
 
 /// The last disk group acquired before the process-memory YARA scan.
@@ -448,14 +473,15 @@ pub fn run<R: BufRead, W: Write>(
 
     let plan = preflight(&choices)?;
     let sizes = Sizes::discover(&plan);
-    let categories = ordered_categories(&choices, rules);
     let selected: HashSet<_> = choices.artifacts.iter().cloned().collect();
-    let incomplete_sources: HashSet<_> = plan
-        .issues
-        .iter()
-        .filter(|issue| matches!(issue.status.as_str(), "Failed" | "Unsupported"))
-        .map(|issue| &issue.source_id)
-        .collect();
+    let categories = ordered_categories(rules, |id| {
+        !choices
+            .excluded_artifacts
+            .iter()
+            .any(|excluded| excluded == id)
+            && (!choices.restrict_artifacts || selected.contains(id))
+    });
+    let incomplete = incomplete_artifacts(&plan);
     choices.artifacts.clear();
     let mut yara_asked = !live_windows;
     for (category, ids, priority) in categories {
@@ -465,21 +491,9 @@ pub fn run<R: BufRead, W: Write>(
         }
         let set = ids.iter().cloned().collect();
         let estimate = sizes.selected(&plan, &set)?;
-        let mut label = format!(
-            "{} ({}; {} files/streams)",
-            display_category(&category),
-            estimate.label(),
-            estimate.files
-        );
+        let mut label = estimate.category_label(category);
         if estimate.files == 0 {
-            // Discovery failures are recorded per source. Keep affected families
-            // eligible so acquisition can retry and report any remaining gaps.
-            let incomplete = plan.coverage.iter().any(|row| {
-                set.contains(&row.artifact_id)
-                    && row.status != "Excluded"
-                    && incomplete_sources.contains(&row.source_id)
-            });
-            if !incomplete {
+            if !ids.iter().any(|id| incomplete.contains(id.as_str())) {
                 prompt.say(&format!("{label} skipped"), ORANGE)?;
                 continue;
             }

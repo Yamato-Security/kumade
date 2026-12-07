@@ -70,6 +70,117 @@ fn print_rows(heading: &str, mut rows: Vec<(RowGroup, String)>) {
     }
 }
 
+enum Setting {
+    Enabled,
+    Disabled,
+    Skipped,
+}
+
+impl Setting {
+    fn selected(enabled: bool) -> Self {
+        if enabled {
+            Self::Enabled
+        } else {
+            Self::Disabled
+        }
+    }
+
+    fn print(self, label: &str) {
+        let (value, color) = match self {
+            Self::Enabled => ("Enabled", ui::GREEN),
+            Self::Disabled => ("Disabled", ui::RED),
+            Self::Skipped => ("Skipped", ui::ORANGE),
+        };
+        ui::colored_status(&format!("{label}: {value}"), color);
+    }
+}
+
+/// Describe the effective selection after discovery, before disk acquisition.
+pub fn print_collection_settings(
+    plan: &Plan,
+    rules: &kumade::catalog::Rules,
+    selected: &[String],
+    options: &crate::CollectionArgs,
+    history_empty: bool,
+) {
+    use kumade::wizard::{Sizes, incomplete_artifacts, ordered_categories};
+
+    println!();
+    ui::heading("Collection settings:");
+    if let Some(live) = &plan.live_acquisition {
+        let mut ram = "RAM capture".to_owned();
+        if live.live_source
+            && let Ok(bytes) = kumade::memory::physical_bytes()
+        {
+            ram = format!("RAM capture ({})", human_bytes(bytes));
+        }
+        for (label, enabled) in [
+            (ram.as_str(), plan.memory_requested),
+            ("Pagefiles alongside RAM", live.paired_pagefiles),
+            ("Swapfile alongside RAM", live.paired_swapfile),
+            ("Live system inventory", live.live_info),
+        ] {
+            let setting = if enabled && !live.live_source {
+                Setting::Skipped
+            } else {
+                Setting::selected(enabled)
+            };
+            setting.print(label);
+        }
+    }
+    Setting::selected(options.create_vss_snapshot).print("Copy from new VSS snapshot");
+    let historical = if options.vss_snapshots.is_some() && history_empty {
+        Setting::Skipped
+    } else {
+        Setting::selected(options.vss_snapshots.is_some())
+    };
+    historical.print("Historical VSS snapshots");
+
+    let selected: HashSet<_> = selected.iter().map(String::as_str).collect();
+    let incomplete = incomplete_artifacts(plan);
+    let sizes = Sizes::discover(plan);
+    for (name, ids, _) in ordered_categories(rules, |_| true) {
+        let included: HashSet<_> = ids
+            .into_iter()
+            .filter(|id| selected.contains(id.as_str()))
+            .collect();
+        if included.is_empty() {
+            Setting::Disabled.print(name);
+            continue;
+        }
+        let Ok(estimate) = sizes.selected(plan, &included) else {
+            Setting::Enabled.print(&format!("{name} [size estimate unavailable]"));
+            continue;
+        };
+        let mut label = estimate.category_label(name);
+        let setting = if estimate.files > 0 {
+            Setting::Enabled
+        } else if included.iter().any(|id| incomplete.contains(id.as_str())) {
+            label.push_str(" [discovery incomplete]");
+            Setting::Enabled
+        } else {
+            Setting::Skipped
+        };
+        setting.print(&label);
+    }
+    for (label, enabled) in [
+        ("Process-memory YARA scan", options.scan_processes),
+        ("High-entropy PE scan", options.entropy.high_entropy),
+        (
+            "Directory output",
+            options.archive_extension().is_none() && !options.remote(),
+        ),
+        ("VHDX output", options.vhdx.is_some()),
+        ("E01 output", options.e01.is_some()),
+        ("ZIP output", options.zip.is_some()),
+        ("SFTP delivery", options.sftp.sftp.is_some()),
+        ("S3 delivery", options.s3.s3.is_some()),
+    ] {
+        Setting::selected(enabled).print(label);
+    }
+    println!();
+}
+
 pub fn print_lists(plan: &Plan, catalog: &Catalog, disabled: &[String]) -> anyhow::Result<()> {
     let mut sources = HashMap::<&str, Estimate>::new();
     let mut artifacts = HashMap::<&str, Estimate>::new();

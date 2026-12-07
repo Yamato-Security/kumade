@@ -25,6 +25,20 @@ and explicit collection flags take effect. The wizard also runs when stdin is
 redirected, reading the answers from it. EOF, `q`, or a declined final
 confirmation exits without starting collection. Invalid yes/no and numeric
 answers are reprompted. `--quiet` and `--sftp-password-stdin` need `--no-wizard`.
+With `-w`, Kumade prints **Collection settings** once the disk plan is ready.
+RAM and volatile live inventory run first when enabled. Each selected disk category
+shows the estimated bytes and number of files or streams. An enabled category
+with incomplete discovery is flagged if no files could be confirmed.
+
+| Status | Meaning |
+|---|---|
+| **Enabled** (green) | The feature is on or the category has planned evidence. |
+| **Disabled** (red) | The effective settings or artifact selection turned it off. |
+| **Skipped** (orange) | The selection has no matching files or snapshots, or the requested live feature is unavailable on offline input. |
+
+These are plan estimates. The results summary reports acquisition outcomes. Use
+`-q` with `-w` to suppress routine output.
+
 If you pipe answers into the live Windows wizard, remove the old answer to
 `Full partition imaging?`. The wizard now starts with RAM capture. When RAM
 capture is unavailable, the first input goes to the live system inventory question.

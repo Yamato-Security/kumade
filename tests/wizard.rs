@@ -312,6 +312,7 @@ fn cli_wizard_defaults_and_transfers_match_actual_manifest() {
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     let text = String::from_utf8_lossy(&o.stdout);
     assert!(text.contains("Estimated transfer: 8 B"));
+    assert!(!text.contains("Collection settings:"));
     assert!(
         text.replace("\r\n", "\n")
             .contains("Start collection? (Y/n): \n\n")
@@ -372,13 +373,44 @@ fn unattended_mode_uses_safe_defaults_and_can_explicitly_include_paging() {
         let (t, _p, _r) = fixture();
         let o = cli(t.path(), args, "");
         assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
-        assert!(!String::from_utf8_lossy(&o.stdout).contains("(Y/n):"));
+        let text = String::from_utf8_lossy(&o.stdout);
+        assert!(!text.contains("(Y/n):"));
+        assert!(text.contains("Collection settings:"));
+        assert!(text.contains("Core (8 B; 1 files/streams): Enabled"));
+        assert!(text.contains("Directory output: Enabled"));
+        assert!(text.contains(if paging {
+            "Custom paging artifacts (6 B; 1 files/streams): Enabled"
+        } else {
+            "Custom paging artifacts: Disabled"
+        }));
         let rows = manifest(t.path());
         assert_eq!(rows.len(), if paging { 2 } else { 1 });
         assert_eq!(
             rows.iter().any(|r| r.source_path.ends_with("swapfile.sys")),
             paging
         );
+    }
+}
+#[test]
+fn unattended_summary_distinguishes_empty_files_from_missing_files_and_respects_quiet() {
+    for quiet in [false, true] {
+        let (t, _p, _r) = fixture();
+        let source = t.path().join("source");
+        fs::write(source.join("Windows/Prefetch/ONE.pf"), b"").unwrap();
+        fs::rename(source.join("swapfile.sys"), source.join("other.sys")).unwrap();
+        let mut args = vec!["--no-wizard", "--paging"];
+        if quiet {
+            args.push("-q");
+        }
+        let o = cli(t.path(), &args, "");
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        let text = String::from_utf8_lossy(&o.stdout);
+        assert_eq!(text.contains("Collection settings:"), !quiet);
+        if !quiet {
+            assert!(text.contains("Core (0 B; 1 files/streams): Enabled"));
+            assert!(text.contains("Custom paging artifacts (0 B; 0 files/streams): Skipped"));
+            assert!(text.contains("RAM capture: Disabled"));
+        }
     }
 }
 #[test]

@@ -1005,6 +1005,7 @@ fn run() -> Result<u8> {
             options.quiet,
         )?;
     }
+    let history_empty = history.sources.is_empty() && history.issues.is_empty();
     discovered.issues.append(&mut history.issues);
     ensure!(
         plan_only
@@ -1245,6 +1246,15 @@ fn run() -> Result<u8> {
         if plan_only {
             plan_summary::print_lists(&plan, &rules.catalog, &excluded_artifacts)?;
         } else {
+            if !interactive {
+                plan_summary::print_collection_settings(
+                    &plan,
+                    &rules,
+                    &selected,
+                    &options,
+                    history_empty,
+                );
+            }
             ui::field("Sources", ui::count(plan.sources.len() as u64));
             ui::field("Artifacts", ui::count(rules.catalog.artifacts.len() as u64));
         }
