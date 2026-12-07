@@ -320,18 +320,36 @@ impl RawVolume {
         relative: &Path,
         stream: Option<&str>,
         writer: &mut W,
-        mut attributes: impl FnMut(u32, &mut W) -> Result<()>,
+        attributes: impl FnMut(u32, &mut W) -> Result<()>,
     ) -> Result<RawResult> {
-        self.device.invalidate();
-        let file = locate(&self.ntfs, &mut self.device, relative)?;
+        self.copy_with_retries(relative, stream, writer, attributes, &mut 0)
+    }
+
+    pub(crate) fn copy_with_retries<W: Write>(
+        &mut self,
+        relative: &Path,
+        stream: Option<&str>,
+        writer: &mut W,
+        mut attributes: impl FnMut(u32, &mut W) -> Result<()>,
+        retries: &mut u8,
+    ) -> Result<RawResult> {
+        let file = crate::source_retry::read(retries, |_| {
+            self.device.invalidate();
+            locate(&self.ntfs, &mut self.device, relative)
+        })?;
         let entry_number = file.file_record_number();
         let sequence = file.sequence_number();
         let info = file.info()?;
-        let item = file
-            .data(&mut self.device, stream.unwrap_or_default())
-            .ok_or_else(|| {
-                io::Error::new(io::ErrorKind::NotFound, "NTFS data stream is absent")
-            })??;
+        let item = crate::source_retry::read(retries, |retry| {
+            if retry {
+                self.device.invalidate();
+            }
+            Ok(file
+                .data(&mut self.device, stream.unwrap_or_default())
+                .ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::NotFound, "NTFS data stream is absent")
+                })??)
+        })?;
         let attr = item.to_attribute()?;
         ensure!(
             !attr
@@ -344,7 +362,12 @@ impl RawVolume {
             info.file_attributes().bits() & 0x400 == 0,
             "Raw reparse-backed file content is unsupported"
         );
-        let mut value = attr.value(&mut self.device)?;
+        let mut value = crate::source_retry::read(retries, |retry| {
+            if retry {
+                self.device.invalidate();
+            }
+            Ok(attr.value(&mut self.device)?)
+        })?;
         let size = value.len();
         let before = Fingerprint {
             size,
@@ -362,38 +385,48 @@ impl RawVolume {
                 0
             };
         attributes(storage_attributes, writer)?;
-        let mut buffer = vec![0_u8; 1024 * 1024];
-        let mut bytes = 0_u64;
-        loop {
-            let n = value.read(&mut self.device, &mut buffer)?;
-            if n == 0 {
-                break;
-            }
-            writer.write_all(&buffer[..n])?;
-            bytes = bytes
-                .checked_add(n as u64)
-                .context("Data length overflow")?;
-            ensure!(bytes <= size, "NTFS stream exceeded declared size");
-        }
-        ensure!(bytes == size, "NTFS short read: {bytes}/{size}");
+        // A fragmented $J can end within a data run. Read only its advertised
+        // length and rebuild the cursor if a failed decode advanced it.
+        let bytes =
+            crate::source_retry::copy(size, 1024 * 1024, retries, writer, |offset, retry, buf| {
+                if retry {
+                    self.device.invalidate();
+                    value = attr.value(&mut self.device)?;
+                    ensure!(
+                        value.seek(&mut self.device, SeekFrom::Start(offset))? == offset,
+                        "Cannot reposition NTFS stream"
+                    );
+                }
+                let n = value.read(&mut self.device, buf)?;
+                if n == 0 {
+                    return Err(io::Error::new(
+                        io::ErrorKind::UnexpectedEof,
+                        "NTFS stream ended before its declared size",
+                    )
+                    .into());
+                }
+                Ok(n)
+            })?;
         drop(value);
-        self.device.invalidate();
-        let after_file = self.ntfs.file(&mut self.device, entry_number)?;
-        let after_info = after_file.info()?;
-        let after_item = after_file
-            .data(&mut self.device, stream.unwrap_or_default())
-            .context("NTFS stream disappeared during read")??;
-        let after = Fingerprint {
-            size: after_item.to_attribute()?.value_length(),
-            modified_ns: filetime(after_info.modification_time().nt_timestamp()),
-            created_ns: filetime(after_info.creation_time().nt_timestamp()),
-            accessed_ns: filetime(after_info.access_time().nt_timestamp()),
-            identity: Some(format!(
-                "ntfs:{}:{}",
-                after_file.file_record_number(),
-                after_file.sequence_number()
-            )),
-        };
+        let after = crate::source_retry::read(retries, |_| {
+            self.device.invalidate();
+            let after_file = self.ntfs.file(&mut self.device, entry_number)?;
+            let after_info = after_file.info()?;
+            let after_item = after_file
+                .data(&mut self.device, stream.unwrap_or_default())
+                .context("NTFS stream disappeared during read")??;
+            Ok(Fingerprint {
+                size: after_item.to_attribute()?.value_length(),
+                modified_ns: filetime(after_info.modification_time().nt_timestamp()),
+                created_ns: filetime(after_info.creation_time().nt_timestamp()),
+                accessed_ns: filetime(after_info.access_time().nt_timestamp()),
+                identity: Some(format!(
+                    "ntfs:{}:{}",
+                    after_file.file_record_number(),
+                    after_file.sequence_number()
+                )),
+            })
+        })?;
         Ok(RawResult {
             before,
             after,

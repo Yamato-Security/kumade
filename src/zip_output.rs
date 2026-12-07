@@ -232,7 +232,7 @@ impl Sink {
                 item,
                 cache,
                 cfg!(windows),
-                &mut row.method,
+                &mut row,
                 &mut writer,
                 |_, _| Ok(()),
             );

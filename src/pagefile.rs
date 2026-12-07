@@ -95,6 +95,7 @@ pub fn failure(computer: &str, error: String) -> Record {
         sha256: None,
         verified: false,
         changed_during_read: false,
+        source_read_retries: 0,
         created_utc: None,
         modified_utc: None,
         accessed_utc: None,
@@ -429,7 +430,7 @@ pub fn acquire(
                 &input.file,
                 &mut cache,
                 false,
-                &mut row.method,
+                &mut row,
                 &mut writer,
                 |_, _| Ok(()),
             )?;

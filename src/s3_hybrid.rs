@@ -120,7 +120,7 @@ impl Disk {
                 item,
                 raw_cache,
                 cfg!(windows),
-                &mut row.method,
+                &mut row,
                 &mut upload,
                 |_, _| Ok(()),
             );

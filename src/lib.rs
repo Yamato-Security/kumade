@@ -26,6 +26,7 @@ pub mod paths;
 mod plan_csv;
 pub mod platform;
 pub mod raw;
+mod source_retry;
 pub mod support;
 pub mod ui;
 pub mod verify;

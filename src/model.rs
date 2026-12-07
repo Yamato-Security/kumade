@@ -179,6 +179,8 @@ pub struct Record {
     pub modified_utc: Option<String>,
     pub accessed_utc: Option<String>,
     pub source_file_id: Option<String>,
+    #[serde(default)]
+    pub source_read_retries: u8,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -197,11 +199,25 @@ pub struct Summary {
     pub bytes_acquired: u64,
     pub catalog_sha256: String,
     #[serde(default)]
+    pub retried_files: u64,
+    #[serde(default)]
+    pub collected_after_retry: u64,
+    #[serde(default)]
+    pub file_error_groups: Vec<FileErrorGroup>,
+    #[serde(default)]
     pub metadata_errors: u64,
     #[serde(default)]
     pub live_info_failed_providers: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub process_scan_status: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct FileErrorGroup {
+    pub reason: String,
+    pub count: u64,
+    pub example: String,
 }
 
 pub fn sha256(data: &[u8]) -> String {

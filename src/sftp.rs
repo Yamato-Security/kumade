@@ -1197,7 +1197,7 @@ pub(crate) fn acquire(
             item,
             cache,
             cfg!(windows),
-            &mut record.method,
+            &mut record,
             &mut upload,
             |_, _| Ok(()),
         );

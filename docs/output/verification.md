@@ -10,7 +10,7 @@
 | `Coverage.csv` | Family-level planned/acquired/partial/failed/absent accounting |
 | `DiscoveryIssues.csv` | Inaccessible, excluded or unsupported sources/paths |
 | `Errors.csv` | Partial and failed acquisition records |
-| `Summary.json` | Overall counters, completeness and optional-provider results |
+| `Summary.json` | Overall counters, completeness, source read retries, grouped file errors and optional-provider results |
 | `Seal.json` | Recorded hashes binding metadata and manifest state |
 | `client_info.json` | Host grouping marker for downstream tools |
 
@@ -26,6 +26,7 @@ Additional feature/container reports are described in their respective guides.
 | `Status`, `Reason` | Outcome and its explanation; read both |
 | `BytesRead`, `LogicalSize` | Captured byte count and observed source length |
 | `SHA-256`, `Verified` | Recorded content hash and stored-byte check state |
+| `SourceReadRetries` | Number of extra source read attempts for this file (0–2). A successful retry still counts as one collected file. |
 | `ChangedDuringRead` | A difference observed between planning, opening, or finishing a source read. Size and timestamp changes alone are informational on live volumes. |
 | `StartedUtc`, `FinishedUtc` | Observation interval, not the time of an attacker action |
 | `CreatedUtc`, `ModifiedUtc`, `AccessedUtc`, `SourceFileId` | Source metadata/identity where available |
@@ -33,6 +34,12 @@ Additional feature/container reports are described in their respective guides.
 On a live volume, a successful read counts as `Acquired` (or `Transferred` for remote delivery) even if the file grew, shrank, or its timestamps changed. Use `ChangedDuringRead`, `LogicalSize` (at open), and `BytesRead` to identify and review these files. Kumade bounds the read at the opening size so continuously appended logs can finish. For a native read that reaches EOF earlier, the final size must confirm the truncation.
 
 An inaccessible file, read error, confirmed file replacement, or failed verification still affects completeness. Offline inputs and VSS snapshots retain the stricter source-change checks. Collections made by older versions retain their recorded status.
+
+## Source read retries and file errors
+
+Kumade automatically retries a transient source read twice per file at most, waiting 100 ms before the first retry and 300 ms before the second. Eligible errors include unexpected end of input, timeouts, and Windows sharing or byte-range locks. A retry continues from the first byte that has not reached the destination. A raw NTFS retry clears the cached device block and rebuilds the stream cursor. Permanent permission errors, unsupported reparse points, and destination write failures bypass source retries.
+
+The Results Summary shows how many files needed a retry and how many of them were collected. For remaining failed or partial files it shows the most frequent reasons, with a count and one example path or named stream per reason. `Summary.json` contains the complete `FileErrorGroups` list, `RetriedFiles`, and `CollectedAfterRetry`. Open `Errors.csv` for the exact error and retained output path for each file.
 
 ## Local verification
 

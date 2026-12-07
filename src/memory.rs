@@ -340,6 +340,7 @@ fn record(computer: &str) -> Record {
         sha256: None,
         verified: false,
         changed_during_read: false,
+        source_read_retries: 0,
         created_utc: None,
         modified_utc: None,
         accessed_utc: None,

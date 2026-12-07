@@ -394,6 +394,7 @@ fn acquire_one_inner(
         sha256: None,
         verified: false,
         changed_during_read: false,
+        source_read_retries: 0,
         created_utc: None,
         modified_utc: None,
         accessed_utc: None,
@@ -499,7 +500,7 @@ fn acquire_one_inner(
             item,
             raw_cache,
             native_ntfs || destination.phased_s3,
-            &mut record.method,
+            &mut record,
             &mut transfer,
             |attributes, writer| {
                 if native_ntfs && attributes & 0x200 != 0 && !writer.sparse {
@@ -645,7 +646,7 @@ pub(crate) fn copy_source<W: Write>(
     item: &PlannedFile,
     raw_cache: &mut HashMap<PathBuf, RawVolume>,
     capture_identity: bool,
-    method: &mut String,
+    record: &mut Record,
     writer: &mut W,
     mut attributes: impl FnMut(u32, &mut W) -> Result<()>,
 ) -> Result<(Fingerprint, Fingerprint)> {
@@ -654,10 +655,13 @@ pub(crate) fn copy_source<W: Write>(
     } else {
         item.source_path.clone()
     };
-    match platform::open_source(&native_path) {
+    let retries = &mut record.source_read_retries;
+    match crate::source_retry::read(retries, |_| platform::open_source(&native_path)) {
         Ok(mut input) => {
             platform::validate_open_file(&input, &source.root)?;
-            let before = source_fingerprint(&input, capture_identity)?;
+            let before = crate::source_retry::read(retries, |_| {
+                source_fingerprint(&input, capture_identity)
+            })?;
             #[cfg(windows)]
             {
                 use std::os::windows::fs::MetadataExt;
@@ -673,11 +677,37 @@ pub(crate) fn copy_source<W: Write>(
             } else {
                 before.size.checked_add(1).context("Source size overflow")?
             };
-            let copied = io::copy(&mut Read::by_ref(&mut input).take(limit), &mut *writer)?;
+            let copied = crate::source_retry::copy(
+                limit,
+                64 * 1024,
+                retries,
+                writer,
+                |offset, retry, buf| {
+                    if retry {
+                        input.seek(io::SeekFrom::Start(offset))?;
+                    }
+                    let n = input.read(buf)?;
+                    if n == 0
+                        && offset < before.size
+                        && !(live && input.metadata()?.len() == offset)
+                    {
+                        return Err(io::Error::new(
+                            io::ErrorKind::UnexpectedEof,
+                            "Source ended before its opening size",
+                        )
+                        .into());
+                    }
+                    Ok(n)
+                },
+            )?;
             // An empty file can still be locked. Probe it so that a zero-byte
             // limit does not turn an actual read error into a successful copy.
-            let data_beyond_empty = live && before.size == 0 && input.read(&mut [0u8; 1])? > 0;
-            let after = source_fingerprint(&input, capture_identity)?;
+            let data_beyond_empty = live
+                && before.size == 0
+                && crate::source_retry::read(retries, |_| Ok(input.read(&mut [0u8; 1])?))? > 0;
+            let after = crate::source_retry::read(retries, |_| {
+                source_fingerprint(&input, capture_identity)
+            })?;
             ensure!(
                 (!data_beyond_empty || after.size > 0)
                     && (copied == before.size || (live && copied == after.size)),
@@ -690,23 +720,27 @@ pub(crate) fn copy_source<W: Write>(
                 return Err(native_error)
                     .context("Native read failed; source has no raw NTFS provider");
             };
-            *method = if source.snapshot.is_some() {
+            record.method = if source.snapshot.is_some() {
                 "VssRawNTFS"
             } else {
                 "RawNTFS"
             }
             .into();
             if !raw_cache.contains_key(device) {
-                raw_cache.insert(device.clone(), RawVolume::open(device)?);
+                raw_cache.insert(
+                    device.clone(),
+                    crate::source_retry::read(retries, |_| RawVolume::open(device))?,
+                );
             }
             let result = raw_cache
                 .get_mut(device)
                 .context("Raw provider missing")?
-                .copy_file_with_attributes(
+                .copy_with_retries(
                     &item.relative_path,
                     item.stream.as_deref(),
                     writer,
                     &mut attributes,
+                    retries,
                 )?;
 
             Ok((result.before, result.after))
@@ -1308,11 +1342,20 @@ fn collect_inner(
             .count() as u64,
         bytes_acquired: 0,
         catalog_sha256: plan.catalog_sha256.clone(),
+        retried_files: 0,
+        collected_after_retry: 0,
+        file_error_groups: file_error_groups(&records),
         metadata_errors: 0,
         live_info_failed_providers: live_info.as_ref().map_or(0, |r| r.failures()),
         process_scan_status,
     };
     for record in records.iter() {
+        if record.source_read_retries > 0 {
+            summary.retried_files += 1;
+            if matches!(record.status.as_str(), "Acquired" | "Transferred") {
+                summary.collected_after_retry += 1;
+            }
+        }
         match record.status.as_str() {
             "Acquired" | "Transferred" => summary.collected += 1,
             "Partial" => summary.partial += 1,
@@ -1580,6 +1623,34 @@ fn collect_inner(
         ui::field("Collected", ui::count(summary.collected));
         ui::field("Partial", ui::count(summary.partial));
         ui::field("Failed", ui::count(summary.failed));
+        if summary.retried_files > 0 {
+            ui::field(
+                "Files retried",
+                format!(
+                    "{} ({} collected after retry)",
+                    ui::count(summary.retried_files),
+                    ui::count(summary.collected_after_retry)
+                ),
+            );
+        }
+        if !summary.file_error_groups.is_empty() {
+            ui::heading("File errors:");
+            for group in summary.file_error_groups.iter().take(8) {
+                ui::status(&format!(
+                    "  {} × {} (e.g. {})",
+                    ui::count(group.count),
+                    group.reason,
+                    group.example
+                ));
+            }
+            if summary.file_error_groups.len() > 8 {
+                ui::status(&format!(
+                    "  {} more error types in Summary.json",
+                    summary.file_error_groups.len() - 8
+                ));
+            }
+            ui::status("  See Errors.csv for every affected file.");
+        }
         ui::field("Discovery errors", ui::count(summary.discovery_errors));
         if let Some(info) = &live_info {
             ui::field("Live-info datasets", ui::count(info.entries.len() as u64));
@@ -1615,6 +1686,55 @@ fn collect_inner(
         capture.cleanup()?;
     }
     Ok((root, summary))
+}
+
+fn file_error_groups(records: &[Record]) -> Vec<FileErrorGroup> {
+    let mut groups = HashMap::<&str, FileErrorGroup>::new();
+    for row in records
+        .iter()
+        .filter(|r| matches!(r.status.as_str(), "Partial" | "Failed"))
+    {
+        let detail = row.reason.as_str();
+        let reason = if cfg!(windows)
+            && (detail.contains("(os error 32)") || detail.contains("(os error 33)"))
+        {
+            "File locked or in use"
+        } else if detail.contains("Reparse-point payload") || detail.contains("Raw reparse-backed")
+        {
+            "Unsupported reparse-point payload"
+        } else if detail.contains("UnexpectedEof")
+            || detail.contains("failed to fill whole buffer")
+            || detail.contains("ended before its declared size")
+            || detail.contains("ended before its opening size")
+        {
+            "Unexpected end of input"
+        } else if detail.contains("Permission denied (os error 13)")
+            || cfg!(windows) && detail.contains("(os error 5)")
+        {
+            "Access denied"
+        } else if detail.is_empty() {
+            "Unspecified file error"
+        } else {
+            detail
+        };
+        let mut example = row.source_path.clone();
+        if let Some(stream) = &row.stream_name {
+            example.push(':');
+            example.push_str(stream);
+        }
+        let group = groups.entry(reason).or_insert_with(|| FileErrorGroup {
+            count: 0,
+            reason: reason.to_owned(),
+            example: example.clone(),
+        });
+        group.count += 1;
+        if example < group.example {
+            group.example = example;
+        }
+    }
+    let mut values: Vec<_> = groups.into_values().collect();
+    values.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.reason.cmp(&b.reason)));
+    values
 }
 
 pub fn human_bytes(bytes: u64) -> String {
@@ -1743,6 +1863,35 @@ mod commit_tests {
     use std::fs;
 
     #[test]
+    fn file_error_groups_count_remaining_observations_and_name_the_stream() {
+        let mut journal = crate::pagefile::failure("TEST", "failed to fill whole buffer".into());
+        journal.source_path = r"C:\$Extend\$UsnJrnl".into();
+        journal.stream_name = Some("$J".into());
+        let mut recovered = journal.clone();
+        recovered.status = "Acquired".into();
+        recovered.source_read_retries = 1;
+        let mut alias = crate::pagefile::failure(
+            "TEST",
+            "Reparse-point payload is not acquired through native reads".into(),
+        );
+        alias.source_path = "alias".into();
+        let groups = super::file_error_groups(&[journal, recovered, alias.clone(), alias]);
+        assert_eq!(groups.len(), 2);
+        assert_eq!(
+            (groups[0].reason.as_str(), groups[0].count),
+            ("Unsupported reparse-point payload", 2)
+        );
+        assert_eq!(
+            (
+                groups[1].reason.as_str(),
+                groups[1].count,
+                groups[1].example.as_str()
+            ),
+            ("Unexpected end of input", 1, r"C:\$Extend\$UsnJrnl:$J")
+        );
+    }
+
+    #[test]
     fn live_copy_handles_growth_and_confirmed_truncation_while_open() {
         use crate::{catalog::Rules, discovery};
         let temp = tempfile::tempdir().unwrap();
@@ -1765,7 +1914,7 @@ mod commit_tests {
                 &plan.files[0],
                 &mut Default::default(),
                 false,
-                &mut String::new(),
+                &mut crate::pagefile::failure("TEST", String::new()),
                 &mut bytes,
                 |_, _| {
                     fs::write(&path, replacement)?;
