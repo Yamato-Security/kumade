@@ -613,6 +613,30 @@ fn raw_reader_handles_cross_block_reads_and_exact_eof() {
     assert_eq!(r.read(&mut end).unwrap(), 0);
 }
 #[test]
+fn raw_reader_keeps_valid_clusters_in_a_short_final_read_ahead() {
+    const BLOCK: usize = 65536;
+    let temp = TempDir::new().unwrap();
+    let path = temp.path().join("device");
+    let bytes: Vec<_> = (0..2 * BLOCK - 4096).map(|i| (i % 251) as u8).collect();
+    fs::write(&path, &bytes).unwrap();
+    let mut reader = DeviceReader::new(File::open(path).unwrap(), (2 * BLOCK) as u64, 512).unwrap();
+    let start = bytes.len() - 4096;
+    reader.seek(SeekFrom::Start(start as u64)).unwrap();
+    let mut last_cluster = vec![0; 4096];
+    reader.read_exact(&mut last_cluster).unwrap();
+    assert_eq!(last_cluster, &bytes[start..]);
+    assert_eq!(
+        reader.read(&mut [0; 1]).unwrap_err().kind(),
+        std::io::ErrorKind::UnexpectedEof
+    );
+    reader
+        .seek(SeekFrom::Start((bytes.len() - 1) as u64))
+        .unwrap();
+    assert_eq!(reader.read(&mut last_cluster).unwrap(), 1);
+    assert_eq!(last_cluster[0], *bytes.last().unwrap());
+}
+
+#[test]
 fn raw_seek_cannot_overflow_or_wrap() {
     let t = TempDir::new().unwrap();
     let p = t.path().join("device");

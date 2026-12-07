@@ -2,6 +2,7 @@
 
 ## 1.0.0 — Initial Release — 2026-12-07
 
+- Preserve readable NTFS clusters at the end of a live Windows volume when a raw cache read spans its unreadable tail.
 - Retry transient source read failures up to twice per file and show grouped file errors and retry outcomes in the collection summary.
 - Count successful live reads as collected when only the source size or timestamps changed. The manifest retains the change flag.
 - Skip Windows recovery partitions during automatic live discovery. Use `--include-recovery-partitions` to collect them or select a specific one with `--volume`.

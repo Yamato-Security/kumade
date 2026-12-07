@@ -37,7 +37,7 @@ An inaccessible file, read error, confirmed file replacement, or failed verifica
 
 ## Source read retries and file errors
 
-Kumade automatically retries a transient source read twice per file at most, waiting 100 ms before the first retry and 300 ms before the second. Eligible errors include unexpected end of input, timeouts, and Windows sharing or byte-range locks. A retry continues from the first byte that has not reached the destination. A raw NTFS retry clears the cached device block and rebuilds the stream cursor. Permanent permission errors, unsupported reparse points, and destination write failures bypass source retries.
+Kumade automatically retries a transient source read twice per file at most, waiting 100 ms before the first retry and 300 ms before the second. Eligible errors include unexpected end of input, timeouts, and Windows sharing or byte-range locks. A retry continues from the first byte that has not reached the destination. A raw NTFS retry clears the cached device block and rebuilds the stream cursor. On Windows, a raw read that spans the last readable NTFS cluster keeps the bytes Windows returned. Requesting a byte beyond that readable boundary still raises an error. Permanent permission errors, unsupported reparse points, and destination write failures bypass source retries.
 
 The Results Summary shows how many files needed a retry and how many of them were collected. For remaining failed or partial files it shows the most frequent reasons, with a count and one example path or named stream per reason. `Summary.json` contains the complete `FileErrorGroups` list, `RetriedFiles`, and `CollectedAfterRetry`. Open `Errors.csv` for the exact error and retained output path for each file.
 

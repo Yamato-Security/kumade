@@ -76,12 +76,29 @@ impl Read for DeviceReader {
         let start = self.position / BLOCK as u64 * BLOCK as u64;
         if self.block_start != Some(start) {
             self.file.seek(SeekFrom::Start(start))?;
-            self.valid = (self.length - start).min(BLOCK as u64) as usize;
-            debug_assert_eq!(self.valid % self.sector, 0);
-            self.file.read_exact(&mut self.buffer.0[..self.valid])?;
+            let limit = (self.length - start).min(BLOCK as u64) as usize;
+            debug_assert_eq!(limit % self.sector, 0);
+            self.block_start = None;
+            self.valid = 0;
+            // Windows can expose fewer readable NTFS sectors than the partition
+            // length. A short read-ahead must not discard the last valid clusters.
+            while self.valid < limit {
+                match self.file.read(&mut self.buffer.0[self.valid..limit]) {
+                    Ok(0) => break,
+                    Ok(n) => self.valid += n,
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(e) => return Err(e),
+                }
+            }
             self.block_start = Some(start);
         }
         let offset = (self.position - start) as usize;
+        if offset >= self.valid {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                format!("Raw volume ended before requested byte {}", self.position),
+            ));
+        }
         let n = out.len().min(self.valid - offset);
         out[..n].copy_from_slice(&self.buffer.0[offset..offset + n]);
         self.position = self
