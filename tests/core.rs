@@ -470,6 +470,61 @@ fn changed_source_is_flagged_instead_of_silently_accepting_old_plan() {
     assert_eq!(summary.partial, 1);
 }
 #[test]
+fn live_size_and_timestamp_changes_are_observations_in_directory_and_zip() {
+    let (temp, source) = fixture();
+    let mut plan = plan(source);
+    plan.sources[0].live = true;
+    fs::write(&plan.files[0].source_path, b"new size after planning").unwrap();
+    // Change only the planned timestamp on the second file.
+    plan.files[1].before.as_mut().unwrap().modified_ns = Some("2000-01-01T00:00:00Z".into());
+    let (dir, summary) = collect::collect(&plan, &temp.path().join("results"), &options()).unwrap();
+    assert_eq!(
+        (summary.collected, summary.partial, summary.failed),
+        (2, 0, 0)
+    );
+    let zip = temp.path().join("case.zip");
+    let summary = kumade::zip_output::collect(&plan, &zip, &options()).unwrap();
+    assert_eq!(
+        (summary.collected, summary.partial, summary.failed),
+        (2, 0, 0)
+    );
+    let restored = temp.path().join("restored");
+    zip::ZipArchive::new(File::open(zip).unwrap())
+        .unwrap()
+        .extract(&restored)
+        .unwrap();
+    for root in [
+        dir,
+        restored.join(paths::run_name("HOST01", &plan.created_utc).unwrap()),
+    ] {
+        assert_eq!(verify::verify(&root).unwrap(), (2, true));
+        for row in read_records(&root) {
+            assert!(row.changed_during_read && row.verified && row.status == "Acquired");
+        }
+    }
+}
+
+#[test]
+fn verified_live_copy_of_a_different_file_identity_is_partial() {
+    let (temp, source) = fixture();
+    let mut p = plan(source);
+    p.sources[0].live = true;
+    // The native directory provider records a comparable file ID on Unix.
+    #[cfg(unix)]
+    {
+        p.files[0].before.as_mut().unwrap().identity = Some("posix:wrong:identity".into());
+    }
+    // ZIP requests the comparable handle-based ID on Windows as well.
+    #[cfg(windows)]
+    {
+        p.files[0].before.as_mut().unwrap().identity = Some("win:0:0".into());
+    }
+    let zip = temp.path().join("case.zip");
+    let summary = kumade::zip_output::collect(&p, &zip, &options()).unwrap();
+    assert_eq!(summary.partial, 1);
+}
+
+#[test]
 fn unavailable_memory_never_creates_a_fake_successful_dump() {
     let (temp, s) = fixture();
     let mut p = plan(s);

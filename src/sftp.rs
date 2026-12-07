@@ -13,7 +13,7 @@
 // and limitations under the RPL.
 
 //! Direct SFTP payload streaming. Completed objects are never reopened or replaced.
-use crate::{collect, discovery, model::*, paths, raw::RawVolume};
+use crate::{collect, model::*, paths, raw::RawVolume};
 use anyhow::{Context, Result, bail, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD_NO_PAD};
 use flate2::{Compression, write::GzEncoder};
@@ -1162,35 +1162,21 @@ pub(crate) fn relative_payload(item: &PlannedFile) -> Result<String> {
 }
 pub(crate) fn mark_transferred(
     record: &mut Record,
+    source: &Source,
     item: &PlannedFile,
-    before: crate::model::Fingerprint,
-    after: crate::model::Fingerprint,
+    before: Fingerprint,
+    after: Fingerprint,
     digest: &str,
 ) {
-    record.logical_size = Some(before.size);
-    record.created_utc = before.created_ns.clone();
-    record.modified_utc = before.modified_ns.clone();
-    record.accessed_utc = before.accessed_ns.clone();
-    record.source_file_id = before.identity.clone();
-    record.changed_during_read = !discovery::same_version(&before, &after)
-        || item
-            .before
-            .as_ref()
-            .is_some_and(|p| !discovery::same_version(p, &before));
-    record.status = if record.changed_during_read
-        || item.expected_sha256.as_ref().is_some_and(|h| h != digest)
-    {
-        "Partial"
-    } else {
-        "Transferred"
+    record.status = "Transferred".into();
+    record.reason = "Remote object upload acknowledged; independent readback is pending.".into();
+    collect::note_source_version(record, source, item, &before, &after);
+    if item.expected_sha256.as_ref().is_some_and(|h| h != digest) {
+        record.status = "Partial".into();
+        record
+            .reason
+            .push_str(" Streamed bytes differ from the entropy analysis SHA-256.");
     }
-    .into();
-    record.reason = if record.status == "Partial" {
-        "Source metadata/content changed; streamed version retained; server readback is pending"
-    } else {
-        "Remote object upload acknowledged; independent readback is pending"
-    }
-    .into();
 }
 
 pub(crate) fn acquire(
@@ -1243,7 +1229,7 @@ pub(crate) fn acquire(
         match copied {
             Ok((before, after)) => {
                 let digest = object.logical_sha256.as_str();
-                mark_transferred(&mut record, item, before, after, digest);
+                mark_transferred(&mut record, source, item, before, after, digest);
             }
             Err(e) => {
                 record.status = "Failed".into();

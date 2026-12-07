@@ -442,37 +442,48 @@ fn raw_ntfs_and_absent_candidates_keep_their_status_without_local_payloads() {
 }
 
 #[test]
-fn source_change_is_partial_and_retains_the_actual_streamed_version() {
-    let temp = tempfile::tempdir().unwrap();
-    let source = temp.path().join("source");
-    fs::create_dir_all(source.join("Windows/Prefetch")).unwrap();
-    let file = source.join("Windows/Prefetch/APP.pf");
-    fs::write(&file, b"before").unwrap();
-    let rules = Rules::load(DEFAULT_CATALOG).unwrap();
-    let plan = discovery::build_plan(
-        vec![discovery::directory_source(&source, "C", "HOST").unwrap()],
-        &rules,
-        &["windows.prefetch".into()],
-        false,
-    )
-    .unwrap();
-    fs::write(file, b"different bytes after planning").unwrap();
-    let target = Target::from_store(Arc::new(MemoryStore::default()), false).unwrap();
-    let (root, summary) =
-        collect::collect(&plan, &temp.path().join("staging"), &options(target)).unwrap();
-    assert_eq!(summary.completeness, "Partial");
-    assert_eq!(summary.partial, 1);
-    let r: Record = serde_json::from_str(
-        fs::read_to_string(root.join("Manifest.jsonl"))
-            .unwrap()
-            .lines()
-            .next()
-            .unwrap(),
-    )
-    .unwrap();
-    assert!(r.changed_during_read);
-    assert_eq!(r.sha256, Some(sha256(b"different bytes after planning")));
-    assert!(!r.verified);
+fn streamed_source_change_is_informational_only_for_live_evidence() {
+    for live in [false, true] {
+        let temp = tempfile::tempdir().unwrap();
+        let source = temp.path().join("source");
+        fs::create_dir_all(source.join("Windows/Prefetch")).unwrap();
+        let file = source.join("Windows/Prefetch/APP.pf");
+        fs::write(&file, b"before").unwrap();
+        let rules = Rules::load(DEFAULT_CATALOG).unwrap();
+        let mut plan = discovery::build_plan(
+            vec![discovery::directory_source(&source, "C", "HOST").unwrap()],
+            &rules,
+            &["windows.prefetch".into()],
+            false,
+        )
+        .unwrap();
+        plan.sources[0].live = live;
+        fs::write(file, b"different bytes after planning").unwrap();
+        let target = Target::from_store(Arc::new(MemoryStore::default()), false).unwrap();
+        let (root, summary) =
+            collect::collect(&plan, &temp.path().join("staging"), &options(target)).unwrap();
+        assert_eq!(
+            summary.completeness,
+            if live {
+                "PendingServerReadbackVerification"
+            } else {
+                "Partial"
+            }
+        );
+        assert_eq!(summary.partial, u64::from(!live));
+        let r: Record = serde_json::from_str(
+            fs::read_to_string(root.join("Manifest.jsonl"))
+                .unwrap()
+                .lines()
+                .next()
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(r.status, if live { "Transferred" } else { "Partial" });
+        assert!(r.changed_during_read);
+        assert_eq!(r.sha256, Some(sha256(b"different bytes after planning")));
+        assert!(!r.verified);
+    }
 }
 
 #[test]

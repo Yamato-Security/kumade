@@ -26,9 +26,13 @@ Additional feature/container reports are described in their respective guides.
 | `Status`, `Reason` | Outcome and its explanation; read both |
 | `BytesRead`, `LogicalSize` | Captured byte count and observed source length |
 | `SHA-256`, `Verified` | Recorded content hash and stored-byte check state |
-| `ChangedDuringRead` | A source-generation/metadata-change condition; retained bytes can still hash correctly |
+| `ChangedDuringRead` | A difference observed between planning, opening, or finishing a source read. Size and timestamp changes alone are informational on live volumes. |
 | `StartedUtc`, `FinishedUtc` | Observation interval, not the time of an attacker action |
 | `CreatedUtc`, `ModifiedUtc`, `AccessedUtc`, `SourceFileId` | Source metadata/identity where available |
+
+On a live volume, a successful read counts as `Acquired` (or `Transferred` for remote delivery) even if the file grew, shrank, or its timestamps changed. Use `ChangedDuringRead`, `LogicalSize` (at open), and `BytesRead` to identify and review these files. Kumade bounds the read at the opening size so continuously appended logs can finish. For a native read that reaches EOF earlier, the final size must confirm the truncation.
+
+An inaccessible file, read error, confirmed file replacement, or failed verification still affects completeness. Offline inputs and VSS snapshots retain the stricter source-change checks. Collections made by older versions retain their recorded status.
 
 ## Local verification
 

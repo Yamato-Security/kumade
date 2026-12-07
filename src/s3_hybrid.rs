@@ -170,7 +170,7 @@ impl Disk {
                 sha256: hex(&upload.hash.finalize()),
             };
             if let Some((before, after)) = times {
-                sftp::mark_transferred(&mut row, item, before, after, &file.sha256);
+                sftp::mark_transferred(&mut row, source, item, before, after, &file.sha256);
             }
             row.relative_output_path = Some(file.path.clone());
             row.bytes_read = file.bytes;

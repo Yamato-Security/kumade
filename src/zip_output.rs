@@ -14,7 +14,6 @@
 
 use crate::{
     collect::{self, Options, hash_reader},
-    discovery::same_version,
     model::{Plan, PlannedFile, Record, Source, Summary, hex, utc_now},
     paths, platform,
     raw::RawVolume,
@@ -246,22 +245,8 @@ impl Sink {
             let hash = hex(&writer.digest.finalize());
             let relative = match copied {
                 Ok((before, after)) => {
-                    row.logical_size = Some(before.size);
-                    row.changed_during_read = !same_version(&before, &after)
-                        || item
-                            .before
-                            .as_ref()
-                            .is_some_and(|p| !same_version(p, &before));
-                    row.created_utc = before.created_ns;
-                    row.modified_utc = before.modified_ns;
-                    row.accessed_utc = before.accessed_ns;
-                    row.source_file_id = before.identity;
-                    if row.changed_during_read {
-                        row.status = "Partial".into();
-                        row.reason = "Source metadata changed since planning or during acquisition; captured bytes retained".into();
-                    } else {
-                        row.status = "Acquired".into();
-                    }
+                    row.status = "Acquired".into();
+                    collect::note_source_version(&mut row, source, item, &before, &after);
                     relative
                 }
                 Err(e) if size == 0 => {

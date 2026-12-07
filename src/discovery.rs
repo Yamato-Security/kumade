@@ -45,6 +45,13 @@ pub fn fingerprint(meta: &fs::Metadata) -> Fingerprint {
     }
 }
 
+pub(crate) fn different_file_ids(a: &Fingerprint, b: &Fingerprint) -> bool {
+    match (&a.identity, &b.identity) {
+        (Some(a), Some(b)) if a.split(':').next() == b.split(':').next() => a != b,
+        _ => false, // Missing IDs and different namespaces cannot establish replacement.
+    }
+}
+
 pub fn same_version(a: &Fingerprint, b: &Fingerprint) -> bool {
     fn time_eq(a: &Option<String>, b: &Option<String>) -> bool {
         match (a, b) {
@@ -58,14 +65,10 @@ pub fn same_version(a: &Fingerprint, b: &Fingerprint) -> bool {
             _ => true, // Missing metadata is unknown, not proof of a change.
         }
     }
-    let identity_eq = match (&a.identity, &b.identity) {
-        (Some(a), Some(b)) if a.split(':').next() == b.split(':').next() => a == b,
-        _ => true, // Native and raw identities can be from different namespaces.
-    };
     a.size == b.size
         && time_eq(&a.modified_ns, &b.modified_ns)
         && time_eq(&a.created_ns, &b.created_ns)
-        && identity_eq
+        && !different_file_ids(a, b)
 }
 
 pub fn directory_source(root: &Path, id: &str, computer: &str) -> Result<Source> {

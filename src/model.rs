@@ -43,6 +43,10 @@ pub struct Source {
 }
 
 impl Source {
+    pub(crate) fn is_live_read(&self) -> bool {
+        self.live && self.snapshot.is_none()
+    }
+
     /// The live origin stays separate from the frozen read root.
     pub fn live_root(&self) -> &std::path::Path {
         self.snapshot

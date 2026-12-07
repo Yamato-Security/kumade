@@ -2,6 +2,7 @@
 
 ## 1.0.0 — Initial Release — 2026-12-07
 
+- Count successful live reads as collected when only the source size or timestamps changed. The manifest retains the change flag.
 - Skip Windows recovery partitions during automatic live discovery. Use `--include-recovery-partitions` to collect them or select a specific one with `--volume`.
 - The collection wizard asks short questions in acquisition order and explains unavailable features in red. It skips confirmed empty categories, keeps zero-byte files and incompletely searched categories eligible, and includes selected live RAM in the transfer estimate.
 - Refresh Rust dependencies, including the Windows API bindings, SSH and S3 clients, and the multiline progress bar fix.

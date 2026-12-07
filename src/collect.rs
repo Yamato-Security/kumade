@@ -13,7 +13,7 @@
 // and limitations under the RPL.
 
 use crate::{
-    discovery::{fingerprint, same_version},
+    discovery::{different_file_ids, fingerprint, same_version},
     metadata,
     model::*,
     paths, platform,
@@ -516,16 +516,6 @@ fn acquire_one_inner(
         drop(transfer.file);
         match copied {
             Ok((before, after)) => {
-                record.logical_size = Some(before.size);
-                record.created_utc = before.created_ns.clone();
-                record.modified_utc = before.modified_ns.clone();
-                record.accessed_utc = before.accessed_ns.clone();
-                record.source_file_id = before.identity.clone();
-                record.changed_during_read = !same_version(&before, &after)
-                    || item
-                        .before
-                        .as_ref()
-                        .is_some_and(|p| !same_version(p, &before));
                 if !direct_stream {
                     if output.exists() {
                         bail!("Payload destination collision: {}", output.display());
@@ -540,6 +530,8 @@ fn acquire_one_inner(
                     "Stored payload failed hash verification"
                 );
                 record.verified = true;
+                record.status = "Acquired".into();
+                note_source_version(&mut record, source, item, &before, &after);
                 if item
                     .expected_sha256
                     .as_ref()
@@ -547,11 +539,6 @@ fn acquire_one_inner(
                 {
                     record.status = "Partial".into();
                     record.reason = "Acquired content differs from the entropy analysis SHA256; captured bytes are retained".into();
-                } else if record.changed_during_read {
-                    record.status = "Partial".into();
-                    record.reason="Source metadata changed since planning or during read; captured bytes are retained".into();
-                } else {
-                    record.status = "Acquired".into();
                 }
                 if !native_ntfs
                     && let (Some(atime), Some(mtime)) = (before.accessed_ns, before.modified_ns)
@@ -615,6 +602,43 @@ fn acquire_one_inner(
     record
 }
 
+/// Called only after the selected source extent was read successfully.
+pub(crate) fn note_source_version(
+    row: &mut Record,
+    source: &Source,
+    item: &PlannedFile,
+    before: &Fingerprint,
+    after: &Fingerprint,
+) {
+    row.logical_size = Some(before.size);
+    row.created_utc.clone_from(&before.created_ns);
+    row.modified_utc.clone_from(&before.modified_ns);
+    row.accessed_utc.clone_from(&before.accessed_ns);
+    row.source_file_id.clone_from(&before.identity);
+    let planned = item.before.as_ref();
+    let replaced = different_file_ids(before, after)
+        || planned.is_some_and(|p| different_file_ids(p, before) || different_file_ids(p, after));
+    row.changed_during_read = replaced
+        || !same_version(before, after)
+        || planned.is_some_and(|p| !same_version(p, before));
+    if !row.changed_during_read {
+        return;
+    }
+    let reason = if replaced {
+        row.status = "Partial".into();
+        "Source file identity changed since planning or during acquisition."
+    } else if source.is_live_read() {
+        "Live source size or timestamps changed since planning or during acquisition."
+    } else {
+        row.status = "Partial".into();
+        "Source metadata changed since planning or during acquisition of offline or snapshot evidence."
+    };
+    if !row.reason.is_empty() {
+        row.reason.push(' ');
+    }
+    row.reason.push_str(reason);
+}
+
 /// Common bounded native/raw read path for local and remote acquisition.
 pub(crate) fn copy_source<W: Write>(
     source: &Source,
@@ -641,11 +665,22 @@ pub(crate) fn copy_source<W: Write>(
             }
             #[cfg(not(windows))]
             attributes(0, writer)?;
-            let limit = before.size.checked_add(1).context("Source size overflow")?;
+            // Bound a live read at its opening length so an appending log cannot
+            // extend collection indefinitely. An early EOF needs a confirmed shrink.
+            let live = source.is_live_read();
+            let limit = if live {
+                before.size
+            } else {
+                before.size.checked_add(1).context("Source size overflow")?
+            };
             let copied = io::copy(&mut Read::by_ref(&mut input).take(limit), &mut *writer)?;
+            // An empty file can still be locked. Probe it so that a zero-byte
+            // limit does not turn an actual read error into a successful copy.
+            let data_beyond_empty = live && before.size == 0 && input.read(&mut [0u8; 1])? > 0;
             let after = source_fingerprint(&input, capture_identity)?;
             ensure!(
-                copied == before.size,
+                (!data_beyond_empty || after.size > 0)
+                    && (copied == before.size || (live && copied == after.size)),
                 "Source changed size or ended early during acquisition"
             );
             Ok((before, after))
@@ -1706,6 +1741,43 @@ fn process_scan(root: &Path, config: &crate::yara_scan::Options) -> Result<Strin
 mod commit_tests {
     use super::commit_payload;
     use std::fs;
+
+    #[test]
+    fn live_copy_handles_growth_and_confirmed_truncation_while_open() {
+        use crate::{catalog::Rules, discovery};
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("file");
+        let mut source = discovery::directory_source(temp.path(), "C", "TEST").unwrap();
+        source.live = true;
+        let rules = Rules::load("SchemaVersion: 1\nArtifacts:\n - {Id: test.file, Name: File, Category: Test, Patterns: ['file']}").unwrap();
+        for (initial, replacement, expected) in [
+            ("abcd", "abcdef", "abcd"),
+            ("abcd", "a", "a"),
+            ("abcd", "", ""),
+            ("", "ab", ""),
+            ("", "", ""),
+        ] {
+            fs::write(&path, initial).unwrap();
+            let plan = discovery::build_plan(vec![source.clone()], &rules, &[], false).unwrap();
+            let mut bytes = Vec::new();
+            let (before, after) = super::copy_source(
+                &source,
+                &plan.files[0],
+                &mut Default::default(),
+                false,
+                &mut String::new(),
+                &mut bytes,
+                |_, _| {
+                    fs::write(&path, replacement)?;
+                    Ok(())
+                },
+            )
+            .unwrap();
+            assert_eq!(bytes, expected.as_bytes());
+            assert_eq!(before.size, initial.len() as u64);
+            assert_eq!(after.size, replacement.len() as u64);
+        }
+    }
 
     #[test]
     fn exclusive_commit_never_overwrites_an_existing_payload() {
