@@ -317,11 +317,11 @@ fn explicit_wizard_scope_has_a_separate_hibernation_prompt_and_accurate_estimate
     );
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(
-        text.contains("Hibernation file only (hiberfil.sys) (23B; 1 files/streams)? (Y/n)"),
+        text.contains("Hibernation file only (hiberfil.sys) (23 B; 1 files/streams)? (Y/n)"),
         "{text}"
     );
     assert!(
-        text.contains("Estimated transfer: 31B (2 files/streams)"),
+        text.contains("Estimated transfer: 31 B (2 files/streams)"),
         "{text}"
     );
     assert!(!text.contains("Custom paging artifacts ("), "{text}");

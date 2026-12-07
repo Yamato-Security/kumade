@@ -85,7 +85,7 @@ impl Estimate {
     }
 
     pub fn label(self) -> String {
-        let size = crate::collect::human_bytes(self.bytes).replace(' ', "");
+        let size = crate::collect::human_bytes(self.bytes);
         if self.unknown == 1 {
             format!("{size} known + 1 unknown-size item")
         } else if self.unknown > 1 {
@@ -412,7 +412,7 @@ pub fn run<R: BufRead, W: Write>(
             .collect();
         for (i, (_, source)) in image_sources.iter().enumerate() {
             let label = fs2::total_space(&source.root)
-                .map(|b| crate::collect::human_bytes(b).replace(' ', ""))
+                .map(crate::collect::human_bytes)
                 .unwrap_or_else(|_| "unknown size".into());
             prompt.say(&format!("  {}. {} ({label})", i + 1, source.id))?;
         }
@@ -427,7 +427,7 @@ pub fn run<R: BufRead, W: Write>(
         choices.image_hash = prompt.yes("SHA-256 verification", false)?;
         choices.image_source = Some(index);
         let size = fs2::total_space(&plan.sources[index].root)
-            .map(|b| crate::collect::human_bytes(b).replace(' ', ""))
+            .map(crate::collect::human_bytes)
             .unwrap_or_else(|_| "unknown size".into());
         prompt.say(&format!("Estimated transfer: {size}"))?;
         ensure!(
@@ -440,10 +440,7 @@ pub fn run<R: BufRead, W: Write>(
     let live_windows = windows && live;
     if live_windows {
         let label = match choices.memory_bytes {
-            Some(bytes) => format!(
-                "RAM capture ({})",
-                crate::collect::human_bytes(bytes).replace(' ', "")
-            ),
+            Some(bytes) => format!("RAM capture ({})", crate::collect::human_bytes(bytes)),
             None => "RAM capture".into(),
         };
         let unavailable = choices.memory_unavailable.clone();
@@ -520,10 +517,9 @@ pub fn run<R: BufRead, W: Write>(
     if live_windows && choices.memory {
         let mut total = disk;
         total.add_file(choices.memory_bytes)?;
-        let ram = choices.memory_bytes.map_or_else(
-            || "size unknown".to_owned(),
-            |b| crate::collect::human_bytes(b).replace(' ', ""),
-        );
+        let ram = choices
+            .memory_bytes
+            .map_or_else(|| "size unknown".to_owned(), crate::collect::human_bytes);
         prompt.say(&format!(
             "Estimated transfer: {} (disk: {} across {} files/streams, RAM: {ram})",
             total.label(),

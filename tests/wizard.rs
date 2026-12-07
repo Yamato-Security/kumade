@@ -152,7 +152,7 @@ fn zero_length_file_stays_in_scope_for_metadata_and_named_streams() {
     assert!(
         String::from_utf8(output)
             .unwrap()
-            .contains("Core (0B; 1 files/streams)? (Y/n)")
+            .contains("Core (0 B; 1 files/streams)? (Y/n)")
     );
     let plan = wizard::build_plan(preflight.sources, &rules, &selected.artifacts, false).unwrap();
     assert_eq!(plan.files.len(), 1);
@@ -217,11 +217,11 @@ fn final_estimate_includes_selected_live_ram_and_marks_unknown_ram_size() {
     for (bytes, expected) in [
         (
             Some(4 << 30),
-            "Estimated transfer: 4.0GiB (disk: 8B across 1 files/streams, RAM: 4.0GiB)",
+            "Estimated transfer: 4.0 GiB (disk: 8 B across 1 files/streams, RAM: 4.0 GiB)",
         ),
         (
             None,
-            "Estimated transfer: 8B known + 1 unknown-size item (disk: 8B across 1 files/streams, RAM: size unknown)",
+            "Estimated transfer: 8 B known + 1 unknown-size item (disk: 8 B across 1 files/streams, RAM: size unknown)",
         ),
     ] {
         let mut c = choices();
@@ -331,8 +331,8 @@ fn cli_wizard_defaults_and_transfers_match_actual_manifest() {
     let o = cli(t.path(), &[], &"\n".repeat(20));
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     let text = String::from_utf8_lossy(&o.stdout);
-    assert!(text.contains("Estimated transfer: 8B"));
-    assert!(text.contains("Custom paging artifacts (6B; 1 files/streams)? (y/N)"));
+    assert!(text.contains("Estimated transfer: 8 B"));
+    assert!(text.contains("Custom paging artifacts (6 B; 1 files/streams)? (y/N)"));
     let rows = manifest(t.path());
     assert_eq!(rows.len(), 1);
     assert!(rows[0].source_path.ends_with("ONE.pf"));
@@ -535,11 +535,11 @@ fn cli_wizard_sizes_the_paging_family_added_to_an_explicit_scope() {
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     let text = String::from_utf8_lossy(&o.stdout);
     assert!(
-        text.contains("Custom paging artifacts (6B; 1 files/streams)? (Y/n)"),
+        text.contains("Custom paging artifacts (6 B; 1 files/streams)? (Y/n)"),
         "{text}"
     );
     assert!(
-        text.contains("Estimated transfer: 14B (2 files/streams)"),
+        text.contains("Estimated transfer: 14 B (2 files/streams)"),
         "{text}"
     );
     assert_eq!(manifest(t.path()).len(), 2);
@@ -567,7 +567,7 @@ fn live_wizard_exposes_opt_in_ram_with_physical_size() {
     assert!(
         String::from_utf8(output)
             .unwrap()
-            .contains("RAM capture (4.0GiB)? (y/N)")
+            .contains("RAM capture (4.0 GiB)? (y/N)")
     );
 }
 
@@ -640,6 +640,7 @@ fn questions_follow_acquisition_order_and_skip_unavailable_or_empty_items() {
     c.artifacts = r.catalog.artifacts.iter().map(|a| a.id.clone()).collect();
     c.output_explicit = true;
     c.memory = true;
+    c.memory_bytes = Some(4 << 30);
     c.memory_unavailable = Some("DumpIt.exe was not found".into());
     let mut output = Vec::new();
     let c = wizard::run(
@@ -656,18 +657,18 @@ fn questions_follow_acquisition_order_and_skip_unavailable_or_empty_items() {
     assert!(text.starts_with("\nCollection wizard:\n"), "{text}");
     assert!(!text.contains("Sizes are estimated"), "{text}");
     let order = [
-        "Error: RAM capture cannot be enabled because DumpIt.exe was not found.",
+        "Error: RAM capture (4.0 GiB) cannot be enabled because DumpIt.exe was not found.",
         "Live system inventory? (Y/n): ",
         "VSS snapshot? (y/N): ",
-        "NTFS and file system artifacts (3B; 1 files/streams)? (Y/n): ",
-        "Windows event logs (6B; 1 files/streams)? (Y/n): ",
+        "NTFS and file system artifacts (3 B; 1 files/streams)? (Y/n): ",
+        "Windows event logs (6 B; 1 files/streams)? (Y/n): ",
         "Process-memory YARA scan? (y/N): ",
-        "Process execution artifacts (8B; 1 files/streams)? (Y/n): ",
-        "Accounts (0B; 0 files/streams) skipped",
-        "Custom paging artifacts (6B; 1 files/streams)? (Y/n): ",
+        "Process execution artifacts (8 B; 1 files/streams)? (Y/n): ",
+        "Accounts (0 B; 0 files/streams) skipped",
+        "Custom paging artifacts (6 B; 1 files/streams)? (Y/n): ",
         "High-entropy PE scan? (y/N): ",
         "Acquisition workers [4]: ",
-        "Estimated transfer: 23B (4 files/streams)",
+        "Estimated transfer: 23 B (4 files/streams)",
         "Start collection? (Y/n): ",
     ];
     let positions: Vec<usize> = order.iter().map(|line| position(&text, line)).collect();

@@ -77,23 +77,23 @@ illustrate a live Windows collection:
 ```text
 Collection wizard:
 Full partition imaging? (y/N):
-Error: RAM capture cannot be enabled because DumpIt.exe was not found.
+Error: RAM capture (4.0 GiB) cannot be enabled because DumpIt.exe was not found.
 Live system inventory? (Y/n):
 VSS snapshot? (y/N):
-NTFS and file system artifacts (28GiB; 12 files/streams)? (Y/n):
-Windows event logs (2GiB; 180 files/streams)? (Y/n):
-Registry hives (310MiB; 24 files/streams)? (Y/n):
+NTFS and file system artifacts (28.0 GiB; 12 files/streams)? (Y/n):
+Windows event logs (2.0 GiB; 180 files/streams)? (Y/n):
+Registry hives (310.0 MiB; 24 files/streams)? (Y/n):
 Process-memory YARA scan? (y/N):
-Process execution artifacts (40MiB; 212 files/streams)? (Y/n):
-Mail (0B; 0 files/streams) skipped
-Hibernation file only (hiberfil.sys) (4GiB; 1 files/streams)? (Y/n):
-Disk swapfile (swapfile.sys) (256MiB; 1 files/streams)? (Y/n):
+Process execution artifacts (40.0 MiB; 212 files/streams)? (Y/n):
+Mail (0 B; 0 files/streams) skipped
+Hibernation file only (hiberfil.sys) (4.0 GiB; 1 files/streams)? (Y/n):
+Disk swapfile (swapfile.sys) (256.0 MiB; 1 files/streams)? (Y/n):
 High-entropy PE scan? (y/N):
 VHDX output? (y/N):
 E01 output? (y/N):
 ZIP output? (y/N):
 Acquisition workers [4]:
-Estimated transfer: 35GiB (430 files/streams)
+Estimated transfer: 35.0 GiB (430 files/streams)
 Start collection? (Y/n):
 ```
 
