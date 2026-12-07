@@ -575,6 +575,47 @@ fn memory_request_has_nonzero_partial_exit() {
 }
 
 #[test]
+fn planning_header_precedes_discovery_in_color_and_plain_text() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("source");
+    fs::create_dir(&source).unwrap();
+    for color in [true, false] {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_kumade"));
+        cmd.env("CLICOLOR_FORCE", "1");
+        if color {
+            cmd.env_remove("NO_COLOR");
+        } else {
+            cmd.env("NO_COLOR", "1");
+        }
+        let output = cmd
+            .args([
+                "collect-test",
+                "-d",
+                arg(&source),
+                "-o",
+                arg(&temp.path().join("plan")),
+                "--computer",
+                "HOST01",
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert!(stdout.contains("Discovering artifacts…"));
+        assert_eq!(
+            stdout.contains("\x1b[38;2;255;255;255mDiscovering artifacts…\x1b[0m"),
+            color
+        );
+        let plain = console::strip_ansi_codes(&stdout);
+        assert!(plain.contains("Timezone: UTC\nHostname: HOST01\nHard drive size: Unavailable (original source volume usage is unknown)\n\nDiscovering artifacts…"));
+    }
+}
+
+#[test]
 fn runtime_errors_use_red_on_stderr_with_a_blank_line_before_and_after() {
     let bin = env!("CARGO_BIN_EXE_kumade");
     for color in [true, false] {
@@ -590,12 +631,6 @@ fn runtime_errors_use_red_on_stderr_with_a_blank_line_before_and_after() {
             .output()
             .unwrap();
         assert_eq!(output.status.code(), Some(2));
-        let stdout = String::from_utf8(output.stdout).unwrap();
-        assert!(stdout.contains("Discovering artifacts…"));
-        assert_eq!(
-            stdout.contains("\x1b[38;2;255;255;255mDiscovering artifacts…\x1b[0m"),
-            color
-        );
         let stderr = String::from_utf8(output.stderr).unwrap();
         assert_eq!(stderr.starts_with("\n\x1b[38;2;255;0;0mError:"), color);
         assert_eq!(stderr.contains('\x1b'), color);
