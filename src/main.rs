@@ -1231,11 +1231,11 @@ fn run() -> Result<u8> {
     if !options.quiet {
         for issue in &discovered.issues {
             let kind = if issue.status == "Excluded" {
-                "Source excluded"
+                ui::green_diagnostic_label("Source excluded:")
             } else {
-                "Source unavailable"
+                "Source unavailable:".to_owned()
             };
-            eprintln!("{kind}: {} ({})", issue.path, issue.reason);
+            eprintln!("{kind} {} ({})", issue.path, issue.reason);
         }
     }
     plan.issues.extend(discovered.issues);

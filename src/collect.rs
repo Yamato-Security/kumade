@@ -997,7 +997,7 @@ fn collect_inner(
     let journal_errors = Arc::new(Mutex::new(Vec::new()));
     if !options.quiet {
         println!();
-        ui::status("Collecting evidence…");
+        ui::heading("Collecting evidence…");
     }
     let capture_metadata = options.ntfs_metadata
         || (cfg!(windows) && (options.remote.is_some() || phases.is_some() || zip.is_some()));
@@ -1070,7 +1070,11 @@ fn collect_inner(
             if let Some(config) = &options.live_info {
                 let mut config = config.clone();
                 if !progress.is_hidden() {
-                    progress.set_message("Collecting remaining live response inventory…");
+                    progress.set_message(ui::paint(
+                        "Collecting remaining live response inventory…",
+                        ui::GREEN,
+                        ui::colors_enabled(),
+                    ));
                     config.quiet = true;
                 }
                 live_info = Some(crate::live_info::collect_remaining_into(

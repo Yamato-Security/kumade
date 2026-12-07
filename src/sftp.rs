@@ -143,7 +143,9 @@ impl Args {
                 std::io::stdin().is_terminal(),
                 "Use --sftp-password-stdin for noninteractive authentication"
             );
-            Zeroizing::new(rpassword::prompt_password("Temporary SFTP password: ")?)
+            Zeroizing::new(rpassword::prompt_password(
+                crate::ui::green_diagnostic_label("Temporary SFTP password: "),
+            )?)
         };
         ensure!(
             !password.is_empty() && !password.contains('\0'),

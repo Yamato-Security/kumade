@@ -214,8 +214,7 @@ impl<R: BufRead, W: Write> Prompt<R, W> {
             colors: false,
         }
     }
-    /// Color the wizard like the rest of Kumade's output: a green title, white
-    /// questions and red errors.
+    /// Use green for the title and input prompts, white for information, and red for errors.
     pub fn colored(mut self, enabled: bool) -> Self {
         self.colors = enabled;
         self
@@ -239,7 +238,7 @@ impl<R: BufRead, W: Write> Prompt<R, W> {
             .chars()
             .map(|c| if c.is_control() { '?' } else { c })
             .collect();
-        let label = self.paint(&label, WHITE);
+        let label = self.paint(&label, GREEN);
         write!(self.output, "{label}")?;
         self.output.flush()?;
         let mut line = String::new();

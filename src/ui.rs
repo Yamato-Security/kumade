@@ -69,8 +69,16 @@ pub fn finish() {
     }
 }
 
+fn stderr_colors_enabled() -> bool {
+    std::env::var_os("NO_COLOR").is_none() && console::colors_enabled_stderr()
+}
+
+pub fn green_diagnostic_label(text: &str) -> String {
+    paint(text, GREEN, stderr_colors_enabled())
+}
+
 pub fn runtime_error(message: impl Display) {
-    let enabled = std::env::var_os("NO_COLOR").is_none() && console::colors_enabled_stderr();
+    let enabled = stderr_colors_enabled();
     let line = Style::new()
         .for_stderr()
         .fg(RED)

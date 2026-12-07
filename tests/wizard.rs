@@ -738,8 +738,18 @@ fn colored_prompts_use_kumade_colors() {
         text.contains("\x1b[38;2;255;0;0mError: RAM capture cannot be enabled"),
         "{text:?}"
     );
+    for label in [
+        "Live system inventory? (Y/n): ",
+        "Acquisition workers [4]: ",
+        "Start collection? (Y/n): ",
+    ] {
+        assert!(
+            text.contains(&format!("\x1b[38;2;0;255;0m{label}\x1b[0m")),
+            "{text:?}"
+        );
+    }
     assert!(
-        text.contains("\x1b[38;2;255;255;255mLive system inventory? (Y/n): \x1b[0m"),
+        text.contains("\x1b[38;2;255;255;255mEstimated transfer:"),
         "{text:?}"
     );
 }
