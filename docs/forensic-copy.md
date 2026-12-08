@@ -49,6 +49,7 @@ Other options:
 - `--create-vss-snapshot`: Take a VSS snapshot and read from that to reduce risk of corrupted data.
 - `--vss-timeout <SECONDS>`: async snapshot wait (default 120; requires `--create-vss-snapshot`).
 - `-q, --quiet`: suppress the banner, progress and routine results; errors remain visible.
+- `-b, --background`: run without prompts and leave stdout empty. Errors and the SFTP delivery receipt (`Delivery` and `Delivery SHA256`) go to stderr. With `--sftp`, supply the password with `--sftp-password-stdin`.
 
 The command is sequential and uses bounded buffers; it does not allocate memory
 proportional to the partition size. No installed runtime, imaging helper or mount

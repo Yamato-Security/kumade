@@ -5,6 +5,7 @@
 | Goal | Start with | Guide |
 |---|---|---|
 | Normal unattended artifact collection | `collect --no-wizard -o E:\Evidence` | [First collection](first-collection.md) |
+| Run from a script without prompts or standard output | `collect -b -o E:\Evidence` | [Running from a script](../collection-wizard.md#running-from-a-script) |
 | Current host state only | `live-info -o E:\Live-Inventory` | [Live inventory](../live-info.md) |
 | Select a single disk family | `collect --no-wizard --artifact windows.prefetch -o E:\Evidence` | [Catalogue](../collection/catalogue.md) |
 | Include hibernation in a restricted disk selection | `collect --no-wizard --hibernation -o E:\Evidence` | [Hibernation](../hibernation-acquisition.md) |

@@ -80,7 +80,79 @@ markdown_extensions:
       emoji_generator: !!python/name:material.extensions.emoji.to_svg
 plugins:
   - search:
-      lang: en
+      lang:
+        - en
+        - ja
+  # English is the source; every page also has a Japanese translation (*.ja.md).
+  # Pages generated at build time without a Japanese version fall back to English.
+  - i18n:
+      docs_structure: suffix
+      fallback_to_default: true
+      reconfigure_material: true
+      reconfigure_search: true
+      languages:
+        - locale: en
+          default: true
+          name: English
+          build: true
+        - locale: ja
+          name: 日本語
+          build: true
+          site_name: Kumade ドキュメント
+          site_description: Yamato Security による Windows の証拠収集、ライブレスポンス、RAM 取得、検証付きの SFTP・Amazon S3 転送ツールです。
+          nav_translations:
+            Home: ホーム
+            Overview: 概要
+            About Kumade: Kumade について
+            Collector comparison: 収集ツールの比較
+            Capabilities and limits: 機能と制限
+            Acquisition order: 取得の順序
+            Implementation status: 実装状況
+            Changelog: 変更履歴
+            Getting Started: はじめに
+            Install Kumade: Kumade のインストール
+            First collection: 初めての収集
+            Choose a collection: 収集方法の選択
+            Collection wizard: 収集ウィザード
+            Build from source: ソースからのビルド
+            Troubleshooting: トラブルシューティング
+            Commands: コマンド
+            Command list: コマンド一覧
+            Collection: 収集
+            Collection guide: 収集ガイド
+            Artifact catalogue: アーティファクト一覧
+            Locked files and NTFS: ロック中のファイルと NTFS
+            Offline directories: オフラインのディレクトリ
+            Live-system inventory: 稼働中のシステム情報
+            Live-inventory fields: システム情報のフィールド
+            RAM and pagefiles: RAM とページファイル
+            Hibernation file: 休止状態ファイル
+            VSS snapshots: VSS スナップショット
+            Historical VSS: 既存の VSS スナップショット
+            Process-memory YARA: プロセスメモリの YARA スキャン
+            High-entropy binaries: エントロピーの高いバイナリ
+            Partition imaging: パーティションのイメージ取得
+            Output: 出力
+            Output guide: 出力ガイド
+            Directory layout: ディレクトリ構成
+            ZIP archive: ZIP アーカイブ
+            NTFS VHDX: NTFS 形式の VHDX
+            Compressed E01: 圧縮 E01
+            SFTP delivery: SFTP による転送
+            Amazon S3: Amazon S3
+            Built-in SFTP receiver: 内蔵の SFTP 受信サーバー
+            Manifests and verification: マニフェストと検証
+            Analyze the collection: 収集結果の解析
+            Benchmarks: ベンチマーク
+            Performance overview: 性能の概要
+            Collection options: 収集オプション
+            Combined scans and SFTP: スキャンと SFTP の組み合わせ
+            Validation history: 検証の履歴
+            Resources: リソース
+            Further reading: 参考資料
+            Acknowledgements: 謝辞
+            Development: 開発
+            License: ライセンス
 validation:
   nav:
     not_found: warn

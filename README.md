@@ -67,7 +67,7 @@ for Kumade's measurements.
 
 1. **[Volatility-aware acquisition](docs/acquisition-order.md)**: preserve fast live state and hot disk artifacts before bulk data, entropy analysis and compression in order to minimize the risk of overwriting evidence.
 
-2. **Interactive [collection wizard](docs/collection-wizard.md)** with estimated logical transfer sizes, artifact selection and conservative defaults. Use `-w` (`--no-wizard`) to collect with the defaults and your explicit options. Preview the files in a spreadsheet with `kumade collect-test --plan-format csv -o E:\Plans`.
+2. **Interactive [collection wizard](docs/collection-wizard.md)** with estimated logical transfer sizes, artifact selection and conservative defaults. Use `-w` (`--no-wizard`) to collect with the defaults and your explicit options, or `-b` (`--background`) to run from a script without prompts or standard output. Preview the files in a spreadsheet with `kumade collect-test --plan-format csv -o E:\Plans`.
 
 3. **[Hibernation-file acquisition](docs/hibernation-acquisition.md)** includes `hiberfil.sys` by default. Use `--no-hibernation` to skip it or `--hibernation` to add it to a restricted selection. The wizard shows its estimated size.
 

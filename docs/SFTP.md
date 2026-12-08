@@ -23,7 +23,8 @@ an elevated Windows terminal:
 Create the metadata staging parent directory first on a protected filesystem.
 The password is prompted without echo. For automation, `--sftp-password-stdin`
 reads only the first stdin line and is refused when stdin is a terminal; supply
-it from your secret manager. There is no
+it from your secret manager. With `-b` (`--background`) there is no prompt, so
+`--sftp-password-stdin` is required. There is no
 password command-line option or password environment variable. Do not put secrets
 in shell history, scripts, transcripts or collection catalogs. Password memory is
 cleared on a best-effort basis, not guaranteed against a compromised OS.
