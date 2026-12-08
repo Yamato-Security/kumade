@@ -138,7 +138,7 @@ def check_allowlists(binary, root):
 
 
 def execute(binary):
-    vhdx_export = "--vhdx <FILE>" in subprocess.check_output([str(binary), "verify-delivery", "--help"], text=True)
+    vhdx_export = "--vhdx <FILE>" in subprocess.check_output([str(binary), "verify-delivery", "--help"], text=True, encoding="utf-8")
     with tempfile.TemporaryDirectory(prefix="kumade-receiver-test-") as temp:
         root = Path(temp)
         source = root / "C"
@@ -307,7 +307,7 @@ def execute(binary):
                     args = [str(binary), "verify-delivery", "--incoming", str(case / "incoming"),
                             "--delivery", delivery, "--sha256", receipt["DeliverySHA256"],
                             "--receipt", str(image_receipt), "--vhdx", str(image), "--uploader-revoked"]
-                    exported = subprocess.run(args, capture_output=True, text=True, timeout=90)
+                    exported = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", timeout=90)
                     assert exported.returncode == expected_exit, exported.stderr
                     with image.open("rb") as stream:
                         assert stream.read(8) == b"vhdxfile"
