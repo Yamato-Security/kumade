@@ -11,6 +11,8 @@
 | 32 ビット版 Windows | `win-x86` |
 | 64 ビットの Intel／AMD 版 Linux | `linux-x64-musl` |
 | ARM64 版 Linux | `linux-aarch64-musl` |
+| Apple Silicon 搭載 Mac | `macos-aarch64` |
+| Intel 搭載 Mac | `macos-x64` |
 
 各プラットフォームには、単体の実行ファイル（Windows では `.exe`）と、その実行ファイルだけを含む ZIP があります。`LICENSES.txt` は別のリリースアセットとして提供しています。収集対象のコンピューターのアーキテクチャに合ったものを選んでください。ネイティブの 32 ビット環境でのライブ取得と古いバージョンの Windows は、パッケージのビルドに成功していても、さらにテストが必要です。
 
@@ -24,7 +26,7 @@ Get-FileHash .\kumade-1.0.0-win-x64.exe -Algorithm SHA256
 
 ### Linux 版パッケージ { #linux-packages }
 
-Linux 版の実行ファイルは musl で静的リンクしているため、ライブラリをインストールせずにどのディストリビューションでも動作します。[マウントした Windows ボリュームからの収集](../collection/offline.md)、[マウントしていないパーティションのイメージ取得](../forensic-copy.md#linux-live-boot)、収集結果の検証、[SFTP 受信サーバー](../commands/receive-sftp.md)、S3 の検証に使えます。稼働中の Windows からの取得、NTFS の直接読み取りによるアーティファクトへのアクセス、VSS、VHDX／E01 出力には Windows が必要です。
+Linux 版の実行ファイルは musl で静的リンクしているため、ライブラリをインストールせずにどのディストリビューションでも動作します。[マウントした Windows ボリュームからの収集](../collection/offline.md)、[マウントしていないパーティションのイメージ取得](../forensic-copy.md#linux-live-boot)、収集結果の検証、[SFTP 受信サーバー](../commands/receive-sftp.md)、S3 の検証に使えます。稼働中の Windows からの取得、NTFS の直接読み取りによるアーティファクトへのアクセス、VSS、VHDX／E01 出力には Windows が必要です。 Linux の受信側では、[検証済みの SFTP 転送データを VHDX に書き出す](../SFTP-Receiver.md#export-a-verified-delivery-to-vhdx)ことができます。
 
 ```sh
 sha256sum kumade-1.0.0-linux-x64-musl
@@ -32,6 +34,17 @@ chmod +x kumade-1.0.0-linux-x64-musl
 mv kumade-1.0.0-linux-x64-musl kumade
 ./kumade --version
 ```
+
+### macOS 版パッケージ { #macos-packages }
+
+Mac のアーキテクチャに合う ZIP をダウンロードして展開すると、実行権限を保ったまま使えます。Apple Silicon の場合は次のとおりです。
+
+```sh
+unzip kumade-1.0.0-macos-aarch64.zip
+./kumade-1.0.0-macos-aarch64 --version
+```
+
+実行ファイル単体をダウンロードした場合は、先に `chmod +x` で実行権限を付けます。`shasum -a 256 <filename>` でハッシュを求め、`SHA256SUMS.txt` の値と照合できます。Mac では [SFTP で証拠を受信して検証する](../SFTP-Receiver.md)ことも、[マウントした Windows ボリュームから収集する](../collection/offline.md)こともできます。
 
 ## 収集の前にバイナリを確認する { #check-the-binary-before-collecting }
 

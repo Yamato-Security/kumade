@@ -10,7 +10,7 @@ SFTP で転送された証拠をローカルで検証し、必要に応じてフ
   --receipt D:\Evidence\NewReceipt.json --uploader-revoked
 ```
 
-別の作業用コピーを作るには、`--restore D:\Evidence\RestoredCase` を追加します。例の識別子とパスは、すべて実際の値に置き換えてください。元のファイルを上書きする形で復元しないでください。検証では、保存されたデータとデコード後のデータのハッシュ、およびメタデータとの対応関係を確認します。収集元の真正性や、すべてを同一時点で取得したことを証明するものではありません。
+別の作業用コピーを作るには、`--restore D:\Evidence\RestoredCase` を追加します。`--vhdx FILE` を指定すると、受信側で検証済みのイメージを作成できます。macOS と Linux のどちらでも内蔵のライブラリを使います。[VHDX のレイアウトとメタデータ](../SFTP-Receiver.md#export-a-verified-delivery-to-vhdx)を参照してください。例の識別子とパスは、すべて実際の値に置き換えてください。元のファイルを上書きする形で復元しないでください。検証では、保存されたデータとデコード後のデータのハッシュ、およびメタデータとの対応関係を確認します。収集元の真正性や、すべてを同一時点で取得したことを証明するものではありません。
 
 [SFTP 受信サーバーでの検証と復元](../SFTP-Receiver.md#independent-readback-and-restoration)と[リモート出力](../SFTP.md)を参照してください。
 
@@ -47,6 +47,7 @@ SFTP で転送された証拠をローカルで検証し、必要に応じてフ
     Output and Restore:
           --receipt <RECEIPT>                  New readback receipt path (will not overwrite an existing file)
           --restore <RESTORE>                  Optional new directory in which to reconstruct files (extra server disk space)
+          --vhdx <FILE>                        Export the verified delivery to a new VHDX on the receiver
           --max-decoded-gib <MAX_DECODED_GIB>  Maximum total decoded GiB, including sparse logical zero ranges [default: 1024]
     ```
 

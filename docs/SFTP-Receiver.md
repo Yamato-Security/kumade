@@ -177,7 +177,7 @@ kumade verify-delivery --incoming /cases/session/incoming \
   --uploader-revoked --receipt /cases/case-receipt.json --vhdx /cases/case.vhdx
 ```
 
-The same command runs on macOS and Linux without administrator privileges, mounts, FUSE, or additional programs. The NTFS and VHDX writers are Rust libraries linked into the executable. The collector continues streaming the original SFTP delivery. All export work and temporary files are on the receiver.
+Use a 64-bit receiver. A 32-bit Windows collector can send to it. The same command runs on macOS and Linux without administrator privileges, mounts, FUSE, or additional programs. The NTFS and VHDX writers are Rust libraries linked into the executable. The collector continues streaming the original SFTP delivery. All export work and temporary files are on the receiver.
 
 | Collection type | What the VHDX contains | How to interpret it |
 |---|---|---|

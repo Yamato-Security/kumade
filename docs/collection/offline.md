@@ -31,7 +31,7 @@ artifact analysis features. Entropy discovery can inspect offline PE files.
 
 Kumade does not currently expose a VHDX/E01 **input** CLI. Mount or export an
 image with an appropriate read-only forensic workflow, then supply its volume
-root. VHDX/E01 **output** is a separate Windows capability.
+root. Direct acquisition to VHDX/E01 is a Windows capability. A macOS or Linux receiver can also [export a verified SFTP delivery to VHDX](../SFTP-Receiver.md#export-a-verified-delivery-to-vhdx).
 
 Existing, overlapping or source-contained offline destinations are refused.
 Keep the original evidence immutable and use a new output directory.
