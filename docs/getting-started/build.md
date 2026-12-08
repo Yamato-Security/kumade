@@ -20,9 +20,7 @@ cross-built binary has not necessarily been runtime-tested on that platform.
 An x86 CI test through WOW64 is not qualification of live acquisition on a native
 32-bit Windows installation. See the [validation history](../testing.md).
 
-Linux/macOS source builds support applicable offline/receiver tooling. Release
-packages also include static Linux binaries for x64 and ARM64. To build one
-yourself, install `musl-tools` and run
+The release workflow builds native macOS executables for Apple Silicon and Intel for offline collection and SFTP receiving. It also builds static Linux binaries for x64 and ARM64. To build a static Linux binary yourself, install `musl-tools` and run
 `CC_x86_64_unknown_linux_musl=musl-gcc cargo build --release --target x86_64-unknown-linux-musl`
 (use `aarch64` in both names on ARM64). Native Windows features are not made
 available by building on another operating system.

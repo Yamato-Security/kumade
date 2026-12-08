@@ -96,7 +96,7 @@ link creation. SSH shells, commands and forwarding are unavailable. Local files
 remain readable by the trusted receiver for independent hash verification; this
 does not grant network clients read access.
 
-Upload permissions are enforced by Kumade itself on Windows and Linux. They do
+Upload permissions are enforced by Kumade itself on Windows, Linux and macOS. They do
 not depend on an OpenSSH umask or giving an uploader ownership of OS files.
 The collector still probes the policy before collecting evidence. Possession of
 the upload credential does not grant a Windows/Linux login.

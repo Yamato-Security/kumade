@@ -66,6 +66,8 @@ jobs:
           # Static binaries for offline collection from mounted Windows volumes on any Linux.
           - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, platform: linux-x64-musl, native: true }
           - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, platform: linux-aarch64-musl, native: true }
+          - { os: macos-15, target: aarch64-apple-darwin, platform: macos-aarch64, native: true }
+          - { os: macos-15-intel, target: x86_64-apple-darwin, platform: macos-x64, native: true }
     steps:
       # Use the current packaging contract even when compiling an older tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -148,7 +150,7 @@ jobs:
           "$binary" check-support
           "$binary" list-artifacts --builtin
       - name: Offline collection smoke test
-        if: matrix.native && runner.os == 'Linux'
+        if: matrix.native && runner.os != 'Windows'
         env:
           BUILD_TARGET: ${{ matrix.target }}
         # The test comes from the built source, so its commands match that version.
@@ -158,10 +160,18 @@ jobs:
             exit 0
           fi
           python3 scripts/test_offline_collection.py --binary "target/$BUILD_TARGET/release/kumade"
+      - name: Check macOS architecture and SFTP receiver
+        if: runner.os == 'macOS'
+        env:
+          BUILD_TARGET: ${{ matrix.target }}
+        run: |
+          binary="target/$BUILD_TARGET/release/kumade"
+          lipo "$binary" -verify_arch "$(uname -m)"
+          python3 scripts/test_sftp_receiver.py --binary "$binary"
       - name: Package ZIP and standalone executable
         shell: bash
         run: python3 "$RUNNER_TEMP/kumade-package-release.py" --target ${{ matrix.target }} --platform ${{ matrix.platform }}
-      # Process-memory YARA scanning is Windows-only, so Linux gets the standard package.
+      # Process-memory YARA scanning is Windows-only, so Linux and macOS get the standard package.
       - name: Build and package offline YARA Forge variants
         if: inputs.bundle_rules && runner.os == 'Windows'
         shell: bash

@@ -112,7 +112,7 @@ receiver tests. The release workflow also builds static musl Linux x64 and ARM64
 packages on native runners. It runs the test suite there, rejects any dynamic
 loader or shared-library dependency and collects a synthetic offline volume with
 `scripts/test_offline_collection.py`. CI builds both musl targets and runs the
-same static and offline checks. macOS is not a release-build CI target. The libewf-based E01 oracle (`KUMADE_EWFVERIFY`, see
+same static and offline checks. The macOS release jobs test the Apple Silicon and Intel binaries on matching hardware, including offline collection and an end-to-end SFTP transfer with readback. The libewf-based E01 oracle (`KUMADE_EWFVERIFY`, see
 [E01 output](e01-output.md)) remains a local check. Windows ARM64 is cross-built. Windows MSVC
 packages statically link the C runtime. Windows x86 tests run on the x64 Windows
 runner through WOW64; this does not qualify live acquisition on a native 32-bit
