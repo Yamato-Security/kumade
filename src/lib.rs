@@ -29,7 +29,7 @@ mod plan_csv;
 pub mod platform;
 pub mod raw;
 #[cfg(target_pointer_width = "64")]
-mod receiver_vhdx;
+mod receiver_image;
 pub mod reduction;
 mod source_retry;
 pub mod support;

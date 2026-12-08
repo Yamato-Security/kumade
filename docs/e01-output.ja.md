@@ -1,5 +1,7 @@
 # E01 証拠コンテナー { #e01-evidence-containers }
 
+LinuxまたはmacOSの受信側でSFTPの転送データを処理するには、[E01の書き出し](SFTP-Receiver.md#export-a-verified-delivery-to-e01)を参照してください。
+
 保存先ディレクトリを指定すると、`<Hostname>_YYYY-MM-DD_HH-MM-SS.E01`（UTC）という名前を使います。値を省略すると、実行ファイルと同じ場所にある `Kumade-Results` ディレクトリを使います。`.E01` で終わる完全なファイル名を指定すると、その名前が優先されます。内部の NTFS ファイルシステムは、ディレクトリや VHDX の収集と同じ名前の実行フォルダーを使い、その直下にドライブレターのフォルダーを置きます。
 
 ```powershell

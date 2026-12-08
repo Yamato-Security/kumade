@@ -998,6 +998,7 @@ mod memory_tests {
                 receipt: t.path().join("receipt.json"),
                 restore: None,
                 vhdx: None,
+                e01: None,
                 max_decoded_gib: 1,
                 uploader_revoked: true,
             })

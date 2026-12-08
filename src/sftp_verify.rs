@@ -63,6 +63,10 @@ pub struct Options {
     )]
     #[cfg_attr(not(target_pointer_width = "64"), arg(skip))]
     pub vhdx: Option<PathBuf>,
+    /// Export the verified delivery to a new compressed E01 segment set on the receiver
+    #[cfg_attr(target_pointer_width = "64", arg(help_heading = "Output and Restore", long, value_name = "FILE", conflicts_with_all = ["restore", "vhdx"]))]
+    #[cfg_attr(not(target_pointer_width = "64"), arg(skip))]
+    pub e01: Option<PathBuf>,
     /// Maximum total decoded GiB, including sparse logical zero ranges
     #[arg(help_heading = "Output and Restore", long,default_value_t=1024,value_parser=clap::value_parser!(u64).range(1..=1048576))]
     pub max_decoded_gib: u64,
@@ -76,13 +80,27 @@ pub struct Inputs {
 }
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
-pub struct VhdxReport {
+pub struct ImageReport {
     pub layout: String,
     pub logical_sector_bytes: u32,
     pub virtual_bytes: u64,
     #[serde(rename = "VirtualMediaSHA256")]
     pub virtual_media_sha256: String,
     pub metadata: String,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ImageFormat {
+    Vhdx,
+    E01,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct E01Report {
+    #[serde(flatten)]
+    pub media: ImageReport,
+    pub segments: Vec<crate::e01::Segment>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -107,7 +125,9 @@ pub struct Receipt {
     )]
     pub partition_image_sha256: Option<String>,
     #[serde(default, rename = "VHDX", skip_serializing_if = "Option::is_none")]
-    pub vhdx: Option<VhdxReport>,
+    pub vhdx: Option<ImageReport>,
+    #[serde(default, rename = "E01", skip_serializing_if = "Option::is_none")]
+    pub e01: Option<E01Report>,
     pub acquisition_state: String,
     pub collector_acquisition_state: String,
     pub limitations: Vec<String>,
@@ -252,7 +272,11 @@ pub fn run(options: &Options) -> Result<u8> {
         &options.sha256,
         options.max_decoded_gib,
         options.restore.as_deref(),
-        options.vhdx.as_deref(),
+        options
+            .vhdx
+            .as_deref()
+            .map(|p| (ImageFormat::Vhdx, p))
+            .or_else(|| options.e01.as_deref().map(|p| (ImageFormat::E01, p))),
         &options.receipt,
     )
 }
@@ -277,7 +301,7 @@ fn verify_to_receipt(
     sha256: &str,
     max_gib: u64,
     restore: Option<&Path>,
-    vhdx: Option<&Path>,
+    image: Option<(ImageFormat, &Path)>,
     receipt_path: &Path,
 ) -> Result<u8> {
     let receipt_path = crate::paths::resolve_future(receipt_path)?;
@@ -296,11 +320,12 @@ fn verify_to_receipt(
         );
     }
     #[cfg(not(target_pointer_width = "64"))]
-    ensure!(vhdx.is_none(), "VHDX export requires a 64-bit receiver");
+    ensure!(image.is_none(), "Image export requires a 64-bit receiver");
     #[cfg(target_pointer_width = "64")]
-    let export = vhdx
-        .map(|path| {
-            crate::receiver_vhdx::Export::prepare(
+    let export = image
+        .map(|(format, path)| {
+            crate::receiver_image::Export::prepare(
+                format,
                 path,
                 &receipt_path,
                 match source {
@@ -333,7 +358,7 @@ fn verify_to_receipt(
     } else {
         receipt
     };
-    if receipt.vhdx.is_none() {
+    if image.is_none() {
         collect::write_json_new(&receipt_path, &receipt)?;
     }
     crate::ui::field("Readback integrity", "Verified");
@@ -605,6 +630,7 @@ fn verify_objects(
         payload_hashes_verified: true,
         partition_image_sha256,
         vhdx: None,
+        e01: None,
         acquisition_state: acquisition_state.into(),
         collector_acquisition_state: collector_state,
         limitations: if partition {
@@ -968,6 +994,7 @@ mod tests {
         .unwrap();
         let data = vec![27; 8192];
         let mut report = partition_report(data.len());
+        report.logical_sector_size = 4096;
         let (delivery, sha256) = target
             .send_partition(&mut data.as_slice(), &mut report, true)
             .unwrap();
@@ -998,6 +1025,7 @@ mod tests {
                 restore: None,
                 receipt: image_receipt.clone(),
                 vhdx: Some(vhdx),
+                e01: None,
                 uploader_revoked: true,
             })
             .unwrap();
@@ -1008,6 +1036,37 @@ mod tests {
             assert_eq!(image.layout, "PartitionAtSectorZero");
             assert_eq!(image.virtual_bytes, data.len() as u64);
             assert_eq!(image.virtual_media_sha256, crate::model::sha256(&data));
+        }
+        #[cfg(target_pointer_width = "64")]
+        {
+            let output = temp.path().join("partition.e01");
+            let path = temp.path().join("partition-receipt.json");
+            let mut options = Options {
+                incoming: incoming.clone(),
+                delivery: delivery.clone(),
+                sha256: inputs.sha256.clone(),
+                max_decoded_gib: 1,
+                restore: None,
+                vhdx: None,
+                e01: Some(output.clone()),
+                receipt: temp.path().join("partition.e02"),
+                uploader_revoked: true,
+            };
+            assert!(run(&options).is_err());
+            assert!(!output.exists() && !options.receipt.exists());
+            options.receipt = path.clone();
+            assert_eq!(run(&options).unwrap(), 0);
+            let receipt: Receipt = serde_json::from_reader(File::open(path).unwrap()).unwrap();
+            let e01 = receipt.e01.unwrap();
+            assert_eq!(e01.media.layout, "PartitionAtSectorZero");
+            assert_eq!(e01.media.logical_sector_bytes, 4096);
+            assert_eq!(e01.media.virtual_media_sha256, crate::model::sha256(&data));
+            assert_eq!(e01.segments.len(), 1);
+            let image = ewf_image::Image::open(&output).unwrap();
+            assert_eq!(image.bytes_per_sector(), Some(4096));
+            let mut copied = vec![0; data.len()];
+            assert_eq!(image.read_at(&mut copied, 0).unwrap(), data.len());
+            assert_eq!(copied, data);
         }
         // A self-consistently rehashed inventory still cannot attest a truncated acquisition.
         report.expected_bytes *= 2;

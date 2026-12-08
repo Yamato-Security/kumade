@@ -1,5 +1,7 @@
 # E01 evidence containers
 
+For a verified SFTP delivery on a Linux or macOS receiver, see [receiver-side E01 export](SFTP-Receiver.md#export-a-verified-delivery-to-e01).
+
 Pass a destination directory to use `<Hostname>_YYYY-MM-DD_HH-MM-SS.E01`
 (UTC), or omit the value for the `Kumade-Results` directory beside the
 executable. A full `.E01` filename remains an override. The embedded NTFS filesystem uses the same named run
