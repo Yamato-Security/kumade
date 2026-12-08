@@ -1,0 +1,26 @@
+# 収集ガイド { #collection-guide }
+
+## 既定の収集に含まれるもの { #what-default-collection-includes }
+
+Kumade は内蔵の[アーティファクトカタログ](catalogue.md)を使い、選択したローカルの固定ボリュームとユーザープロファイルから、対応するファイルを探します。稼働中のホストでは、稼働中のシステム情報も収集します。ディスクの収集には、既定で `swapfile.sys`、`hiberfil.sys`、既存の `Windows/MEMORY.DMP`、`Windows/Minidump` 配下のファイルが含まれます。個々のスイッチについては[ウィザードの既定値](../collection-wizard.md#defaults)を参照してください。RAM を新たに取得するには `--memory` が必要です。このオプションを指定すると、RAM の取得フェーズで、使用中のページファイルと Windows のスワップファイルも読み取ります。
+
+既定の範囲は、コンピューター上のすべてのファイルという意味ではありません。カタログに一致したファイルは収集の候補であり、悪意のある活動があったという結論ではありません。
+
+## 収集範囲を絞って計画する { #plan-a-narrower-collection }
+
+```powershell
+.\kumade.exe collect-test --volume C: --artifact windows.prefetch -o E:\Plans\Prefetch
+.\kumade.exe collect --no-wizard --volume C: --artifact windows.prefetch -o E:\Evidence
+```
+
+`collect-test` は、ファイル本体をコピーせず、VSS スナップショットも作成せずに、新しい計画を書き出します。後で収集するまでの間に、ファイルが変わる可能性があります。ディスクの収集範囲を明示しても、稼働中のシステム情報の収集は暗黙的に無効にはなりません。
+
+## 証拠のファミリーをまとめて保つ { #keep-evidence-families-together }
+
+レジストリハイブには、トランザクションログが必要になることがあります。ESE や SQLite のデータベースも、復旧のために関連ファイルが必要になることがあります。そのため、カタログのパターンは通常、それらを格納するストア全体を選択し、ファイル同士の関係を保ちます。最もわかりやすいファイル名だけを選ぶのではなく、一緒に収集した関連ファイルも保持してください。
+
+## 稼働中のデータの扱いを決める { #decide-how-to-handle-live-data }
+
+[取得順序](../acquisition-order.md)、[ロック中のファイル](locked-files.md)、[VSS](../vss.md)、[RAM とページファイル](../memory-acquisition.md)を読んでください。収集ごとに、収集元の制約を確認してください。NTFS の直接読み取りもスナップショットも、証拠が完全であることや、構造的に正しいことを保証するものではありません。
+
+調査の考え方やアーティファクトの解釈については、Kumade の収集レポートとあわせて [Juntei のアーティファクトガイド](https://yamato-security.github.io/juntei/)を参照してください。

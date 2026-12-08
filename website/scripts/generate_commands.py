@@ -1,6 +1,7 @@
 """Refresh command reference and exact help snapshots from a matching binary."""
 import argparse
 import json
+import re
 import os
 from pathlib import Path
 import subprocess
@@ -237,6 +238,19 @@ reconstruct the collection. See [S3 setup and verification](../S3.md).
 }
 
 
+def refresh_translation(path, version, help_text):
+    """Copy the regenerated help snapshot into a translated command page, keeping its prose."""
+    if not path.exists():
+        return
+    text = path.read_text(encoding='utf-8')
+    block = '\n'.join(('    '+line if line else '') for line in help_text.splitlines())
+    text, count = re.subn(r'(    ```text\n).*?(\n    ```)', lambda m: m[1]+block+m[2], text, count=1, flags=re.S)
+    if count != 1:
+        raise SystemExit(f'{path}: no help snapshot to refresh')
+    text = re.sub(r'`kumade \d+\.\d+\.\d+[^`]*`', '`'+version+'`', text)
+    path.write_text(text, encoding='utf-8')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--binary', type=Path, required=True)
@@ -275,6 +289,7 @@ def main():
         else:
             page += '[Download plain-text help](help/'+name+'.txt).\n'
         (destination/(name+'.md')).write_text(page, encoding='utf-8')
+        refresh_translation(destination/(name+'.ja.md'), version, help_text)
     index = ['# Commands', '',
              'Run `kumade.exe` or `kumade.exe -h` for the command list. '
              'Run `kumade.exe check-support` for the support report. Add `-h` to any command to see its usage and options. '

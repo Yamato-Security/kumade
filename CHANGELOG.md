@@ -2,6 +2,7 @@
 
 ## 1.0.0 — Initial Release — 2026-12-07
 
+- The [documentation site](https://yamato-security.github.io/kumade/ja/) is also available in Japanese, and the Japanese README matches the English README.
 - Refresh Rust dependencies, including the Windows API bindings, SSH and S3 clients, and the multiline progress bar fix.
 - Preserve sequential ZIP extraction after a source read fails by removing stale bytes before writing the replacement member.
 

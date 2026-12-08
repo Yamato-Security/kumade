@@ -1,0 +1,58 @@
+# `scan-processes`
+
+実行中の Windows プロセスを、YARA Forge またはローカルの YARA ルールでスキャンします。
+
+適切な権限で Windows ネイティブのビルドを実行してください。これは稼働中のメモリのスキャンです。ディスク上のファイルをスキャンする機能や、オフラインで RAM イメージを解析する機能ではありません。
+
+```powershell
+.\kumade.exe scan-processes -o E:\Yara-Core
+.\kumade.exe scan-processes --ruleset full --rules-release 20261122 -o E:\Yara-Full
+.\kumade.exe scan-processes --rules .\local.yar --pid 1234 -t jsonl -o E:\Yara-Selected
+```
+
+同梱のルールパックが指定と一致する場合は、オフラインで読み込みます。標準のバイナリは Core をダウンロードします。結果を再現できるようにするには、リリースを固定するか、ローカルの ZIP またはルールのソースを指定してください。保護されたプロセスやアクセスできないプロセス、読み取れなかった範囲、スキャン中に終了したプロセス、タイムアウトは、結果に記録されたまま残ります。一致は調査の手がかりであり、一致しないことは安全の証明にはなりません。評価の仕組み、チャンクの境界、ルール選択の制限については、[プロセスメモリの YARA スキャン](../yara-process-scan.md)を参照してください。
+
+収集に組み込んで実行する場合は、単体実行時の `--ruleset` ではなく、`--scan-processes --yara-ruleset full` のように指定します。その結果ファイルは、収集結果と一緒にシールされます。
+
+## コマンドヘルプ全文 { #full-command-help }
+
+`kumade 1.0.0` 時点のスナップショットです。別のソースやリリースのリビジョンを使う場合は、お使いのバイナリの `--help` を確認してください。
+
+??? info "ヘルプ全文を表示"
+
+    ```text
+    ┏┓┏━┳┓ ┏┳━┓┏━┳━━━┳━━━┳━━━┓
+    ┃┃┃┏┛┃ ┃┃ ┗┛ ┃┏━┓┃┓┏┓┃┏━━┛
+    ┃┗┛┛┃┃ ┃┃┏┓┏┓┃┃ ┃┃┃┃┃┃┗━━┓
+    ┃┏┓┃┃┃ ┃┃┃┃┃┃┃┗━┛┃┃┃┃┃┏━━┛
+    ┃┃┃┗┓┗━┛┃┃┃┃┃┃┏━┓┃┛┗┛┃┗━━┓
+    ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
+        by Yamato Security
+
+    Version: 1.0.0
+
+    Scan running Windows processes with YARA Forge or local YARA rules
+
+    Usage: kumade scan-processes [OPTIONS] --output <DIR>
+
+    Options:
+      -q, --quiet  Suppress progress and routine console messages
+      -h, --help   Print help
+
+    Process Selection and Scan Limits:
+          --pid <PID>              Limit scanning to a PID; repeat (default: all except this collector)
+      -T, --threads <THREADS>      Concurrent processes (default: 2 to limit live-system pressure) [default: 2]
+          --timeout <TIMEOUT>      Deadline per process in seconds; expired scans retain partial matches [default: 60]
+          --chunk-mib <CHUNK_MIB>  Memory read chunk size in MiB; patterns crossing chunks may be missed [default: 16]
+
+    YARA Rules:
+          --ruleset <RULESET>              YARA Forge package (bundled selection by default, otherwise core) [default: core] [possible values: core, extended, full]
+          --rules-release <RULES_RELEASE>  Forge release tag YYYYMMDD, or latest [default: latest]
+          --rules <FILE>                   Local Forge ZIP or UTF-8 YARA source (offline; includes disabled)
+
+    Output:
+      -o, --output <DIR>     New result directory (existing directories are refused)
+      -t, --format <FORMAT>  Result table format [default: csv] [possible values: csv, jsonl]
+    ```
+
+[ヘルプのテキスト版をダウンロード](help/scan-processes.txt)。

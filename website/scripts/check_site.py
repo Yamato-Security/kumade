@@ -58,6 +58,9 @@ def main():
     for required in ['Kumade','assets/kumade-golden-waves.png','Getting Started','Commands','Collection','Output','Benchmarks','Resources']:
         assert required in home,required
     assert (root/'assets/kumade-golden-waves.png').stat().st_size>1000
+    japanese = (root/'ja/index.html').read_text()
+    for required in ['Kumade','はじめに','コマンド','収集','出力','ベンチマーク','リソース','lang="ja"']:
+        assert required in japanese,'Japanese home page: '+required
     index = root/'search/search_index.json'
     assert index.is_file(),'Missing search index'
     assert not errors,'\n'.join(errors[:80])
