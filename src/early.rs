@@ -997,6 +997,7 @@ mod memory_tests {
                 sha256: hash,
                 receipt: t.path().join("receipt.json"),
                 restore: None,
+                vhdx: None,
                 max_decoded_gib: 1,
                 uploader_revoked: true,
             })

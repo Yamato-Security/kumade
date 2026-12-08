@@ -166,3 +166,26 @@ export. Named streams remain under `_KumadeStreams`; they are not native ADS.
 Treat all recovered content as untrusted evidence.
 
 For a standalone Linux OpenSSH destination instead, see [SFTP delivery](SFTP.md).
+
+## Export a verified delivery to VHDX
+
+After revoking the upload credential, run the following on the receiver. Use the delivery name and SHA-256 reported by the collector. Both destination files must be new and outside the incoming directory.
+
+```sh
+kumade verify-delivery --incoming /cases/session/incoming \
+  --delivery UUID-delivery.json --sha256 COLLECTOR_PRINTED_SHA256 \
+  --uploader-revoked --receipt /cases/case-receipt.json --vhdx /cases/case.vhdx
+```
+
+Use a 64-bit receiver. A 32-bit Windows collector can send to it. The same command runs on macOS and Linux without administrator privileges, mounts, FUSE, or additional programs. The NTFS and VHDX writers are Rust libraries linked into the executable. The collector continues streaming the original SFTP delivery. All export work and temporary files are on the receiver.
+
+| Collection type | What the VHDX contains | How to interpret it |
+|---|---|---|
+| Selected files from `collect` | A generated GPT disk with one NTFS volume. Open `/Evidence` to find drive directories, exported streams and acquisition records. | Use the acquisition inventories for original Windows timestamps, security descriptors and stream associations. The new volume has export-time directory entries and new NTFS records. |
+| Partition from `forensic-copy` | Every acquired sector starting at VHDX offset zero, using the source logical sector size. | The virtual media hash equals the collector's partition hash. Open the image as a partition in a forensic tool. A typical source partition has no disk partition table, so automatic mounting depends on the reader. |
+
+Kumade verifies delivered objects before imaging. For a selected-file collection it checks every file hash inside NTFS against the delivery, then reopens the VHDX and checks its virtual media SHA-256. The receipt records that digest, the image layout, sector size and acquisition state. A partial acquisition remains partial. Existing outputs are protected.
+
+If sibling names differ only in how NTFS folds their characters (for example, `Tools` and `tools`), Kumade gives one sibling a unique name such as `~Kumade-1`. The volume-root file `/Kumade-PathMap.json` maps each affected file’s original delivery path to its full path in the image. It appears only when a path changes. Create the parent directories for the receipt and image before starting the export. Kumade publishes the verified receipt immediately before the image. If the receiver loses power between these two operations, check both outputs. If only the receipt exists, keep it for reference and rerun with a new receipt filename.
+
+Allow receiver disk space for the verified working files and the dynamic VHDX. Selected-file exports also build a temporary raw NTFS volume. On sparse-capable filesystems the physical allocation may be smaller than the virtual size. Scratch files are removed on normal completion and errors. Use a protected local filesystem for the output. Keep the original delivery and receipt as the evidence source.

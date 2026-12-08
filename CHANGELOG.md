@@ -2,6 +2,7 @@
 
 ## 1.0.0 — Initial Release — 2026-12-07
 
+- Export a verified SFTP delivery to a new VHDX on a 64-bit receiver, including macOS and Linux, with `verify-delivery --vhdx FILE`. Selected files go into a generated NTFS volume under `/Evidence`, and a `forensic-copy` partition keeps its bytes from offset zero. The receipt records the virtual media SHA-256. No external imaging tools or administrator access are needed.
 - Add `-b` (`--background`) to `collect`, `collect-test`, `forensic-copy`, `live-info` and `scan-processes` for scripts. It skips prompts and leaves stdout empty. Errors and remote delivery receipts go to stderr, and SFTP needs `--sftp-password-stdin`.
 - Show the hostname and the used, unused and total capacity of the selected source volumes at startup. After saving, report how much smaller the collection is than the used space.
 - With `-w`, print the collection settings and the planned evidence for each category before acquisition starts.

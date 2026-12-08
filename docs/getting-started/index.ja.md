@@ -26,7 +26,7 @@ Get-FileHash .\kumade-1.0.0-win-x64.exe -Algorithm SHA256
 
 ### Linux 版パッケージ { #linux-packages }
 
-Linux 版の実行ファイルは musl で静的リンクしているため、ライブラリをインストールせずにどのディストリビューションでも動作します。[マウントした Windows ボリュームからの収集](../collection/offline.md)、[マウントしていないパーティションのイメージ取得](../forensic-copy.md#linux-live-boot)、収集結果の検証、[SFTP 受信サーバー](../commands/receive-sftp.md)、S3 の検証に使えます。稼働中の Windows からの取得、NTFS の直接読み取りによるアーティファクトへのアクセス、VSS、VHDX／E01 出力には Windows が必要です。
+Linux 版の実行ファイルは musl で静的リンクしているため、ライブラリをインストールせずにどのディストリビューションでも動作します。[マウントした Windows ボリュームからの収集](../collection/offline.md)、[マウントしていないパーティションのイメージ取得](../forensic-copy.md#linux-live-boot)、収集結果の検証、[SFTP 受信サーバー](../commands/receive-sftp.md)、S3 の検証に使えます。稼働中の Windows からの取得、NTFS の直接読み取りによるアーティファクトへのアクセス、VSS、VHDX／E01 への直接の収集には Windows が必要です。Linux の受信側では、[検証済みの SFTP 転送データを VHDX に書き出す](../SFTP-Receiver.md#export-a-verified-delivery-to-vhdx)ことができます。
 
 ```sh
 sha256sum kumade-1.0.0-linux-x64-musl
