@@ -83,7 +83,11 @@ def verify(path):
         receipt = Path(str(path) + ".json")
         if receipt.exists():
             report = json.loads(receipt.read_text())
-            if report["LogicalBytes"] != total or report["MediaSHA256"] != digests["SHA256"].hexdigest():
+            if report.get("Kind") == "KumadeTrustedSftpReadback":
+                size, sha256 = report["E01"]["VirtualBytes"], report["E01"]["VirtualMediaSHA256"]
+            else:
+                size, sha256 = report["LogicalBytes"], report["MediaSHA256"]
+            if size != total or sha256 != digests["SHA256"].hexdigest():
                 raise RuntimeError("libewf media differs from Kumade's receipt")
         return {"Reader": "libewf", "Segments": count.value, "Bytes": total,
                 "MD5": "matched", "SHA1": "matched", "SHA256": digests["SHA256"].hexdigest()}

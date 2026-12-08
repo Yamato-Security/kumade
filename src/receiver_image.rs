@@ -1,13 +1,13 @@
 // Copyright (C) 2026 Shirofune Security Co., Ltd.
 // SPDX-License-Identifier: RPL-1.5
 
-//! User-space VHDX export on the trusted receiver.
+//! User-space VHDX and E01 export on the trusted receiver.
 use crate::{
     collect,
     model::hex,
     paths,
     sftp::Object,
-    sftp_verify::{Receipt, VhdxReport},
+    sftp_verify::{E01Report, ImageFormat, ImageReport, Receipt},
 };
 use ::vhdx::Medium;
 use anyhow::{Context, Result, ensure};
@@ -31,6 +31,7 @@ use tempfile::{NamedTempFile, TempDir};
 const MIB: u64 = 1 << 20;
 
 pub struct Export {
+    format: ImageFormat,
     dir: TempDir,
     destination: PathBuf,
     receipt_stage: NamedTempFile,
@@ -38,41 +39,61 @@ pub struct Export {
 }
 
 impl Export {
-    pub fn prepare(output: &Path, receipt: &Path, incoming: Option<&Path>) -> Result<Self> {
-        ensure!(
-            output
-                .extension()
-                .and_then(|x| x.to_str())
-                .is_some_and(|x| x.eq_ignore_ascii_case("vhdx")),
-            "Expected a new .vhdx file"
-        );
+    pub fn prepare(
+        format: ImageFormat,
+        output: &Path,
+        receipt: &Path,
+        incoming: Option<&Path>,
+    ) -> Result<Self> {
+        let label = match format {
+            ImageFormat::Vhdx => {
+                ensure!(
+                    output
+                        .extension()
+                        .is_some_and(|x| x.eq_ignore_ascii_case("vhdx")),
+                    "Expected a new .vhdx file"
+                );
+                "VHDX"
+            }
+            ImageFormat::E01 => {
+                crate::e01::validate_new_image_path(output)?;
+                "E01"
+            }
+        };
         match output.symlink_metadata() {
             Err(e) if e.kind() == io::ErrorKind::NotFound => (),
-            Ok(_) => anyhow::bail!("VHDX output already exists: {}", output.display()),
+            Ok(_) => anyhow::bail!("{label} output already exists: {}", output.display()),
             Err(e) => return Err(e.into()),
         }
         let destination = paths::resolve_future(output)?;
         ensure!(
             !destination.starts_with(receipt) && !receipt.starts_with(&destination),
-            "Receipt and VHDX must be separate"
+            "Receipt and {label} must be separate"
         );
         ensure!(
             !incoming.is_some_and(|root| destination.starts_with(root)),
-            "VHDX must be outside incoming"
+            "{label} must be outside incoming"
+        );
+        ensure!(
+            format != ImageFormat::E01
+                || destination.parent() != receipt.parent()
+                || !crate::e01::is_segment_name(&destination, receipt),
+            "Receipt cannot be an E01 segment"
         );
         let parent = destination
             .parent()
-            .context("Missing VHDX output directory")?;
+            .context("Missing image output directory")?;
         let dir = tempfile::Builder::new()
-            .prefix(".kumade-vhdx-")
+            .prefix(".kumade-image-")
             .tempdir_in(parent)?;
         ensure!(
             crate::platform::protect_output_root(dir.path())? != "FilesystemHasNoPersistentACLs",
-            "VHDX staging requires access controls"
+            "{label} staging requires access controls"
         );
         let receipt_stage = NamedTempFile::new_in(receipt.parent().context("Missing receipt parent")?)
             .with_context(|| format!("Cannot stage receipt for {}. Check that its parent directory exists and is writable", receipt.display()))?;
         Ok(Self {
+            format,
             dir,
             destination,
             receipt_stage,
@@ -109,8 +130,60 @@ impl Export {
                 "Generated filesystem. Use the included acquisition inventories for original metadata and exported stream files for named stream data.",
             )
         };
-        let image = tempfile::NamedTempFile::new_in(self.dir.path())?;
         let size = fs::metadata(&source)?.len();
+        if self.format == ImageFormat::E01 {
+            let directory = self.dir.path().join("segments");
+            fs::create_dir(&directory)?;
+            let staged = directory.join(
+                self.destination
+                    .file_name()
+                    .context("Missing E01 filename")?,
+            );
+            let settings = crate::e01::EncodeSettings {
+                sector,
+                description: if expected.is_some() {
+                    "Acquired partition, beginning at sector zero"
+                } else {
+                    crate::e01::TRIAGE_DESCRIPTION
+                },
+                threads: std::thread::available_parallelism().map_or(1, |n| n.get().min(128)),
+                quiet: true,
+                verbose: false,
+                reserve_bytes: 0,
+                chunks_per_segment: crate::e01::CHUNKS_PER_SEGMENT as u32,
+            };
+            let (report, segments) =
+                crate::e01::encode_verified(File::open(source)?, size, &staged, &settings)?;
+            ensure!(
+                expected.is_none_or(|hash| hash == report.media_sha256),
+                "Partition SHA256 differs from the acquisition"
+            );
+            let parent = self
+                .destination
+                .parent()
+                .context("Missing E01 output directory")?;
+            let files: Vec<_> = segments
+                .into_iter()
+                .zip(&report.segments)
+                .map(|(from, seg)| (from, parent.join(&seg.file)))
+                .collect();
+            receipt.e01 = Some(E01Report {
+                media: ImageReport {
+                    layout: layout.into(),
+                    logical_sector_bytes: sector,
+                    virtual_bytes: size,
+                    virtual_media_sha256: report.media_sha256,
+                    metadata: metadata.into(),
+                },
+                segments: report.segments,
+            });
+            collect::write_json(self.receipt_stage.as_file().try_clone()?, receipt)?;
+            crate::e01::validate_new_image_path(&self.destination)?;
+            publish_e01(self.receipt_stage, &self.receipt_path, &files)?;
+            crate::ui::field("E01", self.destination.display());
+            return Ok(());
+        }
+        let image = tempfile::NamedTempFile::new_in(self.dir.path())?;
         let digest = encode(&source, image.as_file().try_clone()?, size, sector)?;
         ensure!(
             expected.is_none_or(|hash| hash == digest),
@@ -121,7 +194,7 @@ impl Export {
             readback == digest,
             "VHDX virtual media readback SHA256 mismatch"
         );
-        receipt.vhdx = Some(VhdxReport {
+        receipt.vhdx = Some(ImageReport {
             layout: layout.into(),
             logical_sector_bytes: sector,
             virtual_bytes: size,
@@ -138,6 +211,54 @@ impl Export {
         crate::ui::field("VHDX", self.destination.display());
         Ok(())
     }
+}
+
+// Keep the staged inodes until publication completes so rollback can identify
+// our files. Publish the first segment after its continuations and the receipt last.
+fn publish_e01(
+    receipt: NamedTempFile,
+    receipt_path: &Path,
+    files: &[(PathBuf, PathBuf)],
+) -> Result<()> {
+    let mut published = Vec::new();
+    let result = (|| -> Result<()> {
+        for (source, target) in files.iter().rev() {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(source, fs::Permissions::from_mode(0o600))?;
+            }
+            fs::hard_link(source, target)
+                .with_context(|| format!("Cannot publish E01 segment {}", target.display()))?;
+            published.push((source, target));
+        }
+        receipt
+            .persist_noclobber(receipt_path)
+            .with_context(|| format!("Cannot publish receipt {}", receipt_path.display()))?;
+        Ok(())
+    })();
+    if let Err(error) = result {
+        let mut failures = Vec::new();
+        for (source, target) in published.into_iter().rev() {
+            let cleanup = (|| -> io::Result<()> {
+                if target.symlink_metadata()?.is_file() && same_file::is_same_file(source, target)?
+                {
+                    fs::remove_file(target)?;
+                }
+                Ok(())
+            })();
+            if let Err(e) = cleanup
+                && e.kind() != io::ErrorKind::NotFound
+            {
+                failures.push(format!("{}: {e}", target.display()));
+            }
+        }
+        if !failures.is_empty() {
+            return Err(error).context(format!("E01 rollback failed at {}", failures.join(", ")));
+        }
+        return Err(error);
+    }
+    Ok(())
 }
 
 // Both files are complete and synced before either final path is made visible.
@@ -413,6 +534,85 @@ mod tests {
                 .read_to_string(&mut data)?;
             assert_eq!(data, original);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn published_lowercase_segment_family_decodes_to_original_media() -> Result<()> {
+        let output = tempfile::tempdir()?;
+        let stage = tempfile::tempdir_in(output.path())?;
+        let data = (0..160 * 1024).map(|i| (i % 251) as u8).collect::<Vec<_>>();
+        let settings = crate::e01::EncodeSettings {
+            sector: 4096,
+            description: "Partition test",
+            threads: 2,
+            quiet: true,
+            verbose: false,
+            reserve_bytes: 0,
+            chunks_per_segment: 2,
+        };
+        let (report, segments) = crate::e01::encode_verified(
+            data.as_slice(),
+            data.len() as u64,
+            &stage.path().join("example.e01"),
+            &settings,
+        )?;
+        assert_eq!(report.segments.len(), 3);
+        let files = segments
+            .into_iter()
+            .zip(report.segments.iter())
+            .map(|(stage, seg)| (stage, output.path().join(&seg.file)))
+            .collect::<Vec<_>>();
+        publish_e01(
+            NamedTempFile::new_in(output.path())?,
+            &output.path().join("receipt.json"),
+            &files,
+        )?;
+        for seg in &report.segments {
+            assert_eq!(
+                collect::hash_file(&output.path().join(&seg.file))?,
+                (seg.size, seg.sha256.clone())
+            );
+        }
+        let image = ewf_image::Image::open(output.path().join("example.e01"))?;
+        let mut copied = vec![0; data.len()];
+        assert_eq!(image.read_at(&mut copied, 0)?, data.len());
+        assert_eq!(copied, data);
+        assert_eq!(image.bytes_per_sector(), Some(4096));
+        Ok(())
+    }
+
+    #[test]
+    fn e01_segment_and_receipt_collisions_rollback_only_our_files() -> Result<()> {
+        let output = tempfile::tempdir()?;
+        let stage = tempfile::tempdir_in(output.path())?;
+        let receipt = output.path().join("export.json");
+        let files: Vec<_> = ["case.e01", "case.e02", "case.e03"]
+            .into_iter()
+            .map(|name| (stage.path().join(name), output.path().join(name)))
+            .collect();
+        for (source, _) in &files {
+            fs::write(source, b"verified segment")?;
+        }
+        for collision in [&files[1].1, &receipt] {
+            fs::write(collision, b"preserve")?;
+            assert!(publish_e01(NamedTempFile::new_in(output.path())?, &receipt, &files).is_err());
+            assert_eq!(fs::read(collision)?, b"preserve");
+            assert!(!files[0].1.exists() && !files[2].1.exists());
+            assert_eq!(receipt.exists(), collision == &receipt);
+            assert_eq!(files[1].1.exists(), collision == &files[1].1);
+            fs::remove_file(collision)?;
+        }
+        publish_e01(NamedTempFile::new_in(output.path())?, &receipt, &files)?;
+        for (_, path) in files {
+            assert_eq!(fs::read(&path)?, b"verified segment");
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                assert_eq!(path.metadata()?.permissions().mode() & 0o777, 0o600);
+            }
+        }
+        assert!(receipt.is_file());
         Ok(())
     }
 

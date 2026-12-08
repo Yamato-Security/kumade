@@ -36,7 +36,7 @@ The Linux executables are statically linked with musl, so they run on any
 distribution without installing libraries. Use them to
 [collect from a mounted Windows volume](../collection/offline.md), to [image an unmounted partition](../forensic-copy.md#linux-live-boot), to verify a
 collection, and for the [SFTP receiver](../commands/receive-sftp.md) and S3
-verification. Live Windows acquisition, raw NTFS artifact access, VSS and direct collection into VHDX/E01 require Windows. A Linux receiver can [export a verified SFTP delivery to VHDX](../SFTP-Receiver.md#export-a-verified-delivery-to-vhdx).
+verification. Live Windows acquisition, raw NTFS artifact access, VSS and direct collection into VHDX/E01 require Windows. A Linux receiver can [export a verified SFTP delivery to VHDX](../SFTP-Receiver.md#export-a-verified-delivery-to-vhdx) or [E01](../SFTP-Receiver.md#export-a-verified-delivery-to-e01).
 
 ```sh
 sha256sum kumade-1.0.0-linux-x64-musl

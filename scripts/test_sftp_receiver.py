@@ -301,13 +301,17 @@ def execute(binary):
                         ).digest()
                         == hashlib.sha256(data).digest()
                     )
-                if vhdx_export:
-                    image = root / (mode + ".vhdx")
-                    receipt_dir = root / (mode + "-receipts")
+                for image_type in (("vhdx", "e01") if vhdx_export else ()):
+                    image = root / (f"{mode}.{image_type}")
+                    receipt_dir = root / (f"{mode}-{image_type}-receipts")
                     image_receipt = receipt_dir / "ImageReceipt.json"
                     args = [str(binary), "verify-delivery", "--incoming", str(case / "incoming"),
                             "--delivery", delivery, "--sha256", receipt["DeliverySHA256"],
-                            "--receipt", str(image_receipt), "--vhdx", str(image), "--uploader-revoked"]
+                            "--receipt", str(image_receipt), f"--{image_type}", str(image), "--uploader-revoked"]
+                    if image_type == "e01":
+                        for incompatible in (["--restore", str(root / "unused")], ["--vhdx", str(root / "unused.vhdx")]):
+                            clash = subprocess.run(args + incompatible, capture_output=True, text=True, encoding="utf-8")
+                            assert clash.returncode == 2 and "cannot be used with" in clash.stderr, clash.stderr
                     # A bad receipt destination must not strand the image. Retry
                     # the identical command once the missing parent exists.
                     rejected_path = subprocess.run(args, capture_output=True, text=True, encoding="utf-8")
@@ -317,11 +321,17 @@ def execute(binary):
                     exported = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", timeout=90)
                     assert exported.returncode == expected_exit, exported.stderr
                     with image.open("rb") as stream:
-                        assert stream.read(8) == b"vhdxfile"
+                        signature = stream.read(8)
+                        assert signature == (b"vhdxfile" if image_type == "vhdx" else b"EVF\x09\x0d\x0a\xff\0")
                     report = json.loads(image_receipt.read_text())
                     assert report["AcquisitionState"] == receipt["AcquisitionState"]
-                    assert report["VHDX"]["Layout"] == "GPT-NTFS"
-                    assert report["VHDX"]["LogicalSectorBytes"] == 512
+                    assert report[image_type.upper()]["Layout"] == "GPT-NTFS"
+                    assert report[image_type.upper()]["LogicalSectorBytes"] == 512
+                    if image_type == "e01":
+                        segments = report["E01"]["Segments"]
+                        assert len(segments) == 1
+                        assert segments[0]["File"] == image.name
+                        assert segments[0]["SHA256"] == hashlib.sha256(image.read_bytes()).hexdigest()
                     refused = root / "RefusedReceipt.json"
                     args[args.index(str(image_receipt))] = str(refused)
                     assert subprocess.run(args, capture_output=True).returncode == 2
@@ -331,32 +341,33 @@ def execute(binary):
                 payload = next(incoming.glob("*-payload-*"))
                 with payload.open("r+b") as f:
                     f.write(b"damaged")
-                rejected = subprocess.run(
-                    [
-                        str(binary),
-                        "verify-delivery",
-                        "--incoming",
-                        str(incoming),
-                        "--delivery",
-                        delivery,
-                        "--sha256",
-                        receipt["DeliverySHA256"],
-                        "--receipt",
-                        str(root / "MustNotExist.json"),
-                        *(["--vhdx", str(root / "MustNotExist.vhdx")] if vhdx_export else []),
-                        "--uploader-revoked",
-                    ],
-                    capture_output=True,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    timeout=30,
-                )
-                assert (
-                    rejected.returncode == 2
-                    and not (root / "MustNotExist.json").exists()
-                    and not (root / "MustNotExist.vhdx").exists()
-                )
+                for format_name in (("vhdx", "e01") if vhdx_export else ("",)):
+                    rejected = subprocess.run(
+                        [
+                            str(binary),
+                            "verify-delivery",
+                            "--incoming",
+                            str(incoming),
+                            "--delivery",
+                            delivery,
+                            "--sha256",
+                            receipt["DeliverySHA256"],
+                            "--receipt",
+                            str(root / "MustNotExist.json"),
+                            *([f"--{format_name}", str(root / f"MustNotExist.{format_name}")] if format_name else []),
+                            "--uploader-revoked",
+                        ],
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        timeout=30,
+                    )
+                    assert (
+                        rejected.returncode == 2
+                        and not (root / "MustNotExist.json").exists()
+                        and not (root / f"MustNotExist.{format_name}").exists()
+                    )
             finally:
                 if process.poll() is None:
                     process.kill()

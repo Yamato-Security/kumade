@@ -189,3 +189,19 @@ Kumade verifies delivered objects before imaging. For a selected-file collection
 If sibling names differ only in how NTFS folds their characters (for example, `Tools` and `tools`), Kumade gives one sibling a unique name such as `~Kumade-1`. The volume-root file `/Kumade-PathMap.json` maps each affected file’s original delivery path to its full path in the image. It appears only when a path changes. Create the parent directories for the receipt and image before starting the export. Kumade publishes the verified receipt immediately before the image. If the receiver loses power between these two operations, check both outputs. If only the receipt exists, keep it for reference and rerun with a new receipt filename.
 
 Allow receiver disk space for the verified working files and the dynamic VHDX. Selected-file exports also build a temporary raw NTFS volume. On sparse-capable filesystems the physical allocation may be smaller than the virtual size. Scratch files are removed on normal completion and errors. Use a protected local filesystem for the output. Keep the original delivery and receipt as the evidence source.
+
+## Export a verified delivery to E01
+
+Run this command on the 64-bit Linux or macOS receiver after the sender finishes and the upload credentials are revoked. Supply the delivery name and SHA-256 printed by the collector.
+
+```sh
+kumade verify-delivery --incoming /cases/session/incoming \
+  --delivery UUID-delivery.json --sha256 COLLECTOR_PRINTED_SHA256 \
+  --uploader-revoked --receipt /cases/case-receipt.json --e01 /cases/case.E01
+```
+
+A `collect` delivery produces a GPT disk containing an NTFS volume. Open `/Evidence` to find the collected files and inventories. Use the inventories for original timestamps, permissions and named streams. A `forensic-copy` delivery preserves the original partition bytes from offset zero and its 512-byte or 4 KiB logical sectors.
+
+Kumade compresses the media as EWF1, reopens the segment set and verifies its media SHA-256. For a partition, this must match the acquisition hash. The delivery receipt records the acquisition state, layout, sector size, media hash, and the filename, size and SHA-256 of each segment. Keep all segments together (`.E01`, `.E02`, etc.). A partial acquisition retains its partial status and exit code 3.
+
+Use new output names on a protected local filesystem that supports hard links. Create the parent directories first. Allow space on the receiver for restored files, the compressed segments, compression scratch, and a temporary NTFS volume for selected files. The collector streams the usual SFTP objects. All imaging takes place on the receiver, without mounting, administrator privileges or external tools. The receipt is published after all segments. If power is lost before the receipt appears, retain the incoming delivery and retry with new output names.

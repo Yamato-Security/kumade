@@ -10,7 +10,7 @@ keep provenance, but the modes have different storage and fidelity behavior.
 | NTFS VHDX | `--vhdx E:\Evidence` | Native NTFS streams and metadata in one image | Dynamic NTFS container; needs creation, finalization and headroom |
 | E01 | `--e01 E:\Evidence` | Compressed segmented container | Same selected NTFS collection model, with compression and readback work |
 | Amazon S3 | `--s3 s3://BUCKET/PREFIX/` | Hybrid collection into a separate prefix per host | Retains volatile evidence and streams disk files. Use `resume-s3` for recovery and `verify-s3` for readback |
-| SFTP | `--sftp SERVER ...` | Stream to remote evidence storage | Gzip objects, metadata staging and trusted receiver verification; no VHDX upload |
+| SFTP | `--sftp SERVER ...` | Stream to remote evidence storage | The receiver verifies the objects and can [export VHDX or E01](../SFTP-Receiver.md#export-a-verified-delivery-to-e01) |
 
 These are alternative destinations. A VHDX/E01 artifact collection is not a
 bit-for-bit copy of the source partition. For that, use [forensic-copy](../forensic-copy.md).

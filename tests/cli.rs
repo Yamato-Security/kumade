@@ -108,6 +108,9 @@ fn root_lists_commands_and_bare_commands_with_options_print_help() {
             "{command}"
         );
         assert!(help.contains("--help"), "{command}");
+        if command == "verify-delivery" {
+            assert_eq!(help.contains("--e01 "), cfg!(target_pointer_width = "64"));
+        }
         assert_eq!(
             help.contains("--vhdx "),
             (command == "verify-delivery" && cfg!(target_pointer_width = "64"))

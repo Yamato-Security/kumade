@@ -25,7 +25,7 @@ use std::{
 };
 
 const CHUNK: u64 = 32 * 1024;
-const CHUNKS_PER_SEGMENT: u64 = 16_375;
+pub(crate) const CHUNKS_PER_SEGMENT: u64 = 16_375;
 const SEGMENT_CAPACITY: u64 = CHUNK * CHUNKS_PER_SEGMENT;
 const MAX_SEGMENTS: u64 = 99 + 22 * 26 * 26; // E01..E99, EAA..ZZZ.
 pub(crate) const MAX_CAPACITY: u64 = SEGMENT_CAPACITY * MAX_SEGMENTS;
@@ -91,6 +91,25 @@ fn segment_path(first: &Path, number: u64) -> Result<PathBuf> {
     Ok(first.with_extension(ext))
 }
 
+// Caller compares names within one destination directory.
+pub(crate) fn is_segment_name(image: &Path, path: &Path) -> bool {
+    let stem = image.file_stem().unwrap_or_default().to_string_lossy();
+    let same_stem = path
+        .file_stem()
+        .is_some_and(|s| s.to_string_lossy().eq_ignore_ascii_case(&stem));
+    let ext = path
+        .extension()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_ascii_uppercase();
+    same_stem
+        && ext.len() == 3
+        && ext.as_bytes()[0].is_ascii_uppercase()
+        && ext.as_bytes()[0] >= b'E'
+        && (ext.as_bytes()[1..].iter().all(u8::is_ascii_uppercase)
+            || (ext.starts_with('E') && ext.as_bytes()[1..].iter().all(u8::is_ascii_digit)))
+}
+
 /// Refuse an existing segment family or receipt, including dangling symlinks.
 pub fn validate_new_image_path(image: &Path) -> Result<()> {
     ensure!(
@@ -109,10 +128,6 @@ pub fn validate_new_image_path(image: &Path) -> Result<()> {
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
-    let stem = image
-        .file_stem()
-        .context("E01 destination has no filename")?
-        .to_string_lossy();
     let entries = match fs::read_dir(parent) {
         Ok(entries) => entries,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
@@ -121,20 +136,6 @@ pub fn validate_new_image_path(image: &Path) -> Result<()> {
     let receipt = receipt_path(image);
     for entry in entries {
         let path = entry?.path();
-        let same_stem = path
-            .file_stem()
-            .is_some_and(|s| s.to_string_lossy().eq_ignore_ascii_case(&stem));
-        let ext = path
-            .extension()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .to_ascii_uppercase();
-        let family = same_stem
-            && ext.len() == 3
-            && ext.as_bytes()[0].is_ascii_uppercase()
-            && ext.as_bytes()[0] >= b'E'
-            && (ext.as_bytes()[1..].iter().all(u8::is_ascii_uppercase)
-                || (ext.starts_with('E') && ext.as_bytes()[1..].iter().all(u8::is_ascii_digit)));
         let same_receipt = path.file_name().is_some_and(|s| {
             receipt.file_name().is_some_and(|r| {
                 s.to_string_lossy()
@@ -142,7 +143,7 @@ pub fn validate_new_image_path(image: &Path) -> Result<()> {
             })
         });
         ensure!(
-            !family && !same_receipt,
+            !is_segment_name(image, &path) && !same_receipt,
             "Refusing to overwrite an existing E01 segment set or receipt: {}",
             path.display()
         );
@@ -184,21 +185,13 @@ pub fn write_image(
 }
 
 fn write_with_segments(
-    mut source: impl Read,
+    source: impl Read,
     size: u64,
     output: &Path,
     options: &Options,
     summary: Option<&Summary>,
     chunks_per_segment: u32,
 ) -> Result<ContainerReport> {
-    ensure!(
-        size > 0 && size.is_multiple_of(512) && size <= MAX_CAPACITY,
-        "E01 disk size must be nonzero, sector-aligned and within the segment-set limit"
-    );
-    ensure!(
-        (1..=128).contains(&options.threads),
-        "Threads must be in 1..=128"
-    );
     let output = paths::resolve_future(output)?;
     validate_new_image_path(&output)?;
     let parent = output.parent().context("E01 output has no parent")?;
@@ -215,112 +208,29 @@ fn write_with_segments(
     let staged = work
         .path()
         .join(output.file_name().context("Missing E01 filename")?);
-    let bar = ui::progress_bar(size, options.quiet || options.verbose);
     let result = (|| {
-        let mut settings = SequentialOptions::new(size);
-        settings.chunks_per_segment = chunks_per_segment;
-        settings.write.format = WriteFormat::Ewf1Physical;
-        settings.write.compression = WriteCompression::Zlib;
-        settings
-            .write
-            .metadata
-            .set_header_value("acquiry_software", "Kumade");
-        // EWF1 headers carry only a version field; name the tool in it so that
-        // libewf and EnCase show who wrote the container.
-        settings.write.metadata.set_header_value(
-            "acquiry_software_version",
-            concat!("Kumade ", env!("CARGO_PKG_VERSION")),
-        );
-        settings.write.metadata.set_header_value(
-            "description",
-            "Logical triage collection in a newly created NTFS disk; not a source-disk image",
-        );
-        let pool = rayon::ThreadPoolBuilder::new()
-            .num_threads(options.threads)
-            .build()?;
-        let mut writer = SequentialWriter::create(&staged, settings)?;
-        let mut buffer = vec![0u8; 1024 * 1024];
-        let mut consumed = 0u64;
-        while consumed < size {
-            check_space(parent, options.reserve_bytes)?;
-            let capacity = read_capacity(size - consumed, buffer.len());
-            source
-                .read_exact(&mut buffer[..capacity])
-                .context("NTFS staging stream ended before its declared size")?;
-            pool.install(|| writer.write_all(&buffer[..capacity]))?;
-            consumed += capacity as u64;
-            bar.set_position(consumed);
-        }
-        ensure!(
-            source.read(&mut [0u8; 1])? == 0,
-            "NTFS staging stream exceeds its declared size"
-        );
-        let written = pool.install(|| writer.finish())?;
-        bar.finish_and_clear();
-        if !options.quiet {
-            ui::status("Verifying E01 container hashes…");
-        }
-        // Fresh output must be well formed; recovery-mode tolerance is for
-        // damaged input evidence, not a newly generated container.
-        let image = Image::open_with_options(
-            &staged,
-            OpenOptions::default().with_strictness(OpenStrictness::Strict),
-        )?;
-        let verify_bar = ui::progress_bar(size, options.quiet || options.verbose);
-        let verification = image.verify_with_progress(
-            &VerifyOptions::default()
-                .with_parallelism(options.threads)
-                .with_expected_sha256(written.computed_sha256),
-            |p| {
-                verify_bar.set_position(p.bytes_processed);
-                ControlFlow::Continue(())
-            },
-        );
-        verify_bar.finish_and_clear();
-        let verification = verification?;
-        ensure!(
-            verification.references_match() == Some(true) && verification.bytes_verified == size,
-            "E01 container hash verification failed"
-        );
-        drop(image);
-        let mut report = ContainerReport {
-            schema_version: 1,
-            format: "EWF1Physical".into(),
-            logical_bytes: size,
-            media_sha256: model::hex(&written.computed_sha256),
-            verified: true,
-            segments: Vec::new(),
-            collection: summary.cloned(),
+        let settings = EncodeSettings {
+            sector: 512,
+            description: TRIAGE_DESCRIPTION,
+            threads: options.threads,
+            quiet: options.quiet,
+            verbose: options.verbose,
+            reserve_bytes: options.reserve_bytes,
+            chunks_per_segment,
         };
-        for (i, path) in written.segment_paths.iter().enumerate() {
-            let target = segment_path(&output, i as u64 + 1)?;
-            ensure!(
-                path.file_name()
-                    .zip(target.file_name())
-                    .is_some_and(|(a, b)| a
-                        .to_string_lossy()
-                        .eq_ignore_ascii_case(&b.to_string_lossy())),
-                "Unexpected E01 segment filename"
-            );
-            let (bytes, sha256) = collect::hash_file(path)?;
-            report.segments.push(Segment {
-                file: target.file_name().unwrap().to_string_lossy().into_owned(),
-                size: bytes,
-                sha256,
-            });
-        }
+        let (mut report, segments) = encode_verified(source, size, &staged, &settings)?;
+        report.collection = summary.cloned();
         let receipt = work.path().join("container-report.json");
         collect::write_json_new(&receipt, &report)?;
         // Check the complete namespace before the first publication. The OS
         // no-overwrite commit also protects against another creator racing us.
         validate_new_image_path(&output)?;
-        for (i, path) in written.segment_paths.iter().enumerate() {
+        for (i, path) in segments.iter().enumerate() {
             collect::commit_payload(path, &segment_path(&output, i as u64 + 1)?)?;
         }
         collect::commit_payload(&receipt, &receipt_path(&output))?;
         Ok(report)
     })();
-    bar.finish_and_clear();
     if result.is_err() {
         return match retain(work) {
             Some(retained) => result.with_context(|| {
@@ -335,6 +245,143 @@ fn write_with_segments(
     work.close()
         .context("Verified E01 saved, but encoding scratch cleanup failed")?;
     result
+}
+
+pub(crate) const TRIAGE_DESCRIPTION: &str =
+    "Logical triage collection in a newly created NTFS disk; not a source-disk image";
+
+pub(crate) struct EncodeSettings<'a> {
+    pub sector: u32,
+    pub description: &'a str,
+    pub threads: usize,
+    pub quiet: bool,
+    pub verbose: bool,
+    pub reserve_bytes: u64,
+    pub chunks_per_segment: u32,
+}
+
+/// Write into a caller-owned private directory. Reopen the full segment family
+/// and check the media geometry and SHA-256 before returning its paths.
+pub(crate) fn encode_verified(
+    mut source: impl Read,
+    size: u64,
+    staged: &Path,
+    settings: &EncodeSettings<'_>,
+) -> Result<(ContainerReport, Vec<PathBuf>)> {
+    ensure!(
+        matches!(settings.sector, 512 | 4096)
+            && size > 0
+            && size.is_multiple_of(u64::from(settings.sector))
+            && size <= MAX_CAPACITY,
+        "E01 disk size must be nonzero, sector-aligned and within the segment-set limit"
+    );
+    ensure!(
+        (1..=128).contains(&settings.threads),
+        "Threads must be in 1..=128"
+    );
+    let bar = ui::progress_bar(size, settings.quiet || settings.verbose);
+    let mut writer_options = SequentialOptions::new(size);
+    writer_options.write.bytes_per_sector = settings.sector;
+    writer_options.write.sectors_per_chunk = CHUNK as u32 / settings.sector;
+    writer_options.chunks_per_segment = settings.chunks_per_segment;
+    writer_options.write.format = WriteFormat::Ewf1Physical;
+    writer_options.write.compression = WriteCompression::Zlib;
+    writer_options
+        .write
+        .metadata
+        .set_header_value("acquiry_software", "Kumade");
+    // EWF1 headers carry only a version field; name the tool in it so that
+    // libewf and EnCase show who wrote the container.
+    writer_options.write.metadata.set_header_value(
+        "acquiry_software_version",
+        concat!("Kumade ", env!("CARGO_PKG_VERSION")),
+    );
+    writer_options
+        .write
+        .metadata
+        .set_header_value("description", settings.description);
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(settings.threads)
+        .build()?;
+    let mut writer = SequentialWriter::create(staged, writer_options)?;
+    let mut buffer = vec![0u8; 1024 * 1024];
+    let mut consumed = 0u64;
+    while consumed < size {
+        check_space(
+            staged.parent().context("Missing segment directory")?,
+            settings.reserve_bytes,
+        )?;
+        let capacity = read_capacity(size - consumed, buffer.len());
+        source
+            .read_exact(&mut buffer[..capacity])
+            .context("Source media ended before its declared size")?;
+        pool.install(|| writer.write_all(&buffer[..capacity]))?;
+        consumed += capacity as u64;
+        bar.set_position(consumed);
+    }
+    ensure!(
+        source.read(&mut [0u8; 1])? == 0,
+        "Source media exceeds its declared size"
+    );
+    let written = pool.install(|| writer.finish())?;
+    bar.finish_and_clear();
+    if !settings.quiet {
+        ui::status("Verifying E01 container hashes…");
+    }
+    // Fresh output must be well formed; recovery-mode tolerance is for
+    // damaged input evidence, not a newly generated container.
+    let image = Image::open_with_options(
+        staged,
+        OpenOptions::default().with_strictness(OpenStrictness::Strict),
+    )?;
+    let verify_bar = ui::progress_bar(size, settings.quiet || settings.verbose);
+    ensure!(
+        image.bytes_per_sector() == Some(u64::from(settings.sector)),
+        "E01 logical sector size differs on readback"
+    );
+    let verification = image.verify_with_progress(
+        &VerifyOptions::default()
+            .with_parallelism(settings.threads)
+            .with_expected_sha256(written.computed_sha256),
+        |p| {
+            verify_bar.set_position(p.bytes_processed);
+            ControlFlow::Continue(())
+        },
+    );
+    verify_bar.finish_and_clear();
+    let verification = verification?;
+    ensure!(
+        verification.references_match() == Some(true) && verification.bytes_verified == size,
+        "E01 container hash verification failed"
+    );
+    drop(image);
+    let mut report = ContainerReport {
+        schema_version: 1,
+        format: "EWF1Physical".into(),
+        logical_bytes: size,
+        media_sha256: model::hex(&written.computed_sha256),
+        verified: true,
+        segments: Vec::new(),
+        collection: None,
+    };
+    for (i, path) in written.segment_paths.iter().enumerate() {
+        let target = segment_path(staged, i as u64 + 1)?;
+        ensure!(
+            path.file_name()
+                .zip(target.file_name())
+                .is_some_and(|(a, b)| a
+                    .to_string_lossy()
+                    .eq_ignore_ascii_case(&b.to_string_lossy())),
+            "Unexpected E01 segment filename"
+        );
+        let (bytes, sha256) = collect::hash_file(path)?;
+        report.segments.push(Segment {
+            file: target.file_name().unwrap().to_string_lossy().into_owned(),
+            size: bytes,
+            sha256,
+        });
+    }
+    Ok((report, written.segment_paths))
 }
 
 /// Collect into NTFS first, then preserve that disk in compressed E01 segments.
