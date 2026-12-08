@@ -166,7 +166,7 @@ jobs:
           BUILD_TARGET: ${{ matrix.target }}
         run: |
           binary="target/$BUILD_TARGET/release/kumade"
-          lipo -verify_arch "$(uname -m)" "$binary"
+          lipo "$binary" -verify_arch "$(uname -m)"
           python3 scripts/test_sftp_receiver.py --binary "$binary"
       - name: Package ZIP and standalone executable
         shell: bash
