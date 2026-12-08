@@ -11,8 +11,10 @@
 | 32 ビット版 Windows | `win-x86` |
 | 64 ビットの Intel／AMD 版 Linux | `linux-x64-musl` |
 | ARM64 版 Linux | `linux-aarch64-musl` |
+| Apple Silicon の Mac | `macos-aarch64` |
+| Intel の Mac | `macos-x64` |
 
-各プラットフォームには、単体の実行ファイル（Windows では `.exe`）と、その実行ファイルだけを含む ZIP があります。`LICENSES.txt` は別のリリースアセットとして提供しています。収集対象のコンピューターのアーキテクチャに合ったものを選んでください。ネイティブの 32 ビット環境でのライブ取得と古いバージョンの Windows は、パッケージのビルドに成功していても、さらにテストが必要です。
+各プラットフォームには、単体の実行ファイル（Windows では `.exe`）と、その実行ファイルだけを含む ZIP があります。`LICENSES.txt` は別のリリースアセットとして提供しています。Kumade を実行するコンピューターのアーキテクチャに合ったものを選んでください。ネイティブの 32 ビット環境でのライブ取得と古いバージョンの Windows は、パッケージのビルドに成功していても、さらにテストが必要です。
 
 オプション：ダウンロードしたファイルを `SHA256SUMS.txt` の該当する行と照合します。
 
@@ -32,6 +34,17 @@ chmod +x kumade-1.0.0-linux-x64-musl
 mv kumade-1.0.0-linux-x64-musl kumade
 ./kumade --version
 ```
+
+### macOS 版パッケージ { #macos-packages }
+
+実行権限を保つため、お使いの Mac 用の ZIP をダウンロードして展開してください。たとえば、Apple Silicon では次のようにします。
+
+```sh
+unzip kumade-1.0.0-macos-aarch64.zip
+./kumade-1.0.0-macos-aarch64 --version
+```
+
+単体の実行ファイルをダウンロードした場合は、先に `chmod +x` を実行してください。`SHA256SUMS.txt` とハッシュを照合するには、`shasum -a 256 <filename>` を使います。Mac では、[SFTP で証拠を受信して検証](../SFTP-Receiver.md)したり、[マウントした Windows ボリュームから収集](../collection/offline.md)したりできます。
 
 ## 収集の前にバイナリを確認する { #check-the-binary-before-collecting }
 

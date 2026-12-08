@@ -14,6 +14,6 @@ Windows では `target\release\kumade.exe` が生成されます。ネイティ�
 
 x64 版 Windows にはネイティブの x64 版を、ARM64 版 Windows にはネイティブの ARM64 版を使ってください。クロスビルドに成功したバイナリが、そのプラットフォームで実行時のテストを受けているとは限りません。WOW64 経由で行う x86 の CI テストは、ネイティブの 32 ビット版 Windows でのライブ取得の動作確認にはなりません。[検証履歴](../testing.md)を参照してください。
 
-Linux や macOS でソースからビルドした場合は、該当するオフライン収集や受信サーバーの機能を使えます。リリースパッケージには、x64 と ARM64 向けに静的リンクした Linux 版バイナリも含まれています。自分でビルドするには、`musl-tools` をインストールして `CC_x86_64_unknown_linux_musl=musl-gcc cargo build --release --target x86_64-unknown-linux-musl` を実行します（ARM64 では、両方の名前の x86_64 を `aarch64` に置き換えます）。別の OS でビルドしても、Windows のネイティブ機能は使えるようになりません。
+リリースワークフローでは、オフライン収集と SFTP の受信に使う、Apple Silicon 版と Intel 版の macOS ネイティブの実行ファイルをビルドします。x64 と ARM64 向けに静的リンクした Linux 版バイナリもビルドします。静的リンクした Linux 版バイナリを自分でビルドするには、`musl-tools` をインストールして `CC_x86_64_unknown_linux_musl=musl-gcc cargo build --release --target x86_64-unknown-linux-musl` を実行します（ARM64 では、両方の名前の x86_64 を `aarch64` に置き換えます）。別の OS でビルドしても、Windows のネイティブ機能は使えるようになりません。
 
 開発時のチェックについては、[開発](../resources/development.md)を参照してください。
