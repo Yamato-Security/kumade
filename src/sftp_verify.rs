@@ -52,12 +52,16 @@ pub struct Options {
     #[arg(help_heading = "Output and Restore", long)]
     pub restore: Option<PathBuf>,
     /// Export the verified delivery to a new VHDX on the receiver
-    #[arg(
-        help_heading = "Output and Restore",
-        long,
-        value_name = "FILE",
-        conflicts_with = "restore"
+    #[cfg_attr(
+        target_pointer_width = "64",
+        arg(
+            help_heading = "Output and Restore",
+            long,
+            value_name = "FILE",
+            conflicts_with = "restore"
+        )
     )]
+    #[cfg_attr(not(target_pointer_width = "64"), arg(skip))]
     pub vhdx: Option<PathBuf>,
     /// Maximum total decoded GiB, including sparse logical zero ranges
     #[arg(help_heading = "Output and Restore", long,default_value_t=1024,value_parser=clap::value_parser!(u64).range(1..=1048576))]
@@ -70,6 +74,17 @@ pub struct Inputs {
     pub max_decoded_bytes: u64,
     pub restore: Option<PathBuf>,
 }
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct VhdxReport {
+    pub layout: String,
+    pub logical_sector_bytes: u32,
+    pub virtual_bytes: u64,
+    #[serde(rename = "VirtualMediaSHA256")]
+    pub virtual_media_sha256: String,
+    pub metadata: String,
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Receipt {
@@ -92,7 +107,7 @@ pub struct Receipt {
     )]
     pub partition_image_sha256: Option<String>,
     #[serde(default, rename = "VHDX", skip_serializing_if = "Option::is_none")]
-    pub vhdx: Option<crate::receiver_vhdx::ImageReport>,
+    pub vhdx: Option<VhdxReport>,
     pub acquisition_state: String,
     pub collector_acquisition_state: String,
     pub limitations: Vec<String>,
@@ -280,6 +295,9 @@ fn verify_to_receipt(
             "Receipt and restore output must be separate"
         );
     }
+    #[cfg(not(target_pointer_width = "64"))]
+    ensure!(vhdx.is_none(), "VHDX export requires a 64-bit receiver");
+    #[cfg(target_pointer_width = "64")]
     let export = vhdx
         .map(|path| {
             crate::receiver_vhdx::Export::prepare(
@@ -292,21 +310,29 @@ fn verify_to_receipt(
             )
         })
         .transpose()?;
+    #[cfg(target_pointer_width = "64")]
     let staged_restore = export.as_ref().map(|export| export.restored());
-    let mut receipt = verify_objects(
+    #[cfg(target_pointer_width = "64")]
+    let restore = staged_restore.as_deref().or(restore);
+    let receipt = verify_objects(
         &source,
         delivery,
         sha256,
         max_gib
             .checked_mul(1 << 30)
             .context("Decoded quota overflow")?,
-        staged_restore.as_deref().or(restore),
+        restore,
         None,
     )?;
-    if let Some(export) = export {
+    #[cfg(target_pointer_width = "64")]
+    let receipt = if let Some(export) = export {
+        let mut receipt = receipt;
         let descriptor = read_delivery(&source, delivery, sha256)?;
         receipt.vhdx = Some(export.write(&receipt, &descriptor.objects)?);
-    }
+        receipt
+    } else {
+        receipt
+    };
     collect::write_json_new(&receipt_path, &receipt)?;
     crate::ui::field("Readback integrity", "Verified");
     crate::ui::field("Acquisition state", &receipt.acquisition_state);
@@ -958,26 +984,29 @@ mod tests {
             Some(crate::model::sha256(&data))
         );
         assert_eq!(fs::read(restore.join("sda1.dd")).unwrap(), data);
-        let vhdx = temp.path().join("partition.vhdx");
-        let image_receipt = temp.path().join("vhdx-receipt.json");
-        let exit = run(&Options {
-            incoming: incoming.clone(),
-            delivery: delivery.clone(),
-            sha256: inputs.sha256.clone(),
-            max_decoded_gib: 1,
-            restore: None,
-            receipt: image_receipt.clone(),
-            vhdx: Some(vhdx),
-            uploader_revoked: true,
-        })
-        .unwrap();
-        assert_eq!(exit, 0);
-        let disk_receipt: Receipt =
-            serde_json::from_reader(File::open(&image_receipt).unwrap()).unwrap();
-        let image = disk_receipt.vhdx.unwrap();
-        assert_eq!(image.layout, "PartitionAtSectorZero");
-        assert_eq!(image.virtual_bytes, data.len() as u64);
-        assert_eq!(image.virtual_media_sha256, crate::model::sha256(&data));
+        #[cfg(target_pointer_width = "64")]
+        {
+            let vhdx = temp.path().join("partition.vhdx");
+            let image_receipt = temp.path().join("vhdx-receipt.json");
+            let exit = run(&Options {
+                incoming: incoming.clone(),
+                delivery: delivery.clone(),
+                sha256: inputs.sha256.clone(),
+                max_decoded_gib: 1,
+                restore: None,
+                receipt: image_receipt.clone(),
+                vhdx: Some(vhdx),
+                uploader_revoked: true,
+            })
+            .unwrap();
+            assert_eq!(exit, 0);
+            let disk_receipt: Receipt =
+                serde_json::from_reader(File::open(&image_receipt).unwrap()).unwrap();
+            let image = disk_receipt.vhdx.unwrap();
+            assert_eq!(image.layout, "PartitionAtSectorZero");
+            assert_eq!(image.virtual_bytes, data.len() as u64);
+            assert_eq!(image.virtual_media_sha256, crate::model::sha256(&data));
+        }
         // A self-consistently rehashed inventory still cannot attest a truncated acquisition.
         report.expected_bytes *= 2;
         let bytes = serde_json::to_vec(&report).unwrap();

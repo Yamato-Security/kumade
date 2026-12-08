@@ -2,7 +2,13 @@
 // SPDX-License-Identifier: RPL-1.5
 
 //! User-space VHDX export on the trusted receiver.
-use crate::{collect, model::hex, paths, sftp::Object, sftp_verify::Receipt};
+use crate::{
+    collect,
+    model::hex,
+    paths,
+    sftp::Object,
+    sftp_verify::{Receipt, VhdxReport},
+};
 use ::vhdx::Medium;
 use anyhow::{Context, Result, ensure};
 use fstool::{
@@ -13,7 +19,6 @@ use fstool::{
     },
     part::{Gpt, Partition, PartitionKind, PartitionTable, slice_partition},
 };
-use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeSet,
@@ -24,17 +29,6 @@ use std::{
 use tempfile::TempDir;
 
 const MIB: u64 = 1 << 20;
-
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "PascalCase")]
-pub struct ImageReport {
-    pub layout: String,
-    pub logical_sector_bytes: u32,
-    pub virtual_bytes: u64,
-    #[serde(rename = "VirtualMediaSHA256")]
-    pub virtual_media_sha256: String,
-    pub metadata: String,
-}
 
 pub struct Export {
     dir: TempDir,
@@ -81,7 +75,7 @@ impl Export {
         self.dir.path().join("verified")
     }
 
-    pub fn write(self, receipt: &Receipt, objects: &[Object]) -> Result<ImageReport> {
+    pub fn write(self, receipt: &Receipt, objects: &[Object]) -> Result<VhdxReport> {
         let root = self.restored();
         let raw = self.dir.path().join("ntfs.raw");
         let (source, sector, expected, layout, metadata) = if let Some(hash) =
@@ -120,7 +114,7 @@ impl Export {
         );
         collect::commit_payload(image.path(), &self.destination)?;
         crate::ui::field("VHDX", self.destination.display());
-        Ok(ImageReport {
+        Ok(VhdxReport {
             layout: layout.into(),
             logical_sector_bytes: sector,
             virtual_bytes: size,
