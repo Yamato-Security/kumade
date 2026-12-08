@@ -1737,7 +1737,10 @@ fn collect_inner(
             ui::field("Process scan", format!("{status} (see YaraScan/)"));
         }
         ui::field("Completeness", &summary.completeness);
-        ui::field("Elapsed", format!("{:.3}s", timer.elapsed().as_secs_f64()));
+        ui::field(
+            "Elapsed",
+            format_args!("{}s", timer.elapsed().as_secs_f64().round()),
+        );
     }
     if owned_early
         && options.remote.is_none()
