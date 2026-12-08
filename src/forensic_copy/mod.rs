@@ -165,15 +165,15 @@ fn stream_partition(
     let (delivery, hash) = target
         .send_partition(&mut input, &mut report, quiet)
         .with_context(|| format!("SFTP partition delivery {}", target.id()))?;
-    crate::ui::field(
+    crate::ui::receipt_field(
         "Acquired SHA256",
         report
             .acquired_sha256
             .as_deref()
             .context("Missing acquisition hash")?,
     );
-    crate::ui::field("Delivery", delivery);
-    crate::ui::field("Delivery SHA256", hash);
+    crate::ui::receipt_field("Delivery", delivery);
+    crate::ui::receipt_field("Delivery SHA256", hash);
     if !quiet {
         crate::ui::status(
             "Upload acknowledged. Compare Delivery SHA256 with the trusted receiver's readback receipt.",

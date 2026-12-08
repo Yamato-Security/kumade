@@ -13,8 +13,9 @@ Create a bit-for-bit image of an offline partition
 Usage: kumade forensic-copy [OPTIONS] --source <PARTITION> <--output <DIR>|--sftp <HOST>>
 
 Options:
-  -q, --quiet  Suppress progress and routine console messages
-  -h, --help   Print help
+      --background  Run without prompts or stdout; errors and remote receipts go to stderr
+  -q, --quiet       Suppress progress and routine console messages
+  -h, --help        Print help
 
 Input:
   -s, --source <PARTITION>  Unmounted partition block device, for example /dev/nvme0n1p3 or /dev/sda2

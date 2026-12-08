@@ -420,7 +420,7 @@ impl Run {
             hybrid: args.s3_recovery_dir.is_none(),
         };
         save(&root.join("Session.json"), &session)?;
-        ui::field("S3 recovery workspace", root.display());
+        ui::receipt_field("S3 recovery workspace", root.display());
         let acquisition_lock = File::create_new(root.join("Acquisition.lock"))?;
         fs2::FileExt::try_lock_exclusive(&acquisition_lock)?;
         let upload_lock = File::create_new(root.join("Upload.lock"))?;
@@ -783,11 +783,11 @@ impl Uploader {
     }
 }
 fn print_phase(scope: &str, location: &Location, p: &Published) {
-    ui::field(
+    ui::receipt_field(
         &format!("S3 {scope} URI"),
         format!("{}/{}", location.uri(), p.name),
     );
-    ui::field(&format!("S3 {scope} SHA256"), &p.sha256);
+    ui::receipt_field(&format!("S3 {scope} SHA256"), &p.sha256);
 }
 pub fn resume(args: &ResumeArgs) -> Result<u8> {
     let mut up = Uploader::open(&args.workspace, &args.s3, &args.connection)?;

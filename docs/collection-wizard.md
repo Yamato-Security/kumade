@@ -24,7 +24,8 @@ before snapshots, entropy analysis, process scanning or evidence output.
 and explicit collection flags take effect. The wizard also runs when stdin is
 redirected, reading the answers from it. EOF, `q`, or a declined final
 confirmation exits without starting collection. Invalid yes/no and numeric
-answers are reprompted. `--quiet` and `--sftp-password-stdin` need `--no-wizard`.
+answers are reprompted. With `collect`, use `--no-wizard` or `--background` for
+noninteractive SFTP authentication with `--sftp-password-stdin`.
 With `-w`, Kumade prints **Collection settings** once the disk plan is ready.
 RAM and volatile live inventory run first when enabled. Each selected disk category
 shows the estimated bytes and number of files or streams. An enabled category
@@ -38,6 +39,20 @@ with incomplete discovery is flagged if no files could be confirmed.
 
 These are plan estimates. The results summary reports acquisition outcomes. Use
 `-q` with `-w` to suppress routine output.
+
+### Running from a script
+
+Use `--background` with `collect`, `collect-test`, `forensic-copy`, `live-info`, or
+`scan-processes` to skip prompts and leave stdout empty. The command waits for collection
+to finish. Errors and remote verification receipts go to stderr. For SFTP, pipe the
+temporary password with `--sftp-password-stdin`.
+
+```powershell
+.\kumade.exe collect --background -o E:\Evidence 2> collection-stderr.txt
+$LASTEXITCODE
+```
+
+For `collect`, exit code `0` means complete, `3` means partial and `2` means an error.
 
 If you pipe answers into the live Windows wizard, remove the old answer to
 `Full partition imaging?`. The wizard now starts with RAM capture. When RAM

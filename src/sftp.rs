@@ -73,6 +73,10 @@ impl Args {
     pub fn validate(&self) -> Result<()> {
         if let Some(host) = &self.sftp {
             ensure!(
+                !crate::ui::background_enabled() || self.sftp_password_stdin,
+                "--background with --sftp requires --sftp-password-stdin"
+            );
+            ensure!(
                 !host.is_empty()
                     && !host.chars().any(char::is_control)
                     && !host.contains('@')

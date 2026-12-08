@@ -95,7 +95,13 @@ enum Command {
     VerifyS3(kumade::s3::VerifyArgs),
     /// Scan running Windows processes with YARA Forge or local YARA rules
     #[command(hide = cfg!(target_os = "linux"))]
-    ScanProcesses(kumade::yara_scan::Options),
+    ScanProcesses {
+        /// Run without prompts or stdout; errors and remote receipts go to stderr
+        #[arg(long)]
+        background: bool,
+        #[command(flatten)]
+        options: kumade::yara_scan::Options,
+    },
     /// Verify the integrity of a local Kumade collection
     Verify {
         /// Collection directory containing the manifest
@@ -124,7 +130,8 @@ enum Command {
             "sftp_password_stdin", "sftp_staging_dir", "sftp_timeout", "sftp_retries",
             "sftp_no_compression"])
         .conflicts_with_all(["output", "vhdx", "e01", "s3", "zip"])),
-    group(clap::ArgGroup::new("sftp_stdin").args(["sftp_password_stdin"]).requires("no_wizard")),
+    group(clap::ArgGroup::new("unattended").multiple(true).args(["no_wizard", "background"])),
+    group(clap::ArgGroup::new("sftp_stdin").args(["sftp_password_stdin"]).requires("unattended")),
     group(clap::ArgGroup::new("vss_options").multiple(true)
         .args(["vss_timeout"])
         .conflicts_with("sources")),
@@ -133,6 +140,9 @@ enum Command {
         .conflicts_with("sources")),
 )]
 struct CollectionArgs {
+    /// Run without prompts or stdout; errors and remote receipts go to stderr
+    #[arg(long)]
+    background: bool,
     /// Skip the wizard and use collection defaults plus any options you specify
     #[arg(short = 'w', long = "no-wizard", alias = "yes")]
     no_wizard: bool,
@@ -143,7 +153,7 @@ struct CollectionArgs {
     #[arg(short, long)]
     quiet: bool,
     /// List each file being copied instead of displaying a progress bar
-    #[arg(short = 'v', long, conflicts_with = "quiet")]
+    #[arg(short = 'v', long, conflicts_with_all = ["quiet", "background"])]
     verbose: bool,
 
     /// Mounted Windows volume directory; repeat for additional volumes
@@ -374,6 +384,9 @@ struct CollectionArgs {
     .args(["sftp_user", "sftp_host_key", "sftp_port", "sftp_directory", "sftp_password_stdin",
            "sftp_timeout", "sftp_retries", "sftp_no_compression"]).conflicts_with("output")))]
 struct ForensicCopyArgs {
+    /// Run without prompts or stdout; errors and remote receipts go to stderr
+    #[arg(long)]
+    background: bool,
     /// Suppress progress and routine console messages
     #[arg(short, long)]
     quiet: bool,
@@ -426,6 +439,9 @@ struct ForensicCopyArgs {
 
 #[derive(Args)]
 struct LiveInfoArgs {
+    /// Run without prompts or stdout; errors and remote receipts go to stderr
+    #[arg(long)]
+    background: bool,
     /// Concurrent PowerShell queries
     #[arg(short='T',long,default_value_t=2,value_parser=clap::value_parser!(u64).range(1..=8))]
     threads: u64,
@@ -646,8 +662,17 @@ fn run() -> Result<u8> {
         Some(Command::ResumeS3(args)) => return kumade::s3_phases::resume(&args),
         Some(Command::VerifyS3(args)) => return kumade::s3::verify(&args),
         Some(Command::VerifyDelivery(args)) => return kumade::sftp_verify::run(&args),
-        Some(Command::ScanProcesses(args)) => return kumade::yara_scan::run(&args),
-        Some(Command::ForensicCopy(args)) => {
+        Some(Command::ScanProcesses {
+            mut options,
+            background,
+        }) => {
+            ui::set_background(background);
+            options.quiet |= background;
+            return kumade::yara_scan::run(&options);
+        }
+        Some(Command::ForensicCopy(mut args)) => {
+            ui::set_background(args.background);
+            args.quiet |= args.background;
             kumade::forensic_copy::run(&kumade::forensic_copy::Options {
                 source: args.source,
                 destination: match args.output {
@@ -665,7 +690,9 @@ fn run() -> Result<u8> {
             })?;
             return Ok(0);
         }
-        Some(Command::LiveInfo(args)) => {
+        Some(Command::LiveInfo(mut args)) => {
+            ui::set_background(args.background);
+            args.quiet |= args.background;
             if args.list {
                 ui::banner();
                 for dataset in kumade::live_info::datasets() {
@@ -754,6 +781,9 @@ fn run() -> Result<u8> {
         Some(Command::Collect(options)) => (options, None),
         None => (cli.options, None),
     };
+    ui::set_background(options.background);
+    options.quiet |= options.background;
+    options.no_wizard |= options.background;
     let plan_only = plan_format.is_some();
     options.sftp.validate()?;
     let interactive = !plan_only && !options.no_wizard;
@@ -1066,7 +1096,7 @@ fn run() -> Result<u8> {
             .map(|s| s.computer.as_str())
             .unwrap_or("UnknownComputer");
         let (target, uri) = kumade::s3::connect(&options.s3, computer, &started_utc)?;
-        ui::field("S3 delivery URI", &uri);
+        ui::receipt_field("S3 delivery URI", &uri);
         s3_delivery = Some(uri);
         Some(target)
     } else if options.sftp.sftp.is_some() {
@@ -1399,12 +1429,12 @@ fn run() -> Result<u8> {
         )?;
         // Print the receipt even in quiet mode: it is the operator's trust anchor.
         let destination = s3_delivery.as_deref().unwrap_or(&name);
-        ui::field("Remote delivery", destination);
-        ui::field("Delivery SHA256", digest);
+        ui::receipt_field("Remote delivery", destination);
+        ui::receipt_field("Delivery SHA256", digest);
         if !options.quiet {
             kumade::reduction::report_delivery(destination, bytes, source_volume_used_bytes);
         }
-        ui::field(
+        ui::receipt_field(
             "Integrity",
             if s3_delivery.is_some() {
                 "PENDING — run verify-s3 with separate read credentials and the printed SHA-256"

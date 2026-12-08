@@ -1148,3 +1148,81 @@ fn linux_imaging_needs_a_block_partition_and_refuses_vss_before_writing() {
     let support = run(&["check-support"]);
     assert!(String::from_utf8_lossy(&support.stdout).contains("Partition imaging: forensic-copy"));
 }
+
+#[test]
+fn background_collects_without_stdout_or_wizard_and_keeps_exit_status() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("source");
+    fs::create_dir_all(source.join("Windows/Prefetch")).unwrap();
+    fs::write(source.join("Windows/Prefetch/EXAMPLE.pf"), b"fixture").unwrap();
+
+    for (name, command, extra, code) in [
+        ("plan", Some("collect-test"), None, 0),
+        ("complete", Some("collect"), None, 0),
+        ("shorthand", None, None, 0),
+        ("partial", Some("collect"), Some("--memory"), 3),
+    ] {
+        let dest = temp.path().join(name);
+        let mut args: Vec<_> = command.into_iter().collect();
+        args.extend([
+            "--background",
+            "-d",
+            arg(&source),
+            "-o",
+            arg(&dest),
+            "--reserve-mib",
+            "0",
+        ]);
+        args.extend(extra);
+        let out = run(&args);
+        assert_eq!(
+            out.status.code(),
+            Some(code),
+            "{name}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(out.stdout.is_empty(), "{name}: {:?}", out.stdout);
+        if name == "plan" {
+            assert!(dest.join("Plan.json").is_file());
+        } else {
+            let case = fs::read_dir(dest).unwrap().next().unwrap().unwrap().path();
+            assert!(case.join("Manifest.jsonl").is_file());
+        }
+    }
+
+    let invalid = run(&[
+        "collect-test",
+        "--background",
+        "-d",
+        arg(&source),
+        "-o",
+        arg(&source),
+    ]);
+    assert!(!invalid.status.success());
+    assert!(invalid.stdout.is_empty());
+    assert!(!invalid.stderr.is_empty());
+}
+
+#[test]
+fn background_sftp_never_prompts_for_a_password() {
+    let args = [
+        "--background",
+        "--sftp",
+        "localhost",
+        "--sftp-user",
+        "test",
+        "--sftp-host-key",
+        "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    ];
+    for command in ["collect", "forensic-copy"] {
+        let mut argv = vec![command];
+        argv.extend(args);
+        if command == "forensic-copy" {
+            argv.extend(["--source", "invalid-test-partition"]);
+        }
+        let out = run(&argv);
+        assert!(!out.status.success());
+        assert!(out.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("--sftp-password-stdin"));
+    }
+}

@@ -28,6 +28,17 @@ pub const GREEN: Color = Color::TrueColor(0, 255, 0);
 pub const ORANGE: Color = Color::TrueColor(255, 165, 0);
 pub const RED: Color = Color::TrueColor(255, 0, 0);
 pub const WHITE: Color = Color::TrueColor(255, 255, 255);
+static BACKGROUND: AtomicBool = AtomicBool::new(false);
+
+/// Set the console mode for this invocation before any acquisition begins.
+pub fn set_background(enabled: bool) {
+    BACKGROUND.store(enabled, Ordering::Relaxed);
+}
+
+pub fn background_enabled() -> bool {
+    BACKGROUND.load(Ordering::Relaxed)
+}
+
 static PRINTED_HUMAN_OUTPUT: AtomicBool = AtomicBool::new(false);
 
 /// Whether standard output gets terminal colors (off with `NO_COLOR` or when redirected).
@@ -59,13 +70,19 @@ fn field_line(label: &str, value: &str, color: Color, enabled: bool) -> String {
 }
 
 fn print_line(line: String) {
+    if background_enabled() {
+        return;
+    }
     println!("{line}");
     PRINTED_HUMAN_OUTPUT.store(true, Ordering::Relaxed);
 }
 
 /// Separate the final human-readable line from the next shell prompt.
 pub fn finish() {
-    if PRINTED_HUMAN_OUTPUT.load(Ordering::Relaxed) && io::stdout().is_terminal() {
+    if !background_enabled()
+        && PRINTED_HUMAN_OUTPUT.load(Ordering::Relaxed)
+        && io::stdout().is_terminal()
+    {
         println!();
     }
 }
@@ -99,6 +116,15 @@ pub fn red_message(message: impl Display) {
     let _ = writeln!(io::stderr().lock(), "\n{line}\n");
 }
 
+/// Keep verification receipts available even when scripts reserve stdout.
+pub fn receipt_field(label: &str, value: impl Display) {
+    if background_enabled() {
+        diagnostic_field(label, &value.to_string());
+    } else {
+        field(label, value);
+    }
+}
+
 pub fn field(label: &str, value: impl Display) {
     print_line(field_line(
         label,
@@ -125,6 +151,9 @@ pub fn colored_status(text: &str, color: Color) {
 }
 
 pub fn banner() {
+    if background_enabled() {
+        return;
+    }
     println!("\n{}", paint(LOGO.trim_end(), GREEN, colors_enabled()));
     println!();
     field("Version", env!("CARGO_PKG_VERSION"));
@@ -168,7 +197,7 @@ fn progress_template(enabled: bool, length: u64, columns: usize) -> String {
 }
 
 pub fn progress_bar(length: u64, quiet: bool) -> ProgressBar {
-    if quiet {
+    if quiet || background_enabled() {
         return ProgressBar::hidden();
     }
     let columns = Term::stdout().size().1 as usize;
@@ -185,7 +214,7 @@ pub fn progress_bar(length: u64, quiet: bool) -> ProgressBar {
 
 /// Drive discovery has no known total until enumeration finishes.
 pub fn scan_spinner(quiet: bool) -> ProgressBar {
-    if quiet {
+    if quiet || background_enabled() {
         return ProgressBar::hidden();
     }
     let bar = ProgressBar::with_draw_target(None, ProgressDrawTarget::stdout_with_hz(10));
