@@ -300,6 +300,23 @@ def execute(binary):
                         ).digest()
                         == hashlib.sha256(data).digest()
                     )
+                image = root / (mode + ".vhdx")
+                image_receipt = case / "ImageReceipt.json"
+                args = [str(binary), "verify-delivery", "--incoming", str(case / "incoming"),
+                        "--delivery", delivery, "--sha256", receipt["DeliverySHA256"],
+                        "--receipt", str(image_receipt), "--vhdx", str(image), "--uploader-revoked"]
+                exported = subprocess.run(args, capture_output=True, text=True, timeout=90)
+                assert exported.returncode == expected_exit, exported.stderr
+                with image.open("rb") as stream:
+                    assert stream.read(8) == b"vhdxfile"
+                report = json.loads(image_receipt.read_text())
+                assert report["AcquisitionState"] == receipt["AcquisitionState"]
+                assert report["VHDX"]["Layout"] == "GPT-NTFS"
+                assert report["VHDX"]["LogicalSectorBytes"] == 512
+                refused = root / "RefusedReceipt.json"
+                args[args.index(str(image_receipt))] = str(refused)
+                assert subprocess.run(args, capture_output=True).returncode == 2
+                assert not refused.exists()
                 incoming = root / ("corrupt-" + mode)
                 shutil.copytree(case / "incoming", incoming)
                 payload = next(incoming.glob("*-payload-*"))
@@ -317,6 +334,7 @@ def execute(binary):
                         receipt["DeliverySHA256"],
                         "--receipt",
                         str(root / "MustNotExist.json"),
+                        "--vhdx", str(root / "MustNotExist.vhdx"),
                         "--uploader-revoked",
                     ],
                     capture_output=True,
@@ -328,6 +346,7 @@ def execute(binary):
                 assert (
                     rejected.returncode == 2
                     and not (root / "MustNotExist.json").exists()
+                    and not (root / "MustNotExist.vhdx").exists()
                 )
             finally:
                 if process.poll() is None:

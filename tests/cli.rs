@@ -110,7 +110,8 @@ fn root_lists_commands_and_bare_commands_with_options_print_help() {
         assert!(help.contains("--help"), "{command}");
         assert_eq!(
             help.contains("--vhdx "),
-            matches!(command, "collect" | "collect-test") && !cfg!(target_os = "linux")
+            command == "verify-delivery"
+                || (matches!(command, "collect" | "collect-test") && !cfg!(target_os = "linux"))
         );
         for line in help.lines().skip_while(|line| !line.starts_with("Usage:")) {
             if !line.starts_with(' ') {

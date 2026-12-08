@@ -28,6 +28,7 @@ pub mod paths;
 mod plan_csv;
 pub mod platform;
 pub mod raw;
+mod receiver_vhdx;
 pub mod reduction;
 mod source_retry;
 pub mod support;

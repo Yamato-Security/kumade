@@ -12,7 +12,7 @@ collector. A new receipt is required; restoration is optional and needs extra sp
   --receipt D:\Evidence\NewReceipt.json --uploader-revoked
 ```
 
-Add `--restore D:\Evidence\RestoredCase` for a separate working copy. Replace
+Add `--restore D:\Evidence\RestoredCase` for a separate working copy, or `--vhdx FILE` for a verified receiver-side image. On macOS and Linux, Kumade writes the image directly using its built-in libraries. See [VHDX layouts and metadata](../SFTP-Receiver.md#export-a-verified-delivery-to-vhdx). Replace
 all example identifiers and paths. Do not reconstruct files over the originals.
 The verifier checks stored/decoded hashes and metadata bindings; it does not
 prove source authenticity or atomic acquisition.
@@ -53,6 +53,7 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
     Output and Restore:
           --receipt <RECEIPT>                  New readback receipt path (will not overwrite an existing file)
           --restore <RESTORE>                  Optional new directory in which to reconstruct files (extra server disk space)
+          --vhdx <FILE>                        Export the verified delivery to a new VHDX on the receiver
           --max-decoded-gib <MAX_DECODED_GIB>  Maximum total decoded GiB, including sparse logical zero ranges [default: 1024]
     ```
 
