@@ -25,7 +25,7 @@ the supported catalogue families and live inventory; paging, RAM capture, VSS,
 entropy discovery and YARA are optional choices. `-w` (`--no-wizard`) skips the
 wizard and applies any options you specify to those defaults.
 
-Run the following command to skip the wizard ard and use the defaults:
+Run the following command to skip the wizard and use the defaults:
 
 ```powershell
 .\kumade.exe collect -w -o E:\Evidence
