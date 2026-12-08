@@ -12,10 +12,11 @@ Look for the matching version on the [GitHub Releases page](https://github.com/Y
 | 32-bit Windows | `win-x86` |
 | 64-bit Intel/AMD Linux | `linux-x64-musl` |
 | ARM64 Linux | `linux-aarch64-musl` |
+| Apple Silicon Mac | `macos-aarch64` |
+| Intel Mac | `macos-x64` |
 
 Each platform has a standalone executable (`.exe` on Windows) and a ZIP containing only that executable.
-`LICENSES.txt` is a separate release asset. Choose the architecture of the
-computer being collected.
+`LICENSES.txt` is a separate release asset. Choose the architecture of the computer that will run Kumade.
 Native 32-bit live acquisition and older Windows versions require further
 testing even when a package builds successfully.
 
@@ -43,6 +44,21 @@ chmod +x kumade-1.0.0-linux-x64-musl
 mv kumade-1.0.0-linux-x64-musl kumade
 ./kumade --version
 ```
+
+### macOS packages
+
+Download the ZIP for your Mac and extract it to keep the executable permission.
+For example, on Apple Silicon:
+
+```sh
+unzip kumade-1.0.0-macos-aarch64.zip
+./kumade-1.0.0-macos-aarch64 --version
+```
+
+For a standalone download, run `chmod +x` on the executable first. To check its
+hash against `SHA256SUMS.txt`, use `shasum -a 256 <filename>`. A Mac can
+[receive and verify SFTP evidence](../SFTP-Receiver.md) or
+[collect from a mounted Windows volume](../collection/offline.md).
 
 ## Check the binary before collecting
 
