@@ -2,7 +2,7 @@
 
 証拠をコピーせずにファイルを探索し、収集計画を書き出します。
 
-選択したファイルとストリームを、内容をコピーせずに事前確認できます。既定の形式は JSON です。表計算ソフトで扱う場合は `--plan-format csv` を指定します。収集元ごとの行には、ID、コンピューター名、ルート、取得方法、予定しているファイル・ストリームの数とサイズが表示されます。アーティファクトごとの行には、名前、ID、一致した件数が表示されます。どちらの一覧でも、サイズを先に、ファイル・ストリームの数を後に表示します。緑の行が先頭に並び、判明しているバイト数が大きい順に表示されます。サイズの一部しか見積もれない場合は、判明している小計と、サイズが不明な件数を表示します。青は一致したすべてのサイズが不明、オレンジは一致なしまたは収集元なし、赤はそのアーティファクトが除外されたことを示します。同順のものは名前順に並びます。「一致なし」は、探索した場所で候補が見つからなかったことを意味します。探索のカバレッジが不完全な場合は、別に表示されます。1 つのファイルやストリームが、複数のアーティファクトのファミリーに一致することがあります。全体の合計では 1 回だけ数えます。除外された項目には、有効にする方法が表示されます。エントロピーの高いバイナリは `-e` または `--high-entropy`、プロセスのスキャンは `-p` または `--scan-processes` を指定すると表示されます。使用中のページファイルはライブ取得の項目に表示され、`-m` を指定すると RAM と一緒に取得されます。ライブ取得の一覧は別に表示され、RAM、それに付随するファイル、稼働中のシステム情報、YARA が含まれます。`-m` は、ライブ収集で RAM の取得フェーズを選択します。事前確認では DumpIt を実行せず、仮のバイト数をディスクの合計に加えることもありません。これらの選択内容は、`Plan.json` の `MemoryRequested` と `LiveAcquisition` に記録されます。探索で見つかった問題の総数は、状態ごとの内訳とともに表示されます。コンソールの内訳を省略するには `-q` を使います。
+選択したファイルとストリームを、内容をコピーせずに事前確認できます。既定の形式は JSON です。表計算ソフトで扱う場合は `--plan-format csv` を指定します。収集元ごとの行には、ID、コンピューター名、ルート、取得方法、予定しているファイル・ストリームの数とサイズが表示されます。アーティファクトごとの行には、名前、ID、一致した件数が表示されます。どちらの一覧でも、サイズを先に、ファイル・ストリームの数を後に表示します。緑の行が先頭に並び、判明しているバイト数が大きい順に表示されます。サイズの一部しか見積もれない場合は、判明している小計と、サイズが不明な件数を表示します。青は一致したすべてのサイズが不明、オレンジは一致なしまたは収集元なし、赤はそのアーティファクトが除外されたことを示します。同順のものは名前順に並びます。「一致なし」は、探索した場所で候補が見つからなかったことを意味します。探索のカバレッジが不完全な場合は、別に表示されます。1 つのファイルやストリームが、複数のアーティファクトのファミリーに一致することがあります。全体の合計では 1 回だけ数えます。除外された項目には、有効にする方法が表示されます。エントロピーの高いバイナリは `-e` または `--high-entropy`、プロセスのスキャンは `-p` または `--scan-processes` を指定すると表示されます。使用中のページファイルはライブ取得の項目に表示され、`-m` を指定すると RAM と一緒に取得されます。ライブ取得の一覧は別に表示され、RAM、それに付随するファイル、稼働中のシステム情報、YARA が含まれます。`-m` は、ライブ収集で RAM の取得フェーズを選択します。事前確認では DumpIt を実行せず、仮のバイト数をディスクの合計に加えることもありません。これらの選択内容は、`Plan.json` の `MemoryRequested` と `LiveAcquisition` に記録されます。ライブでの事前確認では、除外した Windows の回復パーティション（WinRE）を `Excluded` として表示します。そのアーティファクトも事前確認するには、`--include-recovery-partitions` を追加します。探索で見つかった問題の総数は、状態ごとの内訳とともに表示されます。コンソールの内訳を省略するには `-q` を使います。
 
 CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクトリの直下に書き出します。
 
@@ -46,6 +46,7 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
     Usage: kumade.exe collect-test [OPTIONS]
 
     Options:
+      -b, --background         Run without prompts or stdout; errors and remote receipts go to stderr
       -w, --no-wizard          Skip the wizard and use collection defaults plus any options you specify
       -T, --threads <THREADS>  Maximum acquisition workers (default: available logical CPUs, at most 4) [default: 4]
       -q, --quiet              Suppress progress and routine console messages
@@ -53,10 +54,11 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
       -h, --help               Print help
 
     Input:
-      -d, --source <DIR>         Mounted Windows volume directory; repeat for additional volumes
-          --volume <VOLUME>      Select a live volume such as C:; repeat (default: all discovered fixed volumes)
-          --computer <COMPUTER>  Computer name for offline evidence
-          --profile-root <DIR>   Additional local profile root under a selected source
+      -d, --source <DIR>                 Mounted Windows volume directory; repeat for additional volumes
+          --volume <VOLUME>              Select a specific live volume such as C: (repeatable)
+          --include-recovery-partitions  Include Windows recovery partitions (WinRE) in automatic live volume discovery
+          --computer <COMPUTER>          Computer name for offline evidence
+          --profile-root <DIR>           Additional local profile root under a selected source
 
     Artifact Selection:
           --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded

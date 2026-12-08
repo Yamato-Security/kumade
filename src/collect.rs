@@ -13,7 +13,7 @@
 // and limitations under the RPL.
 
 use crate::{
-    discovery::{fingerprint, same_version},
+    discovery::{different_file_ids, fingerprint, same_version},
     metadata,
     model::*,
     paths, platform,
@@ -394,6 +394,7 @@ fn acquire_one_inner(
         sha256: None,
         verified: false,
         changed_during_read: false,
+        source_read_retries: 0,
         created_utc: None,
         modified_utc: None,
         accessed_utc: None,
@@ -439,7 +440,17 @@ fn acquire_one_inner(
         return crate::sftp::acquire(record, source, item, raw_cache, target);
     }
     let outcome = (|| -> Result<()> {
-        let relative = if destination.phased_s3 {
+        let relative = if let Some(sidecar) = item.alias_output() {
+            if native_ntfs {
+                let original = metadata::output_relative(&source.id, &item.relative_path, None)?;
+                fs::create_dir_all(
+                    root.join(original)
+                        .parent()
+                        .context("Missing alias parent")?,
+                )?;
+            }
+            sidecar
+        } else if destination.phased_s3 {
             PathBuf::from(crate::sftp::relative_payload(item)?)
         } else if native_ntfs {
             metadata::output_relative(&source.id, &item.relative_path, item.stream.as_deref())?
@@ -499,7 +510,7 @@ fn acquire_one_inner(
             item,
             raw_cache,
             native_ntfs || destination.phased_s3,
-            &mut record.method,
+            &mut record,
             &mut transfer,
             |attributes, writer| {
                 if native_ntfs && attributes & 0x200 != 0 && !writer.sparse {
@@ -516,16 +527,6 @@ fn acquire_one_inner(
         drop(transfer.file);
         match copied {
             Ok((before, after)) => {
-                record.logical_size = Some(before.size);
-                record.created_utc = before.created_ns.clone();
-                record.modified_utc = before.modified_ns.clone();
-                record.accessed_utc = before.accessed_ns.clone();
-                record.source_file_id = before.identity.clone();
-                record.changed_during_read = !same_version(&before, &after)
-                    || item
-                        .before
-                        .as_ref()
-                        .is_some_and(|p| !same_version(p, &before));
                 if !direct_stream {
                     if output.exists() {
                         bail!("Payload destination collision: {}", output.display());
@@ -540,6 +541,8 @@ fn acquire_one_inner(
                     "Stored payload failed hash verification"
                 );
                 record.verified = true;
+                record.status = "Acquired".into();
+                note_source_version(&mut record, source, item, &before, &after);
                 if item
                     .expected_sha256
                     .as_ref()
@@ -547,11 +550,6 @@ fn acquire_one_inner(
                 {
                     record.status = "Partial".into();
                     record.reason = "Acquired content differs from the entropy analysis SHA256; captured bytes are retained".into();
-                } else if record.changed_during_read {
-                    record.status = "Partial".into();
-                    record.reason="Source metadata changed since planning or during read; captured bytes are retained".into();
-                } else {
-                    record.status = "Acquired".into();
                 }
                 if !native_ntfs
                     && let (Some(atime), Some(mtime)) = (before.accessed_ns, before.modified_ns)
@@ -615,25 +613,96 @@ fn acquire_one_inner(
     record
 }
 
+/// Called only after the selected source extent was read successfully.
+pub(crate) fn note_source_version(
+    row: &mut Record,
+    source: &Source,
+    item: &PlannedFile,
+    before: &Fingerprint,
+    after: &Fingerprint,
+) {
+    row.logical_size = Some(before.size);
+    row.created_utc.clone_from(&before.created_ns);
+    row.modified_utc.clone_from(&before.modified_ns);
+    row.accessed_utc.clone_from(&before.accessed_ns);
+    row.source_file_id.clone_from(&before.identity);
+    let planned = item.before.as_ref();
+    let replaced = different_file_ids(before, after)
+        || planned.is_some_and(|p| different_file_ids(p, before) || different_file_ids(p, after));
+    row.changed_during_read = replaced
+        || !same_version(before, after)
+        || planned.is_some_and(|p| !same_version(p, before));
+    if !row.changed_during_read {
+        return;
+    }
+    let reason = if replaced {
+        row.status = "Partial".into();
+        "Source file identity changed since planning or during acquisition."
+    } else if source.is_live_read() {
+        "Live source size or timestamps changed since planning or during acquisition."
+    } else {
+        row.status = "Partial".into();
+        "Source metadata changed since planning or during acquisition of offline or snapshot evidence."
+    };
+    if !row.reason.is_empty() {
+        row.reason.push(' ');
+    }
+    row.reason.push_str(reason);
+}
+
 /// Common bounded native/raw read path for local and remote acquisition.
 pub(crate) fn copy_source<W: Write>(
     source: &Source,
     item: &PlannedFile,
     raw_cache: &mut HashMap<PathBuf, RawVolume>,
     capture_identity: bool,
-    method: &mut String,
+    record: &mut Record,
     writer: &mut W,
     mut attributes: impl FnMut(u32, &mut W) -> Result<()>,
 ) -> Result<(Fingerprint, Fingerprint)> {
+    #[cfg(windows)]
+    if item.app_exec_link && item.stream.is_none() {
+        let input = platform::open_source(&item.source_path)?;
+        platform::validate_open_path(&input, &source.root)?;
+        let before = source_fingerprint(&input, capture_identity)?;
+        ensure!(
+            before.size == 0,
+            "App execution alias also contains file data; metadata alone is incomplete"
+        );
+        let data = crate::app_exec_link::read(&input)?;
+        let after = source_fingerprint(&input, capture_identity)?;
+        ensure!(
+            after.size == 0,
+            "Alias file data changed during acquisition"
+        );
+        writer.write_all(&data)?;
+        record.method = if source.snapshot.is_some() {
+            "VssAppExecLink"
+        } else {
+            "AppExecLink"
+        }
+        .into();
+        return Ok((before, after));
+    }
+    #[cfg(not(windows))]
+    ensure!(
+        !item.app_exec_link,
+        "Reading Windows app execution aliases requires Windows"
+    );
     let native_path = if let Some(stream) = &item.stream {
         PathBuf::from(format!("{}:{stream}", item.source_path.display()))
     } else {
         item.source_path.clone()
     };
-    match platform::open_source(&native_path) {
+    let retries = &mut record.source_read_retries;
+    let (native_error, expected_identity) = match crate::source_retry::read(retries, |_| {
+        platform::open_source(&native_path)
+    }) {
         Ok(mut input) => {
             platform::validate_open_file(&input, &source.root)?;
-            let before = source_fingerprint(&input, capture_identity)?;
+            let before = crate::source_retry::read(retries, |_| {
+                source_fingerprint(&input, capture_identity)
+            })?;
             #[cfg(windows)]
             {
                 use std::os::windows::fs::MetadataExt;
@@ -641,42 +710,101 @@ pub(crate) fn copy_source<W: Write>(
             }
             #[cfg(not(windows))]
             attributes(0, writer)?;
-            let limit = before.size.checked_add(1).context("Source size overflow")?;
-            let copied = io::copy(&mut Read::by_ref(&mut input).take(limit), &mut *writer)?;
-            let after = source_fingerprint(&input, capture_identity)?;
-            ensure!(
-                copied == before.size,
-                "Source changed size or ended early during acquisition"
-            );
-            Ok((before, after))
-        }
-        Err(native_error) => {
-            let Some(device) = &source.raw_device else {
-                return Err(native_error)
-                    .context("Native read failed; source has no raw NTFS provider");
-            };
-            *method = if source.snapshot.is_some() {
-                "VssRawNTFS"
+            // Bound a live read at its opening length so an appending log cannot
+            // extend collection indefinitely. An early EOF needs a confirmed shrink.
+            let live = source.is_live_read();
+            let limit = if live {
+                before.size
             } else {
-                "RawNTFS"
+                before.size.checked_add(1).context("Source size overflow")?
+            };
+            let mut locked_at_start = false;
+            let mut read = |offset, retry, buf: &mut [u8]| -> Result<usize> {
+                locked_at_start = false;
+                if retry {
+                    input.seek(io::SeekFrom::Start(offset))?;
+                }
+                let n = input.read(buf).inspect_err(|e| {
+                    locked_at_start =
+                        cfg!(windows) && offset == 0 && matches!(e.raw_os_error(), Some(32 | 33));
+                })?;
+                if n == 0 && offset < before.size && !(live && input.metadata()?.len() == offset) {
+                    return Err(io::Error::new(
+                        io::ErrorKind::UnexpectedEof,
+                        "Source ended before its opening size",
+                    )
+                    .into());
+                }
+                Ok(n)
+            };
+            let read_result = if live && before.size == 0 {
+                // An empty but locked file still needs a real read.
+                crate::source_retry::read(retries, |retry| read(0, retry, &mut [0; 1]))
+                    .map(|n| (0, n > 0))
+            } else {
+                crate::source_retry::copy(limit, 64 * 1024, retries, writer, read)
+                    .map(|copied| (copied, false))
+            };
+            match read_result {
+                Ok((copied, data_beyond_empty)) => {
+                    let after = crate::source_retry::read(retries, |_| {
+                        source_fingerprint(&input, capture_identity)
+                    })?;
+                    ensure!(
+                        (!data_beyond_empty || after.size > 0)
+                            && (copied == before.size || (live && copied == after.size)),
+                        "Source changed size or ended early during acquisition"
+                    );
+                    return Ok((before, after));
+                }
+                Err(error) if locked_at_start && source.raw_device.is_some() => {
+                    #[cfg(windows)]
+                    {
+                        (error, Some(metadata::volume_file_reference(&input)?))
+                    }
+                    #[cfg(not(windows))]
+                    {
+                        return Err(error);
+                    }
+                }
+                Err(error) => return Err(error),
             }
-            .into();
-            if !raw_cache.contains_key(device) {
-                raw_cache.insert(device.clone(), RawVolume::open(device)?);
-            }
-            let result = raw_cache
-                .get_mut(device)
-                .context("Raw provider missing")?
-                .copy_file_with_attributes(
-                    &item.relative_path,
-                    item.stream.as_deref(),
-                    writer,
-                    &mut attributes,
-                )?;
-
-            Ok((result.before, result.after))
         }
+        Err(error) => (error, None),
+    };
+    let Some(device) = &source.raw_device else {
+        return Err(native_error).context("Native read failed; source has no raw NTFS provider");
+    };
+    record.method = if source.snapshot.is_some() {
+        "VssRawNTFS"
+    } else {
+        "RawNTFS"
     }
+    .into();
+    if !raw_cache.contains_key(device) {
+        raw_cache.insert(
+            device.clone(),
+            crate::source_retry::read(retries, |_| RawVolume::open(device))?,
+        );
+    }
+    let result = raw_cache
+        .get_mut(device)
+        .context("Raw provider missing")?
+        .copy_with_retries(
+            &item.relative_path,
+            item.stream.as_deref(),
+            writer,
+            &mut attributes,
+            retries,
+            expected_identity,
+        );
+    let result = match result {
+        Err(e) if expected_identity.is_some() && crate::raw::is_missing(&e) => {
+            bail!("Locked file disappeared before raw acquisition: {e:#}");
+        }
+        other => other?,
+    };
+    Ok((result.before, result.after))
 }
 
 struct Journal {
@@ -985,14 +1113,29 @@ fn collect_inner(
     // followed by less volatile disk evidence. Every batch has a completion barrier.
     for section in 0..=2 {
         if section == 1 {
-            process_scan_status = process_scan(&root, options)?;
-            live_info = options
-                .live_info
-                .as_ref()
-                .map(|config| {
-                    crate::live_info::collect_remaining_into(&root, config, prior_live.take())
-                })
-                .transpose()?;
+            // File workers have finished their batch. Keep the disk counter and
+            // elapsed time visible while these phases use its message line.
+            if let Some(config) = &options.process_scan {
+                let label = "Scanning live process memory with YARA…";
+                if !progress.is_hidden() {
+                    progress.set_message(label);
+                } else if !options.quiet {
+                    ui::status(label);
+                }
+                process_scan_status = Some(process_scan(&root, config)?);
+            }
+            if let Some(config) = &options.live_info {
+                let mut config = config.clone();
+                if !progress.is_hidden() {
+                    progress.set_message("Collecting remaining live response inventory…");
+                    config.quiet = true;
+                }
+                live_info = Some(crate::live_info::collect_remaining_into(
+                    &root,
+                    &config,
+                    prior_live.take(),
+                )?);
+            }
         }
         let previous_ids: std::collections::HashSet<_> =
             plan.files.iter().map(|f| f.id.clone()).collect();
@@ -1000,9 +1143,6 @@ fn collect_inner(
             let Some(settings) = &options.entropy else {
                 continue;
             };
-            if !options.quiet {
-                ui::status("Selected artifacts acquired; starting deferred entropy analysis…");
-            }
             let mut copies = HashMap::new();
             if zip.is_none() {
                 let acquired = records
@@ -1035,14 +1175,20 @@ fn collect_inner(
                 outputs.push(capture.root.clone());
             }
             crate::entropy::exclude_output_paths(&mut settings, &plan.sources, &outputs)?;
-            crate::entropy::augment_with_copies(
-                plan,
-                &settings,
-                &root,
-                options.threads,
-                options.quiet,
-                &copies,
-            )?;
+            // The full-drive scan has its own spinner and prints its own results.
+            progress.suspend(|| {
+                if !options.quiet {
+                    ui::status("Selected artifacts acquired; starting deferred entropy analysis…");
+                }
+                crate::entropy::augment_with_copies(
+                    plan,
+                    &settings,
+                    &root,
+                    options.threads,
+                    options.quiet,
+                    &copies,
+                )
+            })?;
             #[cfg(windows)]
             if options.ntfs_metadata
                 || options.remote.is_some()
@@ -1253,11 +1399,20 @@ fn collect_inner(
             .count() as u64,
         bytes_acquired: 0,
         catalog_sha256: plan.catalog_sha256.clone(),
+        retried_files: 0,
+        collected_after_retry: 0,
+        file_error_groups: file_error_groups(&records),
         metadata_errors: 0,
         live_info_failed_providers: live_info.as_ref().map_or(0, |r| r.failures()),
         process_scan_status,
     };
     for record in records.iter() {
+        if record.source_read_retries > 0 {
+            summary.retried_files += 1;
+            if matches!(record.status.as_str(), "Acquired" | "Transferred") {
+                summary.collected_after_retry += 1;
+            }
+        }
         match record.status.as_str() {
             "Acquired" | "Transferred" => summary.collected += 1,
             "Partial" => summary.partial += 1,
@@ -1509,7 +1664,9 @@ fn collect_inner(
     if !options.quiet {
         let mut file_count = 0u64;
         let mut output_bytes = 0u64;
-        if !options.ntfs_metadata {
+        let report_directory =
+            !options.ntfs_metadata && options.remote.is_none() && phases.is_none() && zip.is_none();
+        if report_directory {
             for entry in walkdir::WalkDir::new(&root).follow_links(false) {
                 let entry = entry?;
                 if entry.file_type().is_file() {
@@ -1525,6 +1682,34 @@ fn collect_inner(
         ui::field("Collected", ui::count(summary.collected));
         ui::field("Partial", ui::count(summary.partial));
         ui::field("Failed", ui::count(summary.failed));
+        if summary.retried_files > 0 {
+            ui::field(
+                "Files retried",
+                format!(
+                    "{} ({} collected after retry)",
+                    ui::count(summary.retried_files),
+                    ui::count(summary.collected_after_retry)
+                ),
+            );
+        }
+        if !summary.file_error_groups.is_empty() {
+            ui::heading("File errors:");
+            for group in summary.file_error_groups.iter().take(8) {
+                ui::status(&format!(
+                    "  {} × {} (e.g. {})",
+                    ui::count(group.count),
+                    group.reason,
+                    group.example
+                ));
+            }
+            if summary.file_error_groups.len() > 8 {
+                ui::status(&format!(
+                    "  {} more error types in Summary.json",
+                    summary.file_error_groups.len() - 8
+                ));
+            }
+            ui::status("  See Errors.csv for every affected file.");
+        }
         ui::field("Discovery errors", ui::count(summary.discovery_errors));
         if let Some(info) = &live_info {
             ui::field("Live-info datasets", ui::count(info.entries.len() as u64));
@@ -1536,7 +1721,7 @@ fn collect_inner(
         if capture_metadata {
             ui::field("Metadata errors", ui::count(summary.metadata_errors));
         }
-        if !options.ntfs_metadata && options.remote.is_none() && zip.is_none() {
+        if report_directory {
             ui::field(
                 "Results saved",
                 format!(
@@ -1546,12 +1731,22 @@ fn collect_inner(
                     human_bytes(output_bytes)
                 ),
             );
+            crate::reduction::print(plan.source_volume_used_bytes, output_bytes);
         }
         if let Some(status) = &summary.process_scan_status {
             ui::field("Process scan", format!("{status} (see YaraScan/)"));
         }
-        ui::field("Completeness", &summary.completeness);
-        ui::field("Elapsed", format!("{:.3}s", timer.elapsed().as_secs_f64()));
+        ui::field(
+            "Completeness",
+            match summary.completeness.as_str() {
+                "CompleteWithinSelectedPrototypeScope" => "Complete",
+                status => status,
+            },
+        );
+        ui::field(
+            "Elapsed",
+            format_args!("{}s", timer.elapsed().as_secs_f64().round()),
+        );
     }
     if owned_early
         && options.remote.is_none()
@@ -1560,6 +1755,55 @@ fn collect_inner(
         capture.cleanup()?;
     }
     Ok((root, summary))
+}
+
+fn file_error_groups(records: &[Record]) -> Vec<FileErrorGroup> {
+    let mut groups = HashMap::<&str, FileErrorGroup>::new();
+    for row in records
+        .iter()
+        .filter(|r| matches!(r.status.as_str(), "Partial" | "Failed"))
+    {
+        let detail = row.reason.as_str();
+        let reason = if cfg!(windows)
+            && (detail.contains("(os error 32)") || detail.contains("(os error 33)"))
+        {
+            "File locked or in use"
+        } else if detail.contains("Reparse-point payload") || detail.contains("Raw reparse-backed")
+        {
+            "Unsupported reparse-point payload"
+        } else if detail.contains("UnexpectedEof")
+            || detail.contains("failed to fill whole buffer")
+            || detail.contains("ended before its declared size")
+            || detail.contains("ended before its opening size")
+        {
+            "Unexpected end of input"
+        } else if detail.contains("Permission denied (os error 13)")
+            || cfg!(windows) && detail.contains("(os error 5)")
+        {
+            "Access denied"
+        } else if detail.is_empty() {
+            "Unspecified file error"
+        } else {
+            detail
+        };
+        let mut example = row.source_path.clone();
+        if let Some(stream) = &row.stream_name {
+            example.push(':');
+            example.push_str(stream);
+        }
+        let group = groups.entry(reason).or_insert_with(|| FileErrorGroup {
+            count: 0,
+            reason: reason.to_owned(),
+            example: example.clone(),
+        });
+        group.count += 1;
+        if example < group.example {
+            group.example = example;
+        }
+    }
+    let mut values: Vec<_> = groups.into_values().collect();
+    values.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.reason.cmp(&b.reason)));
+    values
 }
 
 pub fn human_bytes(bytes: u64) -> String {
@@ -1663,37 +1907,95 @@ pub(crate) fn commit_payload(from: &Path, to: &Path) -> Result<()> {
     }
 }
 
-fn process_scan(root: &Path, options: &Options) -> Result<Option<String>> {
-    let status = if let Some(config) = &options.process_scan {
-        if !options.quiet {
-            ui::status("Scanning live process memory with YARA…");
+fn process_scan(root: &Path, config: &crate::yara_scan::Options) -> Result<String> {
+    let mut config = config.clone();
+    config.output = root.join("YaraScan");
+    config.quiet = true;
+    Ok(match crate::yara_scan::run(&config) {
+        Ok(0) => "Success".into(),
+        Ok(_) => "Partial".into(),
+        Err(error) => {
+            fs::create_dir_all(&config.output)?;
+            platform::protect_output_root(&config.output)?;
+            write_json_new(
+                &config.output.join("Failure.json"),
+                &serde_json::json!({"Status":"Failed","Error":format!("{error:#}")}),
+            )?;
+            "Failed".into()
         }
-        let mut config = config.clone();
-        config.output = root.join("YaraScan");
-        config.quiet = true;
-        Some(match crate::yara_scan::run(&config) {
-            Ok(0) => "Success".into(),
-            Ok(_) => "Partial".into(),
-            Err(error) => {
-                fs::create_dir_all(&config.output)?;
-                platform::protect_output_root(&config.output)?;
-                write_json_new(
-                    &config.output.join("Failure.json"),
-                    &serde_json::json!({"Status":"Failed","Error":format!("{error:#}")}),
-                )?;
-                "Failed".into()
-            }
-        })
-    } else {
-        None
-    };
-    Ok(status)
+    })
 }
 
 #[cfg(test)]
 mod commit_tests {
     use super::commit_payload;
     use std::fs;
+
+    #[test]
+    fn file_error_groups_count_remaining_observations_and_name_the_stream() {
+        let mut journal = crate::pagefile::failure("TEST", "failed to fill whole buffer".into());
+        journal.source_path = r"C:\$Extend\$UsnJrnl".into();
+        journal.stream_name = Some("$J".into());
+        let mut recovered = journal.clone();
+        recovered.status = "Acquired".into();
+        recovered.source_read_retries = 1;
+        let mut alias = crate::pagefile::failure(
+            "TEST",
+            "Reparse-point payload is not acquired through native reads".into(),
+        );
+        alias.source_path = "alias".into();
+        let groups = super::file_error_groups(&[journal, recovered, alias.clone(), alias]);
+        assert_eq!(groups.len(), 2);
+        assert_eq!(
+            (groups[0].reason.as_str(), groups[0].count),
+            ("Unsupported reparse-point payload", 2)
+        );
+        assert_eq!(
+            (
+                groups[1].reason.as_str(),
+                groups[1].count,
+                groups[1].example.as_str()
+            ),
+            ("Unexpected end of input", 1, r"C:\$Extend\$UsnJrnl:$J")
+        );
+    }
+
+    #[test]
+    fn live_copy_handles_growth_and_confirmed_truncation_while_open() {
+        use crate::{catalog::Rules, discovery};
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("file");
+        let mut source = discovery::directory_source(temp.path(), "C", "TEST").unwrap();
+        source.live = true;
+        let rules = Rules::load("SchemaVersion: 1\nArtifacts:\n - {Id: test.file, Name: File, Category: Test, Patterns: ['file']}").unwrap();
+        for (initial, replacement, expected) in [
+            ("abcd", "abcdef", "abcd"),
+            ("abcd", "a", "a"),
+            ("abcd", "", ""),
+            ("", "ab", ""),
+            ("", "", ""),
+        ] {
+            fs::write(&path, initial).unwrap();
+            let plan = discovery::build_plan(vec![source.clone()], &rules, &[], false).unwrap();
+            let mut bytes = Vec::new();
+            let (before, after) = super::copy_source(
+                &source,
+                &plan.files[0],
+                &mut Default::default(),
+                false,
+                &mut crate::pagefile::failure("TEST", String::new()),
+                &mut bytes,
+                |_, _| {
+                    fs::write(&path, replacement)?;
+                    Ok(())
+                },
+            )
+            .unwrap();
+            assert_eq!(bytes, expected.as_bytes());
+            assert_eq!(before.size, initial.len() as u64);
+            assert_eq!(after.size, replacement.len() as u64);
+        }
+    }
 
     #[test]
     fn exclusive_commit_never_overwrites_an_existing_payload() {

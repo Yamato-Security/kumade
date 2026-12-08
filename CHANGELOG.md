@@ -2,6 +2,17 @@
 
 ## 1.0.0 — Initial Release — 2026-12-07
 
+- Add `-b` (`--background`) to `collect`, `collect-test`, `forensic-copy`, `live-info` and `scan-processes` for scripts. It skips prompts and leaves stdout empty. Errors and remote delivery receipts go to stderr, and SFTP needs `--sftp-password-stdin`.
+- Show the hostname and the used, unused and total capacity of the selected source volumes at startup. After saving, report how much smaller the collection is than the used space.
+- With `-w`, print the collection settings and the planned evidence for each category before acquisition starts.
+- Save Windows app execution aliases as inert reparse records under `ReparsePoints/` instead of following them.
+- The collection wizard asks separately about creating a new VSS snapshot and collecting existing snapshots. Partition imaging is no longer part of the wizard; use `forensic-copy`.
+- Recover files such as Brave LevelDB lock markers through raw NTFS when Windows opens the file but locks the first read.
+- Preserve readable NTFS clusters at the end of a live Windows volume when a raw cache read spans its unreadable tail.
+- Retry transient source read failures up to twice per file and show grouped file errors and retry outcomes in the collection summary.
+- Count successful live reads as collected when only the source size or timestamps changed. The manifest retains the change flag.
+- Skip Windows recovery partitions during automatic live discovery. Use `--include-recovery-partitions` to collect them or select a specific one with `--volume`.
+- The collection wizard asks short questions in acquisition order and explains unavailable features in red. It skips confirmed empty categories, keeps zero-byte files and incompletely searched categories eligible, and includes selected live RAM in the transfer estimate.
 - The [documentation site](https://yamato-security.github.io/kumade/ja/) is also available in Japanese, and the Japanese README matches the English README.
 - Refresh Rust dependencies, including the Windows API bindings, SSH and S3 clients, and the multiline progress bar fix.
 - Preserve sequential ZIP extraction after a source read fails by removing stale bytes before writing the replacement member.
@@ -120,7 +131,7 @@
 
 - Add an interactive collection wizard with per-category and deduplicated total
   logical transfer estimates, explicit unknown sizes, optional VSS, entropy and
-  live process YARA scanning, output choices and a partition-imaging path.
+  live process YARA scanning, and output choices. Use `forensic-copy` for partition imaging.
   Confirm before snapshots/scans/output; support `--yes`/`--no-wizard` for scripts
   and `--wizard` for explicit guided input. Default paging/hibernation/existing
   dumps off (`--paging` or explicit artifact selection enables them); default

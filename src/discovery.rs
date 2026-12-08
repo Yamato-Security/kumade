@@ -45,6 +45,13 @@ pub fn fingerprint(meta: &fs::Metadata) -> Fingerprint {
     }
 }
 
+pub(crate) fn different_file_ids(a: &Fingerprint, b: &Fingerprint) -> bool {
+    match (&a.identity, &b.identity) {
+        (Some(a), Some(b)) if a.split(':').next() == b.split(':').next() => a != b,
+        _ => false, // Missing IDs and different namespaces cannot establish replacement.
+    }
+}
+
 pub fn same_version(a: &Fingerprint, b: &Fingerprint) -> bool {
     fn time_eq(a: &Option<String>, b: &Option<String>) -> bool {
         match (a, b) {
@@ -58,14 +65,10 @@ pub fn same_version(a: &Fingerprint, b: &Fingerprint) -> bool {
             _ => true, // Missing metadata is unknown, not proof of a change.
         }
     }
-    let identity_eq = match (&a.identity, &b.identity) {
-        (Some(a), Some(b)) if a.split(':').next() == b.split(':').next() => a == b,
-        _ => true, // Native and raw identities can be from different namespaces.
-    };
     a.size == b.size
         && time_eq(&a.modified_ns, &b.modified_ns)
         && time_eq(&a.created_ns, &b.created_ns)
-        && identity_eq
+        && !different_file_ids(a, b)
 }
 
 pub fn directory_source(root: &Path, id: &str, computer: &str) -> Result<Source> {
@@ -205,6 +208,7 @@ pub fn build_plan(
         known_bytes: 0,
         unknown_sizes: 0,
         memory_requested: memory,
+        source_volume_used_bytes: None,
         live_acquisition: None,
         entropy_scan: None,
     };
@@ -314,8 +318,11 @@ pub fn build_plan(
             if indexes.is_empty() {
                 continue;
             }
-            let meta = match entry.metadata() {
-                Ok(m) => Some(fingerprint(&m)),
+            let (meta, app_exec_link) = match entry.metadata() {
+                Ok(m) => (
+                    Some(fingerprint(&m)),
+                    crate::platform::is_app_exec_link(entry.path(), &m),
+                ),
                 Err(e) => {
                     plan.issues.push(Issue {
                         source_id: source.id.clone(),
@@ -323,7 +330,7 @@ pub fn build_plan(
                         status: "Failed".into(),
                         reason: format!("Cannot stat discovered file: {e}"),
                     });
-                    None
+                    (None, false)
                 }
             };
             let key = (source.id.clone(), relative.to_owned(), None);
@@ -344,6 +351,7 @@ pub fn build_plan(
                     stream: None,
                     artifacts: ids,
                     before: meta,
+                    app_exec_link,
                     expected_sha256: None,
                 },
             );
@@ -384,6 +392,7 @@ pub fn build_plan(
                             stream,
                             artifacts: vec![d.id.clone()],
                             before: None,
+                            app_exec_link: false,
                             expected_sha256: None,
                         },
                     );

@@ -153,6 +153,39 @@ try {
     let mut source = discovery::directory_source(&source_root, "VSS-TEST", "VSS-TEST")?;
     source.live = true;
     source.raw_device = Some(PathBuf::from(volumes.ntfs.trim_end_matches('\\')));
+    // These open normally, then Windows denies the first read of the locked range.
+    let lock_rules = Rules::load(
+        "SchemaVersion: 1\nArtifacts:\n - {Id: test.locks, Name: Locks, Category: Test, Patterns: ['byte-lock-*.dat']}",
+    )?;
+    let lock_output = temp.path().join("byte-lock-output");
+    fs::create_dir(&lock_output)?;
+    let mut locks = Vec::new();
+    for (name, bytes) in [("empty", b"".as_slice()), ("resident", b"locked bytes")] {
+        let file = fs::File::create(source_root.join(format!("byte-lock-{name}.dat")))?;
+        (&file).write_all(bytes)?;
+        file.sync_all()?;
+        file.lock()?;
+        locks.push(file);
+    }
+    let lock_plan = discovery::build_plan(vec![source.clone()], &lock_rules, &[], false)?;
+    ensure!(lock_plan.files.len() == locks.len());
+    for item in &lock_plan.files {
+        let row = collect::acquire_one(&lock_output, &source, item, 0, &mut Default::default());
+        ensure!(
+            row.method == "RawNTFS" && row.verified && row.source_read_retries == 2,
+            "{row:?}"
+        );
+        let expected = if item.relative_path == Path::new("byte-lock-empty.dat") {
+            b"".as_slice()
+        } else {
+            b"locked bytes"
+        };
+        ensure!(
+            fs::read(lock_output.join(row.relative_output_path.context("Missing lock output")?))?
+                == expected
+        );
+    }
+    drop(locks);
     let mut discovered = SourceDiscovery {
         sources: vec![source],
         issues: Vec::new(),

@@ -25,6 +25,7 @@ use kumade::{
 };
 use std::{
     collections::HashSet,
+    io::IsTerminal,
     path::{Path, PathBuf},
     process::ExitCode,
 };
@@ -94,7 +95,13 @@ enum Command {
     VerifyS3(kumade::s3::VerifyArgs),
     /// Scan running Windows processes with YARA Forge or local YARA rules
     #[command(hide = cfg!(target_os = "linux"))]
-    ScanProcesses(kumade::yara_scan::Options),
+    ScanProcesses {
+        /// Run without prompts or stdout; errors and remote receipts go to stderr
+        #[arg(short = 'b', long)]
+        background: bool,
+        #[command(flatten)]
+        options: kumade::yara_scan::Options,
+    },
     /// Verify the integrity of a local Kumade collection
     Verify {
         /// Collection directory containing the manifest
@@ -123,7 +130,8 @@ enum Command {
             "sftp_password_stdin", "sftp_staging_dir", "sftp_timeout", "sftp_retries",
             "sftp_no_compression"])
         .conflicts_with_all(["output", "vhdx", "e01", "s3", "zip"])),
-    group(clap::ArgGroup::new("sftp_stdin").args(["sftp_password_stdin"]).requires("no_wizard")),
+    group(clap::ArgGroup::new("unattended").multiple(true).args(["no_wizard", "background"])),
+    group(clap::ArgGroup::new("sftp_stdin").args(["sftp_password_stdin"]).requires("unattended")),
     group(clap::ArgGroup::new("vss_options").multiple(true)
         .args(["vss_timeout"])
         .conflicts_with("sources")),
@@ -132,6 +140,9 @@ enum Command {
         .conflicts_with("sources")),
 )]
 struct CollectionArgs {
+    /// Run without prompts or stdout; errors and remote receipts go to stderr
+    #[arg(short = 'b', long)]
+    background: bool,
     /// Skip the wizard and use collection defaults plus any options you specify
     #[arg(short = 'w', long = "no-wizard", alias = "yes")]
     no_wizard: bool,
@@ -142,7 +153,7 @@ struct CollectionArgs {
     #[arg(short, long)]
     quiet: bool,
     /// List each file being copied instead of displaying a progress bar
-    #[arg(short = 'v', long, conflicts_with = "quiet")]
+    #[arg(short = 'v', long, conflicts_with_all = ["quiet", "background"])]
     verbose: bool,
 
     /// Mounted Windows volume directory; repeat for additional volumes
@@ -159,7 +170,7 @@ struct CollectionArgs {
         value_name = "DIR"
     )]
     sources: Vec<PathBuf>,
-    /// Select a live volume such as C:; repeat (default: all discovered fixed volumes)
+    /// Select a specific live volume such as C: (repeatable)
     #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(
         help_heading = "Input",
@@ -168,6 +179,10 @@ struct CollectionArgs {
         conflicts_with = "sources"
     )]
     volumes: Vec<String>,
+    /// Include Windows recovery partitions (WinRE) in automatic live volume discovery
+    #[cfg_attr(target_os = "linux", arg(hide = true))]
+    #[arg(help_heading = "Input", long, conflicts_with = "sources")]
+    include_recovery_partitions: bool,
     /// Computer name for offline evidence
     #[arg(help_heading = "Input", long)]
     computer: Option<String>,
@@ -369,6 +384,9 @@ struct CollectionArgs {
     .args(["sftp_user", "sftp_host_key", "sftp_port", "sftp_directory", "sftp_password_stdin",
            "sftp_timeout", "sftp_retries", "sftp_no_compression"]).conflicts_with("output")))]
 struct ForensicCopyArgs {
+    /// Run without prompts or stdout; errors and remote receipts go to stderr
+    #[arg(short = 'b', long)]
+    background: bool,
     /// Suppress progress and routine console messages
     #[arg(short, long)]
     quiet: bool,
@@ -421,6 +439,9 @@ struct ForensicCopyArgs {
 
 #[derive(Args)]
 struct LiveInfoArgs {
+    /// Run without prompts or stdout; errors and remote receipts go to stderr
+    #[arg(short = 'b', long)]
+    background: bool,
     /// Concurrent PowerShell queries
     #[arg(short='T',long,default_value_t=2,value_parser=clap::value_parser!(u64).range(1..=8))]
     threads: u64,
@@ -504,17 +525,42 @@ impl CollectionArgs {
     }
 }
 
+fn historical_sources(
+    sources: &[Source],
+    selection: Option<&kumade::vss_history::Selection>,
+    quiet: bool,
+) -> Result<SourceDiscovery> {
+    let Some(selection) = selection else {
+        return Ok(SourceDiscovery::default());
+    };
+    let history = kumade::vss_history::prepare(sources, selection)?;
+    if !quiet {
+        ui::field("Existing VSS snapshots", history.sources.len());
+        ui::field(
+            "Historical evidence",
+            "Kept separately; identical versions are not omitted",
+        );
+    }
+    Ok(history)
+}
+
 fn sources(options: &CollectionArgs, destination: &Path) -> Result<SourceDiscovery> {
     if options.sources.is_empty() {
         ensure!(
             options.computer.is_none(),
             "--computer applies to offline --source inputs"
         );
-        return platform::live_sources(if options.remote() && !options.s3.phased() {
+        let output_volume = if options.remote() && !options.s3.phased() {
             None
         } else {
             Some(destination)
-        });
+        };
+        // Naming volumes explicitly is itself an opt-in. select_sources limits
+        // the result to exactly those volumes before VSS or artifact discovery.
+        return platform::discover_live_sources(
+            output_volume,
+            options.include_recovery_partitions || !options.volumes.is_empty(),
+        );
     }
     let computer = options.computer.as_deref().unwrap_or("OfflineComputer");
     ensure!(
@@ -616,8 +662,17 @@ fn run() -> Result<u8> {
         Some(Command::ResumeS3(args)) => return kumade::s3_phases::resume(&args),
         Some(Command::VerifyS3(args)) => return kumade::s3::verify(&args),
         Some(Command::VerifyDelivery(args)) => return kumade::sftp_verify::run(&args),
-        Some(Command::ScanProcesses(args)) => return kumade::yara_scan::run(&args),
-        Some(Command::ForensicCopy(args)) => {
+        Some(Command::ScanProcesses {
+            mut options,
+            background,
+        }) => {
+            ui::set_background(background);
+            options.quiet |= background;
+            return kumade::yara_scan::run(&options);
+        }
+        Some(Command::ForensicCopy(mut args)) => {
+            ui::set_background(args.background);
+            args.quiet |= args.background;
             kumade::forensic_copy::run(&kumade::forensic_copy::Options {
                 source: args.source,
                 destination: match args.output {
@@ -635,7 +690,9 @@ fn run() -> Result<u8> {
             })?;
             return Ok(0);
         }
-        Some(Command::LiveInfo(args)) => {
+        Some(Command::LiveInfo(mut args)) => {
+            ui::set_background(args.background);
+            args.quiet |= args.background;
             if args.list {
                 ui::banner();
                 for dataset in kumade::live_info::datasets() {
@@ -686,7 +743,7 @@ fn run() -> Result<u8> {
         Some(Command::ListArtifacts { catalog, .. }) => {
             ui::banner();
             let rules = rules(catalog.as_deref())?;
-            ui::heading(&format!(
+            ui::status(&format!(
                 "{:<30} {:<24} {}",
                 "Artifact", "Category", "Description"
             ));
@@ -710,7 +767,7 @@ fn run() -> Result<u8> {
             ui::field(
                 "Acquisition completeness",
                 if complete {
-                    "Complete within selected prototype scope"
+                    "Complete"
                 } else {
                     "Partial — consult Summary.json and Errors.csv"
                 },
@@ -724,6 +781,9 @@ fn run() -> Result<u8> {
         Some(Command::Collect(options)) => (options, None),
         None => (cli.options, None),
     };
+    ui::set_background(options.background);
+    options.quiet |= options.background;
+    options.no_wizard |= options.background;
     let plan_only = plan_format.is_some();
     options.sftp.validate()?;
     let interactive = !plan_only && !options.no_wizard;
@@ -762,8 +822,6 @@ fn run() -> Result<u8> {
         ui::banner();
         ui::field("Start time", chrono::Utc::now().format("%Y-%m-%d %H:%M:%S"));
         ui::field("Timezone", "UTC");
-        println!();
-        ui::status("Discovering artifacts…");
     }
     ensure!(
         options.threads > 0 && options.threads <= MAX_THREADS,
@@ -793,22 +851,29 @@ fn run() -> Result<u8> {
     let destination = paths::resolve_future(&destination)?;
     let mut discovered = sources(&options, &destination)?;
     kumade::vss::select_sources(&mut discovered, &options.volumes)?;
-    // Fix the historical selection before creating any new snapshot set. Existing
-    // snapshots are read-only sources; no cleanup session ever takes their IDs.
-    let mut history = if let Some(selection) = &options.vss_snapshots {
-        let result = kumade::vss_history::prepare(&discovered.sources, selection)?;
-        if !options.quiet {
-            ui::field("Existing VSS snapshots", result.sources.len());
-            ui::field(
-                "Historical evidence",
-                "Kept separately; identical versions are not omitted",
-            );
-        }
-        result
-    } else {
-        SourceDiscovery::default()
-    };
-    discovered.issues.append(&mut history.issues);
+    let space = kumade::reduction::source_volume_space(&discovered.sources);
+    let source_volume_used_bytes = space.map(|s| s.used());
+    if !options.quiet {
+        let hostname = if !options.sources.is_empty() && options.computer.is_none() {
+            "Unknown (offline source)"
+        } else {
+            discovered
+                .sources
+                .first()
+                .map_or("Unknown", |s| s.computer.as_str())
+        };
+        ui::field("Hostname", hostname);
+        ui::field(
+            "Hard drive size",
+            space.map_or_else(
+                || "Unavailable (original source volume usage is unknown)".to_owned(),
+                |s| s.to_string(),
+            ),
+        );
+        println!();
+        ui::status("Discovering artifacts…");
+    }
+    let mut history = SourceDiscovery::default();
     ensure!(
         !options.scan_processes || cfg!(windows),
         "Process-memory YARA scanning requires Windows"
@@ -872,28 +937,7 @@ fn run() -> Result<u8> {
     options.memory_options.no_memory_swapfile |= options.no_swapfile;
     let mut selected = defaults.clone();
     if interactive {
-        if !options.quiet {
-            ui::status("Estimating transfer sizes from file and NTFS metadata…");
-        }
-        // An open scope is sized over the whole catalog so every group has an
-        // estimate; an explicit scope is sized after optional family flags have been applied.
-        let preflight_ids: &[String] = if options.artifacts.is_empty() {
-            &[]
-        } else {
-            &defaults
-        };
-        let preflight = discovery::build_plan(
-            discovered
-                .sources
-                .iter()
-                .chain(&history.sources)
-                .cloned()
-                .collect(),
-            &rules,
-            preflight_ids,
-            options.memory,
-        )?;
-        let sizes = kumade::wizard::Sizes::discover(&preflight);
+        let live_windows = cfg!(windows) && options.sources.is_empty();
         let choices = kumade::wizard::Choices {
             memory: options.memory,
             memory_bytes: kumade::memory::physical_bytes().ok(),
@@ -902,15 +946,23 @@ fn run() -> Result<u8> {
             excluded_artifacts: excluded_artifacts.clone(),
             live_info: !options.no_live_info,
             vss: options.create_vss_snapshot,
+            vss_snapshots: options.vss_snapshots.clone(),
             entropy: options.entropy.high_entropy,
             yara: options.scan_processes,
             local_yara: options.yara_rules.is_some(),
-            vss_available: options.sources.is_empty()
-                && cfg!(windows)
-                && kumade::vss::check_host().is_ok(),
-            yara_available: options.sources.is_empty()
-                && cfg!(windows)
-                && kumade::yara_scan::check_host().is_ok(),
+            // Only live Windows collections ask about RAM, VSS and process scans.
+            memory_unavailable: live_windows
+                .then(|| kumade::memory::check_tool(&options.memory_options).err())
+                .flatten()
+                .map(|e| kumade::wizard::unavailable_reason(&e)),
+            vss_unavailable: live_windows
+                .then(|| kumade::vss::check_host().err())
+                .flatten()
+                .map(|e| kumade::wizard::unavailable_reason(&e)),
+            yara_unavailable: live_windows
+                .then(|| kumade::yara_scan::check_host().err())
+                .flatten()
+                .map(|e| kumade::wizard::unavailable_reason(&e)),
             yara_ruleset: options.yara_ruleset.unwrap_or_default(),
             output: if options.s3.s3.is_some() {
                 kumade::wizard::Output::S3
@@ -927,52 +979,52 @@ fn run() -> Result<u8> {
             },
             output_explicit: options.remote() || options.archive_extension().is_some(),
             threads: options.threads,
-            image_source: None,
-            image_hash: false,
         };
         let live = options.sources.is_empty();
         let choices = kumade::wizard::run(
-            &mut kumade::wizard::Prompt::new(std::io::stdin().lock(), std::io::stdout().lock()),
-            &preflight,
+            &mut kumade::wizard::Prompt::new(std::io::stdin().lock(), std::io::stdout().lock())
+                .colored(kumade::ui::colors_enabled()),
+            |choices| {
+                // Include historical files in the size estimate and fix their snapshot IDs
+                // before acquisition can create a new snapshot.
+                history = historical_sources(
+                    &discovered.sources,
+                    choices.vss_snapshots.as_ref(),
+                    options.quiet,
+                )?;
+                ui::status("Estimating transfer sizes from file and NTFS metadata…");
+                let ids = if choices.restrict_artifacts {
+                    choices.artifacts.as_slice()
+                } else {
+                    &[]
+                };
+                discovery::build_plan(
+                    discovered
+                        .sources
+                        .iter()
+                        .chain(&history.sources)
+                        .cloned()
+                        .collect(),
+                    &rules,
+                    ids,
+                    choices.memory,
+                )
+            },
             &rules,
-            &sizes,
             choices,
             cfg!(windows),
             live,
         )?;
-        if let Some(index) = choices.image_source {
-            let source = preflight
-                .sources
-                .get(index)
-                .context("Selected partition source is unavailable")?;
-            let volume = source
-                .raw_device
-                .as_ref()
-                .map(|p| p.to_string_lossy().into_owned())
-                .unwrap_or_else(|| {
-                    if source.id.len() == 1 && source.id.as_bytes()[0].is_ascii_alphabetic() {
-                        format!("{}:", source.id)
-                    } else {
-                        source.root.to_string_lossy().into_owned()
-                    }
-                });
-            kumade::forensic_copy::run(&kumade::forensic_copy::Options {
-                source: volume,
-                destination: kumade::forensic_copy::Destination::Local(
-                    destination.join("DiskImages"),
-                ),
-                hash: choices.image_hash,
-                reserve_mib: options.reserve_mib,
-                quiet: options.quiet,
-                vss: choices.vss,
-                vss_timeout: options.vss_timeout.unwrap_or(120),
-            })?;
-            return Ok(0);
+        // With redirected I/O, Enter isn't echoed to the output after the prompt.
+        if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
+            println!();
         }
+        println!();
         options.memory = choices.memory;
         selected = choices.artifacts;
         options.no_live_info = !choices.live_info;
         options.create_vss_snapshot = choices.vss;
+        options.vss_snapshots = choices.vss_snapshots;
         options.entropy.high_entropy = choices.entropy;
         options.scan_processes = choices.yara;
         options.yara_ruleset = Some(choices.yara_ruleset);
@@ -996,7 +1048,15 @@ fn run() -> Result<u8> {
                 }
             }
         }
+    } else {
+        history = historical_sources(
+            &discovered.sources,
+            options.vss_snapshots.as_ref(),
+            options.quiet,
+        )?;
     }
+    let history_empty = history.sources.is_empty() && history.issues.is_empty();
+    discovered.issues.append(&mut history.issues);
     ensure!(
         plan_only
             || !selected.is_empty()
@@ -1036,7 +1096,7 @@ fn run() -> Result<u8> {
             .map(|s| s.computer.as_str())
             .unwrap_or("UnknownComputer");
         let (target, uri) = kumade::s3::connect(&options.s3, computer, &started_utc)?;
-        ui::field("S3 delivery URI", &uri);
+        ui::receipt_field("S3 delivery URI", &uri);
         s3_delivery = Some(uri);
         Some(target)
     } else if options.sftp.sftp.is_some() {
@@ -1192,6 +1252,7 @@ fn run() -> Result<u8> {
         );
     }
     let mut plan = kumade::wizard::build_plan(sources, &rules, &selected, options.memory)?;
+    plan.source_volume_used_bytes = source_volume_used_bytes;
     plan.live_acquisition = Some(kumade::model::LiveAcquisition {
         live_source: options.sources.is_empty(),
         paired_pagefiles: options.memory && !options.memory_options.no_memory_pagefile,
@@ -1205,12 +1266,12 @@ fn run() -> Result<u8> {
     plan.created_utc = started_utc;
     if !options.quiet {
         for issue in &discovered.issues {
-            let kind = if issue.status == "Excluded" {
-                "Source excluded"
+            let detail = format!("{} ({})", issue.path, issue.reason);
+            if issue.status == "Excluded" {
+                ui::diagnostic_field("Source excluded", &detail);
             } else {
-                "Source unavailable"
-            };
-            eprintln!("{kind}: {} ({})", issue.path, issue.reason);
+                eprintln!("Source unavailable: {detail}");
+            }
         }
     }
     plan.issues.extend(discovered.issues);
@@ -1236,6 +1297,15 @@ fn run() -> Result<u8> {
         if plan_only {
             plan_summary::print_lists(&plan, &rules.catalog, &excluded_artifacts)?;
         } else {
+            if !interactive {
+                plan_summary::print_collection_settings(
+                    &plan,
+                    &rules,
+                    &selected,
+                    &options,
+                    history_empty,
+                );
+            }
             ui::field("Sources", ui::count(plan.sources.len() as u64));
             ui::field("Artifacts", ui::count(rules.catalog.artifacts.len() as u64));
         }
@@ -1336,12 +1406,15 @@ fn run() -> Result<u8> {
         ui::field("VSS cleanup", "Owned snapshot set released");
     }
     if let Some(phases) = phases.take() {
-        phases.complete(
+        let (uri, bytes) = phases.complete_with_size(
             remote_root
                 .as_deref()
                 .context("Missing staged collection")?,
             &summary,
         )?;
+        if !options.quiet {
+            kumade::reduction::report_delivery(&uri, bytes, source_volume_used_bytes);
+        }
         // Volatile capture and disk evidence remain available until trusted readback.
         return Ok(if summary.completeness == "Partial" {
             3
@@ -1350,14 +1423,18 @@ fn run() -> Result<u8> {
         });
     }
     if let Some(target) = &remote {
-        let (name, digest) = target.publish(
+        let (name, digest, bytes) = target.publish_with_size(
             remote_root.as_deref().context("Missing metadata root")?,
             &summary,
         )?;
         // Print the receipt even in quiet mode: it is the operator's trust anchor.
-        ui::field("Remote delivery", s3_delivery.as_deref().unwrap_or(&name));
-        ui::field("Delivery SHA256", digest);
-        ui::field(
+        let destination = s3_delivery.as_deref().unwrap_or(&name);
+        ui::receipt_field("Remote delivery", destination);
+        ui::receipt_field("Delivery SHA256", digest);
+        if !options.quiet {
+            kumade::reduction::report_delivery(destination, bytes, source_volume_used_bytes);
+        }
+        ui::receipt_field(
             "Integrity",
             if s3_delivery.is_some() {
                 "PENDING — run verify-s3 with separate read credentials and the printed SHA-256"
@@ -1387,7 +1464,11 @@ fn main() -> ExitCode {
             ExitCode::from(code)
         }
         Err(error) => {
-            ui::runtime_error(format_args!("{error:#}"));
+            if error.is::<kumade::wizard::Cancelled>() {
+                ui::red_message(error);
+            } else {
+                ui::runtime_error(format_args!("{error:#}"));
+            }
             ExitCode::from(2)
         }
     }

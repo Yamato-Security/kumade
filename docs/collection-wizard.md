@@ -24,7 +24,40 @@ before snapshots, entropy analysis, process scanning or evidence output.
 and explicit collection flags take effect. The wizard also runs when stdin is
 redirected, reading the answers from it. EOF, `q`, or a declined final
 confirmation exits without starting collection. Invalid yes/no and numeric
-answers are reprompted. `--quiet` and `--sftp-password-stdin` need `--no-wizard`.
+answers are reprompted. With `collect`, use `--no-wizard` or `--background` for
+noninteractive SFTP authentication with `--sftp-password-stdin`.
+With `-w`, Kumade prints **Collection settings** once the disk plan is ready.
+RAM and volatile live inventory run first when enabled. Each selected disk category
+shows the estimated bytes and number of files or streams. An enabled category
+with incomplete discovery is flagged if no files could be confirmed.
+
+| Status | Meaning |
+|---|---|
+| **Enabled** (green) | The feature is on or the category has planned evidence. |
+| **Disabled** (red) | The effective settings or artifact selection turned it off. |
+| **Skipped** (orange) | The selection has no matching files or snapshots, or the requested live feature is unavailable on offline input. |
+
+These are plan estimates. The results summary reports acquisition outcomes. Use
+`-q` with `-w` to suppress routine output.
+
+### Running from a script
+
+Use `-b` (`--background`) with `collect`, `collect-test`, `forensic-copy`, `live-info`, or
+`scan-processes` to skip prompts and leave stdout empty. The command waits for collection
+to finish. Errors and remote verification receipts go to stderr. For SFTP, pipe the
+temporary password with `--sftp-password-stdin`.
+
+```powershell
+.\kumade.exe collect -b -o E:\Evidence 2> collection-stderr.txt
+$LASTEXITCODE
+```
+
+For `collect`, exit code `0` means complete, `3` means partial and `2` means an error.
+
+If you pipe answers into the live Windows wizard, remove the old answer to
+`Full partition imaging?`. The wizard now starts with RAM capture. When RAM
+capture is unavailable, the first input goes to the live system inventory question.
+On supported Windows hosts, provide separate answers for creating a new snapshot and reading existing snapshots.
 
 ## Defaults
 
@@ -49,7 +82,6 @@ See [acquisition order](acquisition-order.md) for every step.
 | Full-drive PE entropy discovery | Off. Enable with `-e` or `--high-entropy`. |
 | SHA-256 and destination readback | Local copies are checked by the collector. Remote readback uses the SFTP receiver or `verify-s3` on the analyst workstation. |
 | Destination | Defaults to directory output. Windows also offers ZIP, VHDX and E01. Select SFTP or S3 with explicit connection options. |
-| Full partition imaging | Off; a separate guided mode using `forensic-copy` |
 
 Each disk family has its own wizard choice and estimate. With an explicit `--artifact` selection, use
 `--swapfile`, `--hibernation`, `--crash-dump` or `--minidumps` to add just that family.
@@ -70,29 +102,55 @@ into a container.
 
 ## Example questions
 
-The actual categories and values are generated from the selected catalogue and
-source metadata. These numbers illustrate the display:
+The wizard asks in the order Kumade acquires the evidence. The actual categories
+and values come from the selected catalogue and source metadata. These numbers
+illustrate a live Windows collection:
 
 ```text
-Windows event logs (2GiB; 180 files/streams) (Y/n):
-NTFS and file system artifacts (28GiB; 12 files/streams) (Y/n):
-Hibernation file only (hiberfil.sys) (4GiB; 1 files/streams) (Y/n):
-Disk swapfile (swapfile.sys) (256MiB; 1 files/streams) (Y/n):
-Live system inventory (output size unknown; two query workers) (Y/n):
-VSS (30GiB selected evidence; snapshot growth unknown) (y/N):
-Process-memory YARA scan (output size unknown; two scan workers) (y/N):
-High-entropy PE scan (additional transfer size unknown until analysis) (y/N):
-VHDX output (30GiB input; native NTFS metadata) (y/N):
-E01 output (30GiB input; compressed size unknown) (y/N):
+Collection wizard:
+RAM capture (4.0 GiB) cannot be enabled because DumpIt.exe was not found.
+Live system inventory? (Y/n):
+Copy from new VSS snapshot? (y/N):
+Historical VSS snapshots? (y/N):
+Estimating transfer sizes from file and NTFS metadata…
+NTFS and file system artifacts (28.0 GiB; 12 files/streams)? (Y/n):
+Windows event logs (2.0 GiB; 180 files/streams)? (Y/n):
+Registry hives (310.0 MiB; 24 files/streams)? (Y/n):
+Windows Server User Access Logging (UAL) (0 B; 0 files/streams) skipped
+Process-memory YARA scan? (y/N):
+Process execution artifacts (40.0 MiB; 212 files/streams)? (Y/n):
+Mail (0 B; 0 files/streams) skipped
+Hibernation file only (hiberfil.sys) (4.0 GiB; 1 files/streams)? (Y/n):
+Disk swapfile (swapfile.sys) (256.0 MiB; 1 files/streams)? (Y/n):
+High-entropy PE scan? (y/N):
+VHDX output? (y/N):
+E01 output? (y/N):
+ZIP output? (y/N):
 Acquisition workers [4]:
-Estimated transfer: 30GiB / 192 files/streams, plus inventory, reports, additional ADS and any entropy candidates.
-Start collection (Y/n):
+Estimated transfer: 35.0 GiB (430 files/streams)
+Start collection? (Y/n):
 ```
 
-A VSS snapshot is not a second evidence transfer. Its displayed byte count is
-the evidence currently selected; additional snapshot growth depends on source
-writes and collection duration and is unknown. VSS is crash-consistent and does
-not coordinate application writers.
+The UAL row counts files in `Windows/System32/LogFiles/SUM`. For local users
+and group memberships, see `LiveInfo/LocalUsers.csv` and
+`LiveInfo/GroupMemberships.csv` when live inventory is enabled with CSV output.
+
+Progress messages and transfer estimates are white. Field labels, section headings and questions are green. The yes/no choices `(Y/n):` and `(y/N):` are white. Skipped categories are orange, and errors are red. When a feature
+cannot be enabled, for example because DumpIt is missing or the binary does not
+match the native architecture, the wizard says why in red and goes on to the
+next question. The wizard skips a category when discovery finds no matches and
+completes successfully on the relevant sources. It keeps zero-byte files eligible
+because their names, timestamps and NTFS alternate data streams can carry evidence.
+If discovery is incomplete, the wizard offers the category so acquisition can retry
+and report any remaining gaps. Press Enter to accept the default shown in capitals,
+or enter `q` to cancel.
+
+Each VSS question controls a different source of evidence. Both default to **No**.
+
+- **Create a new snapshot** reads current disk artifacts as they were at one point in time. Kumade creates the temporary snapshot after confirmation and releases it after collection. The snapshot is crash-consistent and does not coordinate application writers.
+- **Collect earlier file versions** copies matching artifacts from snapshots that already existed. The wizard defaults to all existing snapshots when you answer Yes. To narrow the scope, start with `--vss-snapshots newest`, a count per volume, or a snapshot GUID. Kumade includes the selected historical files in the transfer estimate and saves them separately, even when their contents are identical.
+
+For both a stable current copy and a history of earlier versions, answer **Yes** to both questions.
 
 ## Size estimation
 
@@ -104,7 +162,11 @@ never presented as known zero-byte transfers. Genuinely absent raw candidates
 contribute zero bytes.
 
 Category sizes may overlap because a file can match several artifact families.
-The final total deduplicates planned file/stream identities. Different source
+The final total counts each planned file or stream once. When you select live RAM
+capture, it also includes the estimated RAM dump size and shows the disk and RAM
+amounts separately. If Windows cannot report the physical memory size, the wizard
+marks RAM as an unknown-size item. Additional paired paging data and dump headers
+can increase the transfer. Different source
 paths, hard links, or identical file content collected from different locations
 remain separate observations, consistent with normal acquisition.
 
@@ -144,14 +206,9 @@ malware verdicts. See [process-scan semantics](yara-process-scan.md).
 
 ## Partition imaging
 
-On live Windows, before artifact selection, the wizard can switch to full
-partition imaging. This is an alternative to ordinary triage, not a silent
-additional full-disk copy. It lists selected source volumes with estimated
-capacity, then asks for a source volume, optional VSS and optional SHA-256
-verification before confirming. SHA-256 defaults to No. Selecting Yes adds a
-full read of the saved image, equivalent to `forensic-copy --hash`. The existing
-`forensic-copy` backend writes under the selected destination's `DiskImages/`
-directory and enforces its physical-disk/external-destination/free-space rules.
-It does not format the external destination or overwrite a source disk.
-Imaging is not offered for offline directories or an explicitly selected
-ZIP, VHDX or E01 artifact-output mode. Standalone `forensic-copy` remains available.
+For a bit-for-bit copy of a partition, use [`forensic-copy`](forensic-copy.md).
+For example, to image `C:` to an external drive on Windows, run:
+
+```powershell
+.\kumade.exe forensic-copy -s C: -o E:\Evidence
+```

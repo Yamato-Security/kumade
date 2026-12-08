@@ -384,7 +384,7 @@ pub fn run(options: &ListOptions) -> Result<u8> {
         if !options.quiet {
             crate::ui::banner();
         }
-        crate::ui::heading("Volume / CreatedUtc / SnapshotId / Readable / Device");
+        crate::ui::status("Volume / CreatedUtc / SnapshotId / Readable / Device");
         for row in &rows {
             crate::ui::status(&format!(
                 "{} / {} / {} / {} / {}",

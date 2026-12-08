@@ -267,6 +267,18 @@ pub fn is_reparse_directory(path: &Path) -> bool {
 
 /// Check the object actually opened, rather than trusting its earlier pathname.
 pub fn validate_open_file(file: &File, root: &Path) -> Result<()> {
+    validate_open_path(file, root)?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if file.metadata()?.file_attributes() & 0x400 != 0 {
+            bail!("Reparse-point payload is not acquired through native reads");
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_open_path(file: &File, root: &Path) -> Result<()> {
     if !file.metadata()?.is_file() {
         bail!("Source is not a regular file");
     }
@@ -344,33 +356,46 @@ pub fn validate_open_file(file: &File, root: &Path) -> Result<()> {
         {
             bail!("Opened source escaped its planned root");
         }
-        use std::os::windows::fs::MetadataExt;
-        if file.metadata()?.file_attributes() & 0x400 != 0 {
-            bail!("Reparse-point payload is not acquired through native reads");
-        }
     }
     Ok(())
 }
 
-/// Every local fixed volume, lettered or not, with the catalog scope: logs,
-/// profiles and Recycle Bins live on data volumes too, so every volume is
-/// checked for every selected artifact. NTFS volumes add their raw metadata
-/// files. Removable media is not acquired by default (docs/architecture.md,
-/// default collection policy); the running Windows volume is acquired whatever
-/// drive type Windows reports for it. `destination` is the directory or container path this run
-/// will write to: the volume that merely holds the output is not evidence and
-/// is excluded by identity, unless it is the running Windows volume, which is
-/// always acquired.
+pub(crate) fn is_app_exec_link(path: &Path, metadata: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+        metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+            && open_source(path).is_ok_and(|file| crate::app_exec_link::has_tag(&file))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (path, metadata);
+        false
+    }
+}
+
+/// Default live discovery skips recovery partitions and secondary output volumes.
+pub fn live_sources(destination: Option<&Path>) -> Result<SourceDiscovery> {
+    discover_live_sources(destination, false)
+}
+
 #[cfg(not(windows))]
-pub fn live_sources(_destination: Option<&Path>) -> Result<SourceDiscovery> {
+pub fn discover_live_sources(
+    _destination: Option<&Path>,
+    _include_recovery: bool,
+) -> Result<SourceDiscovery> {
     bail!(
         "Live acquisition requires Windows. Use --source <WINDOWS-VOLUME-DIRECTORY> for offline collection."
     )
 }
 
 #[cfg(windows)]
-pub fn live_sources(destination: Option<&Path>) -> Result<SourceDiscovery> {
-    windows::live_sources(destination)
+pub fn discover_live_sources(
+    destination: Option<&Path>,
+    include_recovery: bool,
+) -> Result<SourceDiscovery> {
+    windows::live_sources(destination, include_recovery)
 }
 
 #[cfg(windows)]
@@ -768,7 +793,103 @@ mod windows {
         Ok(Some(String::from_utf16(&volume[..end])?))
     }
 
-    pub fn live_sources(destination: Option<&Path>) -> Result<SourceDiscovery> {
+    fn is_recovery_partition(
+        info: &windows_sys::Win32::System::Ioctl::PARTITION_INFORMATION_EX,
+    ) -> bool {
+        use windows_sys::Win32::System::Ioctl::*;
+        match info.PartitionStyle {
+            PARTITION_STYLE_GPT => {
+                // SAFETY: PartitionStyle selects the GPT arm.
+                let actual = unsafe { info.Anonymous.Gpt.PartitionType };
+                let expected = PARTITION_MSFT_RECOVERY_GUID;
+                (actual.data1, actual.data2, actual.data3, actual.data4)
+                    == (
+                        expected.data1,
+                        expected.data2,
+                        expected.data3,
+                        expected.data4,
+                    )
+            }
+            PARTITION_STYLE_MBR => {
+                // SAFETY: PartitionStyle selects the MBR arm.
+                u32::from(unsafe { info.Anonymous.Mbr.PartitionType }) == PARTITION_MSFT_RECOVERY
+            }
+            _ => false,
+        }
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn recovery_types_are_distinct_from_other_hidden_and_data_partitions() {
+        use windows_sys::Win32::System::Ioctl::*;
+        for (kind, recovery) in [
+            (PARTITION_MSFT_RECOVERY_GUID, true),
+            (PARTITION_SYSTEM_GUID, false),
+            (PARTITION_MSFT_RESERVED_GUID, false),
+            (PARTITION_BASIC_DATA_GUID, false),
+        ] {
+            let info = PARTITION_INFORMATION_EX {
+                PartitionStyle: PARTITION_STYLE_GPT,
+                Anonymous: PARTITION_INFORMATION_EX_0 {
+                    Gpt: PARTITION_INFORMATION_GPT {
+                        PartitionType: kind,
+                        ..Default::default()
+                    },
+                },
+                ..Default::default()
+            };
+            assert_eq!(is_recovery_partition(&info), recovery);
+        }
+        for (kind, recovery) in [(PARTITION_MSFT_RECOVERY, true), (PARTITION_IFS, false)] {
+            let info = PARTITION_INFORMATION_EX {
+                PartitionStyle: PARTITION_STYLE_MBR,
+                Anonymous: PARTITION_INFORMATION_EX_0 {
+                    Mbr: PARTITION_INFORMATION_MBR {
+                        PartitionType: kind as u8,
+                        ..Default::default()
+                    },
+                },
+                ..Default::default()
+            };
+            assert_eq!(is_recovery_partition(&info), recovery);
+        }
+        assert!(!is_recovery_partition(&PARTITION_INFORMATION_EX {
+            PartitionStyle: PARTITION_STYLE_RAW,
+            ..Default::default()
+        }));
+    }
+
+    fn known_recovery_volume(volume: &str) -> bool {
+        use windows_sys::Win32::System::{IO::DeviceIoControl, Ioctl::*};
+
+        // A volume handle (no trailing backslash) supports this read-only query.
+        // Virtual volumes may have no underlying partition. Keep them in scope.
+        let Ok(handle) = identity_handle(Path::new(volume.trim_end_matches('\\'))) else {
+            return false;
+        };
+        let mut info = PARTITION_INFORMATION_EX::default();
+        let bytes = size_of::<PARTITION_INFORMATION_EX>() as u32;
+        let mut returned = 0;
+        // SAFETY: handle is live and the output buffer and length match its Windows type.
+        let ok = unsafe {
+            DeviceIoControl(
+                handle.as_raw_handle(),
+                IOCTL_DISK_GET_PARTITION_INFO_EX,
+                ptr::null(),
+                0,
+                (&raw mut info).cast(),
+                bytes,
+                &mut returned,
+                ptr::null_mut(),
+            )
+        };
+        ok != 0 && returned == bytes && is_recovery_partition(&info)
+    }
+
+    pub fn live_sources(
+        destination: Option<&Path>,
+        include_recovery: bool,
+    ) -> Result<SourceDiscovery> {
         enable_backup_privilege()?;
         let system_volume = windows_volume_name()?;
         let destination_volume = destination.map(volume_for_path).transpose()?.flatten();
@@ -844,6 +965,15 @@ mod windows {
                             report.issues.push(Issue {
                                 source_id: id, path: mount, status: "Excluded".into(),
                                 reason: "Destination volume: this run writes its output here, so the volume is not acquired (only the running Windows volume is acquired regardless)".into(),
+                            });
+                            return Ok(None);
+                        }
+                        if !system && !include_recovery && known_recovery_volume(&guid) {
+                            report.issues.push(Issue {
+                                source_id: id,
+                                path: mount,
+                                status: "Excluded".into(),
+                                reason: "Windows recovery partition (WinRE); include with --include-recovery-partitions".into(),
                             });
                             return Ok(None);
                         }
@@ -969,7 +1099,7 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn live_sources_keep_the_windows_volume_and_exclude_only_a_secondary_destination_volume() {
+    fn live_sources_keep_the_windows_volume_and_exclude_a_secondary_destination_volume() {
         fn is_system(system: &str, source: &Source) -> bool {
             source.raw_device.as_ref().is_some_and(|device| {
                 device

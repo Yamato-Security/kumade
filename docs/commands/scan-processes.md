@@ -42,8 +42,9 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
     Usage: kumade scan-processes [OPTIONS] --output <DIR>
 
     Options:
-      -q, --quiet  Suppress progress and routine console messages
-      -h, --help   Print help
+      -b, --background  Run without prompts or stdout; errors and remote receipts go to stderr
+      -q, --quiet       Suppress progress and routine console messages
+      -h, --help        Print help
 
     Process Selection and Scan Limits:
           --pid <PID>              Limit scanning to a PID; repeat (default: all except this collector)

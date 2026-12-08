@@ -31,7 +31,7 @@
 .\kumade.exe collect --no-wizard --volume C: -o E:\Evidence
 ```
 
-`--volume` を指定しない場合、ライブ収集ではローカルの固定ボリュームとマウントポイントを検出して確認します。保存先のボリュームは、稼働中の Windows のボリュームでもある場合を除いて除外されます。[ディレクトリ出力](../output/directory.md)を参照してください。
+`--volume` を指定しない場合、ライブ収集ではローカルの固定ボリュームとマウントポイントを検出して確認します。Windows の回復パーティション（WinRE）からも収集するには、`--include-recovery-partitions` を追加します。保存先のボリュームは、稼働中の Windows のボリュームでもある場合を除いて除外されます。[ディレクトリ出力](../output/directory.md)を参照してください。
 
 ## 3. 収集できなかった部分も含めて結果を確認する { #3-read-the-result-including-gaps }
 

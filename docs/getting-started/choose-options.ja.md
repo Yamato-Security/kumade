@@ -4,7 +4,8 @@
 
 | 目的 | 基本のコマンド | ガイド |
 |---|---|---|
-| 通常の無人のアーティファクト収集 | `collect --no-wizard -o E:\Evidence` | [最初の収集](first-collection.md) |
+| 通常の無人のアーティファクト収集 | `collect --no-wizard -o E:\Evidence` | [初めての収集](first-collection.md) |
+| 質問も標準出力もなしでスクリプトから実行する | `collect -b -o E:\Evidence` | [スクリプトから実行する](../collection-wizard.md#running-from-a-script) |
 | 現在のホストの状態のみ | `live-info -o E:\Live-Inventory` | [稼働中のシステム情報](../live-info.md) |
 | ディスク上のファミリーを 1 つだけ選択 | `collect --no-wizard --artifact windows.prefetch -o E:\Evidence` | [カタログ](../collection/catalogue.md) |
 | 対象を絞ったディスクの選択に休止状態ファイルを追加 | `collect --no-wizard --hibernation -o E:\Evidence` | [休止状態ファイル](../hibernation-acquisition.md) |

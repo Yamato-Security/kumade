@@ -2,7 +2,7 @@
 
 DFIR アーティファクトを収集します。
 
-ライブ収集や NTFS の直接読み取りが必要な証拠には、Windows ネイティブのビルドを管理者として実行してください。収集元を指定しない場合、Kumade は固定ボリュームを検出し、アーティファクトのカタログに従って証拠を選択します。`--artifact` で範囲を絞り込むか、`-d` でオフラインの収集元を指定できます。対応するシステムでは、ウィザードでメモリの取得とパーティションのイメージ取得も選べます。
+ライブ収集や NTFS の直接読み取りが必要な証拠には、Windows ネイティブのビルドを管理者として実行してください。収集元を指定しない場合、Kumade は固定ボリュームを検出し、アーティファクトのカタログに従って証拠を選択します。Windows の回復パーティション（WinRE）も含めるには `--include-recovery-partitions` を指定するか、`--volume` で明示的に指定します。`--artifact` で範囲を絞り込むか、`-d` でオフラインの収集元を指定できます。稼働中の Windows では、ウィザードは RAM の取得から始まります。パーティション全体のイメージを取得するには、[`forensic-copy`](forensic-copy.md) を使ってください。
 
 ```powershell
 .\kumade.exe collect -o E:\Evidence
@@ -11,9 +11,17 @@ DFIR アーティファクトを収集します。
 .\kumade.exe collect -w --volume C: --hibernation -o E:\Evidence
 ```
 
-`-w`（`--no-wizard`）を指定すると、質問を省略し、既定の設定に明示したオプションを加えて収集します。ディスクからの既定の収集には、スワップファイル、休止状態ファイル、既存のクラッシュダンプとミニダンプが含まれます。個別に切り替えられる項目は、[ウィザードの既定値](../collection-wizard.md#defaults)に一覧があります。`-m` を指定すると、稼働中の RAM、使用中のページファイル、システムのスワップファイルをまとめて取得します。RAM に付随するこの 2 つのファイルは、`--no-memory-pagefile` と `--no-memory-swapfile` で個別に除外できます。新しいスナップショットには `--create-vss-snapshot`、既存のスナップショットには `--vss-snapshots`、YARA には `-p` または `--scan-processes`、PE のエントロピースキャンには `-e` または `--high-entropy` を使います。ディレクトリ（`-o`）、[ZIP](../output/zip.md)、VHDX、E01、SFTP、S3 は択一の出力先で、いずれか 1 つを指定する必要があります。出力先を指定すると、`--no-wizard` を付けない限り、`collect` はウィザードを起動します。[ウィザード](../collection-wizard.md)、[収集ガイド](../collection/index.md)、[RAM の取得](../memory-acquisition.md)、[休止状態ファイル](../hibernation-acquisition.md)、[S3 への転送と復旧](../S3.md)、[出力ガイド](../output/index.md)を参照してください。
+`-w`（`--no-wizard`）を指定すると、質問を省略し、既定の設定に明示したオプションを加えて収集します。`-b`（`--background`）も質問を省略し、標準出力には何も書き込みません。[スクリプト](../collection-wizard.md#running-from-a-script)から実行する場合に使います。ディスクからの既定の収集には、スワップファイル、休止状態ファイル、既存のクラッシュダンプとミニダンプが含まれます。個別に切り替えられる項目は、[ウィザードの既定値](../collection-wizard.md#defaults)に一覧があります。`-m` を指定すると、稼働中の RAM、使用中のページファイル、システムのスワップファイルをまとめて取得します。RAM に付随するこの 2 つのファイルは、`--no-memory-pagefile` と `--no-memory-swapfile` で個別に除外できます。新しいスナップショットには `--create-vss-snapshot`、既存のスナップショットには `--vss-snapshots`、YARA には `-p` または `--scan-processes`、PE のエントロピースキャンには `-e` または `--high-entropy` を使います。ディレクトリ（`-o`）、[ZIP](../output/zip.md)、VHDX、E01、SFTP、S3 は択一の出力先で、いずれか 1 つを指定する必要があります。出力先を指定すると、`--no-wizard` または `--background` を付けない限り、`collect` はウィザードを起動します。[ウィザード](../collection-wizard.md)、[収集ガイド](../collection/index.md)、[RAM の取得](../memory-acquisition.md)、[休止状態ファイル](../hibernation-acquisition.md)、[S3 への転送と復旧](../S3.md)、[出力ガイド](../output/index.md)を参照してください。
 
 取得のワーカー数は、既定で利用可能な論理 CPU の数（最大 4）です。`-T` には 1～128 を指定できますが、作業項目の数を超えることはありません。`--reserve-mib` の既定値は 2048 です。ディスクやネットワークの速度に制約がある場合、ワーカーを増やしても速くなるとは限りません。
+
+## 削減量の読み方 { #reading-the-reduction-figure }
+
+開始時のヘッダーには、ホスト名と、選択した収集元のボリュームの使用済み容量、空き容量、合計容量を表示します。オフラインのフォルダーでは、`--computer` でホスト名を指定してください。
+
+`Results saved` には最終的なサイズを表示します。次の行の `Reduction` は、検出を開始した時点で選択した収集元のボリュームで使われていた容量と比べて、収集結果がどれだけ小さいかを示します。たとえば、使用中の 60 GiB から 6 GiB を保存した場合、削減量は 54 GiB（90%）です。複数の VSS スナップショットを収集した場合も、各ボリュームは 1 回だけ数えます。出力のほうが大きい場合は、増加として報告します。
+
+ディレクトリ出力では、保存したファイルの長さの合計を使います。ZIP と VHDX では完成したコンテナーの長さ、E01 ではすべてのセグメントを含めた長さを使い、リモートへの転送では、確認応答のあった転送が参照する保存済みのオブジェクトを数えます。展開済みのオフラインのフォルダーには測定できる元のドライブの使用量がないため、削減量は利用できないと表示します。この割合は収集結果のサイズを表すもので、証拠の網羅性を測るものではありません。
 
 ## コマンドヘルプ全文 { #full-command-help }
 
@@ -37,6 +45,7 @@ DFIR アーティファクトを収集します。
     Usage: kumade.exe collect [OPTIONS]
 
     Options:
+      -b, --background         Run without prompts or stdout; errors and remote receipts go to stderr
       -w, --no-wizard          Skip the wizard and use collection defaults plus any options you specify
       -T, --threads <THREADS>  Maximum acquisition workers (default: available logical CPUs, at most 4) [default: 4]
       -q, --quiet              Suppress progress and routine console messages
@@ -44,10 +53,11 @@ DFIR アーティファクトを収集します。
       -h, --help               Print help
 
     Input:
-      -d, --source <DIR>         Mounted Windows volume directory; repeat for additional volumes
-          --volume <VOLUME>      Select a live volume such as C:; repeat (default: all discovered fixed volumes)
-          --computer <COMPUTER>  Computer name for offline evidence
-          --profile-root <DIR>   Additional local profile root under a selected source
+      -d, --source <DIR>                 Mounted Windows volume directory; repeat for additional volumes
+          --volume <VOLUME>              Select a specific live volume such as C: (repeatable)
+          --include-recovery-partitions  Include Windows recovery partitions (WinRE) in automatic live volume discovery
+          --computer <COMPUTER>          Computer name for offline evidence
+          --profile-root <DIR>           Additional local profile root under a selected source
 
     Artifact Selection:
           --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded

@@ -13,6 +13,7 @@ Collect DFIR artifacts
 Usage: kumade.exe collect [OPTIONS]
 
 Options:
+  -b, --background         Run without prompts or stdout; errors and remote receipts go to stderr
   -w, --no-wizard          Skip the wizard and use collection defaults plus any options you specify
   -T, --threads <THREADS>  Maximum acquisition workers (default: available logical CPUs, at most 4) [default: 4]
   -q, --quiet              Suppress progress and routine console messages
@@ -20,10 +21,11 @@ Options:
   -h, --help               Print help
 
 Input:
-  -d, --source <DIR>         Mounted Windows volume directory; repeat for additional volumes
-      --volume <VOLUME>      Select a live volume such as C:; repeat (default: all discovered fixed volumes)
-      --computer <COMPUTER>  Computer name for offline evidence
-      --profile-root <DIR>   Additional local profile root under a selected source
+  -d, --source <DIR>                 Mounted Windows volume directory; repeat for additional volumes
+      --volume <VOLUME>              Select a specific live volume such as C: (repeatable)
+      --include-recovery-partitions  Include Windows recovery partitions (WinRE) in automatic live volume discovery
+      --computer <COMPUTER>          Computer name for offline evidence
+      --profile-root <DIR>           Additional local profile root under a selected source
 
 Artifact Selection:
       --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded

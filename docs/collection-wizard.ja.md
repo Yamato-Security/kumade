@@ -16,7 +16,28 @@
 .\kumade.exe collect --no-wizard --scan-processes --yara-rules .\local.yar -o E:\Evidence
 ```
 
-`-w`（`--no-wizard`）を指定すると、質問を省略します。指定していない機能は既定値のままで、明示した収集フラグが反映されます。標準入力をリダイレクトした場合もウィザードは起動し、回答を標準入力から読み取ります。EOF、`q`、または最後の確認での拒否では、収集を開始せずに終了します。yes/no や数値の回答が無効な場合は、再入力を求めます。`--quiet` と `--sftp-password-stdin` には `--no-wizard` が必要です。
+`-w`（`--no-wizard`）を指定すると、質問を省略します。指定していない機能は既定値のままで、明示した収集フラグが反映されます。標準入力をリダイレクトした場合もウィザードは起動し、回答を標準入力から読み取ります。EOF、`q`、または最後の確認での拒否では、収集を開始せずに終了します。yes/no や数値の回答が無効な場合は、再入力を求めます。`collect` で `--sftp-password-stdin` を使い、対話なしで SFTP の認証を行うには、`--no-wizard` または `--background` を指定してください。`-w` を指定すると、ディスクの計画ができた時点で **Collection settings** を表示します。RAM と揮発性の高い稼働中のシステム情報は、有効にした場合は最初に取得します。選択したディスクの各カテゴリには、推定バイト数とファイルまたはストリームの数を表示します。有効なカテゴリで検出が不完全なまま、ファイルを 1 つも確認できなかった場合は、その旨を示します。
+
+| ステータス | 意味 |
+|---|---|
+| **Enabled**（緑） | 機能が有効か、カテゴリに取得予定の証拠があります。 |
+| **Disabled**（赤） | 最終的な設定またはアーティファクトの選択によって無効になっています。 |
+| **Skipped**（オレンジ） | 選択に一致するファイルやスナップショットがないか、要求したライブ機能がオフラインの入力では使えません。 |
+
+これらは計画段階の見積もりです。取得の結果は、結果の概要で報告されます。通常の出力を抑えるには、`-w` と一緒に `-q` を指定します。
+
+### スクリプトから実行する { #running-from-a-script }
+
+`collect`、`collect-test`、`forensic-copy`、`live-info`、`scan-processes` に `-b`（`--background`）を指定すると、質問を表示せず、標準出力には何も書き込みません。コマンドは収集が終わるまで待ちます。エラーとリモートでの検証の受領記録は、標準エラー出力に書き込まれます。SFTP では、一時的なパスワードを `--sftp-password-stdin` でパイプから渡してください。
+
+```powershell
+.\kumade.exe collect -b -o E:\Evidence 2> collection-stderr.txt
+$LASTEXITCODE
+```
+
+`collect` の終了コードは、`0` が完了、`3` が一部のみの結果、`2` がエラーを意味します。
+
+稼働中の Windows でウィザードに回答をパイプで渡している場合は、以前の `Full partition imaging?` への回答を削除してください。ウィザードは RAM の取得から始まるようになりました。RAM の取得を利用できない場合、最初の入力は稼働中のシステム情報の質問への回答になります。対応している Windows ホストでは、新しいスナップショットの作成と既存のスナップショットの読み取りに、それぞれ回答を用意してください。
 
 ## 既定値 { #defaults }
 
@@ -39,7 +60,6 @@
 | ドライブ全体の PE エントロピー検出 | 無効。`-e` または `--high-entropy` で有効にします。 |
 | SHA-256 と保存先での読み戻し | ローカルのコピーは収集ツールが確認します。リモートの読み戻しには、SFTP の受信サーバー、または解析用端末での `verify-s3` を使います。 |
 | 保存先 | 既定はディレクトリ出力です。Windows では ZIP、VHDX、E01 も選べます。SFTP や S3 は、接続オプションを明示して選択します。 |
-| パーティション全体のイメージ取得 | 無効。`forensic-copy` を使う別のガイド付きモードです |
 
 ディスク上の各ファミリーには、ウィザードでの個別の選択肢と見積もりがあります。`--artifact` で明示的に選択している場合は、`--swapfile`、`--hibernation`、`--crash-dump`、`--minidumps` で、そのファミリーだけを追加できます。`--paging` と旧 ID の `windows.paging` は、ディスク上の 4 つのファミリーをすべて選択します。旧 ID の `windows.crashdumps` は、既存のダンプの 2 つのファミリーを選択します。個別の除外指定が優先されます。`--no-swapfile` は、RAM のフェーズでのスワップファイルのコピーも無効にします。使用中のページファイルは、`-m` を指定すると RAM と並行して取得します。`--no-memory-pagefile`（別名 `--no-pagefile`）で省略できます。VSS での除外については、[休止状態ファイルの取得](hibernation-acquisition.md)を参照してください。
 
@@ -47,31 +67,49 @@
 
 ## 質問の例 { #example-questions }
 
-実際のカテゴリと値は、選択したカタログと収集元のメタデータから生成されます。以下の数値は表示の例です。
+ウィザードは、Kumade が証拠を取得する順序で質問します。実際のカテゴリと値は、選択したカタログと収集元のメタデータから生成されます。以下の数値は、稼働中の Windows での収集の例です。
 
 ```text
-Windows event logs (2GiB; 180 files/streams) (Y/n):
-NTFS and file system artifacts (28GiB; 12 files/streams) (Y/n):
-Hibernation file only (hiberfil.sys) (4GiB; 1 files/streams) (Y/n):
-Disk swapfile (swapfile.sys) (256MiB; 1 files/streams) (Y/n):
-Live system inventory (output size unknown; two query workers) (Y/n):
-VSS (30GiB selected evidence; snapshot growth unknown) (y/N):
-Process-memory YARA scan (output size unknown; two scan workers) (y/N):
-High-entropy PE scan (additional transfer size unknown until analysis) (y/N):
-VHDX output (30GiB input; native NTFS metadata) (y/N):
-E01 output (30GiB input; compressed size unknown) (y/N):
+Collection wizard:
+RAM capture (4.0 GiB) cannot be enabled because DumpIt.exe was not found.
+Live system inventory? (Y/n):
+Copy from new VSS snapshot? (y/N):
+Historical VSS snapshots? (y/N):
+Estimating transfer sizes from file and NTFS metadata…
+NTFS and file system artifacts (28.0 GiB; 12 files/streams)? (Y/n):
+Windows event logs (2.0 GiB; 180 files/streams)? (Y/n):
+Registry hives (310.0 MiB; 24 files/streams)? (Y/n):
+Windows Server User Access Logging (UAL) (0 B; 0 files/streams) skipped
+Process-memory YARA scan? (y/N):
+Process execution artifacts (40.0 MiB; 212 files/streams)? (Y/n):
+Mail (0 B; 0 files/streams) skipped
+Hibernation file only (hiberfil.sys) (4.0 GiB; 1 files/streams)? (Y/n):
+Disk swapfile (swapfile.sys) (256.0 MiB; 1 files/streams)? (Y/n):
+High-entropy PE scan? (y/N):
+VHDX output? (y/N):
+E01 output? (y/N):
+ZIP output? (y/N):
 Acquisition workers [4]:
-Estimated transfer: 30GiB / 192 files/streams, plus inventory, reports, additional ADS and any entropy candidates.
-Start collection (Y/n):
+Estimated transfer: 35.0 GiB (430 files/streams)
+Start collection? (Y/n):
 ```
 
-VSS スナップショットは、証拠をもう一度転送するものではありません。表示されるバイト数は、現在選択している証拠のサイズです。スナップショットがさらにどれだけ増えるかは、収集元への書き込みと収集にかかる時間に左右されるため不明です。VSS はクラッシュ整合性を持ちますが、アプリケーションのライターとは連携しません。
+UAL の行は、`Windows/System32/LogFiles/SUM` にあるファイルを数えます。ローカルユーザーとグループのメンバーシップは、稼働中のシステム情報を CSV 出力で有効にした場合、`LiveInfo/LocalUsers.csv` と `LiveInfo/GroupMemberships.csv` で確認してください。
+
+進行状況のメッセージと転送量の見積もりは白、項目のラベル、セクションの見出し、質問は緑で表示します。yes/no の選択肢 `(Y/n):` と `(y/N):` は白です。省略したカテゴリはオレンジ、エラーは赤で表示します。DumpIt が見つからない場合や、バイナリがネイティブアーキテクチャと一致しない場合など、機能を有効にできないときは、ウィザードがその理由を赤で表示し、次の質問に進みます。関連する収集元で検出が正常に完了し、一致するものが見つからなかったカテゴリは省略します。0 バイトのファイルは、名前、タイムスタンプ、NTFS の代替データストリームが証拠になりうるため、対象に残します。検出が不完全な場合は、取得時に再試行して残った欠落を報告できるよう、そのカテゴリを選択肢に表示します。Enter キーを押すと大文字で示された既定値を選び、`q` を入力すると中止します。
+
+2 つの VSS の質問は、それぞれ異なる証拠の取得元を制御します。どちらも既定値は **No** です。
+
+- **新しいスナップショットの作成**では、現在のディスク上のアーティファクトを、ある一時点の状態で読み取ります。Kumade は確認後に一時的なスナップショットを作成し、収集が終わると解放します。このスナップショットはクラッシュ整合性を持ちますが、アプリケーションのライターとは連携しません。
+- **以前のバージョンのファイルの収集**では、既に存在していたスナップショットから、一致するアーティファクトをコピーします。Yes と答えた場合、ウィザードの既定ではすべての既存のスナップショットを対象にします。範囲を絞るには、`--vss-snapshots newest`、ボリュームごとの数、またはスナップショットの GUID を指定して開始してください。Kumade は、選択した過去のファイルを転送量の見積もりに含め、内容が同じでも別々に保存します。
+
+現在の安定したコピーと以前のバージョンの履歴の両方が必要な場合は、両方の質問に **Yes** と答えてください。
 
 ## サイズの見積もり { #size-estimation }
 
 事前確認では、カタログに一致するファイルを検出し、通常のファイルシステムのメタデータからサイズを読み取ります。ロック中のファイルや、NTFS の直接読み取りでしか取得できない候補については、NTFS のメタデータを直接読み取って、ストリームの論理サイズを取得できます。質問を表示するためだけに、すべてのデータのハッシュ計算やコピーを行うことはありません。サイズが不明または読み取れない場合は、不明な項目として明示し、0 バイトの転送として表示することはありません。直接読み取りの候補が実際に存在しない場合は、0 バイトとして計算します。
 
-1 つのファイルが複数のアーティファクトのファミリーに一致することがあるため、カテゴリごとのサイズは重複する場合があります。最終的な合計では、計画したファイルやストリームの識別子で重複を除きます。収集元のパスが異なるもの、ハードリンク、異なる場所から収集した同じ内容のファイルは、通常の取得と同様に別々の観測として扱います。
+1 つのファイルが複数のアーティファクトのファミリーに一致することがあるため、カテゴリごとのサイズは重複する場合があります。最終的な合計では、計画した各ファイルやストリームを 1 回だけ数えます。稼働中の RAM の取得を選択した場合は、推定される RAM ダンプのサイズも合計に含め、ディスクと RAM の量を分けて表示します。Windows が物理メモリのサイズを報告できない場合、ウィザードは RAM をサイズ不明の項目として示します。対になるページングデータやダンプのヘッダーの分だけ、転送量が増える場合があります。収集元のパスが異なるもの、ハードリンク、異なる場所から収集した同じ内容のファイルは、通常の取得と同様に別々の観測として扱います。
 
 これは入力の論理サイズであり、物理的な I/O 量、ネットワークの転送量、出力の割り当てサイズを保証するものではありません。スパースファイルは論理サイズが非常に大きくなる場合があります。VHDX／E01 のヘッダー、追加した ADS、稼働中のシステム情報、レポートファイルの分だけサイズが増えます。圧縮とスパース割り当てによって、出力の物理サイズは変わります。質問を表示する時点ではエントロピーのスキャンは実行されていないため、追加されるバイナリのデータ量は不明です。事前確認から取得までの間にファイルが変化することもあります。最終的には、取得処理とコンテナの容量・空き容量の確認結果が優先されます。
 
@@ -85,4 +123,8 @@ VSS スナップショットは、証拠をもう一度転送するものでは�
 
 ## パーティションのイメージ取得 { #partition-imaging }
 
-稼働中の Windows では、アーティファクトを選択する前に、ウィザードからパーティション全体のイメージ取得に切り替えられます。これは通常のトリアージの代わりに行うもので、黙ってディスク全体のコピーを追加するものではありません。ウィザードは、選択した収集元のボリュームを推定容量とともに一覧表示し、収集元のボリューム、オプションの VSS、オプションの SHA-256 検証を尋ねてから確認を求めます。SHA-256 の検証の既定値は No です。Yes を選ぶと、保存したイメージ全体をもう一度読み取ります。これは `forensic-copy --hash` と同じです。既存の `forensic-copy` の処理が、選択した保存先の `DiskImages/` ディレクトリの下に書き込み、物理ディスク、外部の保存先、空き容量に関するルールを適用します。外部の保存先をフォーマットしたり、収集元のディスクを上書きしたりすることはありません。オフラインのディレクトリや、ZIP、VHDX、E01 のアーティファクト出力モードを明示的に選択した場合は、イメージ取得は選択肢に表示されません。単独の `forensic-copy` コマンドも引き続き使えます。
+パーティションをビット単位でコピーするには、[`forensic-copy`](forensic-copy.md) を使ってください。たとえば、Windows で `C:` を外部ドライブにイメージ取得するには、次のコマンドを実行します。
+
+```powershell
+.\kumade.exe forensic-copy -s C: -o E:\Evidence
+```

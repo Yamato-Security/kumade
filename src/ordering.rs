@@ -35,11 +35,20 @@ pub fn disk_priority(item: &PlannedFile) -> usize {
         .to_string_lossy()
         .replace('\\', "/")
         .to_ascii_lowercase();
+    let usn = crate::metadata::is_usn_journal(&item.relative_path, item.stream.as_deref());
+    priority(&path, &item.artifacts, usn)
+}
+
+/// The group an artifact definition's files are acquired in, judged from its ID alone.
+/// The collection wizard asks about categories in this order.
+pub fn artifact_priority(id: &str) -> usize {
+    priority("", std::slice::from_ref(&id.to_owned()), false)
+}
+
+fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
     let name = path.rsplit('/').next().unwrap_or("");
-    let has = |id: &str| item.artifacts.iter().any(|a| a == id);
-    if has("windows.ntfs.usn")
-        || crate::metadata::is_usn_journal(&item.relative_path, item.stream.as_deref())
-    {
+    let has = |id: &str| artifacts.iter().any(|a| a == id);
+    if has("windows.ntfs.usn") || usn_journal {
         0
     } else if has("windows.ntfs.logfile") || name == "$logfile" {
         1
@@ -47,11 +56,7 @@ pub fn disk_priority(item: &PlannedFile) -> usize {
         2
     } else if has("windows.eventlogs") || path.ends_with(".evtx") {
         3
-    } else if item
-        .artifacts
-        .iter()
-        .any(|a| a.starts_with("windows.registry."))
-        || has("windows.amcache")
+    } else if artifacts.iter().any(|a| a.starts_with("windows.registry.")) || has("windows.amcache")
     {
         4
     } else if [
@@ -64,10 +69,7 @@ pub fn disk_priority(item: &PlannedFile) -> usize {
     ]
     .iter()
     .any(|id| has(id))
-        || item
-            .artifacts
-            .iter()
-            .any(|a| a.starts_with("windows.browsers."))
+        || artifacts.iter().any(|a| a.starts_with("windows.browsers."))
     {
         5
     } else if ["windows.prefetch", "windows.pca", "windows.powershell"]

@@ -125,7 +125,7 @@ Interactive collection now has a [size-estimating wizard](collection-wizard.md).
 Swap, hibernation, existing crash dumps and minidumps have separate default-on disk families. `--paging`
 selects all four in a restricted scope. Active pagefiles accompany live RAM when `-m` is enabled. `--hibernation` adds the hibernation file to a restricted scope.
 Explicit artifact selection is also supported. See [hibernation acquisition](hibernation-acquisition.md).
-`--no-wizard` suppresses prompts for automation. Optional embedded
+`--no-wizard` suppresses prompts for automation, and `--background` also leaves stdout empty. Optional embedded
 process-memory YARA runs use the existing engine and are sealed with the
 collection, including native container output.
 

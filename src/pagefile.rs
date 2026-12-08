@@ -95,6 +95,7 @@ pub fn failure(computer: &str, error: String) -> Record {
         sha256: None,
         verified: false,
         changed_during_read: false,
+        source_read_retries: 0,
         created_utc: None,
         modified_utc: None,
         accessed_utc: None,
@@ -222,6 +223,7 @@ fn input(computer: &str, kind: Kind, path: &Path) -> Result<Option<Input>> {
             identity: Some(stat.identity),
             ..Default::default()
         }),
+        app_exec_link: false,
         expected_sha256: None,
     };
     Ok(Some(Input { source, file }))
@@ -429,33 +431,14 @@ pub fn acquire(
                 &input.file,
                 &mut cache,
                 false,
-                &mut row.method,
+                &mut row,
                 &mut writer,
                 |_, _| Ok(()),
             )?;
             writer.file.sync_all()?;
-            row.logical_size = Some(before.size);
-            row.created_utc = before.created_ns.clone();
-            row.modified_utc = before.modified_ns.clone();
-            row.accessed_utc = before.accessed_ns.clone();
-            row.source_file_id = before.identity.clone();
-            // As for disk artifacts: a file whose size or metadata moved since it was
-            // discovered, or while it was read, is a complete copy of a changed file
-            // and is recorded as Partial with its bytes, not as a failure.
-            row.changed_during_read = !crate::discovery::same_version(&before, &after)
-                || input
-                    .file
-                    .before
-                    .as_ref()
-                    .is_some_and(|planned| !crate::discovery::same_version(planned, &before));
-            // The pagefile contents can change without an NTFS timestamp update.
             row.status = "Acquired".into();
             row.reason = "Live file read during the RAM acquisition phase. See the read intervals; Windows can change content without updating NTFS timestamps.".into();
-            if row.changed_during_read {
-                row.status = "Partial".into();
-                row.reason
-                    .push_str(" Source metadata changed since planning or during acquisition.");
-            }
+            collect::note_source_version(&mut row, &input.source, &input.file, &before, &after);
             Ok(())
         })();
         row.finished_utc = utc_now();
@@ -580,6 +563,7 @@ mod tests {
                 size: 100,
                 ..Default::default()
             }),
+            app_exec_link: false,
             expected_sha256: None,
         };
         let mut plan = Plan {
@@ -597,6 +581,7 @@ mod tests {
             known_bytes: 300,
             unknown_sizes: 0,
             memory_requested: true,
+            source_volume_used_bytes: None,
             live_acquisition: None,
             entropy_scan: None,
         };
@@ -641,6 +626,7 @@ mod tests {
                     size: 18,
                     ..Default::default()
                 }),
+                app_exec_link: false,
                 expected_sha256: None,
             },
         };
@@ -704,7 +690,7 @@ mod tests {
             !rows[0].verified,
             "a failed copy is not a verified acquisition"
         );
-        // A file that grew since discovery is copied in full and recorded as Partial.
+        // Growth since discovery is recorded without downgrading the completed live copy.
         let output3 = temp.path().join("grown");
         fs::create_dir_all(output3.join("Memory")).unwrap();
         let mut input = make();
@@ -718,7 +704,7 @@ mod tests {
             Duration::from_secs(10),
         )
         .unwrap();
-        assert_eq!(rows[0].status, "Partial", "{}", rows[0].reason);
+        assert_eq!(rows[0].status, "Acquired", "{}", rows[0].reason);
         assert!(rows[0].changed_during_read && rows[0].verified);
         assert_eq!((rows[0].bytes_read, rows[0].logical_size), (18, Some(18)));
         assert!(

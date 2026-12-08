@@ -37,7 +37,7 @@ To limit the volume scope to `C:`:
 .\kumade.exe collect --no-wizard --volume C: -o E:\Evidence
 ```
 
-Without `--volume`, live discovery checks local fixed volumes and mount points.
+Without `--volume`, live discovery checks local fixed volumes and mount points. Add `--include-recovery-partitions` to also collect from Windows recovery partitions (WinRE).
 The destination volume is excluded unless it is also the running Windows volume.
 See [directory output](../output/directory.md).
 
