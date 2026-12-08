@@ -21,18 +21,20 @@ use fstool::{
 };
 use sha2::{Digest, Sha256};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs::{self, File},
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
 };
-use tempfile::TempDir;
+use tempfile::{NamedTempFile, TempDir};
 
 const MIB: u64 = 1 << 20;
 
 pub struct Export {
     dir: TempDir,
     destination: PathBuf,
+    receipt_stage: NamedTempFile,
+    receipt_path: PathBuf,
 }
 
 impl Export {
@@ -68,14 +70,21 @@ impl Export {
             crate::platform::protect_output_root(dir.path())? != "FilesystemHasNoPersistentACLs",
             "VHDX staging requires access controls"
         );
-        Ok(Self { dir, destination })
+        let receipt_stage = NamedTempFile::new_in(receipt.parent().context("Missing receipt parent")?)
+            .with_context(|| format!("Cannot stage receipt for {}. Check that its parent directory exists and is writable", receipt.display()))?;
+        Ok(Self {
+            dir,
+            destination,
+            receipt_stage,
+            receipt_path: receipt.to_owned(),
+        })
     }
 
     pub fn restored(&self) -> PathBuf {
         self.dir.path().join("verified")
     }
 
-    pub fn write(self, receipt: &Receipt, objects: &[Object]) -> Result<VhdxReport> {
+    pub fn write(self, receipt: &mut Receipt, objects: &[Object]) -> Result<()> {
         let root = self.restored();
         let raw = self.dir.path().join("ntfs.raw");
         let (source, sector, expected, layout, metadata) = if let Some(hash) =
@@ -112,29 +121,125 @@ impl Export {
             readback == digest,
             "VHDX virtual media readback SHA256 mismatch"
         );
-        collect::commit_payload(image.path(), &self.destination)?;
-        crate::ui::field("VHDX", self.destination.display());
-        Ok(VhdxReport {
+        receipt.vhdx = Some(VhdxReport {
             layout: layout.into(),
             logical_sector_bytes: sector,
             virtual_bytes: size,
             virtual_media_sha256: digest,
             metadata: metadata.into(),
-        })
+        });
+        collect::write_json(self.receipt_stage.as_file().try_clone()?, receipt)?;
+        publish_pair(
+            self.receipt_stage,
+            &self.receipt_path,
+            image,
+            &self.destination,
+        )?;
+        crate::ui::field("VHDX", self.destination.display());
+        Ok(())
     }
+}
+
+// Both files are complete and synced before either final path is made visible.
+// A competing export can claim either name. Never overwrite it or strand our receipt.
+fn publish_pair(
+    receipt: NamedTempFile,
+    receipt_path: &Path,
+    image: NamedTempFile,
+    image_path: &Path,
+) -> Result<()> {
+    let owned = same_file::Handle::from_file(receipt.as_file().try_clone()?)?;
+    receipt
+        .persist_noclobber(receipt_path)
+        .with_context(|| format!("Cannot publish receipt {}", receipt_path.display()))?;
+    if let Err(error) = image.persist_noclobber(image_path) {
+        // The receiver's output directories are trusted. Check the identity before
+        // rolling back in case a caller replaced the receipt in the meantime.
+        let rollback = match same_file::Handle::from_path(receipt_path) {
+            Ok(current) if current == owned => fs::remove_file(receipt_path),
+            Ok(_) => Ok(()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e),
+        };
+        if let Err(rollback) = rollback {
+            anyhow::bail!(
+                "Cannot publish image {}: {error}; receipt rollback at {} failed: {rollback}",
+                image_path.display(),
+                receipt_path.display()
+            );
+        }
+        return Err(error)
+            .with_context(|| format!("Cannot publish image {}", image_path.display()));
+    }
+    Ok(())
+}
+
+const PATH_MAP: &str = "/Kumade-PathMap.json";
+
+// Keyed by the original prefix. Parents sort before their descendants, so a
+// renamed directory's children inherit its exported path. Reserve every real
+// sibling name before issuing aliases, including names supplied by the source.
+fn export_paths(objects: &[Object]) -> BTreeMap<String, String> {
+    use fstool::fs::ntfs::{secure::UpcaseTable, upcase_gen::build_upcase_blob};
+    let upcase = UpcaseTable::from_bytes(&build_upcase_blob());
+    let mut children = BTreeMap::<&str, BTreeSet<&str>>::new();
+    for object in objects {
+        let mut path = object.relative_path.as_str();
+        while !path.is_empty() {
+            let (parent, name) = path.rsplit_once('/').unwrap_or(("", path));
+            if !children.entry(parent).or_default().insert(name) {
+                break;
+            }
+            path = parent;
+        }
+    }
+    let mut paths = BTreeMap::from([(String::new(), "/Evidence".to_owned())]);
+    for (parent, names) in children {
+        let exported_parent = paths[parent].clone();
+        let mut reserved: BTreeSet<_> = names.iter().map(|n| upcase.fold_str(n)).collect();
+        let mut seen = BTreeSet::new();
+        let mut sequence = 0;
+        for name in names {
+            let prefix = if parent.is_empty() {
+                name.to_owned()
+            } else {
+                format!("{parent}/{name}")
+            };
+            let exported = if seen.insert(upcase.fold_str(name)) {
+                format!("{exported_parent}/{name}")
+            } else {
+                loop {
+                    sequence += 1;
+                    let alias = format!("~Kumade-{sequence}");
+                    if reserved.insert(upcase.fold_str(&alias)) {
+                        break format!("{exported_parent}/{alias}");
+                    }
+                }
+            };
+            paths.insert(prefix, exported);
+        }
+    }
+    paths
 }
 
 fn build_collection(root: &Path, objects: &[Object], raw: &Path) -> Result<()> {
     let mut options = FormatOpts::default();
     options.volume_label = "Kumade Evidence".into();
     let mut plan = NtfsSizePlan::new(&options);
-    let mut directories = BTreeSet::from(["/Evidence".to_owned()]);
+    let paths = export_paths(objects);
+    let mut directories: BTreeSet<_> = paths.values().collect();
+    let mut renamed = BTreeMap::new();
     for object in objects {
-        let path = format!("/Evidence/{}", object.relative_path);
-        plan.add_file(&path, object.logical_bytes);
-        for (index, _) in path.match_indices('/').skip(1) {
-            directories.insert(path[..index].to_owned());
+        let path = &paths[&object.relative_path];
+        plan.add_file(path, object.logical_bytes);
+        directories.remove(path);
+        if path.strip_prefix("/Evidence/") != Some(object.relative_path.as_str()) {
+            renamed.insert(&object.relative_path, path);
         }
+    }
+    let path_map = serde_json::to_vec_pretty(&renamed)?;
+    if !renamed.is_empty() {
+        plan.add_file(PATH_MAP, path_map.len() as u64);
     }
     for directory in &directories {
         plan.add_dir(directory);
@@ -158,14 +263,23 @@ fn build_collection(root: &Path, objects: &[Object], raw: &Path) -> Result<()> {
             ..Default::default()
         };
         for path in directories {
-            ntfs.create_dir(&mut volume, &path, meta)
+            ntfs.create_dir(&mut volume, path, meta)
                 .with_context(|| format!("Create NTFS directory {path}"))?;
         }
         for o in objects {
             let mut data = File::open(root.join(&o.relative_path))?;
-            let path = format!("/Evidence/{}", o.relative_path);
-            ntfs.create_file_from_reader(&mut volume, &path, &mut data, o.logical_bytes, meta)
+            let path = &paths[&o.relative_path];
+            ntfs.create_file_from_reader(&mut volume, path, &mut data, o.logical_bytes, meta)
                 .with_context(|| format!("Create NTFS file {path}"))?;
+        }
+        if !renamed.is_empty() {
+            ntfs.create_file_from_reader(
+                &mut volume,
+                PATH_MAP,
+                &mut path_map.as_slice(),
+                path_map.len() as u64,
+                meta,
+            )?;
         }
         ntfs.flush(&mut volume)?;
     }
@@ -174,12 +288,20 @@ fn build_collection(root: &Path, objects: &[Object], raw: &Path) -> Result<()> {
     let mut volume = slice_partition(&table, &mut disk, 0)?;
     let mut fs = Ntfs::open(&mut volume)?;
     for o in objects {
-        let path = format!("/Evidence/{}", o.relative_path);
-        let reader = fs.open_file_reader(&mut volume, &path)?;
+        let path = &paths[&o.relative_path];
+        let reader = fs.open_file_reader(&mut volume, path)?;
         let (len, hash) = collect::hash_reader(reader)?;
         ensure!(
             len == o.logical_bytes && hash == o.logical_sha256,
             "NTFS file readback mismatch: {path}"
+        );
+    }
+    if !renamed.is_empty() {
+        let reader = fs.open_file_reader(&mut volume, PATH_MAP)?;
+        let (len, hash) = collect::hash_reader(reader)?;
+        ensure!(
+            len == path_map.len() as u64 && hash == crate::model::sha256(&path_map),
+            "NTFS path map readback mismatch"
         );
     }
     Ok(())
@@ -239,6 +361,88 @@ fn disk_hash(file: File, size: u64, sector: u32) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn case_distinct_directories_and_reserved_aliases_survive_ntfs_readback() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let originals = [
+            "C/tools/nested/TWO.pf",
+            "C/Tools/ONE.pf",
+            "C/~kumade-1",
+            "C/Ä/three",
+            "C/ä/four",
+        ];
+        let mut objects = Vec::new();
+        for original in originals {
+            let file = temp.path().join(original);
+            fs::create_dir_all(file.parent().unwrap())?;
+            fs::write(file, original)?;
+            objects.push(Object {
+                name: String::new(),
+                relative_path: original.into(),
+                encoding: String::new(),
+                logical_bytes: original.len() as u64,
+                logical_sha256: crate::model::sha256(original.as_bytes()),
+                stored_bytes: 0,
+                stored_sha256: String::new(),
+            });
+        }
+        let paths = export_paths(&objects);
+        objects.reverse();
+        assert_eq!(paths, export_paths(&objects));
+        let raw = temp.path().join("disk.raw");
+        build_collection(temp.path(), &objects, &raw)?;
+        let mut disk = FileBackend::open_read_only(raw)?;
+        let table = Gpt::read(&mut disk)?;
+        let mut volume = slice_partition(&table, &mut disk, 0)?;
+        let mut fs = Ntfs::open(&mut volume)?;
+        let map: BTreeMap<String, String> =
+            serde_json::from_reader(fs.open_file_reader(&mut volume, PATH_MAP)?)?;
+        assert_eq!(map.len(), 2);
+        assert_eq!(
+            map["C/tools/nested/TWO.pf"],
+            "/Evidence/C/~Kumade-2/nested/TWO.pf"
+        );
+        for original in originals {
+            let path = map
+                .get(original)
+                .cloned()
+                .unwrap_or_else(|| format!("/Evidence/{original}"));
+            let mut data = String::new();
+            fs.open_file_reader(&mut volume, &path)?
+                .read_to_string(&mut data)?;
+            assert_eq!(data, original);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn late_output_conflicts_leave_existing_files_and_allow_retry() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let receipt_path = temp.path().join("Receipt.json");
+        let image_path = temp.path().join("Disk.vhdx");
+        let publish = || {
+            let mut receipt = NamedTempFile::new_in(temp.path())?;
+            receipt.write_all(b"verified receipt")?;
+            let mut image = NamedTempFile::new_in(temp.path())?;
+            image.write_all(b"verified image")?;
+            publish_pair(receipt, &receipt_path, image, &image_path)
+        };
+        fs::write(&receipt_path, b"other receipt")?;
+        assert!(publish().is_err());
+        assert_eq!(fs::read(&receipt_path)?, b"other receipt");
+        assert!(!image_path.exists());
+        fs::remove_file(&receipt_path)?;
+        fs::write(&image_path, b"other image")?;
+        assert!(publish().is_err());
+        assert!(!receipt_path.exists());
+        assert_eq!(fs::read(&image_path)?, b"other image");
+        fs::remove_file(&image_path)?;
+        publish()?;
+        assert_eq!(fs::read(&receipt_path)?, b"verified receipt");
+        assert_eq!(fs::read(&image_path)?, b"verified image");
+        Ok(())
+    }
 
     #[test]
     fn preserves_four_k_sectors_sparse_ranges_and_a_partial_final_block() {

@@ -1981,6 +1981,7 @@ dependencies = [
  "russh",
  "russh-sftp",
  "rustls",
+ "same-file",
  "serde",
  "serde_json",
  "serde_yaml_ng",

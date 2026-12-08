@@ -303,10 +303,17 @@ def execute(binary):
                     )
                 if vhdx_export:
                     image = root / (mode + ".vhdx")
-                    image_receipt = case / "ImageReceipt.json"
+                    receipt_dir = root / (mode + "-receipts")
+                    image_receipt = receipt_dir / "ImageReceipt.json"
                     args = [str(binary), "verify-delivery", "--incoming", str(case / "incoming"),
                             "--delivery", delivery, "--sha256", receipt["DeliverySHA256"],
                             "--receipt", str(image_receipt), "--vhdx", str(image), "--uploader-revoked"]
+                    # A bad receipt destination must not strand the image. Retry
+                    # the identical command once the missing parent exists.
+                    rejected_path = subprocess.run(args, capture_output=True, text=True, encoding="utf-8")
+                    assert rejected_path.returncode == 2 and "Cannot stage receipt" in rejected_path.stderr, rejected_path.stderr
+                    assert not image.exists() and not image_receipt.exists()
+                    receipt_dir.mkdir()
                     exported = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", timeout=90)
                     assert exported.returncode == expected_exit, exported.stderr
                     with image.open("rb") as stream:

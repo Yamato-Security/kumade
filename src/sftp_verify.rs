@@ -328,12 +328,14 @@ fn verify_to_receipt(
     let receipt = if let Some(export) = export {
         let mut receipt = receipt;
         let descriptor = read_delivery(&source, delivery, sha256)?;
-        receipt.vhdx = Some(export.write(&receipt, &descriptor.objects)?);
+        export.write(&mut receipt, &descriptor.objects)?;
         receipt
     } else {
         receipt
     };
-    collect::write_json_new(&receipt_path, &receipt)?;
+    if receipt.vhdx.is_none() {
+        collect::write_json_new(&receipt_path, &receipt)?;
+    }
     crate::ui::field("Readback integrity", "Verified");
     crate::ui::field("Acquisition state", &receipt.acquisition_state);
     crate::ui::field("Receipt", receipt_path.display());

@@ -68,6 +68,7 @@ subtle = "2.6"
 [target.'cfg(target_pointer_width = "64")'.dependencies]
 fstool = { version = "0.5.4", default-features = false, features = ["ntfs"] }
 vhdx-rs = "0.2.0"
+same-file = "1"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
