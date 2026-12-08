@@ -48,18 +48,18 @@ fn choices() -> Choices {
         restrict_artifacts: false,
         excluded_artifacts: vec![],
         local_yara: false,
-        vss_available: true,
-        yara_available: true,
+        memory_unavailable: None,
+        vss_unavailable: None,
+        yara_unavailable: None,
         live_info: true,
         vss: false,
+        vss_snapshots: None,
         entropy: false,
         yara: false,
         yara_ruleset: kumade::yara_scan::RuleSet::Core,
         output: Output::Directory,
         output_explicit: false,
         threads: 4,
-        image_source: None,
-        image_hash: false,
     }
 }
 #[test]
@@ -101,12 +101,148 @@ fn estimates_count_shared_files_once_and_keep_unknown_sizes_visible() {
     assert_eq!(e.unknown, 1);
     assert!(e.label().contains("unknown-size"));
 }
+
+#[test]
+fn raw_estimate_counts_a_present_empty_file_but_omits_a_confirmed_missing_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut source = discovery::directory_source(temp.path(), "C", "HOST").unwrap();
+    source.raw_device =
+        Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ntfs-testfs1.img"));
+    let rules = Rules::load("SchemaVersion: 1\nArtifacts:\n - {Id: markers, Name: Markers, Category: Test, RawPaths: ['empty-file', 'missing-file']}").unwrap();
+    let plan = discovery::build_plan(vec![source], &rules, &[], false).unwrap();
+    assert_eq!(plan.files.len(), 2);
+    let estimate = Sizes::discover(&plan)
+        .selected(&plan, &["markers".to_owned()].into())
+        .unwrap();
+    assert_eq!(
+        estimate,
+        wizard::Estimate {
+            files: 1,
+            bytes: 0,
+            unknown: 0
+        }
+    );
+}
+
+#[test]
+fn zero_length_file_stays_in_scope_for_metadata_and_named_streams() {
+    let (temp, old_plan, rules) = fixture();
+    let base = temp.path().join("source/Windows/Prefetch/ONE.pf");
+    fs::write(&base, []).unwrap();
+    #[cfg(windows)]
+    fs::write(
+        base.with_file_name("ONE.pf:AnalystNote"),
+        b"named stream evidence",
+    )
+    .unwrap();
+    let preflight = discovery::build_plan(old_plan.sources, &rules, &[], false).unwrap();
+    let mut output = Vec::new();
+    let selected = wizard::run(
+        &mut Prompt::new(Cursor::new("\n".repeat(20)), &mut output),
+        |_| Ok(preflight.clone()),
+        &rules,
+        choices(),
+        false,
+        false,
+    )
+    .unwrap();
+    assert!(
+        String::from_utf8(output)
+            .unwrap()
+            .contains("Core (0 B; 1 files/streams)? (Y/n)")
+    );
+    let plan = wizard::build_plan(preflight.sources, &rules, &selected.artifacts, false).unwrap();
+    assert_eq!(plan.files.len(), 1);
+    assert_eq!(plan.files[0].before.as_ref().unwrap().size, 0);
+    #[cfg(windows)]
+    {
+        let mut plan = plan;
+        kumade::metadata::augment_streams(&mut plan).unwrap();
+        assert!(
+            plan.files
+                .iter()
+                .any(|f| f.stream.as_deref() == Some("AnalystNote"))
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn incomplete_discovery_survives_wizard_selection_and_reports_partial() {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+    let (temp, _, _) = fixture();
+    // An unrepresentable filename gives deterministic incomplete discovery even as root.
+    let prefetch = temp.path().join("source/Windows/Prefetch");
+    fs::rename(
+        prefetch.join("ONE.pf"),
+        prefetch.join(OsStr::from_bytes(b"\xff.pf")),
+    )
+    .unwrap();
+    let result = cli(
+        temp.path(),
+        &["--artifact", "windows.prefetch", "--paging"],
+        &"\n".repeat(20),
+    );
+    assert_eq!(
+        result.status.code(),
+        Some(3),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert!(String::from_utf8_lossy(&result.stdout).contains("[discovery incomplete]? (Y/n)"));
+    let run = fs::read_dir(temp.path().join("results"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let plan: Plan =
+        serde_json::from_reader(fs::File::open(run.join("Plan.json")).unwrap()).unwrap();
+    assert!(plan.issues.iter().any(|i| i.status == "Unsupported"));
+    assert!(
+        plan.coverage
+            .iter()
+            .any(|c| c.artifact_id == "windows.prefetch" && c.status == "Unknown")
+    );
+    assert_eq!(manifest(temp.path()).len(), 1);
+}
+
+#[test]
+fn final_estimate_includes_selected_live_ram_and_marks_unknown_ram_size() {
+    let (_temp, plan, rules) = fixture();
+    for (bytes, expected) in [
+        (
+            Some(4 << 30),
+            "Estimated transfer: 4.0 GiB (disk: 8 B across 1 files/streams, RAM: 4.0 GiB)",
+        ),
+        (
+            None,
+            "Estimated transfer: 8 B known + 1 unknown-size item (disk: 8 B across 1 files/streams, RAM: size unknown)",
+        ),
+    ] {
+        let mut c = choices();
+        c.memory = true;
+        c.memory_bytes = bytes;
+        c.output_explicit = true;
+        let mut output = Vec::new();
+        let selected = wizard::run(
+            &mut Prompt::new(Cursor::new("\n".repeat(20)), &mut output),
+            |_| Ok(plan.clone()),
+            &rules,
+            c,
+            true,
+            true,
+        )
+        .unwrap();
+        assert!(selected.memory);
+        assert!(String::from_utf8(output).unwrap().contains(expected));
+    }
+}
 #[test]
 fn accepting_defaults_keeps_heavy_work_off() {
     let (_t, p, r) = fixture();
-    let sizes = Sizes::discover(&p);
     let mut io = Prompt::new(Cursor::new(b"\n\n\n\n\n"), Vec::new());
-    let c = wizard::run(&mut io, &p, &r, &sizes, choices(), false, false).unwrap();
+    let c = wizard::run(&mut io, |_| Ok(p.clone()), &r, choices(), false, false).unwrap();
     assert_eq!(c.artifacts, vec!["windows.prefetch"]);
     assert!(!c.vss && !c.entropy && !c.yara && !c.live_info);
     assert_eq!(c.output, Output::Directory);
@@ -114,9 +250,8 @@ fn accepting_defaults_keeps_heavy_work_off() {
 #[test]
 fn selecting_nothing_never_means_collect_everything() {
     let (_t, p, r) = fixture();
-    let sizes = Sizes::discover(&p);
     let mut io = Prompt::new(Cursor::new(b"n\nn\nn\n\n"), Vec::new());
-    assert!(wizard::run(&mut io, &p, &r, &sizes, choices(), false, false).is_err());
+    assert!(wizard::run(&mut io, |_| Ok(p.clone()), &r, choices(), false, false).is_err());
     let p = wizard::build_plan(p.sources, &r, &[], false).unwrap();
     assert!(p.files.is_empty());
     assert!(p.coverage.iter().all(|r| r.status == "Excluded"));
@@ -124,24 +259,11 @@ fn selecting_nothing_never_means_collect_everything() {
 #[test]
 fn explicit_artifact_scope_is_not_expanded_to_other_category_members() {
     let (_t, p, r) = fixture();
-    let sizes = Sizes::discover(&p);
     let mut c = choices();
     c.restrict_artifacts = true;
     let mut io = Prompt::new(Cursor::new(b"\n\n\n\n"), Vec::new());
-    let c = wizard::run(&mut io, &p, &r, &sizes, c, false, false).unwrap();
+    let c = wizard::run(&mut io, |_| Ok(p.clone()), &r, c, false, false).unwrap();
     assert_eq!(c.artifacts, vec!["windows.prefetch"]);
-}
-#[test]
-fn image_selection_stays_separate_from_artifact_collection() {
-    let (_t, p, r) = fixture();
-    let sizes = Sizes::discover(&p);
-    let mut c = choices();
-    c.artifacts = vec!["windows.prefetch".into()];
-    let mut io = Prompt::new(Cursor::new(b"y\n\n\n\n\n"), Vec::new());
-    let c = wizard::run(&mut io, &p, &r, &sizes, c, true, true).unwrap();
-    assert_eq!(c.image_source, Some(0));
-    assert!(!c.image_hash);
-    assert!(!c.vss);
 }
 fn cli(t: &Path, args: &[&str], answers: &str) -> std::process::Output {
     let source = t.join("source");
@@ -189,8 +311,13 @@ fn cli_wizard_defaults_and_transfers_match_actual_manifest() {
     let o = cli(t.path(), &[], &"\n".repeat(20));
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     let text = String::from_utf8_lossy(&o.stdout);
-    assert!(text.contains("Estimated transfer: 8B"));
-    assert!(text.contains("Custom paging artifacts (6B; 1 files/streams) (y/N)"));
+    assert!(text.contains("Estimated transfer: 8 B"));
+    assert!(!text.contains("Collection settings:"));
+    assert!(
+        text.replace("\r\n", "\n")
+            .contains("Start collection? (Y/n): \n\n")
+    );
+    assert!(text.contains("Custom paging artifacts (6 B; 1 files/streams)? (y/N)"));
     let rows = manifest(t.path());
     assert_eq!(rows.len(), 1);
     assert!(rows[0].source_path.ends_with("ONE.pf"));
@@ -215,11 +342,23 @@ fn cli_wizard_can_include_paging() {
 fn cli_eof_and_cancellation_create_no_collection() {
     for input in [
         "".to_string(),
+        "q\n".to_string(),
+        "QUIT\n".to_string(),
         format!("\n\n\n{}\nn\n", if cfg!(windows) { "\n\n\n" } else { "" }),
     ] {
         let (t, _p, _r) = fixture();
         let o = cli(t.path(), &[], &input);
-        assert!(!o.status.success());
+        assert_eq!(o.status.code(), Some(2));
+        let stderr = String::from_utf8(o.stderr).unwrap();
+        let message = console::strip_ansi_codes(&stderr);
+        if input.is_empty() {
+            assert!(message.trim().starts_with("Error: Wizard input ended"));
+        } else {
+            assert_eq!(
+                message.trim(),
+                "Wizard cancelled; collection was not started"
+            );
+        }
         assert!(!t.path().join("results").exists());
     }
 }
@@ -234,13 +373,44 @@ fn unattended_mode_uses_safe_defaults_and_can_explicitly_include_paging() {
         let (t, _p, _r) = fixture();
         let o = cli(t.path(), args, "");
         assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
-        assert!(!String::from_utf8_lossy(&o.stdout).contains("(Y/n):"));
+        let text = String::from_utf8_lossy(&o.stdout);
+        assert!(!text.contains("(Y/n):"));
+        assert!(text.contains("Collection settings:"));
+        assert!(text.contains("Core (8 B; 1 files/streams): Enabled"));
+        assert!(text.contains("Directory output: Enabled"));
+        assert!(text.contains(if paging {
+            "Custom paging artifacts (6 B; 1 files/streams): Enabled"
+        } else {
+            "Custom paging artifacts: Disabled"
+        }));
         let rows = manifest(t.path());
         assert_eq!(rows.len(), if paging { 2 } else { 1 });
         assert_eq!(
             rows.iter().any(|r| r.source_path.ends_with("swapfile.sys")),
             paging
         );
+    }
+}
+#[test]
+fn unattended_summary_distinguishes_empty_files_from_missing_files_and_respects_quiet() {
+    for quiet in [false, true] {
+        let (t, _p, _r) = fixture();
+        let source = t.path().join("source");
+        fs::write(source.join("Windows/Prefetch/ONE.pf"), b"").unwrap();
+        fs::rename(source.join("swapfile.sys"), source.join("other.sys")).unwrap();
+        let mut args = vec!["--no-wizard", "--paging"];
+        if quiet {
+            args.push("-q");
+        }
+        let o = cli(t.path(), &args, "");
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        let text = String::from_utf8_lossy(&o.stdout);
+        assert_eq!(text.contains("Collection settings:"), !quiet);
+        if !quiet {
+            assert!(text.contains("Core (0 B; 1 files/streams): Enabled"));
+            assert!(text.contains("Custom paging artifacts (0 B; 0 files/streams): Skipped"));
+            assert!(text.contains("RAM capture: Disabled"));
+        }
     }
 }
 #[test]
@@ -376,9 +546,8 @@ fn custom_category_cannot_accidentally_enable_paging_by_default() {
     let (_t, mut p, _r) = fixture();
     let r=Rules::load("SchemaVersion: 1\nArtifacts:\n - {Id: windows.prefetch, Name: Prefetch, Category: Memory, Patterns: ['Windows/Prefetch/*']}\n - {Id: windows.paging, Name: Paging, Category: Memory, Patterns: ['swapfile.sys']}\n").unwrap();
     p = discovery::build_plan(p.sources, &r, &[], false).unwrap();
-    let sizes = Sizes::discover(&p);
     let mut io = Prompt::new(Cursor::new(b"\n\n\n\n\n"), Vec::new());
-    let c = wizard::run(&mut io, &p, &r, &sizes, choices(), false, false).unwrap();
+    let c = wizard::run(&mut io, |_| Ok(p.clone()), &r, choices(), false, false).unwrap();
     assert_eq!(c.artifacts, vec!["windows.prefetch"]);
 }
 
@@ -393,29 +562,26 @@ fn cli_wizard_sizes_the_paging_family_added_to_an_explicit_scope() {
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     let text = String::from_utf8_lossy(&o.stdout);
     assert!(
-        text.contains("Custom paging artifacts (6B; 1 files/streams) (Y/n)"),
+        text.contains("Custom paging artifacts (6 B; 1 files/streams)? (Y/n)"),
         "{text}"
     );
     assert!(
-        text.contains("Estimated transfer: 14B / 2 files/streams"),
+        text.contains("Estimated transfer: 14 B (2 files/streams)"),
         "{text}"
     );
     assert_eq!(manifest(t.path()).len(), 2);
 }
 
 #[test]
-fn live_wizard_exposes_opt_in_ram_with_physical_size() {
+fn live_collection_starts_with_opt_in_ram_and_its_size() {
     let (_t, p, r) = fixture();
-    let sizes = Sizes::discover(&p);
     let mut c = choices();
-    c.output_explicit = true;
     c.memory_bytes = Some(4 * 1024 * 1024 * 1024);
     let mut output = Vec::new();
     let c = wizard::run(
         &mut Prompt::new(Cursor::new("\n".repeat(30)), &mut output),
-        &p,
+        |_| Ok(p.clone()),
         &r,
-        &sizes,
         c,
         true,
         true,
@@ -425,33 +591,252 @@ fn live_wizard_exposes_opt_in_ram_with_physical_size() {
     assert!(
         String::from_utf8(output)
             .unwrap()
-            .contains("Physical RAM (4.0 GiB plus selected paging and swap files; requires DumpIt, captured first) (y/N)")
+            .starts_with("\nCollection wizard:\nRAM capture (4.0 GiB)? (y/N): ")
     );
 }
 
 #[test]
-fn historical_artifact_sources_are_not_partition_imaging_choices() {
-    let (_t, mut p, r) = fixture();
-    let mut historical = p.sources[0].clone();
-    historical.id = "HISTORICAL-SNAPSHOT".into();
-    historical.snapshot = Some(kumade::vss::Snapshot {
-        snapshot_id: uuid::Uuid::from_u128(1).to_string(),
-        snapshot_set_id: uuid::Uuid::from_u128(2).to_string(),
-        provider_id: uuid::Uuid::from_u128(3).to_string(),
-        original_volume: "C".into(),
-        original_root: historical.root.clone(),
-        device_object: historical.root.clone(),
-        created_utc: "2026-10-20T09:00:00Z".into(),
-        attributes: 0,
-        consistency: "UnknownHistorical".into(),
-        writers_participated: None,
-        owned_by_collector: Some(false),
-    });
-    p.sources.insert(0, historical);
-    let sizes = Sizes::discover(&p);
-    let mut io = Prompt::new(Cursor::new(b"y\n\n\ny\n\n"), Vec::new());
-    let c = wizard::run(&mut io, &p, &r, &sizes, choices(), true, true).unwrap();
-    assert_eq!(c.image_source, Some(1));
-    assert!(c.image_hash);
-    assert!(p.sources[c.image_source.unwrap()].snapshot.is_none());
+fn new_and_historical_snapshots_are_independent_and_history_is_selected_before_sizing() {
+    use kumade::vss_history::Selection;
+    let (t, p, r) = fixture();
+    let old_root = t.path().join("historical-volume");
+    fs::create_dir_all(old_root.join("Windows/Prefetch")).unwrap();
+    fs::write(old_root.join("Windows/Prefetch/ONE.pf"), b"older").unwrap();
+    let old_source = discovery::directory_source(&old_root, "C-VSS-test", "HOST").unwrap();
+    for (new, history, initial, expected) in [
+        ("", "", None, None),
+        ("y", "", None, None),
+        ("n", "y", None, Some(Selection::All)),
+        ("y", "y", None, Some(Selection::All)),
+        (
+            "y",
+            "",
+            Some(Selection::Newest(2)),
+            Some(Selection::Newest(2)),
+        ),
+        ("n", "n", Some(Selection::Newest(2)), None),
+    ] {
+        let mut c = choices();
+        c.vss_snapshots = initial;
+        c.output_explicit = true;
+        let answers = format!("n\nn\n{new}\n{history}\n{}", "\n".repeat(25));
+        let mut output = Vec::new();
+        let selected = wizard::run(
+            &mut Prompt::new(Cursor::new(answers), &mut output),
+            |choices| {
+                assert_eq!(choices.vss_snapshots, expected);
+                let mut sources = p.sources.clone();
+                if choices.vss_snapshots.is_some() {
+                    sources.push(old_source.clone());
+                }
+                discovery::build_plan(sources, &r, &[], false)
+            },
+            &r,
+            c,
+            true,
+            true,
+        )
+        .unwrap();
+        assert_eq!(selected.vss, new == "y");
+        assert_eq!(selected.vss_snapshots, expected);
+        let output = String::from_utf8(output).unwrap();
+        let estimate = if expected.is_some() {
+            "13 B (2 files/streams)"
+        } else {
+            "8 B (1 files/streams)"
+        };
+        assert!(
+            output.contains(&format!("Estimated transfer: {estimate}")),
+            "{output}"
+        );
+    }
+}
+
+fn ordered_fixture() -> (tempfile::TempDir, Plan, Rules) {
+    let t = tempfile::tempdir().unwrap();
+    let root = t.path().join("source");
+    fs::create_dir_all(root.join("Windows/Prefetch")).unwrap();
+    fs::create_dir_all(root.join("Windows/System32/winevt/Logs")).unwrap();
+    fs::write(root.join("Windows/Prefetch/ONE.pf"), b"evidence").unwrap();
+    fs::write(
+        root.join("Windows/System32/winevt/Logs/System.evtx"),
+        b"events",
+    )
+    .unwrap();
+    fs::write(root.join("$MFT"), b"mft").unwrap();
+    fs::write(root.join("swapfile.sys"), b"paging").unwrap();
+    let source = discovery::directory_source(&root, "C", "HOST").unwrap();
+    // Catalog order deliberately differs from acquisition order.
+    let r = Rules::load(
+        "SchemaVersion: 1\nArtifacts:\n \
+         - {Id: windows.paging, Name: Paging, Category: Memory, Patterns: ['swapfile.sys']}\n \
+         - {Id: windows.prefetch, Name: Prefetch, Category: ProcessExecution, Patterns: ['Windows/Prefetch/*']}\n \
+         - {Id: windows.accounts, Name: Accounts, Category: Accounts, Patterns: ['Windows/System32/config/SAM']}\n \
+         - {Id: windows.eventlogs, Name: Event logs, Category: EventLogs, Patterns: ['Windows/System32/winevt/Logs/*.evtx']}\n \
+         - {Id: windows.ntfs.mft, Name: MFT, Category: FileSystem, Patterns: ['$MFT']}\n",
+    )
+    .unwrap();
+    let ids: Vec<String> = r.catalog.artifacts.iter().map(|a| a.id.clone()).collect();
+    let p = discovery::build_plan(vec![source], &r, &ids, false).unwrap();
+    (t, p, r)
+}
+
+fn position(text: &str, needle: &str) -> usize {
+    text.find(needle)
+        .unwrap_or_else(|| panic!("missing {needle:?} in:\n{text}"))
+}
+
+#[test]
+fn questions_follow_acquisition_order_and_skip_unavailable_or_empty_items() {
+    let (_t, p, r) = ordered_fixture();
+    let mut c = choices();
+    c.artifacts = r.catalog.artifacts.iter().map(|a| a.id.clone()).collect();
+    c.output_explicit = true;
+    c.memory = true;
+    c.memory_bytes = Some(4 << 30);
+    c.memory_unavailable = Some("DumpIt.exe was not found".into());
+    let mut output = Vec::new();
+    let c = wizard::run(
+        &mut Prompt::new(Cursor::new("\n".repeat(30)), &mut output),
+        |_| Ok(p.clone()),
+        &r,
+        c,
+        true,
+        true,
+    )
+    .unwrap();
+    let text = String::from_utf8(output).unwrap();
+    assert!(text.starts_with("\nCollection wizard:\n"), "{text}");
+    assert!(!text.contains("Sizes are estimated"), "{text}");
+    let order = [
+        "RAM capture (4.0 GiB) cannot be enabled because DumpIt.exe was not found.",
+        "Live system inventory? (Y/n): ",
+        "Copy from new VSS snapshot? (y/N): ",
+        "Historical VSS snapshots? (y/N): ",
+        "NTFS and file system artifacts (3 B; 1 files/streams)? (Y/n): ",
+        "Windows event logs (6 B; 1 files/streams)? (Y/n): ",
+        "Process-memory YARA scan? (y/N): ",
+        "Process execution artifacts (8 B; 1 files/streams)? (Y/n): ",
+        "Accounts (0 B; 0 files/streams) skipped",
+        "Custom paging artifacts (6 B; 1 files/streams)? (Y/n): ",
+        "High-entropy PE scan? (y/N): ",
+        "Acquisition workers [4]: ",
+        "Estimated transfer: 23 B (4 files/streams)",
+        "Start collection? (Y/n): ",
+    ];
+    let positions: Vec<usize> = order.iter().map(|line| position(&text, line)).collect();
+    assert!(positions.windows(2).all(|w| w[0] < w[1]), "{text}");
+    assert!(!c.memory, "an unavailable feature must not stay enabled");
+    assert!(!c.artifacts.contains(&"windows.accounts".to_string()));
+    assert_eq!(c.artifacts.len(), 4);
+}
+
+#[test]
+fn unavailable_vss_and_yara_are_reported_without_consuming_answers() {
+    let (_t, p, r) = fixture();
+    let mut c = choices();
+    c.output_explicit = true;
+    c.vss_unavailable = Some("Kumade is not running as Administrator".into());
+    c.yara_unavailable = Some("this Kumade build does not match the Windows architecture".into());
+    let mut output = Vec::new();
+    // RAM, inventory, Core, paging, entropy, workers, start.
+    let c = wizard::run(
+        &mut Prompt::new(Cursor::new("n\nn\n\n\n\n\n\n"), &mut output),
+        |_| Ok(p.clone()),
+        &r,
+        c,
+        true,
+        true,
+    )
+    .unwrap();
+    let text = String::from_utf8(output).unwrap();
+    assert!(text.contains(
+        "VSS snapshot options are unavailable because Kumade is not running as Administrator."
+    ));
+    assert!(text.contains("Process-memory YARA scan cannot be enabled because this Kumade build does not match the Windows architecture."));
+    assert!(!c.vss && !c.yara && !c.memory && !c.live_info);
+    assert_eq!(c.artifacts, vec!["windows.prefetch"]);
+}
+
+#[test]
+fn colored_prompts_use_kumade_colors() {
+    let (_t, p, r) = ordered_fixture();
+    let mut c = choices();
+    c.output_explicit = true;
+    c.memory_unavailable = Some("DumpIt.exe was not found".into());
+    let mut output = Vec::new();
+    wizard::run(
+        &mut Prompt::new(Cursor::new("\n".repeat(30)), &mut output).colored(true),
+        |_| Ok(p.clone()),
+        &r,
+        c,
+        true,
+        true,
+    )
+    .unwrap();
+    let text = String::from_utf8(output).unwrap();
+    assert!(
+        text.contains("\x1b[38;2;0;255;0m\nCollection wizard:\x1b[0m"),
+        "{text:?}"
+    );
+    assert!(
+        text.contains("\x1b[38;2;255;0;0mRAM capture cannot be enabled"),
+        "{text:?}"
+    );
+    assert!(
+        text.contains("\x1b[38;2;255;165;0mAccounts (0 B; 0 files/streams) skipped\x1b[0m"),
+        "{text:?}"
+    );
+    for (question, choices) in [
+        ("Live system inventory?", "(Y/n):"),
+        ("Copy from new VSS snapshot?", "(y/N):"),
+        ("Start collection?", "(Y/n):"),
+    ] {
+        assert!(
+            text.contains(&format!(
+                "\x1b[38;2;0;255;0m{question}\x1b[0m \x1b[38;2;255;255;255m{choices}\x1b[0m "
+            )),
+            "{text:?}"
+        );
+    }
+    assert!(text.contains("\x1b[38;2;0;255;0mAcquisition workers [4]: \x1b[0m"));
+    assert!(
+        text.contains("\x1b[38;2;255;255;255mEstimated transfer:"),
+        "{text:?}"
+    );
+}
+
+#[test]
+fn host_check_errors_become_short_reasons() {
+    let reason = |e: anyhow::Error| wizard::unavailable_reason(&e);
+    assert_eq!(
+        reason(anyhow::anyhow!(
+            "VSS acquisition requires a native-architecture build running without WOW64 or emulation; use Kumade's win-aarch64 build on this Windows"
+        )),
+        "this Kumade build does not match the Windows architecture; use the win-aarch64 build"
+    );
+    assert_eq!(
+        reason(
+            anyhow::anyhow!("os error")
+                .context("VSS acquisition requires an elevated Administrator session")
+        ),
+        "Kumade is not running as Administrator"
+    );
+    assert_eq!(
+        reason(
+            anyhow::anyhow!("No such file")
+                .context("Cannot find aarch64 DumpIt; use --dumpit <toolkit-directory>")
+        ),
+        "DumpIt.exe was not found"
+    );
+    assert_eq!(
+        reason(anyhow::anyhow!(
+            "Unrecognized DumpIt SHA-256; verify the vendor binary independently before using --dumpit-sha256"
+        )),
+        "DumpIt.exe is not a recognized DumpIt release"
+    );
+    assert_eq!(
+        reason(anyhow::anyhow!("Something Else failed.")),
+        "something Else failed"
+    );
 }

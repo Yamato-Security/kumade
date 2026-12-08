@@ -3,9 +3,9 @@
 Collect DFIR artifacts.
 
 Use an elevated, native Windows build for live/raw evidence. With no source,
-Kumade discovers fixed volumes and uses its artifact catalog to select evidence.
+Kumade discovers fixed volumes and uses its artifact catalog to select evidence. Add `--include-recovery-partitions` to include Windows recovery partitions (WinRE), or name one explicitly with `--volume`.
 Use `--artifact` to narrow the scope or `-d` to specify an offline source.
-The wizard also offers memory acquisition and partition imaging on supported systems.
+On live Windows, the wizard starts with RAM capture. To image an entire partition, use [`forensic-copy`](forensic-copy.md).
 
 ```powershell
 .\kumade.exe collect -o E:\Evidence
@@ -29,6 +29,14 @@ Acquisition defaults to available logical CPUs capped at four. `-T` accepts
 1–128 workers, bounded by work items. `--reserve-mib` defaults to 2048.
 More workers need not improve a constrained disk or network path.
 
+## Reading the reduction figure
+
+The startup header shows the hostname and the used, unused, and total capacity of the selected source volumes. For an offline folder, use `--computer` to supply the hostname.
+
+`Results saved` gives the final size. The next line, `Reduction`, shows how much smaller the collection is than the space in use on the selected source volumes when discovery started. For example, saving 6 GiB from 60 GiB used gives a reduction of 54 GiB (90%). Each volume counts once, including when several VSS snapshots are collected. A larger output is reported as an increase.
+
+Directory output uses the sum of saved file lengths. ZIP and VHDX use the finished container length, E01 includes every segment, and remote deliveries count the stored objects referenced by the acknowledged delivery. An extracted offline folder has no original drive usage to measure, so its reduction is shown as unavailable. The percentage describes collection size and does not measure evidence completeness.
+
 ## Full command help
 
 Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a different source/release revision.
@@ -51,6 +59,7 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
     Usage: kumade.exe collect [OPTIONS]
 
     Options:
+      -b, --background         Run without prompts or stdout; errors and remote receipts go to stderr
       -w, --no-wizard          Skip the wizard and use collection defaults plus any options you specify
       -T, --threads <THREADS>  Maximum acquisition workers (default: available logical CPUs, at most 4) [default: 4]
       -q, --quiet              Suppress progress and routine console messages
@@ -58,10 +67,11 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
       -h, --help               Print help
 
     Input:
-      -d, --source <DIR>         Mounted Windows volume directory; repeat for additional volumes
-          --volume <VOLUME>      Select a live volume such as C:; repeat (default: all discovered fixed volumes)
-          --computer <COMPUTER>  Computer name for offline evidence
-          --profile-root <DIR>   Additional local profile root under a selected source
+      -d, --source <DIR>                 Mounted Windows volume directory; repeat for additional volumes
+          --volume <VOLUME>              Select a specific live volume such as C: (repeatable)
+          --include-recovery-partitions  Include Windows recovery partitions (WinRE) in automatic live volume discovery
+          --computer <COMPUTER>          Computer name for offline evidence
+          --profile-root <DIR>           Additional local profile root under a selected source
 
     Artifact Selection:
           --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded

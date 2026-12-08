@@ -194,7 +194,7 @@ def execute(binary):
                     str(staging),
                     "--reserve-mib",
                     "0",
-                    "--no-wizard",
+                    "--background" if partial else "--no-wizard",
                     "-T",
                     "4",
                 ]
@@ -256,7 +256,10 @@ def execute(binary):
                 assert receipt["AcquisitionState"] == (
                     "Partial" if partial else "CompleteWithinSelectedPrototypeScope"
                 )
-                assert receipt["DeliverySHA256"] in result.stdout, (
+                if partial:
+                    assert result.stdout == "", "Background collection wrote to stdout"
+                receipt_output = result.stderr if partial else result.stdout
+                assert receipt["DeliverySHA256"] in receipt_output, (
                     "Server/collector delivery digests differ"
                 )
                 assert (

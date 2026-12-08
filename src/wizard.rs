@@ -15,13 +15,31 @@
 //! Acquisition planning, bounded copying and evidence verification.
 
 //! Interactive planning; no snapshots, scans or evidence output are created until confirmation.
-use crate::{catalog::Rules, discovery, model::*, raw::RawVolume};
+use crate::{
+    catalog::Rules,
+    discovery,
+    model::*,
+    raw::RawVolume,
+    ui::{GREEN, ORANGE, RED, WHITE},
+};
 use anyhow::{Context, Result, ensure};
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{HashMap, HashSet},
+    fmt,
     io::{BufRead, Write},
     path::PathBuf,
 };
+
+#[derive(Debug)]
+pub struct Cancelled;
+
+impl fmt::Display for Cancelled {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Wizard cancelled; collection was not started")
+    }
+}
+
+impl std::error::Error for Cancelled {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Output {
@@ -40,18 +58,21 @@ pub struct Choices {
     pub restrict_artifacts: bool,
     pub excluded_artifacts: Vec<String>,
     pub local_yara: bool,
-    pub vss_available: bool,
-    pub yara_available: bool,
+    /// Why RAM capture cannot be enabled (completes "because ..."), or None.
+    pub memory_unavailable: Option<String>,
+    /// Why a VSS snapshot cannot be created, or None.
+    pub vss_unavailable: Option<String>,
+    /// Why the process-memory YARA scan cannot run, or None.
+    pub yara_unavailable: Option<String>,
     pub live_info: bool,
     pub vss: bool,
+    pub vss_snapshots: Option<crate::vss_history::Selection>,
     pub entropy: bool,
     pub yara: bool,
     pub yara_ruleset: crate::yara_scan::RuleSet,
     pub output: Output,
     pub output_explicit: bool,
     pub threads: usize,
-    pub image_source: Option<usize>,
-    pub image_hash: bool,
 }
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub struct Estimate {
@@ -74,9 +95,15 @@ impl Estimate {
         Ok(())
     }
 
+    pub fn category_label(self, name: &str) -> String {
+        format!("{name} ({}; {} files/streams)", self.label(), self.files)
+    }
+
     pub fn label(self) -> String {
-        let size = crate::collect::human_bytes(self.bytes).replace(' ', "");
-        if self.unknown > 0 {
+        let size = crate::collect::human_bytes(self.bytes);
+        if self.unknown == 1 {
+            format!("{size} known + 1 unknown-size item")
+        } else if self.unknown > 1 {
             format!("{size} known + {} unknown-size items", self.unknown)
         } else {
             size
@@ -104,7 +131,8 @@ impl Sizes {
                 if let Some(raw) = raw {
                     match raw.stat(&file.relative_path, file.stream.as_deref()) {
                         Ok(stat) => size = Some(stat.size),
-                        Err(e) if crate::raw::is_missing(&e) => size = Some(0),
+                        // A confirmed missing raw candidate is not a zero-byte file.
+                        Err(e) if crate::raw::is_missing(&e) => continue,
                         Err(_) => {}
                     }
                 }
@@ -120,7 +148,9 @@ impl Sizes {
             .iter()
             .filter(|f| f.artifacts.iter().any(|id| ids.contains(id)))
         {
-            out.add_file(self.0.get(&file.id).copied().flatten())?;
+            if let Some(&size) = self.0.get(&file.id) {
+                out.add_file(size)?;
+            }
         }
         Ok(out)
     }
@@ -181,6 +211,7 @@ pub fn build_plan(
         known_bytes: 0,
         unknown_sizes: 0,
         memory_requested: memory,
+        source_volume_used_bytes: None,
         live_acquisition: None,
         entropy_scan: None,
     })
@@ -189,18 +220,44 @@ pub fn build_plan(
 pub struct Prompt<R, W> {
     input: R,
     output: W,
+    colors: bool,
 }
 impl<R: BufRead, W: Write> Prompt<R, W> {
     pub fn new(input: R, output: W) -> Self {
-        Self { input, output }
+        Self {
+            input,
+            output,
+            colors: false,
+        }
     }
-    fn line(&mut self, label: &str) -> Result<String> {
+    /// Enable terminal colors for prompts and status messages.
+    pub fn colored(mut self, enabled: bool) -> Self {
+        self.colors = enabled;
+        self
+    }
+    fn paint(&self, text: &str, color: console::Color) -> String {
+        crate::ui::paint(text, color, self.colors)
+    }
+    fn say(&mut self, text: &str, color: console::Color) -> Result<()> {
+        let text = self.paint(text, color);
+        writeln!(self.output, "{text}")?;
+        Ok(())
+    }
+    fn error(&mut self, text: &str) -> Result<()> {
+        self.say(text, RED)
+    }
+    fn line(&mut self, label: &str, choices: Option<&str>) -> Result<String> {
         // Catalog descriptions and volume labels are data, never terminal controls.
         let label: String = label
             .chars()
             .map(|c| if c.is_control() { '?' } else { c })
             .collect();
+        let label = self.paint(&label, GREEN);
         write!(self.output, "{label}")?;
+        if let Some(choices) = choices {
+            let choices = self.paint(choices, WHITE);
+            write!(self.output, " {choices} ")?;
+        }
         self.output.flush()?;
         let mut line = String::new();
         ensure!(
@@ -211,27 +268,25 @@ impl<R: BufRead, W: Write> Prompt<R, W> {
         let value = line.trim();
         ensure!(
             !matches!(value.to_ascii_lowercase().as_str(), "q" | "quit"),
-            "Wizard cancelled; collection was not started"
+            Cancelled
         );
         Ok(value.to_owned())
     }
     pub fn yes(&mut self, label: &str, default: bool) -> Result<bool> {
+        let choices = if default { "(Y/n):" } else { "(y/N):" };
         loop {
-            let value = self.line(&format!(
-                "{label} ({}): ",
-                if default { "Y/n" } else { "y/N" }
-            ))?;
+            let value = self.line(&format!("{label}?"), Some(choices))?;
             match value.to_ascii_lowercase().as_str() {
                 "" => return Ok(default),
                 "y" | "yes" => return Ok(true),
                 "n" | "no" => return Ok(false),
-                _ => writeln!(self.output, "Enter y, n, or q to cancel.")?,
+                _ => self.error("Enter y, n, or q to cancel.")?,
             }
         }
     }
     fn number(&mut self, label: &str, default: usize, max: usize) -> Result<usize> {
         loop {
-            let value = self.line(&format!("{label} [{default}]: "))?;
+            let value = self.line(&format!("{label} [{default}]: "), None)?;
             if value.is_empty() {
                 return Ok(default);
             }
@@ -240,8 +295,57 @@ impl<R: BufRead, W: Write> Prompt<R, W> {
             {
                 return Ok(n);
             }
-            writeln!(self.output, "Enter a number from 1 through {max}.")?;
+            self.error(&format!("Enter a number from 1 through {max}."))?;
         }
+    }
+    /// Ask about a feature, or explain in red why it cannot be enabled and move on.
+    fn feature(&mut self, label: &str, unavailable: Option<&str>, default: bool) -> Result<bool> {
+        match unavailable {
+            Some(reason) => {
+                self.error(&format!("{label} cannot be enabled because {reason}."))?;
+                Ok(false)
+            }
+            None => self.yes(label, default),
+        }
+    }
+}
+
+/// Turn a host-check error into the end of "... cannot be enabled because <reason>".
+pub fn unavailable_reason(error: &anyhow::Error) -> String {
+    let text = format!("{error:#}");
+    if text.contains("native-architecture build") {
+        return match text
+            .split("use Kumade's ")
+            .nth(1)
+            .and_then(|rest| rest.split_whitespace().next())
+        {
+            Some(build) => format!(
+                "this Kumade build does not match the Windows architecture; use the {build} build"
+            ),
+            None => "this Kumade build does not match the Windows architecture".into(),
+        };
+    }
+    if text.contains("elevated Administrator") {
+        return "Kumade is not running as Administrator".into();
+    }
+    if text.contains("Cannot find") && text.contains("DumpIt") {
+        return "DumpIt.exe was not found".into();
+    }
+    if text.contains("Unrecognized DumpIt SHA-256") {
+        return "DumpIt.exe is not a recognized DumpIt release".into();
+    }
+    if text.contains("DumpIt executable does not match") {
+        return "DumpIt.exe does not match the Windows architecture".into();
+    }
+    let line = text
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .trim_end_matches('.');
+    let mut chars = line.chars();
+    match chars.next() {
+        Some(first) => first.to_lowercase().chain(chars).collect(),
+        None => "it is unavailable".into(),
     }
 }
 fn display_category(s: &str) -> &str {
@@ -267,233 +371,181 @@ fn display_category(s: &str) -> &str {
     }
 }
 
+/// Catalog categories in acquisition order, with the earliest disk group of each.
+pub fn ordered_categories(
+    rules: &Rules,
+    include: impl Fn(&str) -> bool,
+) -> Vec<(&str, Vec<String>, usize)> {
+    let mut categories: Vec<(&str, Vec<String>, usize)> = Vec::new();
+    for d in &rules.catalog.artifacts {
+        if !include(&d.id) {
+            continue;
+        }
+        let category = match d.id.as_str() {
+            "windows.paging" => "Paging",
+            "windows.hibernation" => "Hibernation",
+            _ => &d.category,
+        };
+        let priority = crate::ordering::artifact_priority(&d.id);
+        match categories.iter_mut().find(|(name, _, _)| *name == category) {
+            Some((_, ids, earliest)) => {
+                ids.push(d.id.clone());
+                *earliest = (*earliest).min(priority);
+            }
+            None => categories.push((category, vec![d.id.clone()], priority)),
+        }
+    }
+    // Stable: categories in the same group keep their catalog order.
+    categories.sort_by_key(|(_, _, priority)| *priority);
+    for (name, _, _) in &mut categories {
+        *name = display_category(name);
+    }
+    categories
+}
+
+/// Discovery failures can leave a selected family with no known matches.
+pub fn incomplete_artifacts(plan: &Plan) -> HashSet<&str> {
+    let sources: HashSet<_> = plan
+        .issues
+        .iter()
+        .filter(|issue| matches!(issue.status.as_str(), "Failed" | "Unsupported"))
+        .map(|issue| &issue.source_id)
+        .collect();
+    plan.coverage
+        .iter()
+        .filter(|row| {
+            row.status != "Excluded"
+                && (row.status == "Unknown" || sources.contains(&row.source_id))
+        })
+        .map(|row| row.artifact_id.as_str())
+        .collect()
+}
+
+/// The last disk group acquired before the process-memory YARA scan.
+const HOT_DISK_GROUPS: usize = 5;
+
 pub fn run<R: BufRead, W: Write>(
     prompt: &mut Prompt<R, W>,
-    plan: &Plan,
+    preflight: impl FnOnce(&Choices) -> Result<Plan>,
     rules: &Rules,
-    sizes: &Sizes,
     mut choices: Choices,
     windows: bool,
     live: bool,
 ) -> Result<Choices> {
-    writeln!(
-        prompt.output,
-        "\nCollection wizard (Enter accepts the default; q cancels)"
-    )?;
-    writeln!(
-        prompt.output,
-        "Sizes are estimated logical input bytes, not allocated/compressed output. Groups can overlap; the final total counts each file once."
-    )?;
-    writeln!(
-        prompt.output,
-        "{}",
-        if choices.output == Output::S3 {
-            "Raw locked-file fallback and SHA-256: enabled. Verify the S3 collection with verify-s3."
-        } else if choices.output == Output::Sftp {
-            "Raw locked-file fallback and SHA-256: enabled. SFTP delivery requires separate trusted server readback verification."
-        } else {
-            "Raw locked-file fallback, SHA-256 and copied-file verification: enabled (required)."
-        }
-    )?;
-    writeln!(
-        prompt.output,
-        "Physical RAM is opt-in. Active paging files and swapfile.sys are copied alongside DumpIt by default (--no-memory-pagefile and --no-memory-swapfile skip them independently). Hibernation and existing crash dumps are disk artifacts."
-    )?;
-    if windows
-        && live
-        && !choices.output_explicit
-        && prompt.yes(
-            "Full partition imaging instead of artifact collection",
-            false,
-        )?
-    {
-        // Historical copies contribute artifact sizes, but are not live partition
-        // choices. Keep the original plan index separate from the menu number.
-        let image_sources: Vec<_> = plan
-            .sources
-            .iter()
-            .enumerate()
-            .filter(|(_, source)| source.snapshot.is_none())
-            .collect();
-        for (i, (_, source)) in image_sources.iter().enumerate() {
-            let label = fs2::total_space(&source.root)
-                .map(|b| crate::collect::human_bytes(b).replace(' ', ""))
-                .unwrap_or_else(|_| "unknown size".into());
-            writeln!(
-                prompt.output,
-                "  {}. {} ({} estimated)",
-                i + 1,
-                source.id,
-                label
-            )?;
-        }
-        ensure!(
-            !image_sources.is_empty(),
-            "No source volumes available for imaging"
-        );
-        let menu_index = prompt.number("Source volume", 1, image_sources.len())? - 1;
-        let index = image_sources[menu_index].0;
-        choices.vss = if choices.vss_available {
-            prompt.yes(
-                "VSS for partition imaging (snapshot growth unknown)",
-                choices.vss,
-            )?
-        } else {
-            false
+    let title = prompt.paint("\nCollection wizard:", GREEN);
+    writeln!(prompt.output, "{title}")?;
+    let live_windows = windows && live;
+    if live_windows {
+        let label = match choices.memory_bytes {
+            Some(bytes) => format!("RAM capture ({})", crate::collect::human_bytes(bytes)),
+            None => "RAM capture".into(),
         };
-        choices.image_hash = prompt.yes(
-            "Hash the partition with SHA-256 and read back the saved image to verify it",
-            false,
-        )?;
-        choices.image_source = Some(index);
-        let size = fs2::total_space(&plan.sources[index].root)
-            .map(crate::collect::human_bytes)
-            .unwrap_or_else(|_| "unknown size".into());
-        writeln!(
-            prompt.output,
-            "Estimated partition transfer: {size}; normal artifact collection will not run."
-        )?;
-        ensure!(prompt.yes("Start full partition imaging to the selected destination (requires a different external disk)",true)?,"Wizard cancelled; collection was not started");
-        return Ok(choices);
-    }
-    let selected: HashSet<_> = choices.artifacts.iter().cloned().collect();
-    let mut categories = BTreeMap::<String, Vec<String>>::new();
-    for d in &rules.catalog.artifacts {
-        if choices.excluded_artifacts.contains(&d.id)
-            || (choices.restrict_artifacts && !selected.contains(&d.id))
-        {
-            continue;
+        let unavailable = choices.memory_unavailable.clone();
+        choices.memory = prompt.feature(&label, unavailable.as_deref(), choices.memory)?;
+        choices.live_info = prompt.yes("Live system inventory", choices.live_info)?;
+        if let Some(reason) = &choices.vss_unavailable {
+            prompt.error(&format!(
+                "VSS snapshot options are unavailable because {reason}."
+            ))?;
+            choices.vss = false;
+            choices.vss_snapshots = None;
+        } else {
+            use crate::vss_history::Selection;
+            choices.vss = prompt.yes("Copy from new VSS snapshot", choices.vss)?;
+            let selection = choices.vss_snapshots.take();
+            if let Some(scope) = &selection {
+                prompt.say(
+                    &format!("Historical scope from --vss-snapshots: {scope}"),
+                    WHITE,
+                )?;
+            }
+            if prompt.yes("Historical VSS snapshots", selection.is_some())? {
+                choices.vss_snapshots = Some(selection.unwrap_or(Selection::All));
+            }
         }
-        categories
-            .entry(match d.id.as_str() {
-                "windows.paging" => "Paging".into(),
-                "windows.hibernation" => "Hibernation".into(),
-                _ => d.category.clone(),
-            })
-            .or_default()
-            .push(d.id.clone());
+    } else {
+        // Offline sources have no live inventory, snapshots or processes. An explicit
+        // --memory request stays as given; acquisition records it as unavailable.
+        choices.live_info = false;
+        choices.vss = false;
+        choices.vss_snapshots = None;
+        choices.yara = false;
     }
+
+    let plan = preflight(&choices)?;
+    let sizes = Sizes::discover(&plan);
+    let selected: HashSet<_> = choices.artifacts.iter().cloned().collect();
+    let categories = ordered_categories(rules, |id| {
+        !choices
+            .excluded_artifacts
+            .iter()
+            .any(|excluded| excluded == id)
+            && (!choices.restrict_artifacts || selected.contains(id))
+    });
+    let incomplete = incomplete_artifacts(&plan);
     choices.artifacts.clear();
-    for (category, ids) in categories {
+    let mut yara_asked = !live_windows;
+    for (category, ids, priority) in categories {
+        if !yara_asked && priority > HOT_DISK_GROUPS {
+            ask_yara(prompt, &mut choices)?;
+            yara_asked = true;
+        }
         let set = ids.iter().cloned().collect();
-        let estimate = sizes.selected(plan, &set)?;
-        let label = format!(
-            "{} ({}; {} files/streams)",
-            display_category(&category),
-            estimate.label(),
-            estimate.files
-        );
+        let estimate = sizes.selected(&plan, &set)?;
+        let mut label = estimate.category_label(category);
+        if estimate.files == 0 {
+            if !ids.iter().any(|id| incomplete.contains(id.as_str())) {
+                prompt.say(&format!("{label} skipped"), ORANGE)?;
+                continue;
+            }
+            label.push_str(" [discovery incomplete]");
+        }
         if prompt.yes(&label, ids.iter().any(|id| selected.contains(id)))? {
             choices.artifacts.extend(ids);
         }
     }
-    let total = sizes.selected(plan, &choices.artifacts.iter().cloned().collect())?;
-    if windows && live {
-        choices.memory = prompt.yes(
-            &format!(
-                "Physical RAM ({} plus selected paging and swap files; requires DumpIt, captured first)",
-                choices
-                    .memory_bytes
-                    .map(crate::collect::human_bytes)
-                    .unwrap_or_else(|| "size unknown".into())
-            ),
-            choices.memory,
-        )?;
-        choices.live_info = prompt.yes(
-            "Live system inventory (output size unknown; two query workers)",
-            choices.live_info,
-        )?;
-        choices.vss = if choices.vss_available {
-            prompt.yes(
-                &format!(
-                    "VSS ({} selected evidence; snapshot growth unknown)",
-                    total.label()
-                ),
-                choices.vss,
-            )?
-        } else {
-            writeln!(
-                prompt.output,
-                "VSS: unavailable with this binary/host architecture"
-            )?;
-            false
-        };
-        choices.yara = if choices.yara_available {
-            prompt.yes(
-                "Process-memory YARA scan (output size unknown; two scan workers)",
-                choices.yara,
-            )?
-        } else {
-            writeln!(
-                prompt.output,
-                "Process-memory YARA: unavailable with this binary/host architecture"
-            )?;
-            false
-        };
-        if choices.yara && !choices.local_yara {
-            writeln!(
-                prompt.output,
-                "YARA Forge: 1. Core  2. Extended  3. Full (matching bundled pack uses no network)"
-            )?;
-            let default = match choices.yara_ruleset {
-                crate::yara_scan::RuleSet::Core => 1,
-                crate::yara_scan::RuleSet::Extended => 2,
-                crate::yara_scan::RuleSet::Full => 3,
-            };
-            choices.yara_ruleset = match prompt.number("Rule package", default, 3)? {
-                1 => crate::yara_scan::RuleSet::Core,
-                2 => crate::yara_scan::RuleSet::Extended,
-                _ => crate::yara_scan::RuleSet::Full,
-            };
-        }
-    } else {
-        choices.live_info = false;
-        choices.vss = false;
-        choices.yara = false;
-        writeln!(
-            prompt.output,
-            "Live inventory, VSS and process-memory YARA: unavailable for offline sources."
-        )?;
+    if !yara_asked {
+        ask_yara(prompt, &mut choices)?;
     }
-    choices.entropy = prompt.yes(
-        "High-entropy PE scan (additional transfer size unknown until analysis)",
-        choices.entropy,
-    )?;
+    choices.entropy = prompt.yes("High-entropy PE scan", choices.entropy)?;
     if windows && !choices.output_explicit {
-        choices.output = if prompt.yes(
-            &format!(
-                "VHDX output ({} input; native NTFS metadata)",
-                total.label()
-            ),
-            false,
-        )? {
+        choices.output = if prompt.yes("VHDX output", false)? {
             Output::Vhdx
-        } else if prompt.yes(
-            &format!(
-                "E01 output ({} input; compressed size unknown)",
-                total.label()
-            ),
-            false,
-        )? {
+        } else if prompt.yes("E01 output", false)? {
             Output::E01
-        } else if prompt.yes("ZIP archive output (Deflate with SHA-256 readback)", false)? {
+        } else if prompt.yes("ZIP output", false)? {
             Output::Zip
         } else {
             Output::Directory
         };
     }
     choices.threads = prompt.number("Acquisition workers", choices.threads, 128)?;
-    writeln!(
-        prompt.output,
-        "Estimated transfer: {} / {} files/streams, plus inventory, reports, additional ADS and any entropy candidates.",
-        total.label(),
-        total.files
-    )?;
-    writeln!(
-        prompt.output,
-        "Output: {:?}. VSS is crash-consistent, not application-consistent.",
-        choices.output
-    )?;
+    let disk = sizes.selected(&plan, &choices.artifacts.iter().cloned().collect())?;
+    if live_windows && choices.memory {
+        let mut total = disk;
+        total.add_file(choices.memory_bytes)?;
+        let ram = choices
+            .memory_bytes
+            .map_or_else(|| "size unknown".to_owned(), crate::collect::human_bytes);
+        prompt.say(
+            &format!(
+                "Estimated transfer: {} (disk: {} across {} files/streams, RAM: {ram})",
+                total.label(),
+                disk.label(),
+                disk.files
+            ),
+            WHITE,
+        )?;
+    } else {
+        prompt.say(
+            &format!(
+                "Estimated transfer: {} ({} files/streams)",
+                disk.label(),
+                disk.files
+            ),
+            WHITE,
+        )?;
+    }
     ensure!(
         !choices.artifacts.is_empty()
             || choices.entropy
@@ -502,9 +554,29 @@ pub fn run<R: BufRead, W: Write>(
             || choices.memory,
         "Nothing selected for collection"
     );
-    ensure!(
-        prompt.yes("Start collection", true)?,
-        "Wizard cancelled; collection was not started"
-    );
+    ensure!(prompt.yes("Start collection", true)?, Cancelled);
     Ok(choices)
+}
+
+fn ask_yara<R: BufRead, W: Write>(prompt: &mut Prompt<R, W>, choices: &mut Choices) -> Result<()> {
+    let unavailable = choices.yara_unavailable.clone();
+    choices.yara = prompt.feature(
+        "Process-memory YARA scan",
+        unavailable.as_deref(),
+        choices.yara,
+    )?;
+    if choices.yara && !choices.local_yara {
+        let default = match choices.yara_ruleset {
+            crate::yara_scan::RuleSet::Core => 1,
+            crate::yara_scan::RuleSet::Extended => 2,
+            crate::yara_scan::RuleSet::Full => 3,
+        };
+        choices.yara_ruleset =
+            match prompt.number("YARA Forge rules (1 Core, 2 Extended, 3 Full)", default, 3)? {
+                1 => crate::yara_scan::RuleSet::Core,
+                2 => crate::yara_scan::RuleSet::Extended,
+                _ => crate::yara_scan::RuleSet::Full,
+            };
+    }
+    Ok(())
 }

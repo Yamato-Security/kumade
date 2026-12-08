@@ -375,7 +375,7 @@ pub(super) fn run(options: &Options) -> Result<()> {
         crate::ui::field("Start time", &report.started_utc);
         crate::ui::field("Source", &report.source.volume_name);
         crate::ui::field("Partition size", crate::collect::human_bytes(length));
-        crate::ui::heading("Copying partition. Please wait.");
+        crate::ui::status("Copying partition. Please wait.");
     }
     let result = write_image(
         reader,

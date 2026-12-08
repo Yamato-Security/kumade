@@ -25,15 +25,28 @@ use unicode_width::UnicodeWidthStr;
 
 pub const LOGO: &str = include_str!("../art/logo.txt");
 pub const GREEN: Color = Color::TrueColor(0, 255, 0);
+pub const ORANGE: Color = Color::TrueColor(255, 165, 0);
 pub const RED: Color = Color::TrueColor(255, 0, 0);
-const WHITE: Color = Color::TrueColor(255, 255, 255);
+pub const WHITE: Color = Color::TrueColor(255, 255, 255);
+static BACKGROUND: AtomicBool = AtomicBool::new(false);
+
+/// Set the console mode for this invocation before any acquisition begins.
+pub fn set_background(enabled: bool) {
+    BACKGROUND.store(enabled, Ordering::Relaxed);
+}
+
+pub fn background_enabled() -> bool {
+    BACKGROUND.load(Ordering::Relaxed)
+}
+
 static PRINTED_HUMAN_OUTPUT: AtomicBool = AtomicBool::new(false);
 
-fn colors_enabled() -> bool {
+/// Whether standard output gets terminal colors (off with `NO_COLOR` or when redirected).
+pub fn colors_enabled() -> bool {
     std::env::var_os("NO_COLOR").is_none() && console::colors_enabled()
 }
 
-fn paint(text: &str, color: Color, enabled: bool) -> String {
+pub fn paint(text: &str, color: Color, enabled: bool) -> String {
     Style::new()
         .for_stdout()
         .fg(color)
@@ -57,25 +70,59 @@ fn field_line(label: &str, value: &str, color: Color, enabled: bool) -> String {
 }
 
 fn print_line(line: String) {
+    if background_enabled() {
+        return;
+    }
     println!("{line}");
     PRINTED_HUMAN_OUTPUT.store(true, Ordering::Relaxed);
 }
 
 /// Separate the final human-readable line from the next shell prompt.
 pub fn finish() {
-    if PRINTED_HUMAN_OUTPUT.load(Ordering::Relaxed) && io::stdout().is_terminal() {
+    if !background_enabled()
+        && PRINTED_HUMAN_OUTPUT.load(Ordering::Relaxed)
+        && io::stdout().is_terminal()
+    {
         println!();
     }
 }
 
+fn stderr_colors_enabled() -> bool {
+    std::env::var_os("NO_COLOR").is_none() && console::colors_enabled_stderr()
+}
+
+pub fn green_diagnostic_label(text: &str) -> String {
+    paint(text, GREEN, stderr_colors_enabled())
+}
+
+pub fn diagnostic_field(label: &str, value: &str) {
+    eprintln!(
+        "{}",
+        field_line(label, value, WHITE, stderr_colors_enabled())
+    );
+}
+
 pub fn runtime_error(message: impl Display) {
-    let enabled = std::env::var_os("NO_COLOR").is_none() && console::colors_enabled_stderr();
+    red_message(format_args!("Error: {message}"));
+}
+
+pub fn red_message(message: impl Display) {
+    let enabled = stderr_colors_enabled();
     let line = Style::new()
         .for_stderr()
         .fg(RED)
         .force_styling(enabled)
-        .apply_to(format!("Error: {}", safe_text(&message.to_string())));
+        .apply_to(safe_text(&message.to_string()));
     let _ = writeln!(io::stderr().lock(), "\n{line}\n");
+}
+
+/// Keep verification receipts available even when scripts reserve stdout.
+pub fn receipt_field(label: &str, value: impl Display) {
+    if background_enabled() {
+        diagnostic_field(label, &value.to_string());
+    } else {
+        field(label, value);
+    }
 }
 
 pub fn field(label: &str, value: impl Display) {
@@ -104,6 +151,9 @@ pub fn colored_status(text: &str, color: Color) {
 }
 
 pub fn banner() {
+    if background_enabled() {
+        return;
+    }
     println!("\n{}", paint(LOGO.trim_end(), GREEN, colors_enabled()));
     println!();
     field("Version", env!("CARGO_PKG_VERSION"));
@@ -114,6 +164,7 @@ pub fn count(value: u64) -> HumanCount {
     HumanCount(value)
 }
 
+// The leading blank row belongs to the bar so it is redrawn after a stage message.
 fn progress_template(enabled: bool, length: u64, columns: usize) -> String {
     let total = HumanCount(length);
     let overhead = format!("[00:00:00] {total} / {total} ⠋ [] 100%").width();
@@ -130,13 +181,13 @@ fn progress_template(enabled: bool, length: u64, columns: usize) -> String {
         ("", "{wide_bar}")
     } else {
         return format!(
-            "{}\n\n{}",
+            "\n{}\n\n{}",
             paint("{spinner}", GREEN, enabled),
             paint("{wide_msg}", WHITE, enabled)
         );
     };
     format!(
-        "{}{} {}{}{}",
+        "\n{}{} {}{}{}",
         paint(prefix, WHITE, enabled),
         paint("{spinner}", GREEN, enabled),
         paint("[", WHITE, enabled),
@@ -146,7 +197,7 @@ fn progress_template(enabled: bool, length: u64, columns: usize) -> String {
 }
 
 pub fn progress_bar(length: u64, quiet: bool) -> ProgressBar {
-    if quiet {
+    if quiet || background_enabled() {
         return ProgressBar::hidden();
     }
     let columns = Term::stdout().size().1 as usize;
@@ -163,13 +214,13 @@ pub fn progress_bar(length: u64, quiet: bool) -> ProgressBar {
 
 /// Drive discovery has no known total until enumeration finishes.
 pub fn scan_spinner(quiet: bool) -> ProgressBar {
-    if quiet {
+    if quiet || background_enabled() {
         return ProgressBar::hidden();
     }
     let bar = ProgressBar::with_draw_target(None, ProgressDrawTarget::stdout_with_hz(10));
     bar.set_style(
         ProgressStyle::with_template(&format!(
-            "{} {} {}\n\n{}",
+            "\n{} {} {}\n\n{}",
             paint("[{elapsed_precise}]", WHITE, colors_enabled()),
             paint("{spinner}", GREEN, colors_enabled()),
             paint("{human_pos} files inspected", WHITE, colors_enabled()),
@@ -230,17 +281,19 @@ mod tests {
         let normal = progress_template(false, 37_279, 80);
         assert_eq!(
             normal,
-            "[{elapsed_precise}] {human_pos} / {human_len} {spinner} [{bar:40}] {percent}%\n\n{wide_msg}"
+            "\n[{elapsed_precise}] {human_pos} / {human_len} {spinner} [{bar:40}] {percent}%\n\n{wide_msg}"
         );
         let colored = progress_template(true, 37_279, 80);
         assert!(colored.contains("\x1b[38;2;0;255;0m{spinner}\x1b[0m"));
         assert!(colored.contains("\x1b[38;2;0;255;0m{bar:40}\x1b[0m"));
         for width in [0, 5, 15, 30, 50, 80, 120] {
             for enabled in [false, true] {
-                assert!(
-                    ProgressStyle::with_template(&progress_template(enabled, 1_000_000, width))
-                        .is_ok()
+                let template = progress_template(enabled, 1_000_000, width);
+                assert_eq!(
+                    template.lines().take_while(|line| line.is_empty()).count(),
+                    1
                 );
+                assert!(ProgressStyle::with_template(&template).is_ok());
             }
         }
         assert!(!progress_template(false, 1_000_000, 30).contains("{human_len}"));

@@ -5,6 +5,8 @@ volumes **and existing historical shadow copies**. It is off by default.
 Listing/reading existing snapshots does not create a new copy, delete one,
 change its attributes or take ownership of it. Use elevated, native Windows.
 
+In the collection wizard, answer **Yes** to `Historical VSS snapshots?` to include existing snapshots. The separate question about a stable copy controls creation of a new snapshot.
+
 ## List before collecting
 
 ```powershell

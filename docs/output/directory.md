@@ -62,3 +62,8 @@ additional source timestamp/security observations remain in the manifests and
 inventories. Do not assume the analyst-visible creation time or ACL is the
 original source value. [NTFS containers](../vhdx-output.md) have a different
 preservation model and documented limits.
+
+
+### Windows app execution aliases
+
+On Windows, a file such as `WindowsApps/ActionsMcpHost.exe` can be an app execution alias with an empty unnamed data stream. Kumade saves its complete Windows reparse record (tag `0x8000001B`, header and payload) as an inert binary file under `ReparsePoints/`. In `Manifest.csv`, filter `Method` on `AppExecLink` or `VssAppExecLink`. `SourcePath` identifies the original alias, `RelativeOutputPath` locates the saved record, and `SHA-256` covers those saved bytes. The record can identify the package and target application. It does not establish execution or include the target program's contents.

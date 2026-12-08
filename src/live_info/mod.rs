@@ -563,7 +563,7 @@ fn collect_with_prior(root: &Path, options: &Options, prior: Option<Outcome>) ->
         .num_threads(options.threads)
         .build()?;
     if !options.quiet {
-        crate::ui::status("Collecting live response inventory…")
+        crate::ui::status("Collecting live response inventory…");
     }
     let bar = (!options.quiet).then(|| crate::ui::progress_bar(specs.len() as u64, false)); // shared terminal styling
     let mut collected = Vec::new();
@@ -631,7 +631,8 @@ fn collect_with_prior(root: &Path, options: &Options, prior: Option<Outcome>) ->
         collected.extend(entries?);
     }
     if let Some(bar) = bar {
-        bar.finish_and_clear()
+        bar.finish_and_clear();
+        println!();
     }
     previous.extend(collected);
     let entries = previous;

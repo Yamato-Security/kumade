@@ -429,6 +429,7 @@ pub fn collect(
                         collect::human_bytes(bytes)
                     ),
                 );
+                crate::reduction::print(plan.source_volume_used_bytes, bytes);
             }
             Ok(summary)
         })();

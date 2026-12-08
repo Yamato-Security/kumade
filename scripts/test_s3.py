@@ -197,7 +197,8 @@ def main(binary):
             return result
 
         def fields(result):
-            return dict(line.split(": ", 1) for line in result.stdout.splitlines() if ": " in line)
+            receipt = result.stderr if "--background" in result.args else result.stdout
+            return dict(line.split(": ", 1) for line in receipt.splitlines() if ": " in line)
 
         def collect(host, data, expected_code=0):
             source = root / host / "C"
@@ -208,8 +209,10 @@ def main(binary):
             stage = root / host / "stage"
             stage.mkdir()
             result = run(["collect", "--s3-direct", "--s3", "s3://evidence-test/case/", "--source", source,
-                          "--computer", host, "--artifact", "windows.prefetch", "--no-wizard",
+                          "--computer", host, "--artifact", "windows.prefetch", "--background" if host == "HOST02" else "--no-wizard",
                           "--s3-staging-dir", stage, "--s3-part-mib", "5", "--reserve-mib", "0"], expected_code, host=host)
+            if host == "HOST02":
+                assert not result.stdout, "Background collection wrote to stdout"
             if expected_code == 0:
                 assert not list(stage.iterdir())
             return result

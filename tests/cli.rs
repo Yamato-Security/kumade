@@ -387,13 +387,30 @@ fn cli_can_plan_collect_and_verify_offline() {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert!(stdout.lines().any(|line| line == "Completeness: Complete"));
+    let seconds = stdout
+        .lines()
+        .find_map(|line| line.strip_prefix("Elapsed: "))
+        .unwrap();
+    assert!(
+        seconds.strip_suffix('s').unwrap().parse::<u64>().is_ok(),
+        "{seconds}"
+    );
     let root = fs::read_dir(output)
         .unwrap()
         .next()
         .unwrap()
         .unwrap()
         .path();
-    assert!(run(&["verify", arg(&root)]).status.success());
+    let verified = run(&["verify", arg(&root)]);
+    assert!(verified.status.success());
+    assert!(
+        String::from_utf8(verified.stdout)
+            .unwrap()
+            .lines()
+            .any(|line| line == "Acquisition completeness: Complete")
+    );
 }
 
 #[test]
@@ -572,6 +589,47 @@ fn memory_request_has_nonzero_partial_exit() {
         "--no-wizard",
     ]);
     assert_eq!(out.status.code(), Some(3));
+}
+
+#[test]
+fn planning_header_precedes_discovery_in_color_and_plain_text() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("source");
+    fs::create_dir(&source).unwrap();
+    for color in [true, false] {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_kumade"));
+        cmd.env("CLICOLOR_FORCE", "1");
+        if color {
+            cmd.env_remove("NO_COLOR");
+        } else {
+            cmd.env("NO_COLOR", "1");
+        }
+        let output = cmd
+            .args([
+                "collect-test",
+                "-d",
+                arg(&source),
+                "-o",
+                arg(&temp.path().join("plan")),
+                "--computer",
+                "HOST01",
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert!(stdout.contains("Discovering artifacts…"));
+        assert_eq!(
+            stdout.contains("\x1b[38;2;255;255;255mDiscovering artifacts…\x1b[0m"),
+            color
+        );
+        let plain = console::strip_ansi_codes(&stdout);
+        assert!(plain.contains("Timezone: UTC\nHostname: HOST01\nHard drive size: Unavailable (original source volume usage is unknown)\n\nDiscovering artifacts…"));
+    }
 }
 
 #[test]
@@ -1089,4 +1147,82 @@ fn linux_imaging_needs_a_block_partition_and_refuses_vss_before_writing() {
     }
     let support = run(&["check-support"]);
     assert!(String::from_utf8_lossy(&support.stdout).contains("Partition imaging: forensic-copy"));
+}
+
+#[test]
+fn background_collects_without_stdout_or_wizard_and_keeps_exit_status() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("source");
+    fs::create_dir_all(source.join("Windows/Prefetch")).unwrap();
+    fs::write(source.join("Windows/Prefetch/EXAMPLE.pf"), b"fixture").unwrap();
+
+    for (name, command, flag, extra, code) in [
+        ("plan", Some("collect-test"), "-b", None, 0),
+        ("complete", Some("collect"), "--background", None, 0),
+        ("shorthand", None, "-b", None, 0),
+        ("partial", Some("collect"), "-b", Some("--memory"), 3),
+    ] {
+        let dest = temp.path().join(name);
+        let mut args: Vec<_> = command.into_iter().collect();
+        args.extend([
+            flag,
+            "-d",
+            arg(&source),
+            "-o",
+            arg(&dest),
+            "--reserve-mib",
+            "0",
+        ]);
+        args.extend(extra);
+        let out = run(&args);
+        assert_eq!(
+            out.status.code(),
+            Some(code),
+            "{name}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(out.stdout.is_empty(), "{name}: {:?}", out.stdout);
+        if name == "plan" {
+            assert!(dest.join("Plan.json").is_file());
+        } else {
+            let case = fs::read_dir(dest).unwrap().next().unwrap().unwrap().path();
+            assert!(case.join("Manifest.jsonl").is_file());
+        }
+    }
+
+    let invalid = run(&[
+        "collect-test",
+        "--background",
+        "-d",
+        arg(&source),
+        "-o",
+        arg(&source),
+    ]);
+    assert!(!invalid.status.success());
+    assert!(invalid.stdout.is_empty());
+    assert!(!invalid.stderr.is_empty());
+}
+
+#[test]
+fn background_sftp_never_prompts_for_a_password() {
+    let args = [
+        "--background",
+        "--sftp",
+        "localhost",
+        "--sftp-user",
+        "test",
+        "--sftp-host-key",
+        "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    ];
+    for command in ["collect", "forensic-copy"] {
+        let mut argv = vec![command];
+        argv.extend(args);
+        if command == "forensic-copy" {
+            argv.extend(["--source", "invalid-test-partition"]);
+        }
+        let out = run(&argv);
+        assert!(!out.status.success());
+        assert!(out.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("--sftp-password-stdin"));
+    }
 }

@@ -22,8 +22,7 @@ scheme or protected content type. See [locked files](../collection/locked-files.
 
 ## The run exits with code 3
 
-This is a partial result, not necessarily corrupt output. Inspect source-change
-notes, failed families, live-provider failures, YARA coverage and metadata errors.
+This is a partial result, not necessarily corrupt output. Inspect `Errors.csv`, failed families, live-provider failures, YARA coverage and metadata errors. On live volumes, size and timestamp changes on a successful read appear in the manifest as `ChangedDuringRead` and do not by themselves cause exit code 3.
 Run the applicable verifier. [Integrity and completeness](../output/verification.md)
 are separate conclusions.
 

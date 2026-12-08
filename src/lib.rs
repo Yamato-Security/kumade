@@ -13,6 +13,8 @@
 // and limitations under the RPL.
 
 //! Acquisition planning, bounded copying and evidence verification.
+#[cfg(any(windows, test))]
+mod app_exec_link;
 pub mod catalog;
 pub mod collect;
 pub mod discovery;
@@ -26,6 +28,8 @@ pub mod paths;
 mod plan_csv;
 pub mod platform;
 pub mod raw;
+pub mod reduction;
+mod source_retry;
 pub mod support;
 pub mod ui;
 pub mod verify;

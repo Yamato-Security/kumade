@@ -43,6 +43,10 @@ pub struct Source {
 }
 
 impl Source {
+    pub(crate) fn is_live_read(&self) -> bool {
+        self.live && self.snapshot.is_none()
+    }
+
     /// The live origin stays separate from the frozen read root.
     pub fn live_root(&self) -> &std::path::Path {
         self.snapshot
@@ -77,6 +81,9 @@ pub struct PlannedFile {
     pub stream: Option<String>,
     pub artifacts: Vec<String>,
     pub before: Option<Fingerprint>,
+    /// The unnamed object is a Windows app execution alias, saved as inert reparse data.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub app_exec_link: bool,
     /// Hash of content analyzed by an opt-in discovery filter; acquisition must agree.
     #[serde(
         default,
@@ -84,6 +91,17 @@ pub struct PlannedFile {
         rename = "ExpectedSHA256"
     )]
     pub expected_sha256: Option<String>,
+}
+
+impl PlannedFile {
+    pub(crate) fn alias_output(&self) -> Option<PathBuf> {
+        (self.app_exec_link && self.stream.is_none()).then(|| {
+            PathBuf::from("ReparsePoints").join(format!(
+                "{}.appexeclink.bin",
+                crate::paths::encode_component(&self.id)
+            ))
+        })
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -136,6 +154,8 @@ pub struct Plan {
     pub schema_version: u32,
     pub created_utc: String,
     pub catalog_sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_volume_used_bytes: Option<u64>,
     pub sources: Vec<Source>,
     pub files: Vec<PlannedFile>,
     pub coverage: Vec<Coverage>,
@@ -175,6 +195,8 @@ pub struct Record {
     pub modified_utc: Option<String>,
     pub accessed_utc: Option<String>,
     pub source_file_id: Option<String>,
+    #[serde(default)]
+    pub source_read_retries: u8,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -193,11 +215,25 @@ pub struct Summary {
     pub bytes_acquired: u64,
     pub catalog_sha256: String,
     #[serde(default)]
+    pub retried_files: u64,
+    #[serde(default)]
+    pub collected_after_retry: u64,
+    #[serde(default)]
+    pub file_error_groups: Vec<FileErrorGroup>,
+    #[serde(default)]
     pub metadata_errors: u64,
     #[serde(default)]
     pub live_info_failed_providers: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub process_scan_status: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct FileErrorGroup {
+    pub reason: String,
+    pub count: u64,
+    pub example: String,
 }
 
 pub fn sha256(data: &[u8]) -> String {

@@ -13,7 +13,7 @@
 // and limitations under the RPL.
 
 //! Direct SFTP payload streaming. Completed objects are never reopened or replaced.
-use crate::{collect, discovery, model::*, paths, raw::RawVolume};
+use crate::{collect, model::*, paths, raw::RawVolume};
 use anyhow::{Context, Result, bail, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD_NO_PAD};
 use flate2::{Compression, write::GzEncoder};
@@ -72,6 +72,10 @@ pub struct Args {
 impl Args {
     pub fn validate(&self) -> Result<()> {
         if let Some(host) = &self.sftp {
+            ensure!(
+                !crate::ui::background_enabled() || self.sftp_password_stdin,
+                "--background with --sftp requires --sftp-password-stdin"
+            );
             ensure!(
                 !host.is_empty()
                     && !host.chars().any(char::is_control)
@@ -143,7 +147,9 @@ impl Args {
                 std::io::stdin().is_terminal(),
                 "Use --sftp-password-stdin for noninteractive authentication"
             );
-            Zeroizing::new(rpassword::prompt_password("Temporary SFTP password: ")?)
+            Zeroizing::new(rpassword::prompt_password(
+                crate::ui::green_diagnostic_label("Temporary SFTP password: "),
+            )?)
         };
         ensure!(
             !password.is_empty() && !password.contains('\0'),
@@ -1032,6 +1038,15 @@ impl Target {
         Ok(())
     }
     pub fn publish(&self, root: &Path, summary: &Summary) -> Result<(String, String)> {
+        self.publish_with_size(root, summary)
+            .map(|(name, digest, _)| (name, digest))
+    }
+
+    pub fn publish_with_size(
+        &self,
+        root: &Path,
+        summary: &Summary,
+    ) -> Result<(String, String, u64)> {
         ensure!(
             !self.publishing.swap(true, Ordering::SeqCst),
             "Delivery publication already attempted; in-place retries are refused"
@@ -1094,6 +1109,7 @@ impl Target {
             "Transferred",
             None,
         )
+        .map(|(name, digest, _)| (name, digest))
     }
 
     fn finish_delivery(
@@ -1102,7 +1118,7 @@ impl Target {
         collection: &str,
         state: &str,
         summary: Option<&Summary>,
-    ) -> Result<(String, String)> {
+    ) -> Result<(String, String, u64)> {
         self.event(
             &serde_json::json!({"Event":"End","FinishedUtc":utc_now(),"AcquisitionState":state}),
         )?;
@@ -1132,7 +1148,13 @@ impl Target {
         let object = delivery.finish().with_context(|| format!(
             "Delivery acknowledgement unavailable for {name} (expected SHA-256 {expected}). Compare these values with the trusted receiver receipt"
         ))?;
-        Ok((object.name, object.logical_sha256))
+        let bytes = objects
+            .iter()
+            .try_fold(object.stored_bytes, |total, entry| {
+                total.checked_add(entry.stored_bytes)
+            })
+            .context("Delivery size overflow")?;
+        Ok((object.name, object.logical_sha256, bytes))
     }
 }
 pub fn validate_object_name(name: &str) -> Result<()> {
@@ -1147,6 +1169,9 @@ pub fn validate_object_name(name: &str) -> Result<()> {
     Ok(())
 }
 pub(crate) fn relative_payload(item: &PlannedFile) -> Result<String> {
+    if let Some(path) = item.alias_output() {
+        return paths::relative_text(&path);
+    }
     if item.stream.is_some() {
         // Keep unnamed files and named streams in disjoint namespaces.
         let p =
@@ -1162,35 +1187,21 @@ pub(crate) fn relative_payload(item: &PlannedFile) -> Result<String> {
 }
 pub(crate) fn mark_transferred(
     record: &mut Record,
+    source: &Source,
     item: &PlannedFile,
-    before: crate::model::Fingerprint,
-    after: crate::model::Fingerprint,
+    before: Fingerprint,
+    after: Fingerprint,
     digest: &str,
 ) {
-    record.logical_size = Some(before.size);
-    record.created_utc = before.created_ns.clone();
-    record.modified_utc = before.modified_ns.clone();
-    record.accessed_utc = before.accessed_ns.clone();
-    record.source_file_id = before.identity.clone();
-    record.changed_during_read = !discovery::same_version(&before, &after)
-        || item
-            .before
-            .as_ref()
-            .is_some_and(|p| !discovery::same_version(p, &before));
-    record.status = if record.changed_during_read
-        || item.expected_sha256.as_ref().is_some_and(|h| h != digest)
-    {
-        "Partial"
-    } else {
-        "Transferred"
+    record.status = "Transferred".into();
+    record.reason = "Remote object upload acknowledged; independent readback is pending.".into();
+    collect::note_source_version(record, source, item, &before, &after);
+    if item.expected_sha256.as_ref().is_some_and(|h| h != digest) {
+        record.status = "Partial".into();
+        record
+            .reason
+            .push_str(" Streamed bytes differ from the entropy analysis SHA-256.");
     }
-    .into();
-    record.reason = if record.status == "Partial" {
-        "Source metadata/content changed; streamed version retained; server readback is pending"
-    } else {
-        "Remote object upload acknowledged; independent readback is pending"
-    }
-    .into();
 }
 
 pub(crate) fn acquire(
@@ -1211,7 +1222,7 @@ pub(crate) fn acquire(
             item,
             cache,
             cfg!(windows),
-            &mut record.method,
+            &mut record,
             &mut upload,
             |_, _| Ok(()),
         );
@@ -1243,7 +1254,7 @@ pub(crate) fn acquire(
         match copied {
             Ok((before, after)) => {
                 let digest = object.logical_sha256.as_str();
-                mark_transferred(&mut record, item, before, after, digest);
+                mark_transferred(&mut record, source, item, before, after, digest);
             }
             Err(e) => {
                 record.status = "Failed".into();

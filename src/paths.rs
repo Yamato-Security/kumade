@@ -123,7 +123,7 @@ pub fn encode_component(name: &str) -> String {
 
 /// Files and directories Kumade itself writes at the root of a collection.
 /// Drive directories sit beside them, so no source may take one of these names.
-pub const RUN_ROOT_NAMES: [&str; 25] = [
+pub const RUN_ROOT_NAMES: [&str; 26] = [
     "Plan.json",
     "client_info.json",
     "Run.json",
@@ -142,6 +142,7 @@ pub const RUN_ROOT_NAMES: [&str; 25] = [
     "EntropySummary.json",
     "YaraScan",
     "InitialPlan.json",
+    "ReparsePoints",
     "_KumadeStreams",
     "_KumadePartial",
     "RemoteJournal.jsonl",
