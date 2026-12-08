@@ -387,13 +387,30 @@ fn cli_can_plan_collect_and_verify_offline() {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert!(stdout.lines().any(|line| line == "Completeness: Complete"));
+    let seconds = stdout
+        .lines()
+        .find_map(|line| line.strip_prefix("Elapsed: "))
+        .unwrap();
+    assert!(
+        seconds.strip_suffix('s').unwrap().parse::<u64>().is_ok(),
+        "{seconds}"
+    );
     let root = fs::read_dir(output)
         .unwrap()
         .next()
         .unwrap()
         .unwrap()
         .path();
-    assert!(run(&["verify", arg(&root)]).status.success());
+    let verified = run(&["verify", arg(&root)]);
+    assert!(verified.status.success());
+    assert!(
+        String::from_utf8(verified.stdout)
+            .unwrap()
+            .lines()
+            .any(|line| line == "Acquisition completeness: Complete")
+    );
 }
 
 #[test]

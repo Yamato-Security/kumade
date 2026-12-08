@@ -1736,7 +1736,13 @@ fn collect_inner(
         if let Some(status) = &summary.process_scan_status {
             ui::field("Process scan", format!("{status} (see YaraScan/)"));
         }
-        ui::field("Completeness", &summary.completeness);
+        ui::field(
+            "Completeness",
+            match summary.completeness.as_str() {
+                "CompleteWithinSelectedPrototypeScope" => "Complete",
+                status => status,
+            },
+        );
         ui::field(
             "Elapsed",
             format_args!("{}s", timer.elapsed().as_secs_f64().round()),

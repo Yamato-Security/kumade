@@ -740,7 +740,7 @@ fn run() -> Result<u8> {
             ui::field(
                 "Acquisition completeness",
                 if complete {
-                    "Complete within selected prototype scope"
+                    "Complete"
                 } else {
                     "Partial — consult Summary.json and Errors.csv"
                 },
