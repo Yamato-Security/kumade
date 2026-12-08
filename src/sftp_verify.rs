@@ -960,18 +960,18 @@ mod tests {
         assert_eq!(fs::read(restore.join("sda1.dd")).unwrap(), data);
         let vhdx = temp.path().join("partition.vhdx");
         let image_receipt = temp.path().join("vhdx-receipt.json");
-        let export = || {
-            verify_to_receipt(
-                Source::Local(&incoming),
-                &delivery,
-                &inputs.sha256,
-                1,
-                None,
-                Some(&vhdx),
-                &image_receipt,
-            )
-        };
-        assert_eq!(export().unwrap(), 0);
+        let exit = run(&Options {
+            incoming: incoming.clone(),
+            delivery: delivery.clone(),
+            sha256: inputs.sha256.clone(),
+            max_decoded_gib: 1,
+            restore: None,
+            receipt: image_receipt.clone(),
+            vhdx: Some(vhdx),
+            uploader_revoked: true,
+        })
+        .unwrap();
+        assert_eq!(exit, 0);
         let disk_receipt: Receipt =
             serde_json::from_reader(File::open(&image_receipt).unwrap()).unwrap();
         let image = disk_receipt.vhdx.unwrap();
