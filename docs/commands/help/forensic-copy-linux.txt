@@ -13,7 +13,7 @@ Create a bit-for-bit image of an offline partition
 Usage: kumade forensic-copy [OPTIONS] --source <PARTITION> <--output <DIR>|--sftp <HOST>>
 
 Options:
-      --background  Run without prompts or stdout; errors and remote receipts go to stderr
+  -b, --background  Run without prompts or stdout; errors and remote receipts go to stderr
   -q, --quiet       Suppress progress and routine console messages
   -h, --help        Print help
 

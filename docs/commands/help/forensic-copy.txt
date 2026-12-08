@@ -13,7 +13,7 @@ Create a bit-for-bit image of a logical Windows partition
 Usage: kumade.exe forensic-copy [OPTIONS] --source <VOLUME> <--output <DIR>|--sftp <HOST>>
 
 Options:
-      --background  Run without prompts or stdout; errors and remote receipts go to stderr
+  -b, --background  Run without prompts or stdout; errors and remote receipts go to stderr
   -q, --quiet       Suppress progress and routine console messages
   -h, --help        Print help
 

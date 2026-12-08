@@ -42,13 +42,13 @@ These are plan estimates. The results summary reports acquisition outcomes. Use
 
 ### Running from a script
 
-Use `--background` with `collect`, `collect-test`, `forensic-copy`, `live-info`, or
+Use `-b` (`--background`) with `collect`, `collect-test`, `forensic-copy`, `live-info`, or
 `scan-processes` to skip prompts and leave stdout empty. The command waits for collection
 to finish. Errors and remote verification receipts go to stderr. For SFTP, pipe the
 temporary password with `--sftp-password-stdin`.
 
 ```powershell
-.\kumade.exe collect --background -o E:\Evidence 2> collection-stderr.txt
+.\kumade.exe collect -b -o E:\Evidence 2> collection-stderr.txt
 $LASTEXITCODE
 ```
 

@@ -47,7 +47,7 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
     Usage: kumade.exe forensic-copy [OPTIONS] --source <VOLUME> <--output <DIR>|--sftp <HOST>>
 
     Options:
-          --background  Run without prompts or stdout; errors and remote receipts go to stderr
+      -b, --background  Run without prompts or stdout; errors and remote receipts go to stderr
       -q, --quiet       Suppress progress and routine console messages
       -h, --help        Print help
 

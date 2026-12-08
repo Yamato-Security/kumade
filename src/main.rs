@@ -97,7 +97,7 @@ enum Command {
     #[command(hide = cfg!(target_os = "linux"))]
     ScanProcesses {
         /// Run without prompts or stdout; errors and remote receipts go to stderr
-        #[arg(long)]
+        #[arg(short = 'b', long)]
         background: bool,
         #[command(flatten)]
         options: kumade::yara_scan::Options,
@@ -141,7 +141,7 @@ enum Command {
 )]
 struct CollectionArgs {
     /// Run without prompts or stdout; errors and remote receipts go to stderr
-    #[arg(long)]
+    #[arg(short = 'b', long)]
     background: bool,
     /// Skip the wizard and use collection defaults plus any options you specify
     #[arg(short = 'w', long = "no-wizard", alias = "yes")]
@@ -385,7 +385,7 @@ struct CollectionArgs {
            "sftp_timeout", "sftp_retries", "sftp_no_compression"]).conflicts_with("output")))]
 struct ForensicCopyArgs {
     /// Run without prompts or stdout; errors and remote receipts go to stderr
-    #[arg(long)]
+    #[arg(short = 'b', long)]
     background: bool,
     /// Suppress progress and routine console messages
     #[arg(short, long)]
@@ -440,7 +440,7 @@ struct ForensicCopyArgs {
 #[derive(Args)]
 struct LiveInfoArgs {
     /// Run without prompts or stdout; errors and remote receipts go to stderr
-    #[arg(long)]
+    #[arg(short = 'b', long)]
     background: bool,
     /// Concurrent PowerShell queries
     #[arg(short='T',long,default_value_t=2,value_parser=clap::value_parser!(u64).range(1..=8))]

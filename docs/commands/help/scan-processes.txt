@@ -13,7 +13,7 @@ Scan running Windows processes with YARA Forge or local YARA rules
 Usage: kumade scan-processes [OPTIONS] --output <DIR>
 
 Options:
-      --background  Run without prompts or stdout; errors and remote receipts go to stderr
+  -b, --background  Run without prompts or stdout; errors and remote receipts go to stderr
   -q, --quiet       Suppress progress and routine console messages
   -h, --help        Print help
 

@@ -1156,16 +1156,16 @@ fn background_collects_without_stdout_or_wizard_and_keeps_exit_status() {
     fs::create_dir_all(source.join("Windows/Prefetch")).unwrap();
     fs::write(source.join("Windows/Prefetch/EXAMPLE.pf"), b"fixture").unwrap();
 
-    for (name, command, extra, code) in [
-        ("plan", Some("collect-test"), None, 0),
-        ("complete", Some("collect"), None, 0),
-        ("shorthand", None, None, 0),
-        ("partial", Some("collect"), Some("--memory"), 3),
+    for (name, command, flag, extra, code) in [
+        ("plan", Some("collect-test"), "-b", None, 0),
+        ("complete", Some("collect"), "--background", None, 0),
+        ("shorthand", None, "-b", None, 0),
+        ("partial", Some("collect"), "-b", Some("--memory"), 3),
     ] {
         let dest = temp.path().join(name);
         let mut args: Vec<_> = command.into_iter().collect();
         args.extend([
-            "--background",
+            flag,
             "-d",
             arg(&source),
             "-o",
