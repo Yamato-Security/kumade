@@ -14,7 +14,7 @@ use std::{
     io::{Read, Seek, SeekFrom, Write},
     os::windows::{fs::OpenOptionsExt, io::AsRawHandle},
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
 };
 
 fn native_shell() -> Result<PathBuf> {
@@ -65,6 +65,84 @@ fn record_rows(root: &Path) -> Result<Vec<Record>> {
         .lines()
         .map(|l| Ok(serde_json::from_str(l)?))
         .collect()
+}
+
+// Reuse the isolated NTFS volume so all three cases exercise the live CLI.
+fn check_wizard_destinations(volume: &str, root: &Path, other_volume: &Path) -> Result<()> {
+    let staging = root.join("wizard-staging");
+    let output = other_volume.join("wizard-output");
+    let conflicting_output = root.join("wizard-output");
+    for (destination, answers, expect_wizard, expect_vss) in [
+        (&conflicting_output, "", false, false),
+        (&output, "y\nq\n", true, false),
+        (&output, "n\nq\n", true, true),
+    ] {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_kumade"))
+            .args(["collect", "--volume", volume, "-o"])
+            .arg(destination)
+            .arg("--memory-staging-dir")
+            .arg(&staging)
+            // RAM is unavailable, so the first answer selects live inventory.
+            .arg("--dumpit")
+            .arg(other_volume.join("absent-dumpit.exe"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        if !answers.is_empty() {
+            child.stdin.take().unwrap().write_all(answers.as_bytes())?;
+        }
+        let result = child.wait_with_output()?;
+        let stdout = String::from_utf8_lossy(&result.stdout);
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        ensure!(
+            stdout.contains("Collection wizard:") == expect_wizard,
+            "{stdout} {stderr}"
+        );
+        ensure!(
+            stdout.contains("Live system inventory?") == expect_wizard,
+            "{stdout} {stderr}"
+        );
+        ensure!(
+            stdout.contains("Copy from new VSS snapshot?") == expect_vss,
+            "{stdout} {stderr}"
+        );
+        if expect_vss {
+            ensure!(stderr.contains("Wizard cancelled"), "{stdout} {stderr}");
+        } else {
+            ensure!(
+                result.status.code() == Some(2) && stderr.contains("same volume"),
+                "{stdout} {stderr}"
+            );
+            ensure!(
+                stderr.contains("--memory-staging-dir") == expect_wizard,
+                "{stderr}"
+            );
+        }
+        ensure!(!destination.exists() && !staging.exists());
+    }
+
+    let mut cached = platform::live_sources(None)?;
+    let id = cached
+        .sources
+        .iter()
+        .find(|source| {
+            source.raw_device.as_ref().is_some_and(|path| {
+                path.to_string_lossy()
+                    .eq_ignore_ascii_case(volume.trim_end_matches('\\'))
+            })
+        })
+        .context("Fixture is absent from automatic live sources")?
+        .id
+        .clone();
+    let count = cached.sources.len();
+    platform::exclude_staging_from_live_sources(&mut cached, &staging)?;
+    ensure!(cached.sources.len() + 1 == count);
+    ensure!(cached.sources.iter().all(|source| source.id != id));
+    ensure!(cached.issues.iter().any(|issue| issue.source_id == id
+        && issue.status == "Excluded"
+        && issue.reason.starts_with("Destination volume")));
+    Ok(())
 }
 
 #[test]
@@ -128,6 +206,7 @@ try {
     let text = String::from_utf8(output.stdout)?;
     let volumes: Volumes = serde_json::from_str(text.trim().trim_start_matches('﻿'))?;
     let source_root = platform::canonicalize(Path::new(&volumes.ntfs))?;
+    check_wizard_destinations(&volumes.ntfs, &source_root, temp.path())?;
     let prefetch = source_root.join("Windows/Prefetch");
     fs::create_dir_all(&prefetch)?;
     // Ordinary test file, not the system swapfile. The acquisition policy

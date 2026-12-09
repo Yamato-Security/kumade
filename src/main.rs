@@ -593,7 +593,7 @@ fn collection_scope(
     options: &CollectionArgs,
     destination: &Path,
     staging: Option<&Path>,
-) -> Result<(SourceDiscovery, Option<u64>)> {
+) -> Result<SourceDiscovery> {
     let mut discovered = sources(options, destination, staging)?;
     kumade::vss::select_sources(&mut discovered, &options.volumes)?;
     // Check the selected live origins before VSS, capture or upload setup.
@@ -606,8 +606,11 @@ fn collection_scope(
     if let Some(path) = staging.filter(|path| *path != destination) {
         options.check_output_volume(path, &discovered.sources, Some("--memory-staging-dir"))?;
     }
+    Ok(discovered)
+}
+
+fn report_source_space(options: &CollectionArgs, discovered: &SourceDiscovery) -> Option<u64> {
     let space = kumade::reduction::source_volume_space(&discovered.sources);
-    let source_volume_used_bytes = space.map(|s| s.used());
     if !options.quiet {
         let hostname = if !options.sources.is_empty() && options.computer.is_none() {
             "Unknown (offline source)"
@@ -628,7 +631,7 @@ fn collection_scope(
         println!();
         ui::status("Discovering artifacts…");
     }
-    Ok((discovered, source_volume_used_bytes))
+    space.map(|s| s.used())
 }
 
 fn historical_sources(
@@ -954,24 +957,25 @@ fn run() -> Result<u8> {
             .unwrap_or_else(default_results_dir)
     };
     let destination = paths::resolve_future(&destination)?;
-    // The live wizard chooses RAM and inventory before estimating any artifacts.
-    // Wait for those answers when they determine whether a staging drive is in scope.
-    let defer_scope = interactive
+    // The output is fixed even when the wizard can change how it is packaged.
+    // Only the separate volatile staging path depends on the live wizard answers.
+    let defer_staging = interactive
         && options.sources.is_empty()
         && options.separate_staging_dir(true, true).is_some();
-    let mut staging_path = None;
-    let mut discovered = SourceDiscovery::default();
-    let mut source_volume_used_bytes = None;
-    if !defer_scope {
-        if !plan_only {
-            staging_path = options
-                .separate_staging_dir(options.memory, !options.no_live_info)
-                .map(paths::resolve_future)
-                .transpose()?;
-        }
-        (discovered, source_volume_used_bytes) =
-            collection_scope(&options, &destination, staging_path.as_deref())?;
-    }
+    let mut staging_path = if plan_only || defer_staging {
+        None
+    } else {
+        options
+            .separate_staging_dir(options.memory, !options.no_live_info)
+            .map(paths::resolve_future)
+            .transpose()?
+    };
+    let mut discovered = collection_scope(&options, &destination, staging_path.as_deref())?;
+    let mut source_volume_used_bytes = if defer_staging {
+        None
+    } else {
+        report_source_space(&options, &discovered)
+    };
     let mut history = SourceDiscovery::default();
     ensure!(
         !options.scan_processes || cfg!(windows),
@@ -1038,7 +1042,7 @@ fn run() -> Result<u8> {
     let mut preview_bytes = 0u64;
     if interactive {
         let live_windows = cfg!(windows) && options.sources.is_empty();
-        let choices = kumade::wizard::Choices {
+        let mut choices = kumade::wizard::Choices {
             memory: options.memory,
             memory_bytes: kumade::memory::physical_bytes().ok(),
             artifacts: defaults,
@@ -1081,18 +1085,31 @@ fn run() -> Result<u8> {
             threads: options.threads,
         };
         let live = options.sources.is_empty();
-        let (choices, preview) = kumade::wizard::run_with_preview(
-            &mut kumade::wizard::Prompt::new(std::io::stdin().lock(), std::io::stdout().lock())
-                .colored(kumade::ui::colors_enabled()),
-            |choices| {
-                if defer_scope {
-                    staging_path = options
-                        .separate_staging_dir(choices.memory, choices.live_info)
-                        .map(paths::resolve_future)
-                        .transpose()?;
-                    (discovered, source_volume_used_bytes) =
-                        collection_scope(&options, &destination, staging_path.as_deref())?;
+        let mut prompt =
+            kumade::wizard::Prompt::new(std::io::stdin().lock(), std::io::stdout().lock())
+                .colored(kumade::ui::colors_enabled());
+        kumade::wizard::ask_volatile_options(&mut prompt, &mut choices, live_windows)?;
+        if defer_staging {
+            staging_path = options
+                .separate_staging_dir(choices.memory, choices.live_info)
+                .map(paths::resolve_future)
+                .transpose()?;
+            if let Some(stage) = staging_path.as_deref().filter(|p| *p != destination) {
+                #[cfg(windows)]
+                if options.volumes.is_empty() {
+                    platform::exclude_staging_from_live_sources(&mut discovered, stage)?;
                 }
+                options.check_output_volume(
+                    stage,
+                    &discovered.sources,
+                    Some("--memory-staging-dir"),
+                )?;
+            }
+            source_volume_used_bytes = report_source_space(&options, &discovered);
+        }
+        let (choices, preview) = kumade::wizard::finish_with_preview(
+            &mut prompt,
+            |choices| {
                 // Include historical files in the size estimate and fix their snapshot IDs
                 // before acquisition can create a new snapshot.
                 history = historical_sources(

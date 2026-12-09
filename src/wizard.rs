@@ -444,9 +444,18 @@ pub fn run_with_preview<R: BufRead, W: Write>(
     windows: bool,
     live: bool,
 ) -> Result<(Choices, Plan)> {
+    ask_volatile_options(prompt, &mut choices, windows && live)?;
+    finish_with_preview(prompt, preflight, rules, choices, windows, live)
+}
+
+/// Ask the two questions that decide whether volatile staging will be written.
+pub fn ask_volatile_options<R: BufRead, W: Write>(
+    prompt: &mut Prompt<R, W>,
+    choices: &mut Choices,
+    live_windows: bool,
+) -> Result<()> {
     let title = prompt.paint("\nCollection wizard:", GREEN);
     writeln!(prompt.output, "{title}")?;
-    let live_windows = windows && live;
     if live_windows {
         let label = match choices.memory_bytes {
             Some(bytes) => format!("RAM capture ({})", crate::collect::human_bytes(bytes)),
@@ -455,6 +464,24 @@ pub fn run_with_preview<R: BufRead, W: Write>(
         let unavailable = choices.memory_unavailable.clone();
         choices.memory = prompt.feature(&label, unavailable.as_deref(), choices.memory)?;
         choices.live_info = prompt.yes("Live system inventory", choices.live_info)?;
+    } else {
+        // Offline acquisition keeps an explicit RAM request to report it as unavailable.
+        choices.live_info = false;
+    }
+    Ok(())
+}
+
+/// Continue after the caller has checked the selected volatile staging path.
+pub fn finish_with_preview<R: BufRead, W: Write>(
+    prompt: &mut Prompt<R, W>,
+    preflight: impl FnOnce(&Choices) -> Result<Plan>,
+    rules: &Rules,
+    mut choices: Choices,
+    windows: bool,
+    live: bool,
+) -> Result<(Choices, Plan)> {
+    let live_windows = windows && live;
+    if live_windows {
         if let Some(reason) = &choices.vss_unavailable {
             prompt.error(&format!(
                 "VSS snapshot options are unavailable because {reason}."
@@ -476,9 +503,6 @@ pub fn run_with_preview<R: BufRead, W: Write>(
             }
         }
     } else {
-        // Offline sources have no live inventory, snapshots or processes. An explicit
-        // --memory request stays as given; acquisition records it as unavailable.
-        choices.live_info = false;
         choices.vss = false;
         choices.vss_snapshots = None;
         choices.yara = false;

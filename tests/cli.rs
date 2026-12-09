@@ -1271,7 +1271,7 @@ fn collection_refuses_same_volume_output_before_creating_any_files() {
         ] {
             assert!(error.contains(detail), "{error}");
         }
-        assert!(!String::from_utf8_lossy(&result.stdout).contains("Start collection?"));
+        assert!(!String::from_utf8_lossy(&result.stdout).contains("Collection wizard:"));
         assert!(!output.parent().unwrap().exists());
     }
 }

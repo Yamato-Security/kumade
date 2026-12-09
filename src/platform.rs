@@ -489,6 +489,9 @@ pub(crate) const METADATA_PRIVILEGES: &[&str] = &[
 ];
 
 #[cfg(windows)]
+pub use windows::exclude_staging_from_live_sources;
+
+#[cfg(windows)]
 pub(crate) use windows::{check_privileges, system_windows_directory};
 
 #[cfg(not(windows))]
@@ -1054,6 +1057,48 @@ mod windows {
         ok != 0 && returned == bytes && is_recovery_partition(&info)
     }
 
+    fn destination_exclusion(source_id: String, path: String) -> Issue {
+        Issue { source_id, path, status: "Excluded".into(),
+            reason: "Destination volume: this run writes its output here, so the volume is not acquired (only the running Windows volume is acquired regardless)".into() }
+    }
+
+    /// Apply a newly selected local staging destination to the existing automatic
+    /// discovery report, keeping the running Windows volume in scope.
+    pub fn exclude_staging_from_live_sources(
+        report: &mut SourceDiscovery,
+        staging: &Path,
+    ) -> Result<()> {
+        let Some(guid) = volume_for_path(staging)? else {
+            return Ok(());
+        };
+        if guid.eq_ignore_ascii_case(&windows_volume_name()?) {
+            return Ok(());
+        }
+        for (index, source) in report.sources.iter().enumerate() {
+            if volume_for_path(&source.root)?.is_some_and(|v| v.eq_ignore_ascii_case(&guid)) {
+                let source = report.sources.remove(index);
+                report.issues.push(destination_exclusion(
+                    source.id,
+                    source.root.display().to_string(),
+                ));
+                ensure!(
+                    !report.sources.is_empty(),
+                    "No accessible source volumes remain after excluding the staging volume"
+                );
+                return Ok(());
+            }
+        }
+        // Volume preparation failures carry the original GUID as their path.
+        if let Some(issue) = report
+            .issues
+            .iter_mut()
+            .find(|i| i.status == "Failed" && i.path.eq_ignore_ascii_case(&guid))
+        {
+            *issue = destination_exclusion(issue.source_id.clone(), issue.path.clone());
+        }
+        Ok(())
+    }
+
     pub fn live_sources(outputs: &[&Path], include_recovery: bool) -> Result<SourceDiscovery> {
         enable_backup_privilege()?;
         let system_volume = windows_volume_name()?;
@@ -1130,10 +1175,7 @@ mod windows {
                                 .iter()
                                 .any(|d| d.eq_ignore_ascii_case(&guid))
                         {
-                            report.issues.push(Issue {
-                                source_id: id, path: mount, status: "Excluded".into(),
-                                reason: "Destination volume: this run writes its output here, so the volume is not acquired (only the running Windows volume is acquired regardless)".into(),
-                            });
+                            report.issues.push(destination_exclusion(id, mount));
                             return Ok(None);
                         }
                         if !system && !include_recovery && known_recovery_volume(&guid) {
