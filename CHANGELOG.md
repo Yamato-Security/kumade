@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- `collect` and `collect-test` can read selected NTFS artifacts directly from raw DD files and physical E01 segment sets with `--image FILE`.
+- `collect` and `collect-test` can read selected NTFS artifacts directly from raw DD files and physical E01 segment sets with `--image FILE`. A BitLocker-encrypted or ReFS volume in the image can't be read. It is listed as a discovery error, and the collection is marked partial.
 
 ## 1.0.0 — Initial Release — 2026-12-07
 

@@ -14,7 +14,7 @@ kumade collect -w --image partition.dd --artifact windows.ntfs.mft --zip mft.zip
 
 Kumade reads allocated files in a standalone NTFS partition or the NTFS volumes on an MBR or GPT disk. Each volume gets a folder such as `Volume-1`. The byte offset and length in `Plan.json` identify the volume even when its original Windows drive letter is unknown. The catalog can select NTFS metadata and named streams, including `$MFT` and `$Extend/$UsnJrnl:$J` when present.
 
-Image input supports directory, ZIP, SFTP and S3 output. The manifest records the bytes collected, their SHA-256 and available NTFS timestamps. File ACLs and arbitrary alternate streams are outside the scope of image extraction. To scan for high-entropy files, use a read-only mounted volume with `-d`. Use a decrypted image for BitLocker volumes.
+Image input supports directory, ZIP, SFTP and S3 output. The manifest records the bytes collected, their SHA-256 and available NTFS timestamps. File ACLs and arbitrary alternate streams are outside the scope of image extraction. To scan for high-entropy files, use a read-only mounted volume with `-d`. Kumade can't read BitLocker-encrypted or ReFS volumes. Each one it finds is listed as a discovery error and the collection is marked `Partial`. Use a decrypted image for a BitLocker volume.
 
 ## Mounted volumes
 

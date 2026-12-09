@@ -185,6 +185,75 @@ fn whole_disk_plans_each_partition_and_preserves_offsets_for_4kn_raw_images() {
 }
 
 #[test]
+fn a_bitlocker_partition_makes_the_collection_partial_instead_of_disappearing() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    // An encrypted system volume followed by a readable NTFS partition, as on a BitLocker
+    // laptop whose recovery partition is the only volume the image reader can open.
+    let (encrypted, readable) = (512usize, 512 + 4096);
+    let mut disk = vec![0; readable + NTFS.len()];
+    disk[510..512].copy_from_slice(&[0x55, 0xaa]);
+    for (index, (at, len)) in [(encrypted, 4096), (readable, NTFS.len())]
+        .into_iter()
+        .enumerate()
+    {
+        let row = 446 + index * 16;
+        disk[row + 4] = 7;
+        disk[row + 8..row + 12].copy_from_slice(&((at / 512) as u32).to_le_bytes());
+        disk[row + 12..row + 16].copy_from_slice(&((len / 512) as u32).to_le_bytes());
+    }
+    disk[encrypted + 3..encrypted + 11].copy_from_slice(b"-FVE-FS-");
+    disk[encrypted + 510..encrypted + 512].copy_from_slice(&[0x55, 0xaa]);
+    disk[readable..].copy_from_slice(NTFS);
+    fs::write(root.join("disk.dd"), disk).unwrap();
+    let result = command(
+        root,
+        &[
+            "collect",
+            "-w",
+            "--image",
+            "disk.dd",
+            "--artifact",
+            "windows.ntfs.mft",
+            "--reserve-mib",
+            "0",
+            "-o",
+            "out",
+        ],
+    );
+    assert_eq!(
+        result.status.code(),
+        Some(3),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let run = fs::read_dir(root.join("out"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let plan: Plan = serde_json::from_slice(&fs::read(run.join("Plan.json")).unwrap()).unwrap();
+    assert_eq!(plan.sources.len(), 1);
+    assert_eq!(
+        plan.sources[0].image.as_ref().unwrap().offset,
+        readable as u64
+    );
+    assert_eq!(plan.issues.len(), 1);
+    assert_eq!(plan.issues[0].status, "Failed");
+    assert!(
+        plan.issues[0].reason.starts_with(&format!(
+            "partition at byte {encrypted}: BitLocker-encrypted"
+        )),
+        "{:?}",
+        plan.issues
+    );
+    let summary: serde_json::Value =
+        serde_json::from_slice(&fs::read(run.join("Summary.json")).unwrap()).unwrap();
+    assert_eq!(summary["Completeness"], "Partial");
+}
+
+#[test]
 fn rejects_invalid_inputs_and_live_options_before_collection() {
     let temp = tempdir().unwrap();
     let root = temp.path();

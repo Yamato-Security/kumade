@@ -4265,7 +4265,7 @@ dependencies = [
 [[package]]
 name = "ys-vhdx-mount"
 version = "1.2.0"
-source = "git+https://github.com/Yamato-Security/ys-vhdx-parser?rev=57d605ed1aa16587536546c75d4c69395de26b22#57d605ed1aa16587536546c75d4c69395de26b22"
+source = "git+https://github.com/Yamato-Security/ys-vhdx-parser?rev=6aeaee85770819ca672e7304d9f915c5e12c3149#6aeaee85770819ca672e7304d9f915c5e12c3149"
 dependencies = [
  "ctrlc",
  "fuser",
@@ -4276,7 +4276,7 @@ dependencies = [
 [[package]]
 name = "ys-vhdx-parser"
 version = "1.2.0"
-source = "git+https://github.com/Yamato-Security/ys-vhdx-parser?rev=57d605ed1aa16587536546c75d4c69395de26b22#57d605ed1aa16587536546c75d4c69395de26b22"
+source = "git+https://github.com/Yamato-Security/ys-vhdx-parser?rev=6aeaee85770819ca672e7304d9f915c5e12c3149#6aeaee85770819ca672e7304d9f915c5e12c3149"
 dependencies = [
  "thiserror",
 ]
