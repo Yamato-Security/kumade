@@ -16,6 +16,8 @@ Kumade reads allocated files in a standalone NTFS partition or the NTFS volumes 
 
 Image input supports directory, ZIP, SFTP and S3 output. The manifest records the bytes collected, their SHA-256 and available NTFS timestamps. File ACLs and arbitrary alternate streams are outside the scope of image extraction. To scan for high-entropy files, use a read-only mounted volume with `-d`. Kumade can't read BitLocker-encrypted or ReFS volumes. Each one it finds is listed as a discovery error and the collection is marked `Partial`. Use a decrypted image for a BitLocker volume.
 
+Kumade reports missing or truncated partitions and keeps artifacts it can still read. It supports native 4 KiB-sector NTFS. Selected files backed by reparse points are listed as `Unsupported` in the plan and make the collection `Partial`. Directory junctions are skipped. Kumade never follows them into another location.
+
 ## Mounted volumes
 
 

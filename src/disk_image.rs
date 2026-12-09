@@ -28,7 +28,7 @@ use std::{
     path::Path,
     sync::Arc,
 };
-use ys_vhdx_mount::image::{Image, ROOT_RECORD, Stream};
+use ys_vhdx_mount::image::{Image, ROOT_RECORD, Stat, Stream};
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -113,6 +113,14 @@ pub fn sources(path: &Path, computer: &str) -> Result<SourceDiscovery> {
             };
             // Raw images have no container header identifying the partition table's sector size.
             match open(512) {
+                // A 512-byte interpretation can land on a real 4Kn partition by chance.
+                // Prefer the table geometry that agrees with its NTFS boot sectors.
+                Ok(image) if image.volumes.iter().any(|v| v.start != 0 && v.bytes_per_sector() == 4096) => {
+                    match open(4096) {
+                        Ok(native) if native.volumes.iter().all(|v| v.bytes_per_sector() == 4096) => native,
+                        _ => image,
+                    }
+                }
                 Ok(image) => image,
                 Err(first) => open(4096).with_context(|| format!(
                     "Could not open NTFS image with 512-byte sectors ({first}) or 4096-byte sectors"
@@ -252,6 +260,8 @@ impl ImageVolume {
                         streams.insert(None, matched);
                     }
                 }
+                let mut descend = false;
+                let mut child_profile = profile_path;
                 if entry.directory {
                     let prefix = format!("{lower}/");
                     let is_profile = profiles
@@ -264,18 +274,13 @@ impl ImageVolume {
                             .iter()
                             .chain(SYSTEM_PROFILES)
                             .any(|p| *p == lower || p.starts_with(&prefix));
-                    let profile_path = if is_profile {
-                        Some(String::new())
-                    } else {
-                        profile_path
-                    };
-                    if is_profile
+                    if is_profile {
+                        child_profile = Some(String::new());
+                    }
+                    descend = is_profile
                         || profile_base
                         || raw_paths.keys().any(|k| k.starts_with(&prefix))
-                        || rules.can_descend_selected(&path, profile_path.as_deref(), selection)
-                    {
-                        pending.push((entry.record, path.clone(), profile_path));
-                    }
+                        || rules.can_descend_selected(&path, child_profile.as_deref(), selection);
                 }
                 if let Some(raw) = raw_paths.get(&lower) {
                     for (i, stream) in raw {
@@ -287,9 +292,39 @@ impl ImageVolume {
                         }
                     }
                 }
+                if !descend && streams.is_empty() {
+                    continue;
+                }
+                let record = entry.record;
+                let stat = match vol.stat(record) {
+                    Ok(stat) => stat,
+                    Err(e) => {
+                        issues.push(report(
+                            &path,
+                            format!("Cannot inspect NTFS record {record}: {e}"),
+                        ));
+                        continue;
+                    }
+                };
+                if stat.reparse_point {
+                    // Directory junctions are outside traversal scope. A selected payload
+                    // cannot be represented by its unnamed data alone.
+                    let mut issue = report(&path, format!("NTFS reparse point at record {record}"));
+                    if streams.is_empty() {
+                        issue.status = "Excluded".into();
+                        issue.reason.push_str(": directory traversal skipped");
+                    } else {
+                        issue.status = "Unsupported".into();
+                        issue.reason.push_str(": reparse payload not collected");
+                    }
+                    issues.push(issue);
+                    continue;
+                }
+                if descend {
+                    pending.push((record, path.clone(), child_profile));
+                }
                 for (stream, ids) in streams {
-                    let record = entry.record;
-                    let before = self.fingerprint(record, stream.as_deref());
+                    let before = self.fingerprint(record, stream.as_deref(), &stat);
                     match before {
                         Ok(Some(meta)) => files.push(PlannedFile {
                             id: uuid::Uuid::new_v4().to_string(),
@@ -322,9 +357,13 @@ impl ImageVolume {
         Ok(files)
     }
 
-    fn fingerprint(&self, record: u64, stream: Option<&str>) -> Result<Option<Fingerprint>> {
+    fn fingerprint(
+        &self,
+        record: u64,
+        stream: Option<&str>,
+        stat: &Stat,
+    ) -> Result<Option<Fingerprint>> {
         let disk = self.disk()?;
-        let stat = disk.volumes[self.index].stat(record)?;
         let size = if let Some(name) = stream {
             let Some(reader) =
                 disk.stream_reader(self.index, record, &Stream::Data(name.to_owned()))?
@@ -373,8 +412,13 @@ impl ImageVolume {
             "Short NTFS read: expected {} bytes, received {copied}",
             before.size
         );
+        let stat = disk.volumes[self.index].stat(record)?;
+        ensure!(
+            !stat.reparse_point,
+            "NTFS record changed to a reparse point"
+        );
         let after = self
-            .fingerprint(record, file.stream.as_deref())?
+            .fingerprint(record, file.stream.as_deref(), &stat)?
             .context("NTFS stream disappeared during collection")?;
         Ok((before.clone(), after))
     }
