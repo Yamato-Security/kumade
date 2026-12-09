@@ -18,6 +18,7 @@ mod app_exec_link;
 pub mod catalog;
 pub mod collect;
 pub mod discovery;
+pub mod disk_image;
 pub mod e01;
 pub mod entropy;
 pub mod forensic_copy;

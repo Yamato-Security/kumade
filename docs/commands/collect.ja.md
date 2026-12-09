@@ -2,6 +2,8 @@
 
 DFIR アーティファクトを収集します。
 
+E01 または DD のファイルを直接開くには `--image FILE` を指定します。[ディスクイメージからの収集](../collection/offline.md#disk-images)を参照してください。
+
 ライブ収集や NTFS の直接読み取りが必要な証拠には、Windows ネイティブのビルドを管理者として実行してください。収集元を指定しない場合、Kumade は固定ボリュームを検出し、アーティファクトのカタログに従って証拠を選択します。Windows の回復パーティション（WinRE）も含めるには `--include-recovery-partitions` を指定するか、`--volume` で明示的に指定します。`--artifact` で範囲を絞り込むか、`-d` でオフラインの収集元を指定できます。稼働中の Windows では、ウィザードは RAM の取得から始まります。パーティション全体のイメージを取得するには、[`forensic-copy`](forensic-copy.md) を使ってください。
 
 ```powershell
@@ -54,6 +56,7 @@ DFIR アーティファクトを収集します。
 
     Input:
       -d, --source <DIR>                 Mounted Windows volume directory; repeat for additional volumes
+          --image <FILE>                 Read NTFS volumes directly from an E01 segment set or a raw DD image
           --volume <VOLUME>              Select a specific live volume such as C: (repeatable)
           --include-recovery-partitions  Include Windows recovery partitions (WinRE) in automatic live volume discovery
           --computer <COMPUTER>          Computer name for offline evidence

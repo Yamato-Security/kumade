@@ -26,7 +26,7 @@ Get-FileHash .\kumade-1.0.0-win-x64.exe -Algorithm SHA256
 
 ### Linux 版パッケージ { #linux-packages }
 
-Linux 版の実行ファイルは musl で静的リンクしているため、ライブラリをインストールせずにどのディストリビューションでも動作します。[マウントした Windows ボリュームからの収集](../collection/offline.md)、[マウントしていないパーティションのイメージ取得](../forensic-copy.md#linux-live-boot)、収集結果の検証、[SFTP 受信サーバー](../commands/receive-sftp.md)、S3 の検証に使えます。稼働中の Windows からの取得、NTFS の直接読み取りによるアーティファクトへのアクセス、VSS、VHDX／E01 への直接の収集には Windows が必要です。Linux の受信側では、[検証済みの SFTP 転送データを VHDX に書き出す](../SFTP-Receiver.md#export-a-verified-delivery-to-vhdx)ことも、[E01 に書き出す](../SFTP-Receiver.md#export-a-verified-delivery-to-e01)ことができます。
+Linux 版の実行ファイルは musl で静的リンクしているため、ライブラリをインストールせずにどのディストリビューションでも動作します。[E01、DD イメージ、マウントした Windows ボリュームからの収集](../collection/offline.md)、[マウントしていないパーティションのイメージ取得](../forensic-copy.md#linux-live-boot)、収集結果の検証、[SFTP 受信サーバー](../commands/receive-sftp.md)、S3 の検証に使えます。稼働中の Windows からの取得、稼働中の Windows ボリュームの NTFS 直接読み取り、VSS、VHDX／E01 への直接の収集には Windows が必要です。Linux の受信側では、[検証済みの SFTP 転送データを VHDX に書き出す](../SFTP-Receiver.md#export-a-verified-delivery-to-vhdx)ことも、[E01 に書き出す](../SFTP-Receiver.md#export-a-verified-delivery-to-e01)ことができます。
 
 ```sh
 sha256sum kumade-1.0.0-linux-x64-musl
@@ -44,7 +44,7 @@ unzip kumade-1.0.0-macos-aarch64.zip
 ./kumade-1.0.0-macos-aarch64 --version
 ```
 
-単体の実行ファイルをダウンロードした場合は、先に `chmod +x` を実行してください。`SHA256SUMS.txt` とハッシュを照合するには、`shasum -a 256 <filename>` を使います。Mac では、[SFTP で証拠を受信して検証](../SFTP-Receiver.md)したり、[マウントした Windows ボリュームから収集](../collection/offline.md)したりできます。
+単体の実行ファイルをダウンロードした場合は、先に `chmod +x` を実行してください。`SHA256SUMS.txt` とハッシュを照合するには、`shasum -a 256 <filename>` を使います。Mac では、[SFTP で証拠を受信して検証](../SFTP-Receiver.md)したり、[E01、DD イメージ、マウントした Windows ボリュームから収集](../collection/offline.md)したりできます。
 
 ## 収集の前にバイナリを確認する { #check-the-binary-before-collecting }
 

@@ -1,0 +1,425 @@
+// Copyright (C) 2026 Shirofune Security Co., Ltd.
+// SPDX-License-Identifier: RPL-1.5
+//
+// Unless explicitly acquired and licensed from Licensor under another license, the contents of this
+// file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as
+// allowed by the RPL, and You may not copy or use this file in either source code or executable
+// form, except in compliance with the terms and conditions of the RPL.
+//
+// All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY
+// OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES,
+// INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+// PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights
+// and limitations under the RPL.
+
+//! Offline collection from read-only NTFS volumes inside E01 and raw disk images.
+use crate::{
+    catalog::Rules,
+    model::{Fingerprint, Issue, PlannedFile, Source, SourceDiscovery},
+    raw::filetime,
+};
+use anyhow::{Context, Result, bail, ensure};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, HashSet},
+    fmt,
+    fs::File,
+    io::{self, Write},
+    path::Path,
+    sync::Arc,
+};
+use ys_vhdx_mount::image::{Image, ROOT_RECORD, Stat, Stream};
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct ImageVolume {
+    pub offset: u64,
+    pub length: u64,
+    index: usize,
+    #[serde(skip)]
+    disk: Option<Arc<Image>>,
+}
+
+impl fmt::Debug for ImageVolume {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ImageVolume")
+            .field("offset", &self.offset)
+            .field("length", &self.length)
+            .field("index", &self.index)
+            .finish()
+    }
+}
+
+fn problem(id: &str, path: &Path, why: impl fmt::Display) -> Issue {
+    Issue {
+        source_id: id.into(),
+        path: path.display().to_string(),
+        status: "Failed".into(),
+        reason: why.to_string(),
+    }
+}
+
+pub fn sources(path: &Path, computer: &str) -> Result<SourceDiscovery> {
+    let path = crate::platform::canonicalize(path)?;
+    ensure!(
+        path.is_file(),
+        "Expected a regular disk image: {}",
+        path.display()
+    );
+    let mut issues = Vec::new();
+    let image = match path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "e01" => {
+            let ewf = ewf_image::Image::open_with_options(
+                &path,
+                ewf_image::OpenOptions::default()
+                    .with_strictness(ewf_image::OpenStrictness::Strict),
+            )
+            .context("Cannot open E01 segment set")?;
+            ensure!(
+                ewf.info().single_files.is_none(),
+                "Expected a physical E01 image"
+            );
+            ensure!(
+                ewf.info().acquisition_complete,
+                "Incomplete E01 segment set"
+            );
+            if !ewf.acquisition_errors().is_empty() {
+                issues.push(problem(
+                    "Image",
+                    &path,
+                    format!(
+                        "E01 records {} acquisition-error ranges in the original media",
+                        ewf.acquisition_errors().len()
+                    ),
+                ));
+            }
+            Image::from_disk(
+                Box::new(ewf.cursor()),
+                ewf.media_size(),
+                ewf.bytes_per_sector().unwrap_or(512),
+            )?
+        }
+        "dd" => {
+            let open = |sector| -> io::Result<Image> {
+                let file = File::open(&path)?;
+                let size = file.metadata()?.len();
+                Image::from_disk(Box::new(file), size, sector)
+            };
+            // Raw images have no container header identifying the partition table's sector size.
+            match open(512) {
+                // A 512-byte interpretation can land on a real 4Kn partition by chance.
+                // Prefer the table geometry that agrees with its NTFS boot sectors.
+                Ok(image) if image.volumes.iter().any(|v| v.start != 0 && v.bytes_per_sector() == 4096) => {
+                    match open(4096) {
+                        Ok(native) if native.volumes.iter().all(|v| v.bytes_per_sector() == 4096) => native,
+                        _ => image,
+                    }
+                }
+                Ok(image) => image,
+                Err(first) => open(4096).with_context(|| format!(
+                    "Could not open NTFS image with 512-byte sectors ({first}) or 4096-byte sectors"
+                ))?,
+            }
+        }
+        _ => bail!(
+            "Expected a raw .dd image or the first .E01 segment: {}",
+            path.display()
+        ),
+    };
+    issues.extend(image.problems.iter().map(|e| problem("Image", &path, e)));
+    let disk = Arc::new(image);
+    let sources = disk
+        .volumes
+        .iter()
+        .enumerate()
+        .map(|(index, volume)| Source {
+            id: format!("Volume-{}", index + 1),
+            computer: computer.into(),
+            root: path.clone(),
+            live: false,
+            raw_device: None,
+            snapshot: None,
+            profile_roots: Vec::new(),
+            excluded_profiles: Vec::new(),
+            metadata_only: false,
+            image: Some(ImageVolume {
+                index,
+                offset: volume.start,
+                length: volume.len,
+                disk: Some(disk.clone()),
+            }),
+        })
+        .collect();
+    Ok(SourceDiscovery { sources, issues })
+}
+
+// Image directory entries must never introduce a new path component on any output platform.
+fn safe_name(name: &str) -> bool {
+    !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', ':', '\0'])
+}
+
+const PROFILE_BASES: &[&str] = &["users", "documents and settings", "windows/serviceprofiles"];
+const SYSTEM_PROFILES: &[&str] = &[
+    "windows/system32/config/systemprofile",
+    "windows/syswow64/config/systemprofile",
+];
+
+impl ImageVolume {
+    fn disk(&self) -> Result<&Arc<Image>> {
+        self.disk.as_ref().context("Image source is not open")
+    }
+
+    pub(crate) fn discover(
+        &self,
+        source: &Source,
+        rules: &Rules,
+        selection: &[String],
+        counts: &mut [u64],
+        issues: &mut Vec<Issue>,
+    ) -> Result<Vec<PlannedFile>> {
+        let disk = self.disk()?;
+        let vol = &disk.volumes[self.index];
+        let selected: HashSet<&str> = selection.iter().map(String::as_str).collect();
+        let mut raw_paths = BTreeMap::<String, Vec<(usize, Option<String>)>>::new();
+        let mut profiles = false;
+        for (i, def) in rules
+            .catalog
+            .artifacts
+            .iter()
+            .enumerate()
+            .filter(|(_, d)| selected.contains(d.id.as_str()))
+        {
+            profiles |= !rules.profiles[i].is_empty();
+            for raw in &def.raw_paths {
+                let (path, stream) = raw
+                    .split_once(':')
+                    .map_or((raw.as_str(), None), |(p, s)| (p, Some(s.to_owned())));
+                if !rules.disk_path_excluded(path) {
+                    raw_paths
+                        .entry(path.to_ascii_lowercase())
+                        .or_default()
+                        .push((i, stream));
+                }
+            }
+        }
+
+        let mut files = Vec::new();
+        let mut pending = vec![(ROOT_RECORD, String::new(), None::<String>)];
+        let mut visited = HashSet::new();
+        while let Some((directory, parent, profile)) = pending.pop() {
+            let report = |path: &str, reason: String| problem(&source.id, Path::new(path), reason);
+            if !visited.insert(directory) {
+                issues.push(report(
+                    &parent,
+                    "Repeated NTFS directory record; skipping traversal".into(),
+                ));
+                continue;
+            }
+            let entries = match vol.list(directory) {
+                Ok(entries) => entries,
+                Err(e) => {
+                    issues.push(report(
+                        &parent,
+                        format!("Cannot enumerate NTFS directory: {e}"),
+                    ));
+                    continue;
+                }
+            };
+            for entry in entries.iter() {
+                if !safe_name(&entry.name) {
+                    issues.push(report(&parent, "Unsafe NTFS directory entry name".into()));
+                    continue;
+                }
+                let path = if parent.is_empty() {
+                    entry.name.clone()
+                } else {
+                    format!("{parent}/{}", entry.name)
+                };
+                let lower = path.to_ascii_lowercase();
+                let profile_path = profile.as_ref().map(|p| {
+                    if p.is_empty() {
+                        entry.name.clone()
+                    } else {
+                        format!("{p}/{}", entry.name)
+                    }
+                });
+                let mut streams = BTreeMap::<Option<String>, Vec<usize>>::new();
+                if !entry.directory {
+                    let matched: Vec<_> = rules
+                        .matching(&path, profile_path.as_deref())
+                        .into_iter()
+                        .filter(|i| selected.contains(rules.catalog.artifacts[*i].id.as_str()))
+                        .collect();
+                    if !matched.is_empty() {
+                        streams.insert(None, matched);
+                    }
+                }
+                let mut descend = false;
+                let mut child_profile = profile_path;
+                if entry.directory {
+                    let prefix = format!("{lower}/");
+                    let is_profile = profiles
+                        && (SYSTEM_PROFILES.contains(&lower.as_str())
+                            || lower
+                                .rsplit_once('/')
+                                .is_some_and(|(p, _)| PROFILE_BASES.contains(&p)));
+                    let profile_base = profiles
+                        && PROFILE_BASES
+                            .iter()
+                            .chain(SYSTEM_PROFILES)
+                            .any(|p| *p == lower || p.starts_with(&prefix));
+                    if is_profile {
+                        child_profile = Some(String::new());
+                    }
+                    descend = is_profile
+                        || profile_base
+                        || raw_paths.keys().any(|k| k.starts_with(&prefix))
+                        || rules.can_descend_selected(&path, child_profile.as_deref(), selection);
+                }
+                if let Some(raw) = raw_paths.get(&lower) {
+                    for (i, stream) in raw {
+                        if stream.is_some() || !entry.directory {
+                            let ids = streams.entry(stream.clone()).or_default();
+                            if !ids.contains(i) {
+                                ids.push(*i);
+                            }
+                        }
+                    }
+                }
+                if !descend && streams.is_empty() {
+                    continue;
+                }
+                let record = entry.record;
+                let stat = match vol.stat(record) {
+                    Ok(stat) => stat,
+                    Err(e) => {
+                        issues.push(report(
+                            &path,
+                            format!("Cannot inspect NTFS record {record}: {e}"),
+                        ));
+                        continue;
+                    }
+                };
+                if stat.reparse_point {
+                    // Directory junctions are outside traversal scope. A selected payload
+                    // cannot be represented by its unnamed data alone.
+                    let mut issue = report(&path, format!("NTFS reparse point at record {record}"));
+                    if streams.is_empty() {
+                        issue.status = "Excluded".into();
+                        issue.reason.push_str(": directory traversal skipped");
+                    } else {
+                        issue.status = "Unsupported".into();
+                        issue.reason.push_str(": reparse payload not collected");
+                    }
+                    issues.push(issue);
+                    continue;
+                }
+                if descend {
+                    pending.push((record, path.clone(), child_profile));
+                }
+                for (stream, ids) in streams {
+                    let before = self.fingerprint(record, stream.as_deref(), &stat);
+                    match before {
+                        Ok(Some(meta)) => files.push(PlannedFile {
+                            id: uuid::Uuid::new_v4().to_string(),
+                            source_id: source.id.clone(),
+                            source_path: source.root.join(&source.id).join(&path),
+                            relative_path: path.clone().into(),
+                            stream,
+                            before: Some(meta),
+                            app_exec_link: false,
+                            expected_sha256: None,
+                            artifacts: ids
+                                .into_iter()
+                                .map(|i| {
+                                    counts[i] += 1;
+                                    rules.catalog.artifacts[i].id.clone()
+                                })
+                                .collect(),
+                        }),
+                        Ok(None) => {}
+                        Err(e) => issues.push(report(
+                            &path,
+                            format!(
+                                "Cannot inspect NTFS record {record} (stream {stream:?}): {e:#}"
+                            ),
+                        )),
+                    }
+                }
+            }
+        }
+        Ok(files)
+    }
+
+    fn fingerprint(
+        &self,
+        record: u64,
+        stream: Option<&str>,
+        stat: &Stat,
+    ) -> Result<Option<Fingerprint>> {
+        let disk = self.disk()?;
+        let size = if let Some(name) = stream {
+            let Some(reader) =
+                disk.stream_reader(self.index, record, &Stream::Data(name.to_owned()))?
+            else {
+                return Ok(None);
+            };
+            reader.len()
+        } else {
+            stat.size
+        };
+        Ok(Some(Fingerprint {
+            size,
+            identity: Some(format!("ntfs-record:{record}")),
+            created_ns: filetime(stat.created.0),
+            accessed_ns: filetime(stat.accessed.0),
+            modified_ns: filetime(stat.modified.0),
+        }))
+    }
+
+    pub(crate) fn copy(
+        &self,
+        file: &PlannedFile,
+        out: &mut impl Write,
+    ) -> Result<(Fingerprint, Fingerprint)> {
+        let before = file.before.as_ref().context("Missing NTFS fingerprint")?;
+        let record = before
+            .identity
+            .as_deref()
+            .and_then(|id| id.strip_prefix("ntfs-record:"))
+            .context("Missing NTFS record number")?
+            .parse()?;
+        let disk = self.disk()?;
+        let mut reader = match &file.stream {
+            Some(name) => disk
+                .stream_reader(self.index, record, &Stream::Data(name.clone()))?
+                .context("NTFS stream disappeared")?,
+            None => disk.file_reader(self.index, record)?,
+        };
+        ensure!(
+            reader.len() == before.size,
+            "NTFS stream size changed since discovery"
+        );
+        let copied = io::copy(&mut reader, out)?;
+        ensure!(
+            copied == before.size,
+            "Short NTFS read: expected {} bytes, received {copied}",
+            before.size
+        );
+        let stat = disk.volumes[self.index].stat(record)?;
+        ensure!(
+            !stat.reparse_point,
+            "NTFS record changed to a reparse point"
+        );
+        let after = self
+            .fingerprint(record, file.stream.as_deref(), &stat)?
+            .context("NTFS stream disappeared during collection")?;
+        Ok((before.clone(), after))
+    }
+}

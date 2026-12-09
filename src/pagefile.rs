@@ -203,6 +203,7 @@ fn input(computer: &str, kind: Kind, path: &Path) -> Result<Option<Input>> {
         profile_roots: Vec::new(),
         excluded_profiles: Vec::new(),
         metadata_only: false,
+        image: None,
         snapshot: None,
     };
     let mut volume = crate::raw::RawVolume::open(source.raw_device.as_ref().unwrap())?;
@@ -613,6 +614,7 @@ mod tests {
                 profile_roots: vec![],
                 excluded_profiles: vec![],
                 metadata_only: false,
+                image: None,
                 snapshot: None,
             },
             file: PlannedFile {

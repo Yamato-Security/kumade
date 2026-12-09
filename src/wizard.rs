@@ -543,11 +543,14 @@ pub fn finish_with_preview<R: BufRead, W: Write>(
     if !yara_asked {
         ask_yara(prompt, &mut choices)?;
     }
-    choices.entropy = prompt.yes("High-entropy PE scan", choices.entropy)?;
+    let image_input = plan.sources.iter().any(|source| source.image.is_some());
+    if !image_input {
+        choices.entropy = prompt.yes("High-entropy PE scan", choices.entropy)?;
+    }
     if windows && !choices.output_explicit {
-        choices.output = if prompt.yes("VHDX output", false)? {
+        choices.output = if !image_input && prompt.yes("VHDX output", false)? {
             Output::Vhdx
-        } else if prompt.yes("E01 output", false)? {
+        } else if !image_input && prompt.yes("E01 output", false)? {
             Output::E01
         } else if prompt.yes("ZIP output", false)? {
             Output::Zip

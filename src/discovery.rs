@@ -123,6 +123,7 @@ pub fn scoped_directory_source(
         computer: computer.to_owned(),
         live: false,
         raw_device: None,
+        image: None,
         snapshot: None,
         profile_roots: profiles,
         excluded_profiles: Vec::new(),
@@ -233,170 +234,190 @@ pub fn build_plan(
             .map(|(_, d)| d.id.clone())
             .collect();
         let mut counts = vec![0_u64; rules.catalog.artifacts.len()];
-        let profile_relative = |path: &Path| -> Option<String> {
-            source.profile_roots.iter().find_map(|p| {
-                path.strip_prefix(p)
-                    .ok()
-                    .and_then(|r| paths::relative_text(r).ok())
-            })
-        };
-        let walker = WalkDir::new(&source.root)
-            .follow_links(false)
-            .sort_by_file_name()
-            .into_iter()
-            .filter_entry(|e| {
-                // NTFS system files on a live data volume are requested by raw
-                // path below. Do not enumerate unrelated payloads or locked
-                // system directories merely to rediscover those candidates.
-                if source.metadata_only && source.raw_device.is_some() {
-                    return false;
-                }
-                if !e.file_type().is_dir() || e.depth() == 0 {
-                    return true;
-                }
-                if crate::platform::is_reparse_directory(e.path()) {
-                    return false;
-                }
-                let Ok(relative) = e.path().strip_prefix(&source.root) else {
-                    return false;
-                };
-                let Ok(text) = paths::relative_text(relative) else {
-                    return true;
-                };
-                let p = profile_relative(e.path());
-                (profiles_enabled && source.profile_roots.iter().any(|r| r.starts_with(e.path())))
-                    || (!source_selection.is_empty()
-                        && rules.can_descend_selected(&text, p.as_deref(), &source_selection))
-            });
-        for entry in walker {
-            let entry = match entry {
-                Ok(e) => e,
-                Err(e) => {
-                    plan.issues.push(Issue {
-                        source_id: source.id.clone(),
-                        path: e
-                            .path()
-                            .map(|p| p.display().to_string())
-                            .unwrap_or_default(),
-                        status: "Failed".into(),
-                        reason: format!("Directory enumeration failed: {e}"),
-                    });
-                    continue;
-                }
+        if let Some(volume) = &source.image {
+            for file in volume.discover(
+                source,
+                rules,
+                &source_selection,
+                &mut counts,
+                &mut plan.issues,
+            )? {
+                files.insert(
+                    (
+                        source.id.clone(),
+                        file.relative_path.clone(),
+                        file.stream.clone(),
+                    ),
+                    file,
+                );
+            }
+        } else {
+            let profile_relative = |path: &Path| -> Option<String> {
+                source.profile_roots.iter().find_map(|p| {
+                    path.strip_prefix(p)
+                        .ok()
+                        .and_then(|r| paths::relative_text(r).ok())
+                })
             };
-            if entry.file_type().is_symlink() {
-                plan.issues.push(Issue {
-                    source_id: source.id.clone(),
-                    path: entry.path().display().to_string(),
-                    status: "Excluded".into(),
-                    reason: "Symbolic link traversal is disabled".into(),
+            let walker = WalkDir::new(&source.root)
+                .follow_links(false)
+                .sort_by_file_name()
+                .into_iter()
+                .filter_entry(|e| {
+                    // NTFS system files on a live data volume are requested by raw
+                    // path below. Do not enumerate unrelated payloads or locked
+                    // system directories merely to rediscover those candidates.
+                    if source.metadata_only && source.raw_device.is_some() {
+                        return false;
+                    }
+                    if !e.file_type().is_dir() || e.depth() == 0 {
+                        return true;
+                    }
+                    if crate::platform::is_reparse_directory(e.path()) {
+                        return false;
+                    }
+                    let Ok(relative) = e.path().strip_prefix(&source.root) else {
+                        return false;
+                    };
+                    let Ok(text) = paths::relative_text(relative) else {
+                        return true;
+                    };
+                    let p = profile_relative(e.path());
+                    (profiles_enabled
+                        && source.profile_roots.iter().any(|r| r.starts_with(e.path())))
+                        || (!source_selection.is_empty()
+                            && rules.can_descend_selected(&text, p.as_deref(), &source_selection))
                 });
-                continue;
-            }
-            if !entry.file_type().is_file() {
-                continue;
-            }
-            let relative = entry.path().strip_prefix(&source.root)?;
-            let text = match paths::relative_text(relative) {
-                Ok(p) => p,
-                Err(e) => {
+            for entry in walker {
+                let entry = match entry {
+                    Ok(e) => e,
+                    Err(e) => {
+                        plan.issues.push(Issue {
+                            source_id: source.id.clone(),
+                            path: e
+                                .path()
+                                .map(|p| p.display().to_string())
+                                .unwrap_or_default(),
+                            status: "Failed".into(),
+                            reason: format!("Directory enumeration failed: {e}"),
+                        });
+                        continue;
+                    }
+                };
+                if entry.file_type().is_symlink() {
                     plan.issues.push(Issue {
                         source_id: source.id.clone(),
                         path: entry.path().display().to_string(),
-                        status: "Unsupported".into(),
-                        reason: e.to_string(),
+                        status: "Excluded".into(),
+                        reason: "Symbolic link traversal is disabled".into(),
                     });
                     continue;
                 }
-            };
-            let profile = profile_relative(entry.path());
-            let indexes: Vec<_> = rules
-                .matching(&text, profile.as_deref())
-                .into_iter()
-                .filter(|i| enabled(*i))
-                .collect();
-            if indexes.is_empty() {
-                continue;
-            }
-            let (meta, app_exec_link) = match entry.metadata() {
-                Ok(m) => (
-                    Some(fingerprint(&m)),
-                    crate::platform::is_app_exec_link(entry.path(), &m),
-                ),
-                Err(e) => {
-                    plan.issues.push(Issue {
-                        source_id: source.id.clone(),
-                        path: text.clone(),
-                        status: "Failed".into(),
-                        reason: format!("Cannot stat discovered file: {e}"),
-                    });
-                    (None, false)
+                if !entry.file_type().is_file() {
+                    continue;
                 }
-            };
-            let key = (source.id.clone(), relative.to_owned(), None);
-            let ids = indexes
-                .iter()
-                .map(|&i| {
-                    counts[i] += 1;
-                    rules.catalog.artifacts[i].id.clone()
-                })
-                .collect();
-            files.insert(
-                key,
-                PlannedFile {
-                    id: uuid::Uuid::new_v4().to_string(),
-                    source_id: source.id.clone(),
-                    source_path: entry.path().to_owned(),
-                    relative_path: relative.to_owned(),
-                    stream: None,
-                    artifacts: ids,
-                    before: meta,
-                    app_exec_link,
-                    expected_sha256: None,
-                },
-            );
-        }
-        if source.raw_device.is_some() {
-            for (i, d) in rules
-                .catalog
-                .artifacts
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| enabled(*i))
-            {
-                for raw in &d.raw_paths {
-                    let (base, stream) = raw
-                        .rsplit_once(':')
-                        .map(|(b, s)| (b, Some(s.to_owned())))
-                        .unwrap_or((raw.as_str(), None));
-                    if rules.disk_path_excluded(base) {
-                        continue;
-                    }
-                    let relative = PathBuf::from(base);
-                    let key = (source.id.clone(), relative.clone(), stream.clone());
-                    if let Some(existing) = files.get_mut(&key) {
-                        if !existing.artifacts.contains(&d.id) {
-                            existing.artifacts.push(d.id.clone());
-                            counts[i] += 1;
-                        }
-                        continue;
-                    }
-                    // Raw-only paths are resolved during acquisition, including legitimate absence.
-                    files.insert(
-                        key,
-                        PlannedFile {
-                            id: uuid::Uuid::new_v4().to_string(),
+                let relative = entry.path().strip_prefix(&source.root)?;
+                let text = match paths::relative_text(relative) {
+                    Ok(p) => p,
+                    Err(e) => {
+                        plan.issues.push(Issue {
                             source_id: source.id.clone(),
-                            source_path: source.root.join(&relative),
-                            relative_path: relative,
-                            stream,
-                            artifacts: vec![d.id.clone()],
-                            before: None,
-                            app_exec_link: false,
-                            expected_sha256: None,
-                        },
-                    );
-                    counts[i] += 1;
+                            path: entry.path().display().to_string(),
+                            status: "Unsupported".into(),
+                            reason: e.to_string(),
+                        });
+                        continue;
+                    }
+                };
+                let profile = profile_relative(entry.path());
+                let indexes: Vec<_> = rules
+                    .matching(&text, profile.as_deref())
+                    .into_iter()
+                    .filter(|i| enabled(*i))
+                    .collect();
+                if indexes.is_empty() {
+                    continue;
+                }
+                let (meta, app_exec_link) = match entry.metadata() {
+                    Ok(m) => (
+                        Some(fingerprint(&m)),
+                        crate::platform::is_app_exec_link(entry.path(), &m),
+                    ),
+                    Err(e) => {
+                        plan.issues.push(Issue {
+                            source_id: source.id.clone(),
+                            path: text.clone(),
+                            status: "Failed".into(),
+                            reason: format!("Cannot stat discovered file: {e}"),
+                        });
+                        (None, false)
+                    }
+                };
+                let key = (source.id.clone(), relative.to_owned(), None);
+                let ids = indexes
+                    .iter()
+                    .map(|&i| {
+                        counts[i] += 1;
+                        rules.catalog.artifacts[i].id.clone()
+                    })
+                    .collect();
+                files.insert(
+                    key,
+                    PlannedFile {
+                        id: uuid::Uuid::new_v4().to_string(),
+                        source_id: source.id.clone(),
+                        source_path: entry.path().to_owned(),
+                        relative_path: relative.to_owned(),
+                        stream: None,
+                        artifacts: ids,
+                        before: meta,
+                        app_exec_link,
+                        expected_sha256: None,
+                    },
+                );
+            }
+            if source.raw_device.is_some() {
+                for (i, d) in rules
+                    .catalog
+                    .artifacts
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| enabled(*i))
+                {
+                    for raw in &d.raw_paths {
+                        let (base, stream) = raw
+                            .rsplit_once(':')
+                            .map(|(b, s)| (b, Some(s.to_owned())))
+                            .unwrap_or((raw.as_str(), None));
+                        if rules.disk_path_excluded(base) {
+                            continue;
+                        }
+                        let relative = PathBuf::from(base);
+                        let key = (source.id.clone(), relative.clone(), stream.clone());
+                        if let Some(existing) = files.get_mut(&key) {
+                            if !existing.artifacts.contains(&d.id) {
+                                existing.artifacts.push(d.id.clone());
+                                counts[i] += 1;
+                            }
+                            continue;
+                        }
+                        // Raw-only paths are resolved during acquisition, including legitimate absence.
+                        files.insert(
+                            key,
+                            PlannedFile {
+                                id: uuid::Uuid::new_v4().to_string(),
+                                source_id: source.id.clone(),
+                                source_path: source.root.join(&relative),
+                                relative_path: relative,
+                                stream,
+                                artifacts: vec![d.id.clone()],
+                                before: None,
+                                app_exec_link: false,
+                                expected_sha256: None,
+                            },
+                        );
+                        counts[i] += 1;
+                    }
                 }
             }
         }

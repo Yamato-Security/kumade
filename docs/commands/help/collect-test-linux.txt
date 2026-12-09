@@ -21,7 +21,8 @@ Options:
   -h, --help               Print help
 
 Input:
-  -d, --source <DIR>         Mounted Windows volume directory (required on Linux); repeat for additional volumes
+  -d, --source <DIR>         Mounted Windows volume directory; repeat for additional volumes
+      --image <FILE>         Read NTFS volumes directly from an E01 segment set or a raw DD image
       --computer <COMPUTER>  Computer name for offline evidence
       --profile-root <DIR>   Additional local profile root under a selected source
 

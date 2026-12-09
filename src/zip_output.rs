@@ -319,7 +319,7 @@ pub fn collect(plan: &Plan, output: &Path, options: &Options) -> Result<Summary>
     let output = paths::resolve_future(output)?;
     for source in &plan.sources {
         ensure!(
-            source.live || (!output.starts_with(&source.root) && !source.root.starts_with(&output)),
+            source.permits_output(&output),
             "ZIP destination and source trees must not overlap"
         );
     }

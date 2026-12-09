@@ -1,0 +1,587 @@
+// Copyright (C) 2026 Shirofune Security Co., Ltd.
+// SPDX-License-Identifier: RPL-1.5
+//
+// Unless explicitly acquired and licensed from Licensor under another license, the contents of this
+// file are subject to the Reciprocal Public License ("RPL") Version 1.5, or subsequent versions as
+// allowed by the RPL, and You may not copy or use this file in either source code or executable
+// form, except in compliance with the terms and conditions of the RPL.
+//
+// All software distributed under the RPL is provided strictly on an "AS IS" basis, WITHOUT WARRANTY
+// OF ANY KIND, EITHER EXPRESS OR IMPLIED, AND LICENSOR HEREBY DISCLAIMS ALL SUCH WARRANTIES,
+// INCLUDING WITHOUT LIMITATION, ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+// PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights
+// and limitations under the RPL.
+
+use ewf_image::{SequentialOptions, SequentialWriter};
+use kumade::model::{Plan, Record, sha256};
+use std::{
+    fs,
+    path::Path,
+    process::{Command, Output},
+};
+use tempfile::tempdir;
+
+const NTFS: &[u8] = include_bytes!("fixtures/ntfs-testfs1.img");
+const CATALOG: &str = r#"
+SchemaVersion: 1
+Artifacts:
+ - Id: test.image
+   Name: Image test
+   Category: Test
+   Patterns: ['file-with-12345', 'sparse-file', 'empty-file', '$MFT']
+   RawPaths: ['$MFT', '$secure:$SDS', '$Secure:absent']
+"#;
+// Computed independently with Sleuth Kit icat, using attribute addresses
+// 65-128-2, 67-128-2, 64-128-2, 0-128-1, and 9-128-2 respectively.
+const HASHES: [&str; 5] = [
+    "5994471abb01112afcc18159f6cc74b4f511b99806da59b3caf5a9c173cacfc5",
+    "e044906d742cb7611c72106cc5efc09955a4acf71af581a8b795af8823e7ec3b",
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "2809b89d98e7db8b1613a7a9ad26aa5400840054d005d8293fde00c229d0f5b4",
+    "95aefacfebf228fd2c9e150a86b0eb1a3924fb25b0995c6e0e7c34feeade0a76",
+];
+
+fn command(work: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_kumade"))
+        .current_dir(work)
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn success(work: &Path, args: &[&str]) {
+    let output = command(work, args);
+    assert!(
+        output.status.success(),
+        "{args:?}\n{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+fn segmented(path: &Path) {
+    let mut options = SequentialOptions::new(NTFS.len() as u64);
+    options.chunks_per_segment = 8;
+    options.write.format = ewf_image::WriteFormat::Ewf1Physical;
+    options.write.compression = ewf_image::WriteCompression::Zlib;
+    let mut writer = SequentialWriter::create(path, options).unwrap();
+    writer.write_all(NTFS).unwrap();
+    writer.finish().unwrap();
+    assert!(path.with_extension("E02").is_file());
+}
+
+#[test]
+fn collect_raw_and_segmented_e01_agrees_with_independent_ntfs_reader() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    fs::write(root.join("case.dd"), NTFS).unwrap();
+    fs::write(root.join("catalog.yaml"), CATALOG).unwrap();
+    segmented(&root.join("case.E01"));
+    for (input, output) in [("case.dd", "raw"), ("case.E01", "ewf")] {
+        success(
+            root,
+            &[
+                "collect",
+                "-w",
+                "--image",
+                input,
+                "--catalog",
+                "catalog.yaml",
+                "--reserve-mib",
+                "0",
+                "-o",
+                output,
+            ],
+        );
+        let run = fs::read_dir(root.join(output))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        success(root, &["verify", run.to_str().unwrap()]);
+        let plan: Plan = serde_json::from_slice(&fs::read(run.join("Plan.json")).unwrap()).unwrap();
+        assert_eq!(plan.sources.len(), 1);
+        assert_eq!(plan.sources[0].image.as_ref().unwrap().offset, 0);
+        assert_eq!(plan.files.len(), 5);
+        assert!(plan.issues.is_empty());
+        let records = fs::read_to_string(run.join("Manifest.jsonl")).unwrap();
+        let mut hashes = vec![];
+        for line in records.lines() {
+            let row: Record = serde_json::from_str(line).unwrap();
+            assert_eq!(row.method, "ImageNTFS");
+            assert_eq!(row.status, "Acquired");
+            if row.source_path.ends_with("file-with-12345") {
+                assert!(
+                    row.created_utc
+                        .as_deref()
+                        .unwrap()
+                        .starts_with("2023-01-23T20:45:12")
+                );
+            }
+            let hash = sha256(&fs::read(run.join(row.relative_output_path.unwrap())).unwrap());
+            assert_eq!(row.sha256.as_deref(), Some(hash.as_str()));
+            hashes.push(hash);
+        }
+        hashes.sort();
+        let mut expected = HASHES;
+        expected.sort();
+        assert_eq!(hashes, expected);
+    }
+    assert_eq!(fs::read(root.join("case.dd")).unwrap(), NTFS);
+    fs::remove_file(root.join("case.E02")).unwrap();
+    assert!(
+        !command(
+            root,
+            &["collect-test", "--image", "case.E01", "-o", "broken"]
+        )
+        .status
+        .success()
+    );
+    assert!(!root.join("broken/Plan.json").exists());
+}
+
+#[test]
+fn whole_disk_preserves_offsets_for_512_and_4096_byte_partition_tables() {
+    let tmp = tempdir().unwrap();
+    for sector in [512usize, 4096] {
+        let first = sector;
+        let second = first + NTFS.len();
+        let mut disk = vec![0; second + NTFS.len()];
+        disk[510..512].copy_from_slice(&[0x55, 0xaa]);
+        for (index, at) in [first, second].into_iter().enumerate() {
+            let row = 446 + index * 16;
+            disk[row + 4] = 7;
+            disk[row + 8..row + 12].copy_from_slice(&((at / sector) as u32).to_le_bytes());
+            disk[row + 12..row + 16].copy_from_slice(&((NTFS.len() / sector) as u32).to_le_bytes());
+            disk[at..at + NTFS.len()].copy_from_slice(NTFS);
+        }
+        let output = format!("plan-{sector}");
+        fs::write(tmp.path().join("disk.dd"), disk).unwrap();
+        success(
+            tmp.path(),
+            &[
+                "collect-test",
+                "--image",
+                "disk.dd",
+                "--artifact",
+                "windows.ntfs.mft",
+                "-o",
+                &output,
+            ],
+        );
+        let out = tmp.path().join(output);
+        assert!(!out.join("Volume-1").exists());
+        let plan: Plan = serde_json::from_slice(&fs::read(out.join("Plan.json")).unwrap()).unwrap();
+        assert_eq!(plan.files.len(), 2);
+        let offsets: Vec<_> = plan
+            .sources
+            .iter()
+            .map(|s| s.image.as_ref().unwrap().offset)
+            .collect();
+        assert_eq!(offsets, [first as u64, second as u64]);
+        assert_ne!(plan.files[0].source_id, plan.files[1].source_id);
+    }
+}
+
+#[test]
+fn a_bitlocker_partition_makes_the_collection_partial_instead_of_disappearing() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    // An encrypted system volume followed by a readable NTFS partition, as on a BitLocker
+    // laptop whose recovery partition is the only volume the image reader can open.
+    let (encrypted, readable) = (512usize, 512 + 4096);
+    let mut disk = vec![0; readable + NTFS.len()];
+    disk[510..512].copy_from_slice(&[0x55, 0xaa]);
+    for (index, (at, len)) in [(encrypted, 4096), (readable, NTFS.len())]
+        .into_iter()
+        .enumerate()
+    {
+        let row = 446 + index * 16;
+        disk[row + 4] = 7;
+        disk[row + 8..row + 12].copy_from_slice(&((at / 512) as u32).to_le_bytes());
+        disk[row + 12..row + 16].copy_from_slice(&((len / 512) as u32).to_le_bytes());
+    }
+    disk[encrypted + 3..encrypted + 11].copy_from_slice(b"-FVE-FS-");
+    disk[encrypted + 510..encrypted + 512].copy_from_slice(&[0x55, 0xaa]);
+    disk[readable..].copy_from_slice(NTFS);
+    fs::write(root.join("disk.dd"), disk).unwrap();
+    let result = command(
+        root,
+        &[
+            "collect",
+            "-w",
+            "--image",
+            "disk.dd",
+            "--artifact",
+            "windows.ntfs.mft",
+            "--reserve-mib",
+            "0",
+            "-o",
+            "out",
+        ],
+    );
+    assert_eq!(
+        result.status.code(),
+        Some(3),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let run = fs::read_dir(root.join("out"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let plan: Plan = serde_json::from_slice(&fs::read(run.join("Plan.json")).unwrap()).unwrap();
+    assert_eq!(plan.sources.len(), 1);
+    assert_eq!(
+        plan.sources[0].image.as_ref().unwrap().offset,
+        readable as u64
+    );
+    assert_eq!(plan.issues.len(), 1);
+    assert_eq!(plan.issues[0].status, "Failed");
+    assert!(
+        plan.issues[0].reason.starts_with(&format!(
+            "partition at byte {encrypted}: BitLocker-encrypted"
+        )),
+        "{:?}",
+        plan.issues
+    );
+    let summary: serde_json::Value =
+        serde_json::from_slice(&fs::read(run.join("Summary.json")).unwrap()).unwrap();
+    assert_eq!(summary["Completeness"], "Partial");
+}
+
+#[test]
+fn rejects_invalid_inputs_and_live_options_before_collection() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    fs::write(root.join("case.dd"), [0; 512]).unwrap();
+    for extra in [
+        &[][..],
+        &["-m"][..],
+        &["-d", "."][..],
+        &["--scan-processes"][..],
+        &["--create-vss-snapshot"][..],
+    ] {
+        let mut args = vec!["collect", "-w", "--image", "case.dd", "-o", "out"];
+        args.extend_from_slice(extra);
+        let result = command(root, &args);
+        assert!(!result.status.success());
+        assert!(!root.join("out").exists());
+        if !extra.is_empty() {
+            assert!(
+                String::from_utf8_lossy(&result.stderr).contains("cannot be used with"),
+                "{args:?}"
+            );
+        }
+    }
+}
+
+// Build a disk with real Windows catalog paths using a second NTFS implementation.
+#[cfg(target_pointer_width = "64")]
+#[test]
+fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
+    use fstool::{
+        block::{BlockDevice, FileBackend},
+        fs::{FileMeta, ntfs::Ntfs},
+        part::{Gpt, Partition, PartitionKind, PartitionTable, slice_partition},
+    };
+    use std::io::Read;
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    let payload = b"selected evidence";
+    {
+        let mut disk = FileBackend::create(root.join("case.dd"), 66 << 20).unwrap();
+        let table = Gpt::build(vec![Partition::new(
+            2048,
+            131072,
+            PartitionKind::MicrosoftBasicData,
+        )])
+        .unwrap();
+        table.write(&mut disk).unwrap();
+        {
+            let mut volume = slice_partition(&table, &mut disk, 0).unwrap();
+            let mut ntfs = Ntfs::format(&mut volume, &Default::default()).unwrap();
+            let meta = FileMeta::default();
+            for path in [
+                "/Users",
+                "/Users/Alice",
+                "/Windows",
+                "/Windows/System32",
+                "/Windows/System32/winevt",
+                "/Windows/System32/winevt/Logs",
+            ] {
+                ntfs.create_dir(&mut volume, path, meta).unwrap();
+            }
+            for path in [
+                "/Windows/System32/winevt/Logs/Security.evtx",
+                "/Users/Alice/NTUSER.DAT",
+                "/Users/Alice/unrelated.txt",
+            ] {
+                ntfs.create_file_from_reader(
+                    &mut volume,
+                    path,
+                    &mut payload.as_slice(),
+                    payload.len() as u64,
+                    meta,
+                )
+                .unwrap();
+            }
+            ntfs.flush(&mut volume).unwrap();
+        }
+        disk.sync().unwrap();
+    }
+    success(
+        root,
+        &[
+            "collect",
+            "-w",
+            "--image",
+            "case.dd",
+            "--computer",
+            "HOST",
+            "--artifact",
+            "windows.registry.profiles",
+            "--artifact",
+            "windows.eventlogs",
+            "--zip",
+            "triage.zip",
+            "--reserve-mib",
+            "0",
+        ],
+    );
+    let mut zip = zip::ZipArchive::new(fs::File::open(root.join("triage.zip")).unwrap()).unwrap();
+    let names: Vec<_> = zip.file_names().map(|n| n.unwrap().into_owned()).collect();
+    assert!(!names.iter().any(|n| n.ends_with("/unrelated.txt")));
+    for path in [
+        "/Volume-1/Users/Alice/NTUSER.DAT",
+        "/Volume-1/Windows/System32/winevt/Logs/Security.evtx",
+    ] {
+        let name = names.iter().find(|n| n.ends_with(path)).unwrap();
+        let mut bytes = vec![];
+        zip.by_name(name).unwrap().read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, payload);
+    }
+}
+
+#[test]
+fn missing_partition_in_truncated_dd_makes_readable_collection_partial() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    let mut bytes = vec![0u8; 512];
+    bytes[510..512].copy_from_slice(&[0x55, 0xaa]);
+    for (slot, lba) in [(0, 1u32), (1, 8192u32)] {
+        let entry = &mut bytes[446 + slot * 16..462 + slot * 16];
+        entry[4] = 7;
+        entry[8..12].copy_from_slice(&lba.to_le_bytes());
+        entry[12..16].copy_from_slice(&((NTFS.len() / 512) as u32).to_le_bytes());
+    }
+    bytes.extend_from_slice(NTFS);
+    fs::write(root.join("truncated.dd"), bytes).unwrap();
+    let result = command(
+        root,
+        &[
+            "collect",
+            "-w",
+            "--image",
+            "truncated.dd",
+            "--artifact",
+            "windows.ntfs.mft",
+            "--reserve-mib",
+            "0",
+            "-o",
+            "out",
+        ],
+    );
+    assert_eq!(
+        result.status.code(),
+        Some(3),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let run = fs::read_dir(root.join("out"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let plan: Plan = serde_json::from_slice(&fs::read(run.join("Plan.json")).unwrap()).unwrap();
+    assert_eq!(plan.issues.len(), 1);
+    assert!(plan.issues[0].reason.contains("partition at byte 4194304"));
+    assert_eq!(
+        sha256(&fs::read(run.join("Volume-1/$MFT")).unwrap()),
+        HASHES[3]
+    );
+    let summary: serde_json::Value =
+        serde_json::from_slice(&fs::read(run.join("Summary.json")).unwrap()).unwrap();
+    assert_eq!(summary["Completeness"], "Partial");
+}
+
+#[cfg(target_pointer_width = "64")]
+#[test]
+fn image_reparse_point_is_reported_without_creating_an_empty_payload() {
+    use fstool::{
+        block::{BlockDevice, FileBackend},
+        fs::{FileMeta, ntfs::Ntfs},
+    };
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    {
+        let mut dev = FileBackend::create(root.join("links.dd"), 16 << 20).unwrap();
+        let mut ntfs = Ntfs::format(&mut dev, &Default::default()).unwrap();
+        ntfs.create_file_from_reader(
+            &mut dev,
+            "/note.txt",
+            &mut &b"hello"[..],
+            5,
+            FileMeta::default(),
+        )
+        .unwrap();
+        ntfs.create_symlink(&mut dev, "/note-link.txt", "note.txt", FileMeta::default())
+            .unwrap();
+        ntfs.flush(&mut dev).unwrap();
+        dev.sync().unwrap();
+    }
+    fs::write(root.join("catalog.yaml"), "SchemaVersion: 1\nArtifacts:\n  - Id: test.links\n    Name: Links\n    Category: Test\n    Patterns: ['*.txt']\n").unwrap();
+    let result = command(
+        root,
+        &[
+            "collect",
+            "-w",
+            "--image",
+            "links.dd",
+            "--catalog",
+            "catalog.yaml",
+            "--reserve-mib",
+            "0",
+            "-o",
+            "out",
+        ],
+    );
+    assert_eq!(
+        result.status.code(),
+        Some(3),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let run = fs::read_dir(root.join("out"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let plan: Plan = serde_json::from_slice(&fs::read(run.join("Plan.json")).unwrap()).unwrap();
+    assert!(plan.issues.iter().any(|i| i.path.ends_with("note-link.txt")
+        && i.status == "Unsupported"
+        && i.reason.contains("reparse")));
+    assert!(!run.join("Volume-1/note-link.txt").exists());
+    assert_eq!(fs::read(run.join("Volume-1/note.txt")).unwrap(), b"hello");
+    assert_eq!(
+        fs::read_to_string(run.join("Manifest.jsonl"))
+            .unwrap()
+            .lines()
+            .count(),
+        1
+    );
+}
+
+#[cfg(target_pointer_width = "64")]
+#[test]
+fn raw_sector_probe_does_not_lose_a_second_native_4kn_volume() {
+    use fstool::{
+        block::{BlockDevice, FileBackend},
+        fs::{
+            FileMeta,
+            ntfs::{Ntfs, format::FormatOpts},
+        },
+    };
+    use std::io::{Seek, SeekFrom, Write};
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    let volume_path = root.join("volume.bin");
+    let size = 8u32 << 20;
+    let sector = 4096u32;
+    {
+        let mut dev = FileBackend::create(&volume_path, u64::from(size)).unwrap();
+        let mut opts = FormatOpts::default();
+        opts.bytes_per_sector = 4096;
+        opts.sectors_per_cluster = 1;
+        let mut fs = Ntfs::format(&mut dev, &opts).unwrap();
+        fs.create_file_from_reader(
+            &mut dev,
+            "/marker.txt",
+            &mut &b"4kn"[..],
+            3,
+            FileMeta::default(),
+        )
+        .unwrap();
+        fs.flush(&mut dev).unwrap();
+        dev.sync().unwrap();
+    }
+    let mut disk = fs::File::create(root.join("native.dd")).unwrap();
+    let mut mbr = [0u8; 512];
+    mbr[510..].copy_from_slice(&[0x55, 0xaa]);
+    // Under a mistaken 512-byte interpretation, entry two points to volume one.
+    let starts = [2u32 << 20, 16u32 << 20];
+    for (i, start) in starts.iter().enumerate() {
+        let entry = &mut mbr[446 + i * 16..462 + i * 16];
+        entry[4] = 7;
+        entry[8..12].copy_from_slice(&(start / sector).to_le_bytes());
+        entry[12..16].copy_from_slice(&(size / sector).to_le_bytes());
+    }
+    disk.write_all(&mbr).unwrap();
+    for start in starts {
+        disk.seek(SeekFrom::Start(u64::from(start))).unwrap();
+        std::io::copy(&mut fs::File::open(&volume_path).unwrap(), &mut disk).unwrap();
+    }
+    drop(disk);
+    fs::write(root.join("catalog.yaml"), "SchemaVersion: 1\nArtifacts:\n  - Id: test.marker\n    Name: Marker\n    Category: Test\n    Patterns: ['marker.txt']\n").unwrap();
+    let bytes = fs::read(root.join("native.dd")).unwrap();
+    let mut options = SequentialOptions::new(bytes.len() as u64);
+    options.write.bytes_per_sector = sector;
+    options.write.format = ewf_image::WriteFormat::Ewf1Physical;
+    options.write.sectors_per_chunk = 8;
+    options.chunks_per_segment = 256;
+    let mut writer = SequentialWriter::create(root.join("native.E01"), options).unwrap();
+    writer.write_all(&bytes).unwrap();
+    writer.finish().unwrap();
+    for (input, output) in [("native.dd", "raw"), ("native.E01", "ewf")] {
+        success(
+            root,
+            &[
+                "collect",
+                "-w",
+                "--image",
+                input,
+                "--catalog",
+                "catalog.yaml",
+                "--reserve-mib",
+                "0",
+                "-o",
+                output,
+            ],
+        );
+        let run = fs::read_dir(root.join(output))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let plan: Plan = serde_json::from_slice(&fs::read(run.join("Plan.json")).unwrap()).unwrap();
+        let offsets: Vec<_> = plan
+            .sources
+            .iter()
+            .map(|s| s.image.as_ref().unwrap().offset)
+            .collect();
+        assert_eq!(offsets, starts.map(u64::from));
+        assert!(plan.issues.is_empty(), "{:?}", plan.issues);
+        for volume in ["Volume-1", "Volume-2"] {
+            assert_eq!(
+                fs::read(run.join(volume).join("marker.txt")).unwrap(),
+                b"4kn"
+            );
+        }
+    }
+}

@@ -122,7 +122,7 @@ plugins:
             Collection guide: 収集ガイド
             Artifact catalogue: アーティファクト一覧
             Locked files and NTFS: ロック中のファイルと NTFS
-            Offline directories: オフラインのディレクトリ
+            Offline directories and disk images: オフラインのディレクトリとディスクイメージ
             Live-system inventory: 稼働中のシステム情報
             Live-inventory fields: システム情報のフィールド
             RAM and pagefiles: RAM とページファイル
@@ -205,7 +205,7 @@ nav:
       - Collection guide: collection/index.md
       - Artifact catalogue: collection/catalogue.md
       - Locked files and NTFS: collection/locked-files.md
-      - Offline directories: collection/offline.md
+      - Offline directories and disk images: collection/offline.md
       - Live-system inventory: live-info.md
       - Live-inventory fields: collection/live-datasets.md
       - RAM and pagefiles: memory-acquisition.md

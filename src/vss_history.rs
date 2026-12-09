@@ -194,6 +194,7 @@ pub fn prepare(current: &[Source], selection: &Selection) -> Result<SourceDiscov
                     profile_roots: vec![],
                     excluded_profiles: vec![],
                     metadata_only: source.metadata_only,
+                    image: None,
                     snapshot: None,
                 }
             }

@@ -119,7 +119,7 @@ pub fn source_on_output_volume<'a>(
     let identify = windows::output_volume_id;
     let destination = identify(existing)
         .with_context(|| format!("Cannot identify the volume for output {}", output.display()))?;
-    for source in sources {
+    for source in sources.iter().filter(|source| source.image.is_none()) {
         let root = source.live_root();
         let origin = identify(root)
             .with_context(|| format!("Cannot identify source volume {}", root.display()))?;
@@ -467,7 +467,7 @@ pub fn discover_live_sources(
     _include_recovery: bool,
 ) -> Result<SourceDiscovery> {
     bail!(
-        "Live acquisition requires Windows. Use --source <WINDOWS-VOLUME-DIRECTORY> for offline collection."
+        "Live acquisition requires Windows. Use --source <WINDOWS-VOLUME-DIRECTORY> or --image <FILE> for offline collection."
     )
 }
 
