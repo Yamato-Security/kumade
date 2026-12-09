@@ -27,6 +27,7 @@ The following table shows how Kumade compares to other popular Windows DFIR tria
 | Capability | Kumade | Tool A | Tool B | Tool C | Tool D |
 |---|:---:|:---:|:---:|:---:|:---:|
 | Fast, targeted artifact collection | ○ | ○ | ○ | ○ | ○ |
+| Automatic collection in order of volatility across RAM, live system state, and disk artifacts | ○ | △ | △ | △ | × |
 | Standalone Windows base collector | ○ | ○ | △ | × | △ |
 | Native Linux binary for collecting evidence to a Linux machine | ○ | × | × | × | ○ |
 | Customize collection without rebuilding | ○ | ○ | ○ | △ | ○ |
