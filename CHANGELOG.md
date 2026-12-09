@@ -2,8 +2,7 @@
 
 ## Unreleased
 
-- `collect` and `collect-test` can read selected NTFS artifacts directly from raw DD files and physical E01 segment sets with `--image FILE`. A BitLocker-encrypted or ReFS volume in the image can't be read. It is listed as a discovery error, and the collection is marked partial.
-- Detect truncated partitions, handle native 4 KiB-sector NTFS, and report selected reparse-point files as unsupported during image collection.
+- `collect` and `collect-test` can read selected NTFS artifacts directly from raw DD files and physical E01 segment sets with `--image FILE`. A BitLocker-encrypted or ReFS volume in the image can't be read. It is listed as a discovery error, and the collection is marked partial. Native 4 KiB-sector NTFS is supported. Missing or truncated partitions are reported, and the artifacts that can still be read are collected. A selected reparse-point file is reported as unsupported.
 
 ## 1.0.0 — Initial Release — 2026-12-07
 
