@@ -83,6 +83,8 @@ pub(super) fn write(plan: &Plan, mut stage: impl FnMut(&str) -> Result<File>) ->
             "Consistency",
             "WritersParticipated",
             "OwnedByCollector",
+            "ImageOffsetBytes",
+            "ImageLengthBytes",
         ],
         |out| {
             for source in &plan.sources {
@@ -110,6 +112,10 @@ pub(super) fn write(plan: &Plan, mut stage: impl FnMut(&str) -> Result<File>) ->
                         snap.map(|s| &s.consistency),
                         snap.and_then(|s| s.writers_participated),
                         snap.and_then(|s| s.owned_by_collector),
+                    ),
+                    (
+                        source.image.as_ref().map(|v| v.offset),
+                        source.image.as_ref().map(|v| v.length),
                     ),
                 ))?;
             }

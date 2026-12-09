@@ -1,4 +1,23 @@
-# Collect from offline directories
+# Collect from offline directories and disk images { #collect-from-offline-directories }
+
+## Disk images
+
+Use `--image` with the first physical E01 segment or a single raw DD file.
+Keep the E01 segments together under their original names. Kumade opens the
+image read-only and streams catalog matches without mounting it or writing a raw disk copy.
+
+```sh
+kumade collect-test --image workstation.E01 -o plan
+kumade collect -w --image workstation.E01 --computer HOST01 -o evidence
+kumade collect -w --image partition.dd --artifact windows.ntfs.mft --zip mft.zip
+```
+
+Kumade reads allocated files in a standalone NTFS partition or the NTFS volumes on an MBR or GPT disk. Each volume gets a folder such as `Volume-1`. The byte offset and length in `Plan.json` identify the volume even when its original Windows drive letter is unknown. The catalog can select NTFS metadata and named streams, including `$MFT` and `$Extend/$UsnJrnl:$J` when present.
+
+Image input supports directory, ZIP, SFTP and S3 output. The manifest records the bytes collected, their SHA-256 and available NTFS timestamps. File ACLs and arbitrary alternate streams are outside the scope of image extraction. To scan for high-entropy files, use a read-only mounted volume with `-d`. Use a decrypted image for BitLocker volumes.
+
+## Mounted volumes
+
 
 Offline mode accepts mounted Windows volume roots. The directory should contain
 paths such as `Windows`, `Users` and `ProgramData` for that source volume.
@@ -29,9 +48,7 @@ Offline mode does not automatically read the analyst computer's Windows stores
 or acquire its RAM. Live inventory, VSS and live process YARA are not offline
 artifact analysis features. Entropy discovery can inspect offline PE files.
 
-Kumade does not currently expose a VHDX/E01 **input** CLI. Mount or export an
-image with an appropriate read-only forensic workflow, then supply its volume
-root. Direct acquisition to VHDX/E01 is a Windows capability. A macOS or Linux receiver can also [export a verified SFTP delivery to VHDX](../SFTP-Receiver.md#export-a-verified-delivery-to-vhdx) or [E01](../SFTP-Receiver.md#export-a-verified-delivery-to-e01).
+Direct acquisition to VHDX/E01 is a Windows capability. A macOS or Linux receiver can also [export a verified SFTP delivery to VHDX](../SFTP-Receiver.md#export-a-verified-delivery-to-vhdx) or [E01](../SFTP-Receiver.md#export-a-verified-delivery-to-e01).
 
 Existing, overlapping or source-contained offline destinations are refused.
 Keep the original evidence immutable and use a new output directory.

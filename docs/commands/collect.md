@@ -2,6 +2,8 @@
 
 Collect DFIR artifacts.
 
+Pass `--image FILE` to open an E01 or DD file directly. See [collecting from disk images](../collection/offline.md#disk-images).
+
 Use an elevated, native Windows build for live/raw evidence. With no source,
 Kumade discovers fixed volumes and uses its artifact catalog to select evidence. Add `--include-recovery-partitions` to include Windows recovery partitions (WinRE), or name one explicitly with `--volume`.
 Use `--artifact` to narrow the scope or `-d` to specify an offline source.
@@ -69,6 +71,7 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
 
     Input:
       -d, --source <DIR>                 Mounted Windows volume directory; repeat for additional volumes
+          --image <FILE>                 Read NTFS volumes directly from an E01 segment set or a raw DD image
           --volume <VOLUME>              Select a specific live volume such as C: (repeatable)
           --include-recovery-partitions  Include Windows recovery partitions (WinRE) in automatic live volume discovery
           --computer <COMPUTER>          Computer name for offline evidence

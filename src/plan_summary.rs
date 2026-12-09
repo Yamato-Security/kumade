@@ -196,6 +196,8 @@ pub fn print_lists(plan: &Plan, catalog: &Catalog, disabled: &[String]) -> anyho
     for source in &plan.sources {
         let mut kind = if let Some(snapshot) = &source.snapshot {
             format!("VSS {}", snapshot.created_utc)
+        } else if let Some(image) = &source.image {
+            format!("offline NTFS image, byte offset {}", image.offset)
         } else if source.live {
             "live".into()
         } else {

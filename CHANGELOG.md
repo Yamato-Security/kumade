@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `collect` and `collect-test` can read selected NTFS artifacts directly from raw DD files and physical E01 segment sets with `--image FILE`.
+
 ## 1.0.0 — Initial Release — 2026-12-07
 
 - Stop before writing collection output or staging on a volume selected for acquisition, because the writes can overwrite recoverable evidence. This covers directory, ZIP, VHDX, E01 and `collect-test` output, SFTP/S3 staging and RAM staging. Automatic live discovery leaves out a secondary drive used for any of them. Pass `--allow-same-volume-output` to accept the risk.

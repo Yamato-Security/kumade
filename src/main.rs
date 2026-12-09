@@ -157,12 +157,6 @@ struct CollectionArgs {
     verbose: bool,
 
     /// Mounted Windows volume directory; repeat for additional volumes
-    #[cfg_attr(
-        target_os = "linux",
-        arg(
-            help = "Mounted Windows volume directory (required on Linux); repeat for additional volumes"
-        )
-    )]
     #[arg(
         help_heading = "Input",
         short = 'd',
@@ -170,6 +164,12 @@ struct CollectionArgs {
         value_name = "DIR"
     )]
     sources: Vec<PathBuf>,
+    /// Read NTFS volumes directly from an E01 segment set or a raw DD image
+    #[arg(help_heading = "Input", long, value_name = "FILE",
+        conflicts_with_all = ["sources", "profile_roots", "volumes", "include_recovery_partitions",
+            "memory", "scan_processes", "create_vss_snapshot", "vss_snapshots", "vss_options",
+            "scan_options", "EntropyArgs", "DumpItMemoryOptions", "vhdx", "e01", "vhdx_options", "e01_options"])]
+    image: Option<PathBuf>,
     /// Select a specific live volume such as C: (repeatable)
     #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(
@@ -512,6 +512,9 @@ fn rules(path: Option<&Path>) -> Result<Rules> {
 }
 
 impl CollectionArgs {
+    fn live_input(&self) -> bool {
+        self.sources.is_empty() && self.image.is_none()
+    }
     /// `staging` names the option that moves a staging path the user may not have chosen.
     fn check_output_volume(
         &self,
@@ -519,7 +522,7 @@ impl CollectionArgs {
         sources: &[Source],
         staging: Option<&str>,
     ) -> Result<()> {
-        let protected_recovery = self.s3.phased() && self.sources.is_empty();
+        let protected_recovery = self.s3.phased() && self.live_input();
         if (!self.allow_same_volume_output || protected_recovery)
             && let Some(source) = platform::source_on_output_volume(path, sources)?
         {
@@ -552,7 +555,7 @@ impl CollectionArgs {
         }
     }
     fn separate_staging_dir(&self, memory: bool, live_info: bool) -> Option<&Path> {
-        if self.s3.phased() || !(memory || (live_info && self.sources.is_empty())) {
+        if self.s3.phased() || !(memory || (live_info && self.live_input())) {
             return None;
         }
         self.memory_options.memory_staging_dir.as_deref()
@@ -612,7 +615,7 @@ fn collection_scope(
 fn report_source_space(options: &CollectionArgs, discovered: &SourceDiscovery) -> Option<u64> {
     let space = kumade::reduction::source_volume_space(&discovered.sources);
     if !options.quiet {
-        let hostname = if !options.sources.is_empty() && options.computer.is_none() {
+        let hostname = if !options.live_input() && options.computer.is_none() {
             "Unknown (offline source)"
         } else {
             discovered
@@ -658,7 +661,7 @@ fn sources(
     destination: &Path,
     staging: Option<&Path>,
 ) -> Result<SourceDiscovery> {
-    if options.sources.is_empty() {
+    if options.live_input() {
         ensure!(
             options.computer.is_none(),
             "--computer applies to offline --source inputs"
@@ -675,6 +678,9 @@ fn sources(
         !computer.is_empty() && !computer.chars().any(char::is_control),
         "Invalid computer label"
     );
+    if let Some(path) = &options.image {
+        return kumade::disk_image::sources(path, computer);
+    }
     let mut sources = Vec::new();
     let mut roots = HashSet::new();
     for (i, input) in options.sources.iter().enumerate() {
@@ -959,9 +965,8 @@ fn run() -> Result<u8> {
     let destination = paths::resolve_future(&destination)?;
     // The output is fixed even when the wizard can change how it is packaged.
     // Only the separate volatile staging path depends on the live wizard answers.
-    let defer_staging = interactive
-        && options.sources.is_empty()
-        && options.separate_staging_dir(true, true).is_some();
+    let defer_staging =
+        interactive && options.live_input() && options.separate_staging_dir(true, true).is_some();
     let mut staging_path = if plan_only || defer_staging {
         None
     } else {
@@ -1041,7 +1046,7 @@ fn run() -> Result<u8> {
     let mut selected = defaults.clone();
     let mut preview_bytes = 0u64;
     if interactive {
-        let live_windows = cfg!(windows) && options.sources.is_empty();
+        let live_windows = cfg!(windows) && options.live_input();
         let mut choices = kumade::wizard::Choices {
             memory: options.memory,
             memory_bytes: kumade::memory::physical_bytes().ok(),
@@ -1084,7 +1089,7 @@ fn run() -> Result<u8> {
             output_explicit: options.remote() || options.archive_extension().is_some(),
             threads: options.threads,
         };
-        let live = options.sources.is_empty();
+        let live = options.live_input();
         let mut prompt =
             kumade::wizard::Prompt::new(std::io::stdin().lock(), std::io::stdout().lock())
                 .colored(kumade::ui::colors_enabled());
@@ -1215,12 +1220,12 @@ fn run() -> Result<u8> {
             || options.entropy.high_entropy
             || options.scan_processes
             || options.memory
-            || (options.sources.is_empty() && !options.no_live_info),
+            || (options.live_input() && !options.no_live_info),
         "Nothing selected for collection; use --hibernation, --paging or --artifact to select evidence"
     );
     ensure!(
         !options.memory
-            || !options.sources.is_empty()
+            || !options.live_input()
             || !options.remote()
             || options.s3.phased()
             || options.memory_options.memory_staging_dir.is_some()
@@ -1308,7 +1313,7 @@ fn run() -> Result<u8> {
             "Local metadata writes and source reads affect a live system. Use external or RAM-backed metadata staging where practical.",
         );
     }
-    let live_options = if options.sources.is_empty() && !options.no_live_info {
+    let live_options = if options.live_input() && !options.no_live_info {
         Some(kumade::live_info::Options {
             format: options.live_info_format,
             timeout_seconds: options.live_info_timeout,
@@ -1343,9 +1348,7 @@ fn run() -> Result<u8> {
             "Volatile staging must not be inside an offline evidence source"
         );
         ensure!(
-            source.live
-                || (!early_output.starts_with(&source.root)
-                    && !source.root.starts_with(&early_output)),
+            source.permits_output(&early_output),
             "Source and output directory trees must not overlap"
         );
     }
@@ -1364,7 +1367,7 @@ fn run() -> Result<u8> {
             options.memory,
             live_options.as_ref(),
             Some(kumade::early::MemoryConfig {
-                live: options.sources.is_empty(),
+                live: options.live_input(),
                 args: &options.memory_options,
                 reserve_bytes,
                 quiet: options.quiet,
@@ -1397,7 +1400,7 @@ fn run() -> Result<u8> {
     let output = early_output;
     for source in &sources {
         ensure!(
-            source.live || (!output.starts_with(&source.root) && !source.root.starts_with(&output)),
+            source.permits_output(&output),
             "Source and output directory trees must not overlap"
         );
     }
@@ -1414,7 +1417,7 @@ fn run() -> Result<u8> {
     let mut plan = kumade::wizard::build_plan(sources, &rules, &selected, options.memory)?;
     plan.source_volume_used_bytes = source_volume_used_bytes;
     plan.live_acquisition = Some(kumade::model::LiveAcquisition {
-        live_source: options.sources.is_empty(),
+        live_source: options.live_input(),
         paired_pagefiles: options.memory && !options.memory_options.no_memory_pagefile,
         paired_swapfile: options.memory && !options.memory_options.no_memory_swapfile,
         live_info: live_options.is_some(),
@@ -1445,7 +1448,7 @@ fn run() -> Result<u8> {
         )?;
     }
     #[cfg(windows)]
-    if options.remote() || options.archive_extension().is_some() {
+    if options.image.is_none() && (options.remote() || options.archive_extension().is_some()) {
         if options.zip.is_some() {
             kumade::metadata::enable_inventory_privileges()?;
         } else {
@@ -1776,6 +1779,8 @@ mod tests {
         let select = |id: &str| -> Vec<String> {
             let mut tokens: Vec<String> = match id {
                 "output" => vec!["-o".into(), "results".into()],
+                "image" => vec!["--image".into(), "case.dd".into()],
+                "dumpit" => vec!["--dumpit".into(), "DumpIt.exe".into()],
                 "sources" => vec!["-d".into(), "source".into()],
                 "s3" => vec!["--s3".into(), "s3://bucket/case".into()],
                 "sftp" => vec!["--sftp".into(), "host".into()],
@@ -1802,8 +1807,16 @@ mod tests {
                 let given = [vec![long.clone()]]
                     .into_iter()
                     .chain(
-                        ["8", "core", "x", "https://example.com"]
-                            .map(|v| vec![long.clone(), v.into()]),
+                        [
+                            "8",
+                            "core",
+                            "x",
+                            "https://example.com",
+                            "standard",
+                            "file",
+                            &"ab".repeat(32),
+                        ]
+                        .map(|v| vec![long.clone(), v.into()]),
                     )
                     .find(|tokens| Cli::try_parse_from(line(&[&select(&parent), tokens])).is_ok())
                     .unwrap_or_else(|| panic!("{long} does not parse with its parent {parent}"));
@@ -1820,8 +1833,9 @@ mod tests {
                 }
             }
         }
-        // vhdx/e01 sizes, 7 S3 and 9 SFTP options against the other outputs, VSS and YARA against -d
-        assert_eq!(checked, (2 + 7 + 9) * (outputs.len() - 1) + 1 + 3);
+        // Check the existing output conflicts, the four mounted-source conflicts and
+        // the 19 options whose required parents are incompatible with image input.
+        assert_eq!(checked, (2 + 7 + 9) * (outputs.len() - 1) + 1 + 3 + 19);
     }
 
     #[test]

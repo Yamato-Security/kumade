@@ -2,6 +2,8 @@
 
 Discover files and write a plan without copying evidence.
 
+Pass `--image FILE` to open an E01 or DD file directly. See [collecting from disk images](../collection/offline.md#disk-images).
+
 Preview the selected files and streams without copying their contents. The default format is JSON. Use `--plan-format csv` for spreadsheet output.
 Each source line gives its ID, computer, root, acquisition mode, and planned file/stream counts and sizes.
 Each artifact line gives its name, ID, and matches. Both lists show size first, followed by the file/stream count.
@@ -18,7 +20,7 @@ The CSV preview writes five UTF-8 tables directly in the output directory:
 | File | Contents |
 |---|---|
 | `Plan-Files.csv` | One row per file or named stream, with source and relative paths, artifact IDs, size in bytes, UTC timestamps and the expected SHA-256 when available. A blank size means unknown. A zero means an empty file or stream. |
-| `Sources.csv` | One row per source, with the host, root, scope and available snapshot details. Profile path lists are JSON arrays within a cell. |
+| `Sources.csv` | One row per source, with the host, root, scope and available snapshot details. Image sources include the volume offset and length in bytes. Profile path lists are JSON arrays within a cell. |
 | `Coverage.csv` | One row per source and artifact family with the number discovered, status and reason. |
 | `DiscoveryIssues.csv` | One row per issue with the source, path, status and reason. A header-only file means discovery recorded no issues. |
 | `Plan-Summary.csv` | Plan creation time, catalog hash, file and byte totals, and which live acquisitions or scans were requested. |
@@ -69,6 +71,7 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
 
     Input:
       -d, --source <DIR>                 Mounted Windows volume directory; repeat for additional volumes
+          --image <FILE>                 Read NTFS volumes directly from an E01 segment set or a raw DD image
           --volume <VOLUME>              Select a specific live volume such as C: (repeatable)
           --include-recovery-partitions  Include Windows recovery partitions (WinRE) in automatic live volume discovery
           --computer <COMPUTER>          Computer name for offline evidence

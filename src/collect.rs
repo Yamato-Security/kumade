@@ -660,6 +660,10 @@ pub(crate) fn copy_source<W: Write>(
     writer: &mut W,
     mut attributes: impl FnMut(u32, &mut W) -> Result<()>,
 ) -> Result<(Fingerprint, Fingerprint)> {
+    if let Some(image) = &source.image {
+        record.method = "ImageNTFS".into();
+        return image.copy(item, writer);
+    }
     #[cfg(windows)]
     if item.app_exec_link && item.stream.is_none() {
         let input = platform::open_source(&item.source_path)?;
@@ -929,6 +933,10 @@ fn collect_inner(
         options.remote.is_none() || !options.ntfs_metadata,
         "Remote delivery exports streams and metadata separately; native container output is incompatible"
     );
+    ensure!(
+        !options.ntfs_metadata || initial.sources.iter().all(|source| source.image.is_none()),
+        "Native Windows metadata capture requires mounted or live volume sources"
+    );
     let mut owned_plan = initial.clone();
     let plan = &mut owned_plan;
 
@@ -961,7 +969,7 @@ fn collect_inner(
     for source in &plan.sources {
         // An ancestor destination is also rejected: later recursive tools could mix evidence.
         ensure!(
-            source.live || (!parent.starts_with(&source.root) && !source.root.starts_with(&parent)),
+            source.permits_output(&parent),
             "Output and source trees must not overlap"
         );
     }
@@ -1062,7 +1070,13 @@ fn collect_inner(
             "hostname": computer, "Collector": "Kumade", "CollectionStartedUtc": plan.created_utc
         }),
     )?;
-    let mut run_metadata = serde_json::json!({"SchemaVersion":1,"RunId":run_id,"Version":env!("CARGO_PKG_VERSION"),"StartedUTC":plan.created_utc,"DirectoryTimestampTimezone":"UTC","FinalStateFile":"Summary.json","DestinationAccessControl":destination_acl,"DestinationOnLiveSource":plan.sources.iter().any(|s|s.live && (parent.starts_with(s.live_root()) || options.host_reserve.as_ref().is_some_and(|h| h.path.starts_with(s.live_root())))),"PhysicalHostDestination":options.host_reserve.as_ref().map(|h|h.path.display().to_string()),"EvidenceLayout":"DriveRoots","NativeNTFSStreams":options.ntfs_metadata,"LiveInfoEnabled":options.live_info.is_some(),"ProcessScanEnabled":options.process_scan.is_some(),"VolatilityOrdered":true,"CollectionOrder":["RAM request","Volatile process and network state","USN journal","NTFS transaction log","MFT","Event logs","Registry and active databases","Optional process YARA and remaining inventory","Other artifacts","Entropy analysis and extra binaries","Final metadata, seals and container encoding"],"RemoteDelivery":options.remote.as_ref().map(|r|r.id()),"EntropyDeferred":options.entropy.is_some(),"EntropyPreplanned":plan.entropy_scan.is_some() && options.entropy.is_none(),"VssEnabled":plan.sources.iter().any(|s|s.snapshot.is_some()),"ExistingVssEnabled":plan.sources.iter().any(|s|s.snapshot.as_ref().is_some_and(|v|v.owned_by_collector==Some(false))),"NTFSMetadataInventory":if options.ntfs_metadata || (cfg!(windows) && (options.remote.is_some() || phases.is_some() || zip.is_some())) {Some(metadata::FILES)}else{None},"Limitations":["New VSS snapshots are crash-consistent without application writers; historical writer consistency is unknown; live-response inventory is not snapshotted","Structural artifact validation is not implemented; Verified refers to stored-byte hashing","Acquisition is not an atomic machine snapshot"]});
+    // Native metadata capture opens host paths. Image paths refer to NTFS records inside
+    // the container. Their SI timestamps and identities are recorded by the image reader.
+    let capture_metadata = options.ntfs_metadata
+        || (cfg!(windows)
+            && plan.sources.iter().all(|src| src.image.is_none())
+            && (options.remote.is_some() || phases.is_some() || zip.is_some()));
+    let mut run_metadata = serde_json::json!({"SchemaVersion":1,"RunId":run_id,"Version":env!("CARGO_PKG_VERSION"),"StartedUTC":plan.created_utc,"DirectoryTimestampTimezone":"UTC","FinalStateFile":"Summary.json","DestinationAccessControl":destination_acl,"DestinationOnLiveSource":plan.sources.iter().any(|s|s.live && (parent.starts_with(s.live_root()) || options.host_reserve.as_ref().is_some_and(|h| h.path.starts_with(s.live_root())))),"PhysicalHostDestination":options.host_reserve.as_ref().map(|h|h.path.display().to_string()),"EvidenceLayout":"DriveRoots","NativeNTFSStreams":options.ntfs_metadata,"LiveInfoEnabled":options.live_info.is_some(),"ProcessScanEnabled":options.process_scan.is_some(),"VolatilityOrdered":true,"CollectionOrder":["RAM request","Volatile process and network state","USN journal","NTFS transaction log","MFT","Event logs","Registry and active databases","Optional process YARA and remaining inventory","Other artifacts","Entropy analysis and extra binaries","Final metadata, seals and container encoding"],"RemoteDelivery":options.remote.as_ref().map(|r|r.id()),"EntropyDeferred":options.entropy.is_some(),"EntropyPreplanned":plan.entropy_scan.is_some() && options.entropy.is_none(),"VssEnabled":plan.sources.iter().any(|s|s.snapshot.is_some()),"ExistingVssEnabled":plan.sources.iter().any(|s|s.snapshot.as_ref().is_some_and(|v|v.owned_by_collector==Some(false))),"NTFSMetadataInventory":if capture_metadata {Some(metadata::FILES)}else{None},"Limitations":["New VSS snapshots are crash-consistent without application writers; historical writer consistency is unknown; live-response inventory is not snapshotted","Structural artifact validation is not implemented; Verified refers to stored-byte hashing","Acquisition is not an atomic machine snapshot"]});
     if zip.is_some() {
         run_metadata["ArchiveFormat"] = "ZIP".into();
     }
@@ -1096,8 +1110,6 @@ fn collect_inner(
         ui::status("Collecting evidence…");
         println!();
     }
-    let capture_metadata = options.ntfs_metadata
-        || (cfg!(windows) && (options.remote.is_some() || phases.is_some() || zip.is_some()));
     let mut ntfs_metadata = capture_metadata.then(Vec::<metadata::Snapshot>::new);
     let mut snapshot_keys = std::collections::HashSet::new();
     let mut sparse_sources = std::collections::HashSet::new();
@@ -1227,11 +1239,7 @@ fn collect_inner(
                 )
             })?;
             #[cfg(windows)]
-            if options.ntfs_metadata
-                || options.remote.is_some()
-                || phases.is_some()
-                || zip.is_some()
-            {
+            if capture_metadata {
                 metadata::augment_streams(plan)?;
             }
             if let Some(hook) = capacity.as_mut() {

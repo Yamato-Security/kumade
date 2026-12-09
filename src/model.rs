@@ -29,6 +29,8 @@ pub struct Source {
     pub computer: String,
     pub live: bool,
     pub raw_device: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<crate::disk_image::ImageVolume>,
     pub profile_roots: Vec<PathBuf>,
     #[serde(default)]
     pub excluded_profiles: Vec<String>,
@@ -43,6 +45,13 @@ pub struct Source {
 }
 
 impl Source {
+    /// Output may sit beside a read-only image, including in its parent directory.
+    pub fn permits_output(&self, output: &std::path::Path) -> bool {
+        self.live
+            || (!output.starts_with(&self.root)
+                && (self.image.is_some() || !self.root.starts_with(output)))
+    }
+
     pub(crate) fn is_live_read(&self) -> bool {
         self.live && self.snapshot.is_none()
     }
