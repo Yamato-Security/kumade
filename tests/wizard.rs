@@ -272,6 +272,7 @@ fn cli(t: &Path, args: &[&str], answers: &str) -> std::process::Output {
     fs::write(&catalog,"SchemaVersion: 1\nArtifacts:\n - {Id: windows.prefetch, Name: Prefetch, Category: Core, Patterns: ['Windows/Prefetch/*']}\n - {Id: windows.paging, Name: Paging, Category: Memory, Patterns: ['swapfile.sys']}\n").unwrap();
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_kumade"));
     cmd.arg("collect")
+        .arg("--allow-same-volume-output")
         .arg("-d")
         .arg(source)
         .arg("-o")

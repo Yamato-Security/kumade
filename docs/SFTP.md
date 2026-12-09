@@ -33,6 +33,7 @@ Options: `--sftp-port` (22), `--sftp-directory` (`/incoming`),
 `--sftp-timeout` (60 seconds per operation), `--sftp-retries` (3 reconnect attempts with a compatible Kumade receiver), `--sftp-no-compression`, and
 `--sftp-staging-dir` (system temporary directory). Set `-T` for upload workers;
 start with the conservative default, particularly on slow disks/networks.
+If the staging directory is on a selected source volume, choose another volume with `--sftp-staging-dir` or explicitly accept the local metadata writes with `--allow-same-volume-output`.
 All normal selection, VSS and live-info options still apply. `collect-test` does not upload.
 
 Kumade verifies the pinned host key **before password authentication**. It creates

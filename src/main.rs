@@ -210,6 +210,9 @@ struct CollectionArgs {
     )]
     #[arg(help_heading = "Local Output", short, long, value_name = "DIR", required_unless_present_any = ["zip", "vhdx", "e01", "sftp", "s3"])]
     output: Option<PathBuf>,
+    /// Permit collection output or staging on a selected source volume (may overwrite recoverable evidence)
+    #[arg(help_heading = "Local Output", long)]
+    allow_same_volume_output: bool,
     /// Keep this much destination space free (MiB)
     #[arg(help_heading = "Local Output", long, default_value_t = 2048)]
     reserve_mib: u64,
@@ -509,6 +512,24 @@ fn rules(path: Option<&Path>) -> Result<Rules> {
 }
 
 impl CollectionArgs {
+    fn check_output_volume(&self, path: &Path, sources: &[Source]) -> Result<()> {
+        let protected_recovery = self.s3.phased() && self.sources.is_empty();
+        if (!self.allow_same_volume_output || protected_recovery)
+            && let Some(source) = platform::source_on_output_volume(path, sources)?
+        {
+            let advice = if protected_recovery {
+                "Live S3 recovery requires a separate volume. Choose --s3-hybrid-dir or --s3-recovery-dir on external storage."
+            } else {
+                "Choose a different destination volume, or pass --allow-same-volume-output to accept this risk."
+            };
+            anyhow::bail!(
+                "Output '{}' is on the same volume as source '{}'. Writing here can change filesystem metadata and overwrite recoverable evidence. {advice}",
+                path.display(),
+                source.live_root().display()
+            );
+        }
+        Ok(())
+    }
     fn archive_extension(&self) -> Option<&'static str> {
         if self.zip.is_some() {
             Some("zip")
@@ -550,11 +571,12 @@ fn sources(options: &CollectionArgs, destination: &Path) -> Result<SourceDiscove
             options.computer.is_none(),
             "--computer applies to offline --source inputs"
         );
-        let output_volume = if options.remote() && !options.s3.phased() {
-            None
-        } else {
-            Some(destination)
-        };
+        let output_volume =
+            if !options.volumes.is_empty() || (options.remote() && !options.s3.phased()) {
+                None
+            } else {
+                Some(destination)
+            };
         // Naming volumes explicitly is itself an opt-in. select_sources limits
         // the result to exactly those volumes before VSS or artifact discovery.
         return platform::discover_live_sources(
@@ -851,6 +873,15 @@ fn run() -> Result<u8> {
     let destination = paths::resolve_future(&destination)?;
     let mut discovered = sources(&options, &destination)?;
     kumade::vss::select_sources(&mut discovered, &options.volumes)?;
+    // Check the selected live origins before any wizard, VSS, capture or upload setup.
+    // For SFTP/S3 the resolved destination is the local workspace.
+    options.check_output_volume(&destination, &discovered.sources)?;
+    if !plan_only && let Some(path) = &options.memory_options.memory_staging_dir {
+        let staging = paths::resolve_future(path)?;
+        if staging != destination {
+            options.check_output_volume(&staging, &discovered.sources)?;
+        }
+    }
     let space = kumade::reduction::source_volume_space(&discovered.sources);
     let source_volume_used_bytes = space.map(|s| s.used());
     if !options.quiet {

@@ -13,9 +13,9 @@
 // and limitations under the RPL.
 
 //! Windows-specific handles stay behind a small, compile-checked boundary.
-use crate::model::SourceDiscovery;
 #[cfg(any(windows, test))]
-use crate::model::{Issue, Source};
+use crate::model::Issue;
+use crate::model::{Source, SourceDiscovery};
 use anyhow::{Result, bail};
 use std::{
     fs::{File, OpenOptions},
@@ -51,6 +51,43 @@ fn record_source(report: &mut SourceDiscovery, id: String, path: &Path, result: 
 #[cfg(windows)]
 pub(crate) fn volume_identity(path: &Path) -> Result<Option<String>> {
     windows::volume_for_path(path)
+}
+
+/// Identify the selected source that shares a filesystem with the destination. Resolve future destinations
+/// through their existing ancestor so an unsuccessful check creates no files.
+pub fn source_on_output_volume<'a>(
+    output: &Path,
+    sources: &'a [Source],
+) -> Result<Option<&'a Source>> {
+    use anyhow::Context;
+    let mut existing = output;
+    while !existing.try_exists()? {
+        existing = existing
+            .parent()
+            .context("Output path has no existing ancestor")?;
+    }
+    #[cfg(unix)]
+    let identify = |path: &Path| -> Result<u64> {
+        use std::os::unix::fs::MetadataExt;
+        Ok(path.metadata()?.dev())
+    };
+    #[cfg(windows)]
+    let identify = windows::output_volume_id;
+    let destination = identify(existing)
+        .with_context(|| format!("Cannot identify the volume for output {}", output.display()))?;
+    for source in sources {
+        let root = source.live_root();
+        let origin = identify(root)
+            .with_context(|| format!("Cannot identify source volume {}", root.display()))?;
+        #[cfg(unix)]
+        let same = origin == destination;
+        #[cfg(windows)]
+        let same = origin.matches(&destination);
+        if same {
+            return Ok(Some(source));
+        }
+    }
+    Ok(None)
 }
 
 /// `IsWow64Process2` reports IMAGE_FILE_MACHINE_UNKNOWN for the process machine of an
@@ -793,6 +830,69 @@ mod windows {
         Ok(Some(String::from_utf16(&volume[..end])?))
     }
 
+    pub(super) struct OutputVolumeId {
+        guid: Option<String>,
+        share: Option<(String, String)>,
+        serial: Option<u64>,
+    }
+
+    impl OutputVolumeId {
+        pub(super) fn matches(&self, other: &Self) -> bool {
+            if let (Some(a), Some(b)) = (&self.guid, &other.guid) {
+                return a.eq_ignore_ascii_case(b);
+            }
+            // SMB can expose the same underlying volume via multiple shares
+            // (including a loopback share). Some redirectors omit file IDs.
+            if let (Some(a), Some(b)) = (self.serial, other.serial) {
+                return a == b;
+            }
+            self.share.is_some() && self.share == other.share
+        }
+    }
+
+    pub(super) fn output_volume_id(path: &Path) -> Result<OutputVolumeId> {
+        use std::path::{Component, Prefix};
+        let guid = volume_for_path(path)?;
+        let share = if guid.is_none() {
+            let canonical = crate::platform::canonicalize(path)?;
+            match canonical.components().next() {
+                Some(Component::Prefix(prefix)) => match prefix.kind() {
+                    Prefix::UNC(host, share) | Prefix::VerbatimUNC(host, share) => Some((
+                        host.to_string_lossy().to_lowercase(),
+                        share.to_string_lossy().to_lowercase(),
+                    )),
+                    _ => None,
+                },
+                _ => None,
+            }
+        } else {
+            None
+        };
+        let serial = identity_handle(path).ok().and_then(|handle| {
+            let mut info = FILE_ID_INFO::default();
+            // SAFETY: live file handle, writable FILE_ID_INFO and its exact size.
+            let ok = unsafe {
+                GetFileInformationByHandleEx(
+                    handle.as_raw_handle(),
+                    FileIdInfo,
+                    (&raw mut info).cast(),
+                    size_of::<FILE_ID_INFO>() as u32,
+                )
+            };
+            (ok != 0 && info.VolumeSerialNumber != 0).then_some(info.VolumeSerialNumber)
+        });
+        ensure!(
+            guid.is_some() || share.is_some() || serial.is_some(),
+            "Cannot identify the filesystem backing {}",
+            path.display()
+        );
+        Ok(OutputVolumeId {
+            guid,
+            share,
+            serial,
+        })
+    }
+
     fn is_recovery_partition(
         info: &windows_sys::Win32::System::Ioctl::PARTITION_INFORMATION_EX,
     ) -> bool {
@@ -1166,6 +1266,13 @@ mod tests {
         assert_eq!(
             windows::volume_for_path(&future).unwrap().as_deref(),
             Some(normal.as_str())
+        );
+        let source = crate::discovery::directory_source(temp.path(), "C", "TEST").unwrap();
+        assert_eq!(
+            source_on_output_volume(&future, std::slice::from_ref(&source))
+                .unwrap()
+                .map(|s| s.id.as_str()),
+            Some("C")
         );
         let differently_cased = PathBuf::from(temp.path().to_string_lossy().to_ascii_lowercase());
         assert_eq!(

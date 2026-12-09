@@ -84,7 +84,7 @@ def main(binary):
             if stage is not None:
                 stage.mkdir()
             location = ["--s3-hybrid-dir", stage] if stage is not None else []
-            return ["collect", *location, *target, "--source", source, "--computer", "HOST",
+            return ["collect", "--allow-same-volume-output", *location, *target, "--source", source, "--computer", "HOST",
                     "--artifact", "windows.eventlogs", "--artifact", "windows.prefetch", "--s3-part-mib", "5",
                     "--reserve-mib", "0", "--threads", "1", "--no-wizard"]
         def no_disk_copies(ws):

@@ -99,7 +99,7 @@ fn e01_cli_preserves_sealed_payloads_named_streams_and_ntfs_metadata() -> Result
     let binary = std::env::var_os("KUMADE_E01_WINDOWS_BINARY")
         .unwrap_or_else(|| env!("CARGO_BIN_EXE_kumade").into());
     let run = Command::new(binary)
-        .args(["collect", "-d"])
+        .args(["collect", "--allow-same-volume-output", "-d"])
         .arg(&source)
         .args([
             "--computer",

@@ -288,6 +288,7 @@ fn verbose_lists_every_file_with_parallel_workers_and_preserves_verification() {
         let output = parent.join(verbose.trim_start_matches('-'));
         let out = run(&[
             "collect",
+            "--allow-same-volume-output",
             "-d",
             arg(&source),
             "-o",
@@ -361,6 +362,7 @@ fn cli_can_plan_collect_and_verify_offline() {
     let planned = temp.path().join("planned");
     let out = run(&[
         "collect-test",
+        "--allow-same-volume-output",
         "-d",
         arg(&source),
         "-o",
@@ -376,6 +378,7 @@ fn cli_can_plan_collect_and_verify_offline() {
     assert!(planned.join("Plan.json").exists());
     let output = temp.path().join("results");
     let out = run(&[
+        "--allow-same-volume-output",
         "-d",
         arg(&source),
         "-o",
@@ -441,6 +444,7 @@ Artifacts:
     let output = temp.path().join("plans");
     let args = [
         "collect-test",
+        "--allow-same-volume-output",
         "-d",
         arg(&c),
         "-d",
@@ -534,6 +538,7 @@ fn collect_test_refreshes_its_plan_and_names_blocked_destinations() {
     let path = dst.join("Plan.json");
     let args = [
         "collect-test",
+        "--allow-same-volume-output",
         "-d",
         arg(&src),
         "-o",
@@ -583,6 +588,7 @@ fn memory_request_has_nonzero_partial_exit() {
     let output = temp.path().join("results");
     let out = run(&[
         "collect",
+        "--allow-same-volume-output",
         "-d",
         arg(&source),
         "-o",
@@ -611,6 +617,7 @@ fn planning_header_precedes_discovery_in_color_and_plain_text() {
         let output = cmd
             .args([
                 "collect-test",
+                "--allow-same-volume-output",
                 "-d",
                 arg(&source),
                 "-o",
@@ -796,6 +803,7 @@ fn offline_source_directories_cannot_shadow_collection_metadata() {
     fs::write(source.join("Windows/Prefetch/EXAMPLE.pf"), b"fixture").unwrap();
     let output = temp.path().join("results");
     let out = run(&[
+        "--allow-same-volume-output",
         "-d",
         arg(&source),
         "-o",
@@ -928,6 +936,7 @@ fn offline_memory_never_runs_a_provider_on_the_analyst_host() {
     let output = temp.path().join("results");
     let out = run(&[
         "collect",
+        "--allow-same-volume-output",
         "-d",
         arg(&source),
         "-o",
@@ -966,6 +975,7 @@ fn explicit_volatile_staging_cannot_write_inside_offline_evidence() {
     let output = temp.path().join("results");
     let out = run(&[
         "collect",
+        "--allow-same-volume-output",
         "-d",
         arg(&source),
         "-o",
@@ -993,6 +1003,7 @@ fn csv_preview_exports_files_coverage_and_live_choices_and_can_be_refreshed() {
     let preview = || {
         run(&[
             "collect-test",
+            "--allow-same-volume-output",
             "-d",
             arg(&src),
             "-o",
@@ -1053,6 +1064,7 @@ fn csv_preview_exports_files_coverage_and_live_choices_and_can_be_refreshed() {
     let result = run(&[
         "collect",
         "-w",
+        "--allow-same-volume-output",
         "-d",
         arg(&src),
         "-o",
@@ -1065,6 +1077,7 @@ fn csv_preview_exports_files_coverage_and_live_choices_and_can_be_refreshed() {
     let result = run(&[
         "collect",
         "-w",
+        "--allow-same-volume-output",
         "-d",
         arg(&src),
         "-o",
@@ -1082,6 +1095,7 @@ fn csv_preview_exports_files_coverage_and_live_choices_and_can_be_refreshed() {
     let saved = fs::read(root.join("Coverage.csv")).unwrap();
     let blocked = run(&[
         "collect-test",
+        "--allow-same-volume-output",
         "-d",
         arg(&src),
         "-o",
@@ -1110,6 +1124,7 @@ fn csv_preview_rolls_back_if_an_existing_report_cannot_be_replaced() {
 
     let result = run(&[
         "collect-test",
+        "--allow-same-volume-output",
         "-d",
         arg(&src),
         "-o",
@@ -1170,6 +1185,7 @@ fn background_collects_without_stdout_or_wizard_and_keeps_exit_status() {
         let mut args: Vec<_> = command.into_iter().collect();
         args.extend([
             flag,
+            "--allow-same-volume-output",
             "-d",
             arg(&source),
             "-o",
@@ -1197,6 +1213,7 @@ fn background_collects_without_stdout_or_wizard_and_keeps_exit_status() {
     let invalid = run(&[
         "collect-test",
         "--background",
+        "--allow-same-volume-output",
         "-d",
         arg(&source),
         "-o",
@@ -1229,4 +1246,87 @@ fn background_sftp_never_prompts_for_a_password() {
         assert!(out.stdout.is_empty());
         assert!(String::from_utf8_lossy(&out.stderr).contains("--sftp-password-stdin"));
     }
+}
+
+#[test]
+fn collection_refuses_same_volume_output_before_creating_any_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("source");
+    fs::create_dir(&source).unwrap();
+    for (action, flag) in [
+        ("collect", "-o"),
+        ("collect", "--zip"),
+        ("collect-test", "-o"),
+    ] {
+        let output = temp.path().join("uncreated").join("result");
+        let result = run(&[action, "-d", arg(&source), flag, arg(&output)]);
+        assert_eq!(result.status.code(), Some(2));
+        let error = String::from_utf8_lossy(&result.stderr);
+        for detail in [
+            "same volume",
+            "--allow-same-volume-output",
+            "recoverable evidence",
+            "uncreated",
+            "source",
+        ] {
+            assert!(error.contains(detail), "{error}");
+        }
+        assert!(!String::from_utf8_lossy(&result.stdout).contains("Start collection?"));
+        assert!(!output.parent().unwrap().exists());
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn checks_every_source_and_resolves_future_paths_across_mounts() {
+    use std::os::unix::{fs::MetadataExt, fs::symlink};
+    let temp = tempfile::tempdir().unwrap();
+    let Ok(other) = tempfile::tempdir_in("/dev/shm") else {
+        return;
+    };
+    if temp.path().metadata().unwrap().dev() == other.path().metadata().unwrap().dev() {
+        return;
+    }
+    let source = temp.path().join("C");
+    let second = other.path().join("D");
+    fs::create_dir(&source).unwrap();
+    fs::create_dir(&second).unwrap();
+    let link = temp.path().join("mounted");
+    symlink(other.path(), &link).unwrap();
+    let output = link.join("new/plan");
+    let result = run(&[
+        "collect-test",
+        "-d",
+        arg(&source),
+        "-d",
+        arg(&second),
+        "-o",
+        arg(&output),
+    ]);
+    assert_eq!(result.status.code(), Some(2));
+    let error = String::from_utf8_lossy(&result.stderr);
+    assert!(error.contains(arg(&second)), "{error}");
+    assert!(!output.exists());
+    let different = run(&["collect-test", "-d", arg(&source), "-o", arg(&output)]);
+    assert!(
+        different.status.success(),
+        "{}",
+        String::from_utf8_lossy(&different.stderr)
+    );
+    assert!(output.join("Plan.json").exists());
+    let staging = source.with_file_name("memory-staging");
+    let result = run(&[
+        "collect",
+        "-w",
+        "-m",
+        "-d",
+        arg(&source),
+        "-o",
+        arg(&link.join("new/collection")),
+        "--memory-staging-dir",
+        arg(&staging),
+    ]);
+    assert_eq!(result.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&result.stderr).contains(arg(&staging)));
+    assert!(!staging.exists());
 }

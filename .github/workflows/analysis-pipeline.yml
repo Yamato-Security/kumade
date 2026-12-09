@@ -82,7 +82,7 @@ jobs:
           if ((Get-FileHash $pf).Hash -ne '93ec53e941b285d1d2a11e1224ab2d5c7a1b8ac493ab8dec407f518c5655ae75') { throw 'Unexpected Prefetch fixture' }
           $kumade = (Resolve-Path target/debug/kumade.exe).Path
           $out = Join-Path $env:RUNNER_TEMP 'collected'
-          & $kumade collect -w --no-live-info --volume $env:SystemDrive --create-vss-snapshot --catalog tests/analysis-catalog.yaml -o $out
+          & $kumade collect -w --allow-same-volume-output --no-live-info --volume $env:SystemDrive --create-vss-snapshot --catalog tests/analysis-catalog.yaml -o $out
           if ($LASTEXITCODE) { throw "Collection exit $LASTEXITCODE" }
           $roots = @(Get-ChildItem -Directory $out)
           if ($roots.Count -ne 1) { throw 'Expected one collection root' }

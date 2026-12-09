@@ -40,6 +40,7 @@ fn invoke(
     command
         .current_dir(temp)
         .arg(action)
+        .arg("--allow-same-volume-output")
         .arg("-d")
         .arg(source)
         .arg("-o")

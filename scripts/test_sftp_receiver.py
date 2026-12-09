@@ -176,6 +176,7 @@ def execute(binary):
                 arguments = [
                     str(binary),
                     "collect",
+                    "--allow-same-volume-output",
                     "-d",
                     str(source),
                     "--computer",
