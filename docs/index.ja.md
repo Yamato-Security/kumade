@@ -16,6 +16,7 @@ Windows のフォレンジックアーティファクトを収集し、ライブ
 
 <div class="km-cta" markdown>
 [はじめに](getting-started/index.md){ .md-button .md-button--primary }
+[よくある使い方](getting-started/common-use-cases.md){ .md-button }
 [コマンドリファレンス](commands/index.md){ .md-button }
 [ベンチマーク](benchmarks/index.md){ .md-button }
 [収集ツールの比較](tool-comparison.md){ .md-button }

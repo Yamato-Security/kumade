@@ -112,6 +112,7 @@ plugins:
             Getting Started: はじめに
             Install Kumade: Kumade のインストール
             First collection: 初めての収集
+            Common use cases: よくある使い方
             Choose a collection: 収集方法の選択
             Collection wizard: 収集ウィザード
             Build from source: ソースからのビルド
@@ -181,6 +182,7 @@ nav:
   - Getting Started:
       - Install Kumade: getting-started/index.md
       - First collection: getting-started/first-collection.md
+      - Common use cases: getting-started/common-use-cases.md
       - Choose a collection: getting-started/choose-options.md
       - Collection wizard: collection-wizard.md
       - Build from source: getting-started/build.md

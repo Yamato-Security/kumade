@@ -1,0 +1,114 @@
+# Common use cases { #common-use-cases }
+
+Run the live Windows examples in an elevated PowerShell with the native Kumade binary. Here, `E:` is an external evidence drive and `E:\Evidence` is an existing directory. Substitute your own paths. For direct disk-image input, use a build that lists `--image` in `collect -h`. [Build from source](build.md) if your binary predates that option.
+
+## 1. Collect Windows artifacts to a USB drive { #usb }
+
+**With the wizard.** Choose a directory or an NTFS VHDX. Run one of these commands. At the RAM prompt, choose **No** for disk artifacts and live inventory, or **Yes** to capture physical memory first. For RAM, place the supported DumpIt toolkit under `tools/DumpIt/` beside Kumade so the wizard can offer it.
+
+```powershell
+.\kumade.exe collect -o E:\Evidence
+```
+
+```powershell
+.\kumade.exe collect --vhdx E:\Evidence
+```
+
+**Without the wizard.** Choose one row. Directory output creates a case folder named after the host and UTC start time. Passing a directory to `--vhdx` uses the same naming convention for the container. A triage VHDX contains the selected evidence files. For every sector of a partition, use the next workflow.
+
+| USB output | Capture RAM | PowerShell command |
+|---|---|---|
+| Directory | No | `.\kumade.exe collect -w -o E:\Evidence` |
+| Directory | Yes | `.\kumade.exe collect -w -m --dumpit E:\Tools\Comae-Toolkit -o E:\Evidence` |
+| VHDX | No | `.\kumade.exe collect -w --vhdx E:\Evidence` |
+| VHDX | Yes | `.\kumade.exe collect -w -m --dumpit E:\Tools\Comae-Toolkit --vhdx E:\Evidence` |
+
+With `-m`, Kumade also attempts to capture active pagefiles and the Windows swapfile while DumpIt runs. Allow space for these as well as RAM. [RAM acquisition](../memory-acquisition.md) · [VHDX output](../vhdx-output.md)
+
+## 2. Image a partition over SFTP as DD or E01 { #partition-over-sftp }
+
+**On the analyst’s 64-bit Linux or macOS receiver**, start the listener on its reachable IP. Put the receiver binary on your PATH and use an existing, protected evidence directory. Set the credential lifetime for the expected transfer time and both quotas above the full partition size. This example allows 550 GiB per quota.
+
+```sh
+kumade receive-sftp --listen 192.0.2.10:2222 -o /srv/evidence --expires 8h --max-gib 550 --max-decoded-gib 550
+```
+
+**On the Windows source**, replace the example IP, username and pinned host-key fingerprint with the values supplied by the receiver operator. Enter the temporary password at the hidden prompt. This streams all sectors of `C:` without creating an image file on the source. A live partition can change during the read. Add `--create-vss-snapshot` if the acquisition should use a new Windows shadow copy.
+
+```powershell
+.\kumade.exe forensic-copy -s C: --sftp 192.0.2.10 --sftp-port 2222 --sftp-user 'RECEIVER_USERNAME' --sftp-host-key 'SHA256:RECEIVER_FINGERPRINT'
+```
+
+**Back on the receiver**, wait for upload credentials to be revoked and readback to finish. Set these variables using the receiver’s actual incoming directory and the collector’s **Delivery** object name and **Delivery SHA256**. The acquisition hash is a separate value. Run the export from a writable case directory outside the incoming directory.
+
+```sh
+incoming='/srv/evidence/RECEIVER_SESSION/incoming'
+delivery='UUID-delivery.json'
+digest='COLLECTOR_DELIVERY_SHA256'
+```
+
+For a **raw DD**, restore into a new directory. A Windows drive-letter source such as `C:` produces `C.dd` and `ForensicCopy.json`.
+
+```sh
+kumade verify-delivery --incoming "$incoming" --delivery "$delivery" --sha256 "$digest" --uploader-revoked --receipt ./dd-receipt.json --restore ./restored --max-decoded-gib 550
+```
+
+For a **compressed E01**, export the same delivery directly on the receiver. Kumade reopens the segment set and checks its decoded media SHA-256 against the acquisition hash. Keep all segments together. Either export can be run against the same upload. Allow receiver space for working files and final output. [Partition imaging](../forensic-copy.md) · [Receiver and readback](../SFTP-Receiver.md)
+
+```sh
+kumade verify-delivery --incoming "$incoming" --delivery "$delivery" --sha256 "$digest" --uploader-revoked --receipt ./e01-receipt.json --e01 ./HOST01-C.E01 --max-decoded-gib 550
+```
+
+## 3. Upload triage evidence to S3 from a script { #background-s3 }
+
+Set `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` in the collector’s environment using temporary STS credentials. Use your bucket, case prefix and bucket region. The default hybrid mode needs a protected, writable workspace on a separate evidence volume. Keep the stderr log alongside the case for the phase URIs, verification hashes and errors.
+
+```powershell
+.\kumade.exe collect --background --s3 s3://example-ir-evidence/cases/IR-042/ --s3-region ap-northeast-1 --s3-hybrid-dir E:\Evidence 2> E:\Evidence\IR-042-s3-stderr.txt
+$LASTEXITCODE
+```
+
+`--background` suppresses prompts and stdout. The calling script waits for completion. Exit code `0` means complete, `3` means partial and `2` means an error. Use a fresh stderr filename per run and retain the recovery workspace until verification. [S3 setup, recovery and verification](../S3.md)
+
+## 4. Update YARA rules and scan only running processes { #yara-only }
+
+Download the latest Core pack on a connected workstation. For a wider ruleset choose `extended` or `full`. On the Windows host, give the scanner the exact ZIP path printed by the updater. You can carry that ZIP on USB for an offline scan. Use a new output directory.
+
+```powershell
+.\kumade.exe update-rules --ruleset core -o E:\Rules
+```
+
+```powershell
+$rules = Read-Host 'Path to the downloaded rules ZIP on this host'
+.\kumade.exe scan-processes --rules "$rules" -o E:\Evidence\HOST01-YARA
+```
+
+Review `YaraDetections.csv` for matches and `YaraProcesses.csv` for coverage, including processes that could only be partially scanned. If you also want the normal artifact collection, add `-p --yara-rules` and the ZIP path to `collect`. [Process scanning](../yara-process-scan.md)
+
+## 5. Capture only live-response inventory { #live-only }
+
+For a snapshot of live state, including processes, network connections, DNS cache and accounts, run the standalone inventory command. It writes CSV tables into a new directory. Normal live `collect` runs already include this inventory by default.
+
+```powershell
+.\kumade.exe live-info -o E:\Evidence\HOST01-LiveInfo -t csv
+```
+
+For a smaller, network-focused capture, select just the process and TCP connection tables. [Live inventory and datasets](../live-info.md)
+
+```powershell
+.\kumade.exe live-info --dataset Processes --dataset TcpConnections -t jsonl -o E:\Evidence\HOST01-Network
+```
+
+## 6. Extract triage artifacts from a DD or E01 image { #offline-images }
+
+On the analyst machine, choose the input format below. Kumade reads the NTFS volumes in the image read-only and copies matching artifacts to the output. There is no need to mount the source or convert E01 to raw. Supply the original host name if known.
+
+```powershell
+.\kumade.exe collect -w --image D:\Images\HOST01.dd --computer HOST01 -o E:\Evidence
+```
+
+```powershell
+.\kumade.exe collect -w --image D:\Images\HOST01.E01 --computer HOST01 -o E:\Evidence
+```
+
+For segmented E01, select the first `.E01` and keep the remaining segments beside it with their original names. Raw input accepts a single DD file. BitLocker volumes must be decrypted first. Check the reported collection directory for `Manifest.csv` and `Errors.csv`. On Linux and macOS, use `./kumade` and native paths with the same options. [Offline images and supported filesystems](../collection/offline.md)

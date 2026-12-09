@@ -1,0 +1,114 @@
+# よくある使い方 { #common-use-cases }
+
+稼働中の Windows では、管理者として PowerShell を開き、端末のアーキテクチャに合った Kumade を使う。以下の例では、`E:` は証拠保存用の外付けドライブ、`E:\Evidence` は作成済みのディレクトリを指す。実際の環境に合わせて読み替える。ディスクイメージを直接指定するには、`collect -h` に `--image` が表示されるビルドが必要になる。古いバイナリを使っている場合は[ソースからビルド](build.md)する。
+
+## 1. Windows のアーティファクトを USB ドライブに収集する { #usb }
+
+**ウィザードを使う場合。** 保存形式に応じて次のいずれかを実行する。RAM 取得の質問では、ディスク上のアーティファクトと稼働中のシステム情報を収集する場合は **No**、先に物理メモリも取得する場合は **Yes** を選ぶ。RAM を選択するには、対応する DumpIt ツールキットを Kumade と同じ場所の `tools/DumpIt/` に配置しておく。
+
+```powershell
+.\kumade.exe collect -o E:\Evidence
+```
+
+```powershell
+.\kumade.exe collect --vhdx E:\Evidence
+```
+
+**ウィザードを使わない場合。** 次の表から一つ選ぶ。ディレクトリ出力ではホスト名と収集開始時刻（UTC）でケースフォルダが作成される。`--vhdx` にディレクトリを指定すると、コンテナにも同じ命名規則が適用される。トリアージ用 VHDX に入るのは選択した証拠ファイルである。パーティションを全セクタ取得する場合は次の手順を使う。
+
+| USB への出力 | RAM 取得 | PowerShell コマンド |
+|---|---|---|
+| フォルダ | なし | `.\kumade.exe collect -w -o E:\Evidence` |
+| フォルダ | あり | `.\kumade.exe collect -w -m --dumpit E:\Tools\Comae-Toolkit -o E:\Evidence` |
+| VHDX | なし | `.\kumade.exe collect -w --vhdx E:\Evidence` |
+| VHDX | あり | `.\kumade.exe collect -w -m --dumpit E:\Tools\Comae-Toolkit --vhdx E:\Evidence` |
+
+`-m` を指定すると、DumpIt の実行中に使用中のページファイルと Windows のスワップファイルの取得も試みる。RAM に加えてこれらを保存できる空き容量を確保する。[物理 RAM の取得](../memory-acquisition.md) · [VHDX 出力](../vhdx-output.md)
+
+## 2. SFTP 経由でパーティションを DD または E01 として保存する { #partition-over-sftp }
+
+**アナリスト側の 64 ビット Linux または macOS** で、収集元から到達できる IP アドレスを指定して受信を開始する。受信用のバイナリに PATH を通し、証拠の保存先にはアクセスを制限した既存のディレクトリを使う。認証情報の有効期間は想定転送時間に合わせ、二つの上限値はどちらもパーティションの総容量より大きくする。この例では各上限を 550 GiB とする。
+
+```sh
+kumade receive-sftp --listen 192.0.2.10:2222 -o /srv/evidence --expires 8h --max-gib 550 --max-decoded-gib 550
+```
+
+**収集元の Windows** で、例の IP アドレス、ユーザー名、ホスト鍵フィンガープリントを受信側の担当者から受け取った値に置き換える。一時パスワードは入力内容が表示されないプロンプトで入力する。収集元にイメージファイルを作らず、`C:` の全セクタを転送する。稼働中のパーティションは読み取り中にも変化する。新しい Windows シャドウコピーから取得するには `--create-vss-snapshot` を追加する。
+
+```powershell
+.\kumade.exe forensic-copy -s C: --sftp 192.0.2.10 --sftp-port 2222 --sftp-user 'RECEIVER_USERNAME' --sftp-host-key 'SHA256:RECEIVER_FINGERPRINT'
+```
+
+**受信側に戻り**、アップロード用の認証情報が失効し、読み戻し検証が終わるまで待つ。次の変数に、受信側の実際の受信ディレクトリ、収集元に表示された **Delivery** のオブジェクト名と **Delivery SHA256** を設定する。取得したパーティションのハッシュはこれとは別の値である。エクスポートは受信ディレクトリの外にある書き込み可能なケースディレクトリで実行する。
+
+```sh
+incoming='/srv/evidence/RECEIVER_SESSION/incoming'
+delivery='UUID-delivery.json'
+digest='COLLECTOR_DELIVERY_SHA256'
+```
+
+**RAW（DD）** で保存するには、新しいディレクトリに復元する。Windows のドライブ文字 `C:` を指定した場合は `C.dd` と `ForensicCopy.json` が生成される。
+
+```sh
+kumade verify-delivery --incoming "$incoming" --delivery "$delivery" --sha256 "$digest" --uploader-revoked --receipt ./dd-receipt.json --restore ./restored --max-decoded-gib 550
+```
+
+**圧縮 E01** で保存するには、同じ転送結果から受信側で直接書き出す。Kumade はセグメント一式を再度開き、展開後のメディアの SHA-256 が取得時のハッシュと一致することを確かめる。全セグメントは一緒に保管する。一度の転送から両形式を書き出せる。受信側に作業ファイルと最終出力のための空き容量を確保する。[パーティションの取得](../forensic-copy.md) · [受信と読み戻し検証](../SFTP-Receiver.md)
+
+```sh
+kumade verify-delivery --incoming "$incoming" --delivery "$delivery" --sha256 "$digest" --uploader-revoked --receipt ./e01-receipt.json --e01 ./HOST01-C.E01 --max-decoded-gib 550
+```
+
+## 3. スクリプトからトリアージ結果を S3 に送る { #background-s3 }
+
+一時的な STS 認証情報を使って、収集プロセスの環境変数 `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`、`AWS_SESSION_TOKEN` を設定する。保存先のバケット、ケースのプレフィックス、バケットのリージョンを指定する。既定のハイブリッドモードには、収集元と異なる証拠保存ボリュームにアクセスを制限した書き込み可能な作業場所が必要になる。フェーズごとの URI、検証用ハッシュ、エラーが記録される標準エラーのログもケースと一緒に保管する。
+
+```powershell
+.\kumade.exe collect --background --s3 s3://example-ir-evidence/cases/IR-042/ --s3-region ap-northeast-1 --s3-hybrid-dir E:\Evidence 2> E:\Evidence\IR-042-s3-stderr.txt
+$LASTEXITCODE
+```
+
+`--background` は質問と標準出力を抑制し、呼び出し元のスクリプトは完了を待つ。終了コード `0` は完了、`3` は部分取得、`2` はエラーを示す。標準エラーのログには実行ごとに新しい名前を付け、検証が終わるまで復旧用の作業ディレクトリを保管する。[S3 の設定、復旧、検証](../S3.md)
+
+## 4. YARA ルールを更新し、実行中のプロセスだけをスキャンする { #yara-only }
+
+ネットに接続できる端末で最新の Core パックをダウンロードする。より広いルールセットには `extended` または `full` を選ぶ。Windows 端末では、更新時に表示された ZIP のパスをスキャナーに渡す。オフライン端末へは USB で ZIP を持ち込める。結果の出力には新しいディレクトリを使う。
+
+```powershell
+.\kumade.exe update-rules --ruleset core -o E:\Rules
+```
+
+```powershell
+$rules = Read-Host 'Path to the downloaded rules ZIP on this host'
+.\kumade.exe scan-processes --rules "$rules" -o E:\Evidence\HOST01-YARA
+```
+
+一致したルールは `YaraDetections.csv`、部分的にしか読み取れなかったプロセスを含むスキャン範囲は `YaraProcesses.csv` で確認する。通常のアーティファクトも収集する場合は、`collect` に `-p --yara-rules` と ZIP のパスを追加する。[プロセススキャン](../yara-process-scan.md)
+
+## 5. 稼働中のシステム情報だけを取得する { #live-only }
+
+プロセス、ネットワーク接続、DNS キャッシュ、アカウントなど、稼働中の状態を記録するには専用コマンドを実行する。新しいディレクトリにデータセットごとの CSV が保存される。通常のライブ収集では `collect` が既定でこの情報も取得する。
+
+```powershell
+.\kumade.exe live-info -o E:\Evidence\HOST01-LiveInfo -t csv
+```
+
+対象をネットワーク調査に絞る場合は、プロセスと TCP 接続のテーブルだけを選択できる。[ライブインベントリとデータセット](../live-info.md)
+
+```powershell
+.\kumade.exe live-info --dataset Processes --dataset TcpConnections -t jsonl -o E:\Evidence\HOST01-Network
+```
+
+## 6. DD または E01 イメージからトリアージ用の証拠を抽出する { #offline-images }
+
+分析端末で入力形式に応じたコマンドを選択する。Kumade はイメージ内の NTFS ボリュームを読み取り専用で開き、カタログに一致する証拠を出力先にコピーする。元のイメージをマウントしたり E01 を RAW に変換したりする必要はない。収集元のホスト名が分かっていれば指定する。
+
+```powershell
+.\kumade.exe collect -w --image D:\Images\HOST01.dd --computer HOST01 -o E:\Evidence
+```
+
+```powershell
+.\kumade.exe collect -w --image D:\Images\HOST01.E01 --computer HOST01 -o E:\Evidence
+```
+
+分割 E01 では先頭の `.E01` を指定し、後続のセグメントは元の名前のまま同じディレクトリに置く。RAW 入力には単一の DD ファイルを使う。BitLocker ボリュームは先に復号する。表示された収集先で `Manifest.csv` と `Errors.csv` を確認する。Linux と macOS では `./kumade` と各 OS のパス表記で同じオプションを使う。[オフラインイメージと対応ファイルシステム](../collection/offline.md)

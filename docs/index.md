@@ -17,6 +17,7 @@ for investigation with Hayabusa, Takajo and Juntei.</p>
 
 <div class="km-cta" markdown>
 [Get started](getting-started/index.md){ .md-button .md-button--primary }
+[Common use cases](getting-started/common-use-cases.md){ .md-button }
 [Command reference](commands/index.md){ .md-button }
 [Benchmarks](benchmarks/index.md){ .md-button }
 [Compare collectors](tool-comparison.md){ .md-button }
