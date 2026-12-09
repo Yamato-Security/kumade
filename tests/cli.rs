@@ -1276,6 +1276,50 @@ fn collection_refuses_same_volume_output_before_creating_any_files() {
     }
 }
 
+#[test]
+fn same_volume_upload_staging_names_the_option_that_moves_it() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("source");
+    fs::create_dir(&source).unwrap();
+    let staging = temp.path().join("staging");
+    for (option, args) in [
+        (
+            "--sftp-staging-dir",
+            vec![
+                "--sftp",
+                "localhost",
+                "--sftp-user",
+                "test",
+                "--sftp-host-key",
+                "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            ],
+        ),
+        (
+            "--s3-staging-dir",
+            vec![
+                "--s3",
+                "s3://example-ir-evidence/cases/IR-042/",
+                "--s3-direct",
+            ],
+        ),
+    ] {
+        let mut argv = vec!["collect", "-w", "-d", arg(&source)];
+        argv.extend(args);
+        argv.extend([option, arg(&staging)]);
+        let result = run(&argv);
+        assert_eq!(result.status.code(), Some(2));
+        let error = String::from_utf8_lossy(&result.stderr);
+        for detail in [
+            "same volume",
+            &format!("with {option}"),
+            "--allow-same-volume-output",
+        ] {
+            assert!(error.contains(detail), "{error}");
+        }
+        assert!(!staging.exists());
+    }
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn checks_every_source_and_resolves_future_paths_across_mounts() {
@@ -1327,6 +1371,10 @@ fn checks_every_source_and_resolves_future_paths_across_mounts() {
         arg(&staging),
     ]);
     assert_eq!(result.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&result.stderr).contains(arg(&staging)));
+    let error = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        error.contains(arg(&staging)) && error.contains("with --memory-staging-dir"),
+        "{error}"
+    );
     assert!(!staging.exists());
 }

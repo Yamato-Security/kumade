@@ -414,12 +414,12 @@ pub(crate) fn is_app_exec_link(path: &Path, metadata: &std::fs::Metadata) -> boo
 
 /// Default live discovery skips recovery partitions and secondary output volumes.
 pub fn live_sources(destination: Option<&Path>) -> Result<SourceDiscovery> {
-    discover_live_sources(destination, false)
+    discover_live_sources(destination.as_slice(), false)
 }
 
 #[cfg(not(windows))]
 pub fn discover_live_sources(
-    _destination: Option<&Path>,
+    _outputs: &[&Path],
     _include_recovery: bool,
 ) -> Result<SourceDiscovery> {
     bail!(
@@ -427,12 +427,11 @@ pub fn discover_live_sources(
     )
 }
 
+/// `outputs` are the local paths this run writes to. A secondary volume holding one
+/// is left out of scope; the running Windows volume is always kept.
 #[cfg(windows)]
-pub fn discover_live_sources(
-    destination: Option<&Path>,
-    include_recovery: bool,
-) -> Result<SourceDiscovery> {
-    windows::live_sources(destination, include_recovery)
+pub fn discover_live_sources(outputs: &[&Path], include_recovery: bool) -> Result<SourceDiscovery> {
+    windows::live_sources(outputs, include_recovery)
 }
 
 #[cfg(windows)]
@@ -986,13 +985,13 @@ mod windows {
         ok != 0 && returned == bytes && is_recovery_partition(&info)
     }
 
-    pub fn live_sources(
-        destination: Option<&Path>,
-        include_recovery: bool,
-    ) -> Result<SourceDiscovery> {
+    pub fn live_sources(outputs: &[&Path], include_recovery: bool) -> Result<SourceDiscovery> {
         enable_backup_privilege()?;
         let system_volume = windows_volume_name()?;
-        let destination_volume = destination.map(volume_for_path).transpose()?.flatten();
+        let mut destination_volumes = Vec::new();
+        for path in outputs {
+            destination_volumes.extend(volume_for_path(path)?);
+        }
         let profiles = profile_paths()?;
         let mut report = SourceDiscovery::default();
         let mut volume = vec![0u16; 1024];
@@ -1058,9 +1057,9 @@ mod windows {
                             format!("Volume-{}", &crate::model::sha256(guid.as_bytes())[..12])
                         };
                         if !system
-                            && destination_volume
-                                .as_ref()
-                                .is_some_and(|d| d.eq_ignore_ascii_case(&guid))
+                            && destination_volumes
+                                .iter()
+                                .any(|d| d.eq_ignore_ascii_case(&guid))
                         {
                             report.issues.push(Issue {
                                 source_id: id, path: mount, status: "Excluded".into(),

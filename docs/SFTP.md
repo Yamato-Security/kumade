@@ -33,7 +33,7 @@ Options: `--sftp-port` (22), `--sftp-directory` (`/incoming`),
 `--sftp-timeout` (60 seconds per operation), `--sftp-retries` (3 reconnect attempts with a compatible Kumade receiver), `--sftp-no-compression`, and
 `--sftp-staging-dir` (system temporary directory). Set `-T` for upload workers;
 start with the conservative default, particularly on slow disks/networks.
-If the staging directory is on a selected source volume, choose another volume with `--sftp-staging-dir` or explicitly accept the local metadata writes with `--allow-same-volume-output`.
+Automatic live discovery leaves the drive holding `--sftp-staging-dir` out of scope, as it does for a local output drive. The default system temporary directory is on the Windows volume, which stays in scope, so a live collection needs `--sftp-staging-dir` on another drive or `--allow-same-volume-output` to accept the local metadata writes.
 All normal selection, VSS and live-info options still apply. `collect-test` does not upload.
 
 Kumade verifies the pinned host key **before password authentication**. It creates

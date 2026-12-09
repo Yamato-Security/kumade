@@ -512,15 +512,25 @@ fn rules(path: Option<&Path>) -> Result<Rules> {
 }
 
 impl CollectionArgs {
-    fn check_output_volume(&self, path: &Path, sources: &[Source]) -> Result<()> {
+    /// `staging` names the option that moves a staging path the user may not have chosen.
+    fn check_output_volume(
+        &self,
+        path: &Path,
+        sources: &[Source],
+        staging: Option<&str>,
+    ) -> Result<()> {
         let protected_recovery = self.s3.phased() && self.sources.is_empty();
         if (!self.allow_same_volume_output || protected_recovery)
             && let Some(source) = platform::source_on_output_volume(path, sources)?
         {
             let advice = if protected_recovery {
-                "Live S3 recovery requires a separate volume. Choose --s3-hybrid-dir or --s3-recovery-dir on external storage."
+                "Live S3 recovery requires a separate volume. Choose --s3-hybrid-dir or --s3-recovery-dir on external storage.".to_owned()
+            } else if let Some(option) = staging {
+                format!(
+                    "Choose a directory on another volume with {option}, or pass --allow-same-volume-output to accept this risk."
+                )
             } else {
-                "Choose a different destination volume, or pass --allow-same-volume-output to accept this risk."
+                "Choose a different destination volume, or pass --allow-same-volume-output to accept this risk.".to_owned()
             };
             anyhow::bail!(
                 "Output '{}' is on the same volume as source '{}'. Writing here can change filesystem metadata and overwrite recoverable evidence. {advice}",
@@ -529,6 +539,28 @@ impl CollectionArgs {
             );
         }
         Ok(())
+    }
+    /// The option that moves the local staging of a direct upload. Its default is
+    /// the system temporary directory, on the Windows volume.
+    fn upload_staging_option(&self) -> Option<&'static str> {
+        if self.sftp.sftp.is_some() {
+            Some("--sftp-staging-dir")
+        } else if self.s3.s3.is_some() && !self.s3.phased() {
+            Some("--s3-staging-dir")
+        } else {
+            None
+        }
+    }
+    /// Automatic live discovery leaves out a secondary volume that holds the output,
+    /// local upload staging or RAM staging. The running Windows volume and volumes
+    /// named with --volume stay in scope, and the same-volume check then applies to them.
+    fn discovery_exclusions<'a>(&'a self, destination: &'a Path) -> Vec<&'a Path> {
+        if !self.volumes.is_empty() {
+            return Vec::new();
+        }
+        let mut outputs = vec![destination];
+        outputs.extend(self.memory_options.memory_staging_dir.as_deref());
+        outputs
     }
     fn archive_extension(&self) -> Option<&'static str> {
         if self.zip.is_some() {
@@ -571,16 +603,10 @@ fn sources(options: &CollectionArgs, destination: &Path) -> Result<SourceDiscove
             options.computer.is_none(),
             "--computer applies to offline --source inputs"
         );
-        let output_volume =
-            if !options.volumes.is_empty() || (options.remote() && !options.s3.phased()) {
-                None
-            } else {
-                Some(destination)
-            };
         // Naming volumes explicitly is itself an opt-in. select_sources limits
         // the result to exactly those volumes before VSS or artifact discovery.
         return platform::discover_live_sources(
-            output_volume,
+            &options.discovery_exclusions(destination),
             options.include_recovery_partitions || !options.volumes.is_empty(),
         );
     }
@@ -875,11 +901,19 @@ fn run() -> Result<u8> {
     kumade::vss::select_sources(&mut discovered, &options.volumes)?;
     // Check the selected live origins before any wizard, VSS, capture or upload setup.
     // For SFTP/S3 the resolved destination is the local workspace.
-    options.check_output_volume(&destination, &discovered.sources)?;
+    options.check_output_volume(
+        &destination,
+        &discovered.sources,
+        options.upload_staging_option(),
+    )?;
     if !plan_only && let Some(path) = &options.memory_options.memory_staging_dir {
         let staging = paths::resolve_future(path)?;
         if staging != destination {
-            options.check_output_volume(&staging, &discovered.sources)?;
+            options.check_output_volume(
+                &staging,
+                &discovered.sources,
+                Some("--memory-staging-dir"),
+            )?;
         }
     }
     let space = kumade::reduction::source_volume_space(&discovered.sources);
@@ -1810,6 +1844,64 @@ mod tests {
         assert!(options.create_vss_snapshot && options.vss_snapshots.is_some());
         assert!(options.scan_processes && options.entropy.high_entropy);
         assert!(!options.no_live_info);
+    }
+
+    #[test]
+    fn automatic_discovery_leaves_out_the_output_or_upload_staging_volume() {
+        let destination = Path::new("E:/Metadata");
+        let ram = Path::new("F:/RAM");
+        let s3 = "s3://example-ir-evidence/cases/IR-042/";
+        for (args, excluded) in [
+            (vec!["-o", "E:/Metadata"], vec![destination]),
+            (
+                vec!["--sftp", "host", "--sftp-staging-dir", "E:/Metadata"],
+                vec![destination],
+            ),
+            (
+                vec!["--s3", s3, "--s3-direct", "--s3-staging-dir", "E:/Metadata"],
+                vec![destination],
+            ),
+            (
+                vec!["--s3", s3, "--s3-hybrid-dir", "E:/Metadata"],
+                vec![destination],
+            ),
+            (
+                vec![
+                    "--sftp",
+                    "host",
+                    "--sftp-staging-dir",
+                    "E:/Metadata",
+                    "--memory-staging-dir",
+                    "F:/RAM",
+                ],
+                vec![destination, ram],
+            ),
+            // A named volume is checked against the destination instead.
+            (vec!["-o", "E:/Metadata", "--volume", "E:"], vec![]),
+            (
+                vec![
+                    "--sftp",
+                    "host",
+                    "--sftp-staging-dir",
+                    "E:/Metadata",
+                    "--volume",
+                    "E:",
+                ],
+                vec![],
+            ),
+        ] {
+            let mut argv = vec!["kumade", "collect"];
+            argv.extend(&args);
+            let Some(Command::Collect(options)) = Cli::try_parse_from(&argv).unwrap().command
+            else {
+                panic!("expected collect")
+            };
+            assert_eq!(
+                options.discovery_exclusions(destination),
+                excluded,
+                "{args:?}"
+            );
+        }
     }
 
     #[test]
