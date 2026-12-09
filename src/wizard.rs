@@ -428,10 +428,22 @@ pub fn run<R: BufRead, W: Write>(
     prompt: &mut Prompt<R, W>,
     preflight: impl FnOnce(&Choices) -> Result<Plan>,
     rules: &Rules,
-    mut choices: Choices,
+    choices: Choices,
     windows: bool,
     live: bool,
 ) -> Result<Choices> {
+    Ok(run_with_preview(prompt, preflight, rules, choices, windows, live)?.0)
+}
+
+/// Return the metadata preview so callers can budget the confirmed selection before live capture.
+pub fn run_with_preview<R: BufRead, W: Write>(
+    prompt: &mut Prompt<R, W>,
+    preflight: impl FnOnce(&Choices) -> Result<Plan>,
+    rules: &Rules,
+    mut choices: Choices,
+    windows: bool,
+    live: bool,
+) -> Result<(Choices, Plan)> {
     let title = prompt.paint("\nCollection wizard:", GREEN);
     writeln!(prompt.output, "{title}")?;
     let live_windows = windows && live;
@@ -555,7 +567,7 @@ pub fn run<R: BufRead, W: Write>(
         "Nothing selected for collection"
     );
     ensure!(prompt.yes("Start collection", true)?, Cancelled);
-    Ok(choices)
+    Ok((choices, plan))
 }
 
 fn ask_yara<R: BufRead, W: Write>(prompt: &mut Prompt<R, W>, choices: &mut Choices) -> Result<()> {

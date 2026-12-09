@@ -178,6 +178,10 @@ run at prompt time, so additional binary payloads are unknown. Files may change
 between preflight and acquisition. Native acquisition/container capacity and
 free-space checks remain authoritative.
 
+Before live acquisition, Kumade checks the free space on the output volume or local upload workspace. The default reserve is 2 GiB (`--reserve-mib 2048`). For directory output, VHDX, E01 staging and fully staged S3, the wizard also budgets the selected files with known lengths and requested RAM when its size is known. Unattended runs check the reserve first and check the disk plan once it is available. An insufficient-space error reports the destination, required space, available space and shortfall.
+
+ZIP size depends on compression. Kumade checks the reserve before creating its workspace and monitors compressed writes. With direct SFTP or S3 streaming, the local check covers staging. The remote service can still reject an upload due to its own capacity or quota.
+
 ## Optional process-memory scanning
 
 `--scan-processes` also works in unattended collection. Additional flags are

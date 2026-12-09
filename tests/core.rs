@@ -1324,14 +1324,56 @@ fn zip_keeps_the_bytes_of_a_failed_read_under_a_partial_name() {
 }
 
 #[test]
+fn zip_rejects_an_impossible_reserve_before_creating_a_workspace() {
+    let (temp, s) = fixture();
+    let parent = temp.path().join("archives");
+    let cfg = Options {
+        reserve_bytes: 1 << 62,
+        ..options()
+    };
+    let err = kumade::zip_output::collect(&plan(s), &parent.join("case.zip"), &cfg).unwrap_err();
+    let message = format!("{err:#}");
+    assert!(
+        message.contains("Insufficient destination space") && message.contains("short by"),
+        "{message}"
+    );
+    assert!(!parent.exists());
+}
+
+#[test]
 fn zip_never_publishes_an_archive_after_fatal_failure() {
     let (temp, s) = fixture();
     let output = temp.path().join("archives").join("case.zip");
-    let mut cfg = options();
-    cfg.reserve_bytes = u64::MAX;
-    let err = kumade::zip_output::collect(&plan(s), &output, &cfg).unwrap_err();
-    assert!(format!("{err:#}").contains("workspace retained"));
+    let mut invalid = plan(s);
+    invalid.files.push(invalid.files[0].clone());
+    let err = kumade::zip_output::collect(&invalid, &output, &options()).unwrap_err();
+    let message = format!("{err:#}");
+    assert!(
+        message.contains("workspace retained") && message.contains("Duplicate planned observation")
+    );
     assert!(!output.exists());
+}
+
+#[test]
+fn directory_space_check_counts_raw_only_ntfs_candidates() {
+    let (temp, mut source) = fixture();
+    source.raw_device = Some(ntfs_image());
+    let p =
+        discovery::build_plan(vec![source], &rules(), &["windows.ntfs.mft".into()], false).unwrap();
+    assert_eq!(p.known_bytes, 0);
+    let raw = kumade::metadata::raw_candidate_sizes(&p).known;
+    assert!(raw > 0);
+    let options = Options {
+        reserve_bytes: 1 << 62,
+        ..options()
+    };
+    let parent = temp.path().join("uncreated");
+    let message = format!("{:#}", collect::collect(&p, &parent, &options).unwrap_err());
+    assert!(
+        message.contains(&format!("{} estimated", collect::human_bytes(raw))),
+        "{message}"
+    );
+    assert!(!parent.exists());
 }
 
 #[test]

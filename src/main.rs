@@ -936,6 +936,7 @@ fn run() -> Result<u8> {
     options.entropy.entropy_exclude.push("pagefile.sys".into());
     options.memory_options.no_memory_swapfile |= options.no_swapfile;
     let mut selected = defaults.clone();
+    let mut preview_bytes = 0u64;
     if interactive {
         let live_windows = cfg!(windows) && options.sources.is_empty();
         let choices = kumade::wizard::Choices {
@@ -981,7 +982,7 @@ fn run() -> Result<u8> {
             threads: options.threads,
         };
         let live = options.sources.is_empty();
-        let choices = kumade::wizard::run(
+        let (choices, preview) = kumade::wizard::run_with_preview(
             &mut kumade::wizard::Prompt::new(std::io::stdin().lock(), std::io::stdout().lock())
                 .colored(kumade::ui::colors_enabled()),
             |choices| {
@@ -1020,6 +1021,33 @@ fn run() -> Result<u8> {
             println!();
         }
         println!();
+        // An uncompressed destination (including E01's NTFS staging disk) needs
+        // room for the selected files. A ZIP or streaming transfer may fit in less.
+        if matches!(
+            choices.output,
+            kumade::wizard::Output::Directory
+                | kumade::wizard::Output::Vhdx
+                | kumade::wizard::Output::E01
+        ) || options.s3.s3_recovery_dir.is_some()
+        {
+            let ids: HashSet<_> = choices.artifacts.iter().collect();
+            preview_bytes = preview
+                .files
+                .iter()
+                .filter(|file| file.artifacts.iter().any(|id| ids.contains(id)))
+                // A new VSS view omits these files even when the live preview found them.
+                .filter(|file| {
+                    !choices.vss || !kumade::vss::omitted_paging_file(&file.relative_path)
+                })
+                .filter_map(|file| file.before.as_ref())
+                .try_fold(0u64, |sum, f| sum.checked_add(f.size))
+                .context("Destination space estimate overflow")?;
+            if live_windows && choices.memory {
+                preview_bytes = preview_bytes
+                    .checked_add(choices.memory_bytes.unwrap_or(0))
+                    .context("Destination space estimate overflow")?;
+            }
+        }
         options.memory = choices.memory;
         selected = choices.artifacts;
         options.no_live_info = !choices.live_info;
@@ -1075,6 +1103,28 @@ fn run() -> Result<u8> {
             || plan_only,
         "DumpIt needs a staged RAM file for remote delivery; specify --memory-staging-dir <external-directory>"
     );
+    let reserve_bytes = options
+        .reserve_mib
+        .checked_mul(1024 * 1024)
+        .context("Reserve value overflow")?;
+    let computer = discovered
+        .sources
+        .first()
+        .map(|s| s.computer.as_str())
+        .unwrap_or("UnknownComputer");
+    let image_output = options
+        .archive_extension()
+        .map(|ext| {
+            paths::image_destination(&destination, &paths::run_name(computer, &started_utc)?, ext)
+        })
+        .transpose()?;
+    if !plan_only {
+        let parent = image_output
+            .as_deref()
+            .and_then(Path::parent)
+            .unwrap_or(&destination);
+        collect::check_destination_space(parent, preview_bytes, reserve_bytes)?;
+    }
     // Authenticate and verify the upload-only policy before collecting evidence.
     let mut phases = if options.s3.phased() {
         Some(kumade::s3_phases::Run::start(
@@ -1134,10 +1184,6 @@ fn run() -> Result<u8> {
             "Local metadata writes and source reads affect a live system. Use external or RAM-backed metadata staging where practical.",
         );
     }
-    let reserve_bytes = options
-        .reserve_mib
-        .checked_mul(1024 * 1024)
-        .context("Reserve value overflow")?;
     let live_options = if options.sources.is_empty() && !options.no_live_info {
         Some(kumade::live_info::Options {
             format: options.live_info_format,
@@ -1152,20 +1198,7 @@ fn run() -> Result<u8> {
     };
     // Wizard sizing is metadata-only preflight. Actual acquisition begins here:
     // RAM request first, then volatile live state, before VSS and full file planning.
-    let computer = discovered
-        .sources
-        .first()
-        .map(|s| s.computer.as_str())
-        .unwrap_or("UnknownComputer");
-    let early_output = if let Some(extension) = options.archive_extension() {
-        paths::image_destination(
-            &destination,
-            &paths::run_name(computer, &started_utc)?,
-            extension,
-        )?
-    } else {
-        destination.clone()
-    };
+    let early_output = image_output.unwrap_or_else(|| destination.clone());
     // A sibling image may share the source's parent. Validate the actual output,
     // rather than rejecting its parent: fresh UUID staging remains a sibling.
     let early_parent = if phases.is_some() {
@@ -1198,6 +1231,11 @@ fn run() -> Result<u8> {
     let early = if plan_only {
         None
     } else {
+        if options.memory_options.memory_staging_dir.is_some()
+            && (options.memory || live_options.is_some())
+        {
+            collect::check_destination_space(&early_parent, 0, reserve_bytes)?;
+        }
         kumade::early::prepare_configured(
             &early_parent,
             computer,
