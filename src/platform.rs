@@ -53,6 +53,50 @@ pub(crate) fn volume_identity(path: &Path) -> Result<Option<String>> {
     windows::volume_for_path(path)
 }
 
+#[cfg(any(windows, test))]
+enum VolumeLocation {
+    Local(String),
+    Share {
+        host: String,
+        share: String,
+        loopback: bool,
+    },
+}
+
+#[cfg(any(windows, test))]
+struct OutputVolumeId {
+    location: VolumeLocation,
+    serial: Option<u64>,
+}
+
+#[cfg(any(windows, test))]
+impl OutputVolumeId {
+    fn matches(&self, other: &Self) -> bool {
+        use VolumeLocation::{Local, Share};
+        // FILE_ID_INFO serials identify volumes within one computer. Cloned
+        // volumes on independent servers can legitimately return the same serial.
+        let serials_match = self.serial.zip(other.serial).map(|(a, b)| a == b);
+        match (&self.location, &other.location) {
+            (Local(a), Local(b)) => a.eq_ignore_ascii_case(b),
+            (Local(_), Share { loopback, .. }) | (Share { loopback, .. }, Local(_)) => {
+                *loopback && serials_match == Some(true)
+            }
+            (
+                Share {
+                    host: a,
+                    share: x,
+                    loopback: l,
+                },
+                Share {
+                    host: b,
+                    share: y,
+                    loopback: r,
+                },
+            ) => (a == b || (*l && *r)) && serials_match.unwrap_or(x == y),
+        }
+    }
+}
+
 /// Identify the selected source that shares a filesystem with the destination. Resolve future destinations
 /// through their existing ancestor so an unsuccessful check creates no files.
 pub fn source_on_output_volume<'a>(
@@ -829,45 +873,79 @@ mod windows {
         Ok(Some(String::from_utf16(&volume[..end])?))
     }
 
-    pub(super) struct OutputVolumeId {
-        guid: Option<String>,
-        share: Option<(String, String)>,
-        serial: Option<u64>,
+    fn network_share(path: &Path) -> Result<(String, String)> {
+        use std::os::windows::ffi::OsStringExt;
+        use std::path::{Component, Prefix};
+        use windows_sys::Win32::NetworkManagement::WNet::WNetGetConnectionW;
+        let mut canonical = crate::platform::canonicalize(path)?;
+        // Some redirectors retain the mapped drive letter in the final path.
+        if let Some(Component::Prefix(prefix)) = canonical.components().next()
+            && let Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) = prefix.kind()
+        {
+            let drive = [u16::from(letter), u16::from(b':'), 0];
+            let mut remote = vec![0u16; 32768];
+            let mut count = remote.len() as u32;
+            // SAFETY: terminated drive name and a buffer of the specified length.
+            let code =
+                unsafe { WNetGetConnectionW(drive.as_ptr(), remote.as_mut_ptr(), &mut count) };
+            if code != NO_ERROR {
+                return Err(std::io::Error::from_raw_os_error(code as i32))
+                    .with_context(|| format!("Cannot identify the server for {}", path.display()));
+            }
+            let end = remote
+                .iter()
+                .position(|&c| c == 0)
+                .context("Invalid network drive mapping")?;
+            canonical = std::ffi::OsString::from_wide(&remote[..end]).into();
+        }
+        if let Some(Component::Prefix(prefix)) = canonical.components().next()
+            && let Prefix::UNC(host, share) | Prefix::VerbatimUNC(host, share) = prefix.kind()
+        {
+            return Ok((
+                host.to_string_lossy().trim_end_matches('.').to_lowercase(),
+                share.to_string_lossy().to_lowercase(),
+            ));
+        }
+        bail!(
+            "Cannot identify the server and share for {}",
+            path.display()
+        )
     }
 
-    impl OutputVolumeId {
-        pub(super) fn matches(&self, other: &Self) -> bool {
-            if let (Some(a), Some(b)) = (&self.guid, &other.guid) {
-                return a.eq_ignore_ascii_case(b);
-            }
-            // SMB can expose the same underlying volume via multiple shares
-            // (including a loopback share). Some redirectors omit file IDs.
-            if let (Some(a), Some(b)) = (self.serial, other.serial) {
-                return a == b;
-            }
-            self.share.is_some() && self.share == other.share
-        }
+    fn is_loopback_share(handle: &File) -> bool {
+        use windows_sys::Win32::System::WindowsProgramming::REMOTE_PROTOCOL_INFO_FLAG_LOOPBACK;
+        let mut info = FILE_REMOTE_PROTOCOL_INFO::default();
+        // SAFETY: live file handle and a writable buffer of the requested type and size.
+        let ok = unsafe {
+            GetFileInformationByHandleEx(
+                handle.as_raw_handle(),
+                FileRemoteProtocolInfo,
+                (&raw mut info).cast(),
+                size_of::<FILE_REMOTE_PROTOCOL_INFO>() as u32,
+            )
+        };
+        ok != 0 && info.Flags & REMOTE_PROTOCOL_INFO_FLAG_LOOPBACK != 0
     }
 
     pub(super) fn output_volume_id(path: &Path) -> Result<OutputVolumeId> {
-        use std::path::{Component, Prefix};
-        let guid = volume_for_path(path)?;
-        let share = if guid.is_none() {
-            let canonical = crate::platform::canonicalize(path)?;
-            match canonical.components().next() {
-                Some(Component::Prefix(prefix)) => match prefix.kind() {
-                    Prefix::UNC(host, share) | Prefix::VerbatimUNC(host, share) => Some((
-                        host.to_string_lossy().to_lowercase(),
-                        share.to_string_lossy().to_lowercase(),
-                    )),
-                    _ => None,
-                },
-                _ => None,
+        let handle = identity_handle(path).ok();
+        let location = match volume_for_path(path)? {
+            Some(guid) => VolumeLocation::Local(guid),
+            None => {
+                let (host, share) = network_share(path)?;
+                let loopback = host == "localhost"
+                    || host
+                        .parse::<std::net::IpAddr>()
+                        .is_ok_and(|ip| ip.is_loopback())
+                    || handle.as_ref().is_some_and(is_loopback_share);
+                VolumeLocation::Share {
+                    host,
+                    share,
+                    loopback,
+                }
             }
-        } else {
-            None
         };
-        let serial = identity_handle(path).ok().and_then(|handle| {
+        let serial = handle.as_ref().and_then(|handle| {
             let mut info = FILE_ID_INFO::default();
             // SAFETY: live file handle, writable FILE_ID_INFO and its exact size.
             let ok = unsafe {
@@ -880,16 +958,7 @@ mod windows {
             };
             (ok != 0 && info.VolumeSerialNumber != 0).then_some(info.VolumeSerialNumber)
         });
-        ensure!(
-            guid.is_some() || share.is_some() || serial.is_some(),
-            "Cannot identify the filesystem backing {}",
-            path.display()
-        );
-        Ok(OutputVolumeId {
-            guid,
-            share,
-            serial,
-        })
+        Ok(OutputVolumeId { location, serial })
     }
 
     fn is_recovery_partition(
@@ -1195,6 +1264,71 @@ mod tests {
     use super::*;
     #[cfg(windows)]
     use std::path::PathBuf;
+
+    #[test]
+    fn windows_volume_serials_are_scoped_to_the_server() {
+        let local = |guid: &str| OutputVolumeId {
+            location: VolumeLocation::Local(guid.into()),
+            serial: Some(42),
+        };
+        let share = |host: &str, name: &str, loopback, serial| OutputVolumeId {
+            location: VolumeLocation::Share {
+                host: host.into(),
+                share: name.into(),
+                loopback,
+            },
+            serial,
+        };
+        let c = local("volume-c");
+        let a = share("nas-a", "evidence", false, Some(42));
+        let loopback = share("workstation", "c$", true, Some(42));
+        for (left, right, expected) in [
+            (&c, local("VOLUME-C"), true),
+            (&c, local("volume-d"), false),
+            (&a, share("nas-b", "evidence", false, Some(42)), false),
+            (&a, local("volume-c"), false),
+            (&a, share("nas-a", "other-share", false, Some(42)), true),
+            (&a, share("nas-a", "evidence", false, Some(99)), false),
+            (&a, share("nas-a", "evidence", false, None), true),
+            (&a, share("nas-a", "other-share", false, None), false),
+            (&loopback, local("volume-c"), true),
+            (
+                &loopback,
+                share("127.0.0.1", "other-share", true, Some(42)),
+                true,
+            ),
+            (&loopback, share("nas-a", "c$", false, Some(42)), false),
+        ] {
+            assert_eq!(left.matches(&right), expected);
+            assert_eq!(right.matches(left), expected);
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn local_drive_and_its_accessible_smb_admin_share_match() {
+        use std::path::{Component, Prefix};
+        let windows = windows::system_windows_directory().unwrap();
+        let Some(Component::Prefix(prefix)) = windows.components().next() else {
+            panic!("Expected a Windows volume")
+        };
+        let Prefix::Disk(letter) = prefix.kind() else {
+            return;
+        };
+        let drive = char::from(letter);
+        let unc = PathBuf::from(format!(r"\\localhost\{drive}$\"));
+        if !unc.try_exists().unwrap_or(false) {
+            // Administrative shares can be disabled or inaccessible to the test account.
+            return;
+        }
+        let local = windows::output_volume_id(&windows).unwrap();
+        let remote = windows::output_volume_id(&unc).unwrap();
+        assert!(
+            local.matches(&remote),
+            "Expected {drive}: and {} to match",
+            unc.display()
+        );
+    }
 
     #[cfg(windows)]
     #[test]

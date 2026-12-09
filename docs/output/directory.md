@@ -42,7 +42,7 @@ Kumade stops before writing if the output is on a volume selected for acquisitio
 .\kumade.exe collect --volume C: -o C:\Evidence --allow-same-volume-output
 ```
 
-This applies to directory, ZIP, VHDX, E01 and `collect-test` output, local SFTP/S3 staging, and separate RAM staging. Automatic live discovery still excludes a secondary drive used for the local output, SFTP/S3 staging or RAM staging. The Windows system volume remains in scope by default. An explicitly selected volume is checked even if it is the destination. The override permits sibling directories on the same offline filesystem. Offline source and output trees must still be separate. Partition imaging and live S3 recovery workspaces retain their separate-destination requirements.
+This applies to directory, ZIP, VHDX, E01 and `collect-test` output, local SFTP/S3 staging, and separate RAM staging. Automatic live discovery still excludes a secondary drive used for the local output, SFTP/S3 staging or RAM staging. A separate volatile staging drive is excluded only when RAM capture or live inventory will write to it. Planning alone leaves that drive in scope. The Windows system volume remains in scope by default. An explicitly selected volume is checked even if it is the destination. The override permits sibling directories on the same offline filesystem. Offline source and output trees must still be separate. Partition imaging and live S3 recovery workspaces retain their separate-destination requirements.
 
 Live discovery excludes removable media by default and records volumes whose
 filesystem it cannot read, including unformatted and BitLocker-locked volumes.

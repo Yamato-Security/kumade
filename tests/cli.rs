@@ -1358,6 +1358,38 @@ fn checks_every_source_and_resolves_future_paths_across_mounts() {
         String::from_utf8_lossy(&different.stderr)
     );
     assert!(output.join("Plan.json").exists());
+    // An unused path inside the evidence must not be resolved, rejected, or created.
+    let unused = source.join("unused");
+    let prefetch = source.join("Windows/Prefetch");
+    fs::create_dir_all(&prefetch).unwrap();
+    fs::write(prefetch.join("SAMPLE.pf"), b"sample").unwrap();
+    for (command, switches) in [
+        ("collect", vec!["-w", "--no-live-info"]),
+        ("collect-test", vec!["-m"]),
+    ] {
+        let dest = link.join("unused-staging").join(command);
+        let mut args = vec![
+            command,
+            "-d",
+            arg(&source),
+            "-o",
+            arg(&dest),
+            "--reserve-mib",
+            "0",
+            "--artifact",
+            "windows.prefetch",
+            "--memory-staging-dir",
+            arg(&unused),
+        ];
+        args.extend(switches);
+        let result = run(&args);
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        assert!(!unused.exists());
+    }
     let staging = source.with_file_name("memory-staging");
     let result = run(&[
         "collect",
