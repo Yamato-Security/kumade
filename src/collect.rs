@@ -840,6 +840,50 @@ impl Journal {
     }
 }
 
+/// Check the volume that will hold a resolved destination, before creating any output.
+pub fn check_destination_space(directory: &Path, payload: u64, reserve: u64) -> Result<u64> {
+    let mut current = directory;
+    let available = loop {
+        match fs::metadata(current) {
+            Ok(meta) => {
+                ensure!(
+                    meta.is_dir(),
+                    "Expected a destination directory: {}",
+                    current.display()
+                );
+                break fs2::available_space(current).with_context(|| {
+                    format!("Cannot check free space at {}", current.display())
+                })?;
+            }
+            Err(e)
+                if e.kind() == io::ErrorKind::NotFound
+                    && let Some(parent) = current.parent() =>
+            {
+                current = parent;
+            }
+            Err(e) => {
+                return Err(e).with_context(|| {
+                    format!("Cannot check free space for {}", directory.display())
+                });
+            }
+        }
+    };
+    let required = payload
+        .checked_add(reserve)
+        .context("Destination space estimate overflow")?;
+    ensure!(
+        available >= required,
+        "Insufficient destination space at {}: need {} ({} estimated + {} reserve), {} available (short by {})",
+        directory.display(),
+        human_bytes(required),
+        human_bytes(payload),
+        human_bytes(reserve),
+        human_bytes(available),
+        human_bytes(required - available)
+    );
+    Ok(required)
+}
+
 pub fn collect(plan: &Plan, parent: &Path, options: &Options) -> Result<(PathBuf, Summary)> {
     collect_with_capacity(plan, parent, options, None)
 }
@@ -925,25 +969,21 @@ fn collect_inner(
         !options.ntfs_metadata || cfg!(windows),
         "Native NTFS metadata output requires Windows"
     );
-    fs::create_dir_all(&parent)?;
     let hybrid = phases.and_then(|p| p.disk.as_ref());
     let streaming = options.remote.is_some() || hybrid.is_some();
     let required_payload = if streaming || zip.is_some() {
         0
+    } else if !options.ntfs_metadata && plan.unknown_sizes > 0 {
+        // Normal discovery cannot stat some raw NTFS streams. Use the same
+        // allocation estimate as the container writer for those streams.
+        plan.known_bytes
+            .checked_add(metadata::raw_candidate_sizes(plan).known)
+            .context("Destination space estimate overflow")?
     } else {
         plan.known_bytes
     };
-    let available = fs2::available_space(&parent)?;
-    ensure!(
-        available
-            >= required_payload
-                .checked_add(options.reserve_bytes)
-                .context("Space estimate overflow")?,
-        "Insufficient destination space: {} required bytes plus {} reserved, {} available",
-        required_payload,
-        options.reserve_bytes,
-        available
-    );
+    check_destination_space(&parent, required_payload, options.reserve_bytes)?;
+    fs::create_dir_all(&parent)?;
     let computer = plan
         .sources
         .first()
@@ -985,14 +1025,11 @@ fn collect_inner(
     // RAM is already staged. Budget metadata here; import_memory first tries a
     // hard link, and requires the full extra dump size only if it must copy.
     // Keep the planned disk evidence and configured reserve available during import.
-    let early_import_reserve = required_payload
-        .checked_add(options.reserve_bytes)
-        .and_then(|bytes| bytes.checked_add(early.as_ref().map_or(0, |e| e.metadata_bytes())))
+    let import_payload = required_payload
+        .checked_add(early.as_ref().map_or(0, |e| e.metadata_bytes()))
         .context("Early import space estimate overflow")?;
-    ensure!(
-        fs2::available_space(&parent)? >= early_import_reserve,
-        "Insufficient space to preserve the early volatile capture and selected artifacts"
-    );
+    let early_import_reserve =
+        check_destination_space(&parent, import_payload, options.reserve_bytes)?;
     let run_id = uuid::Uuid::new_v4().to_string();
     let root = parent.join(paths::run_name(computer, &plan.created_utc)?);
     fs::create_dir(&root).with_context(|| {

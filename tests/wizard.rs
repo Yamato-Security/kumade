@@ -277,9 +277,11 @@ fn cli(t: &Path, args: &[&str], answers: &str) -> std::process::Output {
         .arg("-o")
         .arg(output)
         .arg("--catalog")
-        .arg(catalog)
-        .args(["--reserve-mib", "0"])
-        .args(args);
+        .arg(catalog);
+    if !args.contains(&"--reserve-mib") {
+        cmd.args(["--reserve-mib", "0"]);
+    }
+    cmd.args(args);
     cmd.stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -329,6 +331,37 @@ fn cli_wizard_defaults_and_transfers_match_actual_manifest() {
         .path();
     assert_eq!(kumade::verify::verify(&root).unwrap(), (1, true));
 }
+#[test]
+fn cli_space_preflight_reports_only_selected_bytes_and_leaves_no_output() {
+    let (t, _, _) = fixture();
+    let result = cli(
+        t.path(),
+        &["--reserve-mib", "4398046511104"],
+        &"\n".repeat(20),
+    );
+    assert_eq!(result.status.code(), Some(2));
+    let message = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        message.contains("Insufficient destination space")
+            && message.contains("8 B estimated")
+            && message.contains("short by"),
+        "{message}"
+    );
+    assert!(!t.path().join("results").exists());
+
+    let result = cli(
+        t.path(),
+        &["-w", "-m", "--reserve-mib", "4398046511104"],
+        "",
+    );
+    assert_eq!(result.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&result.stderr).contains("Insufficient destination space"));
+    assert!(
+        !t.path().join("results").exists(),
+        "early staging must not start"
+    );
+}
+
 #[test]
 fn cli_wizard_can_include_paging() {
     let (t, _p, _r) = fixture();

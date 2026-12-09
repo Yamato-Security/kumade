@@ -326,6 +326,9 @@ pub fn collect(plan: &Plan, output: &Path, options: &Options) -> Result<Summary>
     let parent = output
         .parent()
         .context("ZIP destination requires a parent directory")?;
+    // Even an empty ZIP needs its 22-byte end-of-central-directory record.
+    // Compressed payload size is checked as it is written.
+    collect::check_destination_space(parent, 22, options.reserve_bytes)?;
     fs::create_dir_all(parent)?;
     let work = tempfile::Builder::new()
         .prefix(".kumade-zip-")
