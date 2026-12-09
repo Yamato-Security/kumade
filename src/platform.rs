@@ -13,9 +13,9 @@
 // and limitations under the RPL.
 
 //! Windows-specific handles stay behind a small, compile-checked boundary.
-use crate::model::SourceDiscovery;
 #[cfg(any(windows, test))]
-use crate::model::{Issue, Source};
+use crate::model::Issue;
+use crate::model::{Source, SourceDiscovery};
 use anyhow::{Result, bail};
 use std::{
     fs::{File, OpenOptions},
@@ -51,6 +51,87 @@ fn record_source(report: &mut SourceDiscovery, id: String, path: &Path, result: 
 #[cfg(windows)]
 pub(crate) fn volume_identity(path: &Path) -> Result<Option<String>> {
     windows::volume_for_path(path)
+}
+
+#[cfg(any(windows, test))]
+enum VolumeLocation {
+    Local(String),
+    Share {
+        host: String,
+        share: String,
+        loopback: bool,
+    },
+}
+
+#[cfg(any(windows, test))]
+struct OutputVolumeId {
+    location: VolumeLocation,
+    serial: Option<u64>,
+}
+
+#[cfg(any(windows, test))]
+impl OutputVolumeId {
+    fn matches(&self, other: &Self) -> bool {
+        use VolumeLocation::{Local, Share};
+        // FILE_ID_INFO serials identify volumes within one computer. Cloned
+        // volumes on independent servers can legitimately return the same serial.
+        let serials_match = self.serial.zip(other.serial).map(|(a, b)| a == b);
+        match (&self.location, &other.location) {
+            (Local(a), Local(b)) => a.eq_ignore_ascii_case(b),
+            (Local(_), Share { loopback, .. }) | (Share { loopback, .. }, Local(_)) => {
+                *loopback && serials_match == Some(true)
+            }
+            (
+                Share {
+                    host: a,
+                    share: x,
+                    loopback: l,
+                },
+                Share {
+                    host: b,
+                    share: y,
+                    loopback: r,
+                },
+            ) => (a == b || (*l && *r)) && serials_match.unwrap_or(x == y),
+        }
+    }
+}
+
+/// Identify the selected source that shares a filesystem with the destination. Resolve future destinations
+/// through their existing ancestor so an unsuccessful check creates no files.
+pub fn source_on_output_volume<'a>(
+    output: &Path,
+    sources: &'a [Source],
+) -> Result<Option<&'a Source>> {
+    use anyhow::Context;
+    let mut existing = output;
+    while !existing.try_exists()? {
+        existing = existing
+            .parent()
+            .context("Output path has no existing ancestor")?;
+    }
+    #[cfg(unix)]
+    let identify = |path: &Path| -> Result<u64> {
+        use std::os::unix::fs::MetadataExt;
+        Ok(path.metadata()?.dev())
+    };
+    #[cfg(windows)]
+    let identify = windows::output_volume_id;
+    let destination = identify(existing)
+        .with_context(|| format!("Cannot identify the volume for output {}", output.display()))?;
+    for source in sources {
+        let root = source.live_root();
+        let origin = identify(root)
+            .with_context(|| format!("Cannot identify source volume {}", root.display()))?;
+        #[cfg(unix)]
+        let same = origin == destination;
+        #[cfg(windows)]
+        let same = origin.matches(&destination);
+        if same {
+            return Ok(Some(source));
+        }
+    }
+    Ok(None)
 }
 
 /// `IsWow64Process2` reports IMAGE_FILE_MACHINE_UNKNOWN for the process machine of an
@@ -377,12 +458,12 @@ pub(crate) fn is_app_exec_link(path: &Path, metadata: &std::fs::Metadata) -> boo
 
 /// Default live discovery skips recovery partitions and secondary output volumes.
 pub fn live_sources(destination: Option<&Path>) -> Result<SourceDiscovery> {
-    discover_live_sources(destination, false)
+    discover_live_sources(destination.as_slice(), false)
 }
 
 #[cfg(not(windows))]
 pub fn discover_live_sources(
-    _destination: Option<&Path>,
+    _outputs: &[&Path],
     _include_recovery: bool,
 ) -> Result<SourceDiscovery> {
     bail!(
@@ -390,12 +471,11 @@ pub fn discover_live_sources(
     )
 }
 
+/// `outputs` are the local paths this run writes to. A secondary volume holding one
+/// is left out of scope; the running Windows volume is always kept.
 #[cfg(windows)]
-pub fn discover_live_sources(
-    destination: Option<&Path>,
-    include_recovery: bool,
-) -> Result<SourceDiscovery> {
-    windows::live_sources(destination, include_recovery)
+pub fn discover_live_sources(outputs: &[&Path], include_recovery: bool) -> Result<SourceDiscovery> {
+    windows::live_sources(outputs, include_recovery)
 }
 
 #[cfg(windows)]
@@ -407,6 +487,9 @@ pub(crate) const METADATA_PRIVILEGES: &[&str] = &[
     "SeSecurityPrivilege",
     "SeManageVolumePrivilege",
 ];
+
+#[cfg(windows)]
+pub use windows::exclude_staging_from_live_sources;
 
 #[cfg(windows)]
 pub(crate) use windows::{check_privileges, system_windows_directory};
@@ -793,6 +876,94 @@ mod windows {
         Ok(Some(String::from_utf16(&volume[..end])?))
     }
 
+    fn network_share(path: &Path) -> Result<(String, String)> {
+        use std::os::windows::ffi::OsStringExt;
+        use std::path::{Component, Prefix};
+        use windows_sys::Win32::NetworkManagement::WNet::WNetGetConnectionW;
+        let mut canonical = crate::platform::canonicalize(path)?;
+        // Some redirectors retain the mapped drive letter in the final path.
+        if let Some(Component::Prefix(prefix)) = canonical.components().next()
+            && let Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) = prefix.kind()
+        {
+            let drive = [u16::from(letter), u16::from(b':'), 0];
+            let mut remote = vec![0u16; 32768];
+            let mut count = remote.len() as u32;
+            // SAFETY: terminated drive name and a buffer of the specified length.
+            let code =
+                unsafe { WNetGetConnectionW(drive.as_ptr(), remote.as_mut_ptr(), &mut count) };
+            if code != NO_ERROR {
+                return Err(std::io::Error::from_raw_os_error(code as i32))
+                    .with_context(|| format!("Cannot identify the server for {}", path.display()));
+            }
+            let end = remote
+                .iter()
+                .position(|&c| c == 0)
+                .context("Invalid network drive mapping")?;
+            canonical = std::ffi::OsString::from_wide(&remote[..end]).into();
+        }
+        if let Some(Component::Prefix(prefix)) = canonical.components().next()
+            && let Prefix::UNC(host, share) | Prefix::VerbatimUNC(host, share) = prefix.kind()
+        {
+            return Ok((
+                host.to_string_lossy().trim_end_matches('.').to_lowercase(),
+                share.to_string_lossy().to_lowercase(),
+            ));
+        }
+        bail!(
+            "Cannot identify the server and share for {}",
+            path.display()
+        )
+    }
+
+    fn is_loopback_share(handle: &File) -> bool {
+        use windows_sys::Win32::System::WindowsProgramming::REMOTE_PROTOCOL_INFO_FLAG_LOOPBACK;
+        let mut info = FILE_REMOTE_PROTOCOL_INFO::default();
+        // SAFETY: live file handle and a writable buffer of the requested type and size.
+        let ok = unsafe {
+            GetFileInformationByHandleEx(
+                handle.as_raw_handle(),
+                FileRemoteProtocolInfo,
+                (&raw mut info).cast(),
+                size_of::<FILE_REMOTE_PROTOCOL_INFO>() as u32,
+            )
+        };
+        ok != 0 && info.Flags & REMOTE_PROTOCOL_INFO_FLAG_LOOPBACK != 0
+    }
+
+    pub(super) fn output_volume_id(path: &Path) -> Result<OutputVolumeId> {
+        let handle = identity_handle(path).ok();
+        let location = match volume_for_path(path)? {
+            Some(guid) => VolumeLocation::Local(guid),
+            None => {
+                let (host, share) = network_share(path)?;
+                let loopback = host == "localhost"
+                    || host
+                        .parse::<std::net::IpAddr>()
+                        .is_ok_and(|ip| ip.is_loopback())
+                    || handle.as_ref().is_some_and(is_loopback_share);
+                VolumeLocation::Share {
+                    host,
+                    share,
+                    loopback,
+                }
+            }
+        };
+        let serial = handle.as_ref().and_then(|handle| {
+            let mut info = FILE_ID_INFO::default();
+            // SAFETY: live file handle, writable FILE_ID_INFO and its exact size.
+            let ok = unsafe {
+                GetFileInformationByHandleEx(
+                    handle.as_raw_handle(),
+                    FileIdInfo,
+                    (&raw mut info).cast(),
+                    size_of::<FILE_ID_INFO>() as u32,
+                )
+            };
+            (ok != 0 && info.VolumeSerialNumber != 0).then_some(info.VolumeSerialNumber)
+        });
+        Ok(OutputVolumeId { location, serial })
+    }
+
     fn is_recovery_partition(
         info: &windows_sys::Win32::System::Ioctl::PARTITION_INFORMATION_EX,
     ) -> bool {
@@ -886,13 +1057,55 @@ mod windows {
         ok != 0 && returned == bytes && is_recovery_partition(&info)
     }
 
-    pub fn live_sources(
-        destination: Option<&Path>,
-        include_recovery: bool,
-    ) -> Result<SourceDiscovery> {
+    fn destination_exclusion(source_id: String, path: String) -> Issue {
+        Issue { source_id, path, status: "Excluded".into(),
+            reason: "Destination volume: this run writes its output here, so the volume is not acquired (only the running Windows volume is acquired regardless)".into() }
+    }
+
+    /// Apply a newly selected local staging destination to the existing automatic
+    /// discovery report, keeping the running Windows volume in scope.
+    pub fn exclude_staging_from_live_sources(
+        report: &mut SourceDiscovery,
+        staging: &Path,
+    ) -> Result<()> {
+        let Some(guid) = volume_for_path(staging)? else {
+            return Ok(());
+        };
+        if guid.eq_ignore_ascii_case(&windows_volume_name()?) {
+            return Ok(());
+        }
+        for (index, source) in report.sources.iter().enumerate() {
+            if volume_for_path(&source.root)?.is_some_and(|v| v.eq_ignore_ascii_case(&guid)) {
+                let source = report.sources.remove(index);
+                report.issues.push(destination_exclusion(
+                    source.id,
+                    source.root.display().to_string(),
+                ));
+                ensure!(
+                    !report.sources.is_empty(),
+                    "No accessible source volumes remain after excluding the staging volume"
+                );
+                return Ok(());
+            }
+        }
+        // Volume preparation failures carry the original GUID as their path.
+        if let Some(issue) = report
+            .issues
+            .iter_mut()
+            .find(|i| i.status == "Failed" && i.path.eq_ignore_ascii_case(&guid))
+        {
+            *issue = destination_exclusion(issue.source_id.clone(), issue.path.clone());
+        }
+        Ok(())
+    }
+
+    pub fn live_sources(outputs: &[&Path], include_recovery: bool) -> Result<SourceDiscovery> {
         enable_backup_privilege()?;
         let system_volume = windows_volume_name()?;
-        let destination_volume = destination.map(volume_for_path).transpose()?.flatten();
+        let mut destination_volumes = Vec::new();
+        for path in outputs {
+            destination_volumes.extend(volume_for_path(path)?);
+        }
         let profiles = profile_paths()?;
         let mut report = SourceDiscovery::default();
         let mut volume = vec![0u16; 1024];
@@ -958,14 +1171,11 @@ mod windows {
                             format!("Volume-{}", &crate::model::sha256(guid.as_bytes())[..12])
                         };
                         if !system
-                            && destination_volume
-                                .as_ref()
-                                .is_some_and(|d| d.eq_ignore_ascii_case(&guid))
+                            && destination_volumes
+                                .iter()
+                                .any(|d| d.eq_ignore_ascii_case(&guid))
                         {
-                            report.issues.push(Issue {
-                                source_id: id, path: mount, status: "Excluded".into(),
-                                reason: "Destination volume: this run writes its output here, so the volume is not acquired (only the running Windows volume is acquired regardless)".into(),
-                            });
+                            report.issues.push(destination_exclusion(id, mount));
                             return Ok(None);
                         }
                         if !system && !include_recovery && known_recovery_volume(&guid) {
@@ -1097,6 +1307,71 @@ mod tests {
     #[cfg(windows)]
     use std::path::PathBuf;
 
+    #[test]
+    fn windows_volume_serials_are_scoped_to_the_server() {
+        let local = |guid: &str| OutputVolumeId {
+            location: VolumeLocation::Local(guid.into()),
+            serial: Some(42),
+        };
+        let share = |host: &str, name: &str, loopback, serial| OutputVolumeId {
+            location: VolumeLocation::Share {
+                host: host.into(),
+                share: name.into(),
+                loopback,
+            },
+            serial,
+        };
+        let c = local("volume-c");
+        let a = share("nas-a", "evidence", false, Some(42));
+        let loopback = share("workstation", "c$", true, Some(42));
+        for (left, right, expected) in [
+            (&c, local("VOLUME-C"), true),
+            (&c, local("volume-d"), false),
+            (&a, share("nas-b", "evidence", false, Some(42)), false),
+            (&a, local("volume-c"), false),
+            (&a, share("nas-a", "other-share", false, Some(42)), true),
+            (&a, share("nas-a", "evidence", false, Some(99)), false),
+            (&a, share("nas-a", "evidence", false, None), true),
+            (&a, share("nas-a", "other-share", false, None), false),
+            (&loopback, local("volume-c"), true),
+            (
+                &loopback,
+                share("127.0.0.1", "other-share", true, Some(42)),
+                true,
+            ),
+            (&loopback, share("nas-a", "c$", false, Some(42)), false),
+        ] {
+            assert_eq!(left.matches(&right), expected);
+            assert_eq!(right.matches(left), expected);
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn local_drive_and_its_accessible_smb_admin_share_match() {
+        use std::path::{Component, Prefix};
+        let windows = windows::system_windows_directory().unwrap();
+        let Some(Component::Prefix(prefix)) = windows.components().next() else {
+            panic!("Expected a Windows volume")
+        };
+        let Prefix::Disk(letter) = prefix.kind() else {
+            return;
+        };
+        let drive = char::from(letter);
+        let unc = PathBuf::from(format!(r"\\localhost\{drive}$\"));
+        if !unc.try_exists().unwrap_or(false) {
+            // Administrative shares can be disabled or inaccessible to the test account.
+            return;
+        }
+        let local = windows::output_volume_id(&windows).unwrap();
+        let remote = windows::output_volume_id(&unc).unwrap();
+        assert!(
+            local.matches(&remote),
+            "Expected {drive}: and {} to match",
+            unc.display()
+        );
+    }
+
     #[cfg(windows)]
     #[test]
     fn live_sources_keep_the_windows_volume_and_exclude_a_secondary_destination_volume() {
@@ -1166,6 +1441,13 @@ mod tests {
         assert_eq!(
             windows::volume_for_path(&future).unwrap().as_deref(),
             Some(normal.as_str())
+        );
+        let source = crate::discovery::directory_source(temp.path(), "C", "TEST").unwrap();
+        assert_eq!(
+            source_on_output_volume(&future, std::slice::from_ref(&source))
+                .unwrap()
+                .map(|s| s.id.as_str()),
+            Some("C")
         );
         let differently_cased = PathBuf::from(temp.path().to_string_lossy().to_ascii_lowercase());
         assert_eq!(

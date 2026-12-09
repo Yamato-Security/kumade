@@ -121,6 +121,7 @@ Match User {user}
         common = [
             str(binary),
             "collect",
+            "--allow-same-volume-output",
             "-d",
             str(source),
             "--computer",

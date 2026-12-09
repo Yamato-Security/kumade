@@ -163,7 +163,7 @@ $ea = [KumadeNativeTest]::EA($file)
 $hashes = @{}
 foreach ($path in @($file,$other,$sparse,($file+':Zone.Identifier'),($file+':extra.evidence'))) { $hashes[$path]=[KumadeNativeTest]::Hash($path) }
 $image = Join-Path $WorkDirectory "Evidence 'quoted'.vhdx"
-$arguments = @('collect','--no-wizard','-d',$source,'--computer','SYNTHETIC','--artifact','windows.prefetch','--vhdx',$image,'--vhdx-size-gib','1','--reserve-mib','0','-T','2')
+$arguments = @('collect','--allow-same-volume-output','--no-wizard','-d',$source,'--computer','SYNTHETIC','--artifact','windows.prefetch','--vhdx',$image,'--vhdx-size-gib','1','--reserve-mib','0','-T','2')
 $code = Invoke-Collector $arguments 'collect.txt'
 if ($code -ne 0) { throw ('Collection failed ('+$code+'): '+(Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $WorkDirectory 'collect.txt'))) }
 if ((Get-DiskImage -ImagePath $image).Attached) { throw 'Image remained attached after collection' }
@@ -177,7 +177,7 @@ try {
     # Discover this real, unlettered NTFS image through the default live path.
     # Planning reads source state but does not run live inventory or acquire files.
     $scopeDirectory = Join-Path $WorkDirectory 'live-volume-plan'
-    $scopeCode = Invoke-Collector @('collect-test','-o',$scopeDirectory,'--artifact','windows.ntfs.mft','--reserve-mib','0') 'live-volume-plan.txt'
+    $scopeCode = Invoke-Collector @('collect-test','--allow-same-volume-output','-o',$scopeDirectory,'--artifact','windows.ntfs.mft','--reserve-mib','0') 'live-volume-plan.txt'
     if ($scopeCode -notin @(0,3)) { throw ('Live volume planning failed: '+$scopeCode) }
     $scope = Get-Content -Raw -LiteralPath (Join-Path $scopeDirectory 'Plan.json') | ConvertFrom-Json
     $volumeName = $volumes[0].UniqueId.TrimEnd('\')

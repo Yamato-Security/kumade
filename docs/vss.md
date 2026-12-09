@@ -17,8 +17,7 @@ historical sources separate and cleans up only the newly created set.
 ```
 
 For artifact collection, `--volume` accepts repeated local drive roots or volume
-GUIDs and filters the normal live fixed-volume discovery. The destination volume
-is still excluded unless it is the running Windows volume. Without `--volume`,
+GUIDs and filters the normal live fixed-volume discovery. Kumade checks the original source volume against the destination before creating a shadow copy. Without `--volume`,
 VSS is requested for all discovered live sources. Recovery partitions are skipped by default. Use `--include-recovery-partitions` to request them too. If a selected volume does not
 support the provider, it is explicitly reported as `Unsupported` and not read live;
 other supported sources can still be acquired, with a partial result. If no
@@ -29,7 +28,7 @@ Such snapshot-set creation failures stop acquisition.
 
 Offline `--source` collection and `collect-test` cannot create VSS snapshots. Volume
 selection without `--create-vss-snapshot` is also available for normal live acquisition. An
-unavailable or destination-excluded explicit volume causes an error rather than
+unavailable explicit volume causes an error rather than
 silently collecting a different volume.
 
 ## Consistency and scope

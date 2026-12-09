@@ -210,6 +210,9 @@ struct CollectionArgs {
     )]
     #[arg(help_heading = "Local Output", short, long, value_name = "DIR", required_unless_present_any = ["zip", "vhdx", "e01", "sftp", "s3"])]
     output: Option<PathBuf>,
+    /// Permit collection output or staging on a selected source volume (may overwrite recoverable evidence)
+    #[arg(help_heading = "Local Output", long)]
+    allow_same_volume_output: bool,
     /// Keep this much destination space free (MiB)
     #[arg(help_heading = "Local Output", long, default_value_t = 2048)]
     reserve_mib: u64,
@@ -509,6 +512,67 @@ fn rules(path: Option<&Path>) -> Result<Rules> {
 }
 
 impl CollectionArgs {
+    /// `staging` names the option that moves a staging path the user may not have chosen.
+    fn check_output_volume(
+        &self,
+        path: &Path,
+        sources: &[Source],
+        staging: Option<&str>,
+    ) -> Result<()> {
+        let protected_recovery = self.s3.phased() && self.sources.is_empty();
+        if (!self.allow_same_volume_output || protected_recovery)
+            && let Some(source) = platform::source_on_output_volume(path, sources)?
+        {
+            let advice = if protected_recovery {
+                "Live S3 recovery requires a separate volume. Choose --s3-hybrid-dir or --s3-recovery-dir on external storage.".to_owned()
+            } else if let Some(option) = staging {
+                format!(
+                    "Choose a directory on another volume with {option}, or pass --allow-same-volume-output to accept this risk."
+                )
+            } else {
+                "Choose a different destination volume, or pass --allow-same-volume-output to accept this risk.".to_owned()
+            };
+            anyhow::bail!(
+                "Output '{}' is on the same volume as source '{}'. Writing here can change filesystem metadata and overwrite recoverable evidence. {advice}",
+                path.display(),
+                source.live_root().display()
+            );
+        }
+        Ok(())
+    }
+    /// The option that moves the local staging of a direct upload. Its default is
+    /// the system temporary directory, on the Windows volume.
+    fn upload_staging_option(&self) -> Option<&'static str> {
+        if self.sftp.sftp.is_some() {
+            Some("--sftp-staging-dir")
+        } else if self.s3.s3.is_some() && !self.s3.phased() {
+            Some("--s3-staging-dir")
+        } else {
+            None
+        }
+    }
+    fn separate_staging_dir(&self, memory: bool, live_info: bool) -> Option<&Path> {
+        if self.s3.phased() || !(memory || (live_info && self.sources.is_empty())) {
+            return None;
+        }
+        self.memory_options.memory_staging_dir.as_deref()
+    }
+
+    /// Automatic live discovery leaves out a secondary volume that holds the output,
+    /// local upload staging or RAM staging. The running Windows volume and volumes
+    /// named with --volume stay in scope, and the same-volume check then applies to them.
+    fn discovery_exclusions<'a>(
+        &self,
+        destination: &'a Path,
+        staging: Option<&'a Path>,
+    ) -> Vec<&'a Path> {
+        if !self.volumes.is_empty() {
+            return Vec::new();
+        }
+        let mut outputs = vec![destination];
+        outputs.extend(staging);
+        outputs
+    }
     fn archive_extension(&self) -> Option<&'static str> {
         if self.zip.is_some() {
             Some("zip")
@@ -523,6 +587,51 @@ impl CollectionArgs {
     fn remote(&self) -> bool {
         self.sftp.sftp.is_some() || self.s3.s3.is_some()
     }
+}
+
+fn collection_scope(
+    options: &CollectionArgs,
+    destination: &Path,
+    staging: Option<&Path>,
+) -> Result<SourceDiscovery> {
+    let mut discovered = sources(options, destination, staging)?;
+    kumade::vss::select_sources(&mut discovered, &options.volumes)?;
+    // Check the selected live origins before VSS, capture or upload setup.
+    // For SFTP/S3 the resolved destination is the local workspace.
+    options.check_output_volume(
+        destination,
+        &discovered.sources,
+        options.upload_staging_option(),
+    )?;
+    if let Some(path) = staging.filter(|path| *path != destination) {
+        options.check_output_volume(path, &discovered.sources, Some("--memory-staging-dir"))?;
+    }
+    Ok(discovered)
+}
+
+fn report_source_space(options: &CollectionArgs, discovered: &SourceDiscovery) -> Option<u64> {
+    let space = kumade::reduction::source_volume_space(&discovered.sources);
+    if !options.quiet {
+        let hostname = if !options.sources.is_empty() && options.computer.is_none() {
+            "Unknown (offline source)"
+        } else {
+            discovered
+                .sources
+                .first()
+                .map_or("Unknown", |s| s.computer.as_str())
+        };
+        ui::field("Hostname", hostname);
+        ui::field(
+            "Hard drive size",
+            space.map_or_else(
+                || "Unavailable (original source volume usage is unknown)".to_owned(),
+                |s| s.to_string(),
+            ),
+        );
+        println!();
+        ui::status("Discovering artifacts…");
+    }
+    space.map(|s| s.used())
 }
 
 fn historical_sources(
@@ -544,21 +653,20 @@ fn historical_sources(
     Ok(history)
 }
 
-fn sources(options: &CollectionArgs, destination: &Path) -> Result<SourceDiscovery> {
+fn sources(
+    options: &CollectionArgs,
+    destination: &Path,
+    staging: Option<&Path>,
+) -> Result<SourceDiscovery> {
     if options.sources.is_empty() {
         ensure!(
             options.computer.is_none(),
             "--computer applies to offline --source inputs"
         );
-        let output_volume = if options.remote() && !options.s3.phased() {
-            None
-        } else {
-            Some(destination)
-        };
         // Naming volumes explicitly is itself an opt-in. select_sources limits
         // the result to exactly those volumes before VSS or artifact discovery.
         return platform::discover_live_sources(
-            output_volume,
+            &options.discovery_exclusions(destination, staging),
             options.include_recovery_partitions || !options.volumes.is_empty(),
         );
     }
@@ -849,30 +957,25 @@ fn run() -> Result<u8> {
             .unwrap_or_else(default_results_dir)
     };
     let destination = paths::resolve_future(&destination)?;
-    let mut discovered = sources(&options, &destination)?;
-    kumade::vss::select_sources(&mut discovered, &options.volumes)?;
-    let space = kumade::reduction::source_volume_space(&discovered.sources);
-    let source_volume_used_bytes = space.map(|s| s.used());
-    if !options.quiet {
-        let hostname = if !options.sources.is_empty() && options.computer.is_none() {
-            "Unknown (offline source)"
-        } else {
-            discovered
-                .sources
-                .first()
-                .map_or("Unknown", |s| s.computer.as_str())
-        };
-        ui::field("Hostname", hostname);
-        ui::field(
-            "Hard drive size",
-            space.map_or_else(
-                || "Unavailable (original source volume usage is unknown)".to_owned(),
-                |s| s.to_string(),
-            ),
-        );
-        println!();
-        ui::status("Discovering artifacts…");
-    }
+    // The output is fixed even when the wizard can change how it is packaged.
+    // Only the separate volatile staging path depends on the live wizard answers.
+    let defer_staging = interactive
+        && options.sources.is_empty()
+        && options.separate_staging_dir(true, true).is_some();
+    let mut staging_path = if plan_only || defer_staging {
+        None
+    } else {
+        options
+            .separate_staging_dir(options.memory, !options.no_live_info)
+            .map(paths::resolve_future)
+            .transpose()?
+    };
+    let mut discovered = collection_scope(&options, &destination, staging_path.as_deref())?;
+    let mut source_volume_used_bytes = if defer_staging {
+        None
+    } else {
+        report_source_space(&options, &discovered)
+    };
     let mut history = SourceDiscovery::default();
     ensure!(
         !options.scan_processes || cfg!(windows),
@@ -939,7 +1042,7 @@ fn run() -> Result<u8> {
     let mut preview_bytes = 0u64;
     if interactive {
         let live_windows = cfg!(windows) && options.sources.is_empty();
-        let choices = kumade::wizard::Choices {
+        let mut choices = kumade::wizard::Choices {
             memory: options.memory,
             memory_bytes: kumade::memory::physical_bytes().ok(),
             artifacts: defaults,
@@ -982,9 +1085,30 @@ fn run() -> Result<u8> {
             threads: options.threads,
         };
         let live = options.sources.is_empty();
-        let (choices, preview) = kumade::wizard::run_with_preview(
-            &mut kumade::wizard::Prompt::new(std::io::stdin().lock(), std::io::stdout().lock())
-                .colored(kumade::ui::colors_enabled()),
+        let mut prompt =
+            kumade::wizard::Prompt::new(std::io::stdin().lock(), std::io::stdout().lock())
+                .colored(kumade::ui::colors_enabled());
+        kumade::wizard::ask_volatile_options(&mut prompt, &mut choices, live_windows)?;
+        if defer_staging {
+            staging_path = options
+                .separate_staging_dir(choices.memory, choices.live_info)
+                .map(paths::resolve_future)
+                .transpose()?;
+            if let Some(stage) = staging_path.as_deref().filter(|p| *p != destination) {
+                #[cfg(windows)]
+                if options.volumes.is_empty() {
+                    platform::exclude_staging_from_live_sources(&mut discovered, stage)?;
+                }
+                options.check_output_volume(
+                    stage,
+                    &discovered.sources,
+                    Some("--memory-staging-dir"),
+                )?;
+            }
+            source_volume_used_bytes = report_source_space(&options, &discovered);
+        }
+        let (choices, preview) = kumade::wizard::finish_with_preview(
+            &mut prompt,
             |choices| {
                 // Include historical files in the size estimate and fix their snapshot IDs
                 // before acquisition can create a new snapshot.
@@ -1203,8 +1327,8 @@ fn run() -> Result<u8> {
     // rather than rejecting its parent: fresh UUID staging remains a sibling.
     let early_parent = if phases.is_some() {
         early_output.clone()
-    } else if let Some(parent) = &options.memory_options.memory_staging_dir {
-        paths::resolve_future(parent)?
+    } else if let Some(parent) = &staging_path {
+        parent.clone()
     } else if options.archive_extension().is_some() {
         early_output
             .parent()
@@ -1231,9 +1355,7 @@ fn run() -> Result<u8> {
     let early = if plan_only {
         None
     } else {
-        if options.memory_options.memory_staging_dir.is_some()
-            && (options.memory || live_options.is_some())
-        {
+        if staging_path.is_some() {
             collect::check_destination_space(&early_parent, 0, reserve_bytes)?;
         }
         kumade::early::prepare_configured(
@@ -1779,6 +1901,92 @@ mod tests {
         assert!(options.create_vss_snapshot && options.vss_snapshots.is_some());
         assert!(options.scan_processes && options.entropy.high_entropy);
         assert!(!options.no_live_info);
+    }
+
+    #[test]
+    fn automatic_discovery_leaves_out_the_output_or_upload_staging_volume() {
+        let destination = Path::new("E:/Metadata");
+        let ram = Path::new("F:/RAM");
+        let s3 = "s3://example-ir-evidence/cases/IR-042/";
+        for (args, excluded) in [
+            (vec!["-o", "E:/Metadata"], vec![destination]),
+            (
+                vec!["--sftp", "host", "--sftp-staging-dir", "E:/Metadata"],
+                vec![destination],
+            ),
+            (
+                vec!["--s3", s3, "--s3-direct", "--s3-staging-dir", "E:/Metadata"],
+                vec![destination],
+            ),
+            (
+                vec!["--s3", s3, "--s3-hybrid-dir", "E:/Metadata"],
+                vec![destination],
+            ),
+            (
+                vec![
+                    "--sftp",
+                    "host",
+                    "--sftp-staging-dir",
+                    "E:/Metadata",
+                    "--memory-staging-dir",
+                    "F:/RAM",
+                ],
+                vec![destination, ram],
+            ),
+            (
+                vec![
+                    "-o",
+                    "E:/Metadata",
+                    "--no-live-info",
+                    "--memory-staging-dir",
+                    "F:/RAM",
+                ],
+                vec![destination],
+            ),
+            (
+                vec![
+                    "-o",
+                    "E:/Metadata",
+                    "--no-live-info",
+                    "-m",
+                    "--memory-staging-dir",
+                    "F:/RAM",
+                ],
+                vec![destination, ram],
+            ),
+            (
+                vec!["--s3", s3, "--memory-staging-dir", "E:/Metadata"],
+                vec![destination],
+            ),
+            // A named volume is checked against the destination instead.
+            (vec!["-o", "E:/Metadata", "--volume", "E:"], vec![]),
+            (
+                vec![
+                    "--sftp",
+                    "host",
+                    "--sftp-staging-dir",
+                    "E:/Metadata",
+                    "--volume",
+                    "E:",
+                ],
+                vec![],
+            ),
+        ] {
+            let mut argv = vec!["kumade", "collect"];
+            argv.extend(&args);
+            let Some(Command::Collect(options)) = Cli::try_parse_from(&argv).unwrap().command
+            else {
+                panic!("expected collect")
+            };
+            assert_eq!(
+                options.discovery_exclusions(
+                    destination,
+                    options.separate_staging_dir(options.memory, !options.no_live_info)
+                ),
+                excluded,
+                "{args:?}"
+            );
+        }
     }
 
     #[test]

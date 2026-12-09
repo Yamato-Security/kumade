@@ -36,11 +36,14 @@ source volume; `D:` is not intrinsically restricted to NTFS metadata.
 
 ## Source and destination volumes
 
-The destination volume is excluded from live discovery unless it also hosts the
-running Windows installation. A destination on that system volume remains a
-live source: output writes change the endpoint. Prefer external storage and
-review the source/destination notices. Kumade compares volume identities, so a
-GUID path or another mount point for the same destination counts as the same volume.
+Kumade stops before writing if the output is on a volume selected for acquisition. Writing to that volume can change filesystem metadata and overwrite deleted data that an analyst could otherwise recover. Use a different volume, such as an external evidence drive. If the risk is acceptable, explicitly opt in:
+
+```powershell
+.\kumade.exe collect --volume C: -o C:\Evidence --allow-same-volume-output
+```
+
+This applies to directory, ZIP, VHDX, E01 and `collect-test` output, local SFTP/S3 staging, and separate RAM staging. Automatic live discovery still excludes a secondary drive used for the local output, SFTP/S3 staging or RAM staging. Kumade checks the fixed output or upload workspace before the first wizard prompt. After you choose RAM capture and live inventory, it checks any separate staging directory those choices will use, before asking about VSS or estimating artifact sizes. If you turn both off, its drive stays in scope. Planning alone leaves that drive in scope. The Windows system volume remains in scope by default. An explicitly selected volume is checked even if it is the destination. The override permits sibling directories on the same offline filesystem. Offline source and output trees must still be separate. Partition imaging and live S3 recovery workspaces retain their separate-destination requirements.
+
 Live discovery excludes removable media by default and records volumes whose
 filesystem it cannot read, including unformatted and BitLocker-locked volumes.
 

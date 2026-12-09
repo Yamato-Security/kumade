@@ -64,7 +64,7 @@ def check_gate(args, work):
             "Id": "test.evidence", "Name": "Validation fixtures", "Category": "Test",
             "Patterns": files}]}), encoding="utf-8")
         collected = work / (case + "-collection")
-        run(0, args.kumade, "collect", "-w", "-q", "-d", volume, "-o", collected,
+        run(0, args.kumade, "collect", "--allow-same-volume-output", "-w", "-q", "-d", volume, "-o", collected,
             "--catalog", catalog, "--computer", "TEST")
         (root,) = collected.iterdir()
         run(0, args.kumade, "verify", root)
@@ -115,7 +115,7 @@ def main():
         evtx.parent.mkdir(parents=True)
         evtx.write_bytes(b"damaged event log")
         collected = work / "collected"
-        run(0, args.kumade, "collect", "-w", "-q", "-d", volume, "-o", collected,
+        run(0, args.kumade, "collect", "--allow-same-volume-output", "-w", "-q", "-d", volume, "-o", collected,
             "--artifact", "windows.eventlogs", "--computer", "NEGATIVE")
         (root,) = collected.iterdir()
         run(0, args.kumade, "verify", root)
@@ -138,7 +138,7 @@ def main():
         regback.parent.mkdir(parents=True)
         regback.write_bytes(b"")
         empty = work / "empty-collected"
-        run(0, args.kumade, "collect", "-w", "-q", "-d", work / "R", "-o", empty,
+        run(0, args.kumade, "collect", "--allow-same-volume-output", "-w", "-q", "-d", work / "R", "-o", empty,
             "--artifact", "windows.registry.system", "--computer", "EMPTY")
         (empty_root,) = empty.iterdir()
         report = work / "empty-validation"

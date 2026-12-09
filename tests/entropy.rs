@@ -602,7 +602,7 @@ fn plan_json_omits_the_inventory_and_plan_mode_writes_the_reports() {
     // Plan mode through the binary: Plan.json plus the three report files, no collection.
     let plan_dir = temp.path().join("plan-only");
     let status = std::process::Command::new(env!("CARGO_BIN_EXE_kumade"))
-        .args(["collect-test", "-d"])
+        .args(["collect-test", "--allow-same-volume-output", "-d"])
         .arg(&plan.sources[0].root)
         .args(["--computer", "HOST01", "--high-entropy", "-q", "-o"])
         .arg(&plan_dir)
@@ -784,7 +784,7 @@ fn cli_requires_comprehensive_coverage_for_a_renamed_dat_binary() {
     let output = temp.path().join("plan");
     for comprehensive in [false, true] {
         let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_kumade"));
-        cmd.args(["collect-test", "-d"])
+        cmd.args(["collect-test", "--allow-same-volume-output", "-d"])
             .arg(source)
             .args([
                 "--artifact",
@@ -913,6 +913,7 @@ fn entropy_shortcut_finds_a_pe_but_never_reintroduces_the_volume_pagefile() {
     fs::write(source.join("positive.exe"), &bytes).unwrap();
     let result = std::process::Command::new(env!("CARGO_BIN_EXE_kumade"))
         .arg("collect-test")
+        .arg("--allow-same-volume-output")
         .arg("-d")
         .arg(&source)
         .arg("-o")

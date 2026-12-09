@@ -131,6 +131,7 @@ async def exercise(binary, root, *, parallel=False, retries=True):
                 [
                     binary,
                     "collect",
+                    "--allow-same-volume-output",
                     "-d",
                     root / source / "C",
                     "--computer",

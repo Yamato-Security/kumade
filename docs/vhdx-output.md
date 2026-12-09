@@ -7,8 +7,7 @@ an output directory to generate it, or omit the value to use the `Kumade-Results
 directory beside the executable. A full `.vhdx` filename
 remains an explicit override. The image contains that same run directory, with
 `C/`, `D/`, etc. directly below it. Every local volume has the catalog scope;
-NTFS volumes also contain their filesystem metadata files. The physical volume
-holding the output is excluded unless it is the running Windows volume.
+NTFS volumes also contain their filesystem metadata files. In automatic live discovery, a secondary volume holding the output is excluded.
 
 ```powershell
 .\kumade.exe --vhdx E:\Evidence
@@ -34,10 +33,7 @@ Windows PowerShell and the Storage cmdlets must be available; no third-party
 mounting software is required.
 
 The source plan is frozen before attachment, so the new volume cannot become a
-source during that acquisition. The volume that holds the image is left out of
-scope, as a directory destination is, unless it is the running Windows volume:
-that volume is always acquired, and creating the image there changes it, as any
-local collection does.
+source during that acquisition. Kumade checks the volume holding the image before acquisition. Writing an image on a selected source can overwrite recoverable evidence and requires `--allow-same-volume-output`.
 `Run.json` records `PhysicalHostDestination` and accounts for that path in
 `DestinationOnLiveSource`, alongside the inner evidence destination.
 

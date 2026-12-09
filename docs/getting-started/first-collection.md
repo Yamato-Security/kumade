@@ -38,7 +38,7 @@ To limit the volume scope to `C:`:
 ```
 
 Without `--volume`, live discovery checks local fixed volumes and mount points. Add `--include-recovery-partitions` to also collect from Windows recovery partitions (WinRE).
-The destination volume is excluded unless it is also the running Windows volume.
+Automatic discovery excludes a secondary destination drive. If the destination is a selected source, Kumade stops before writing. Use another drive or explicitly accept the risk with `--allow-same-volume-output`.
 See [directory output](../output/directory.md).
 
 ## 3. Read the result, including gaps

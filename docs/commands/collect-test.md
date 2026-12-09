@@ -89,6 +89,7 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
 
     Local Output:
       -o, --output <DIR>               Output parent directory (required unless --zip, --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
+          --allow-same-volume-output   Permit collection output or staging on a selected source volume (may overwrite recoverable evidence)
           --reserve-mib <RESERVE_MIB>  Keep this much destination space free (MiB) [default: 2048]
           --zip [<FILE_OR_DIR>]        Save a verified ZIP archive (directory or filename; default: Kumade-Results beside the executable)
           --vhdx [<FILE_OR_DIR>]       Save to an NTFS VHDX; a directory (or no value: Kumade-Results beside the executable) names it by hostname and UTC start time

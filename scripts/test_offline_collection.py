@@ -80,16 +80,16 @@ def main():
         print(run(binary, "--version").strip())
         common = ["--no-wizard", "--quiet", "-d", volume, "--computer", "HOST01"]
 
-        run(binary, "collect-test", "-d", volume, "--computer", "HOST01", "-o", work / "plan")
+        run(binary, "collect-test", "--allow-same-volume-output", "-d", volume, "--computer", "HOST01", "-o", work / "plan")
         if not any((work / "plan").rglob("Plan.json")):
             raise SystemExit("collect-test wrote no Plan.json")
 
-        run(binary, "collect", *common, "-o", work / "directory")
+        run(binary, "collect", "--allow-same-volume-output", *common, "-o", work / "directory")
         (root,) = [p for p in (work / "directory").iterdir() if p.is_dir()]
         check_collection(binary, root, "Directory output")
 
         archive = work / "archive" / "HOST01.zip"
-        run(binary, "collect", *common, "--zip", archive)
+        run(binary, "collect", "--allow-same-volume-output", *common, "--zip", archive)
         extracted = work / "extracted"
         with zipfile.ZipFile(archive) as z:
             if z.testzip() is not None:

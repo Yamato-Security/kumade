@@ -2,6 +2,7 @@
 
 ## 1.0.0 — Initial Release — 2026-12-07
 
+- Stop before writing collection output or staging on a volume selected for acquisition, because the writes can overwrite recoverable evidence. This covers directory, ZIP, VHDX, E01 and `collect-test` output, SFTP/S3 staging and RAM staging. Automatic live discovery leaves out a secondary drive used for any of them. Pass `--allow-same-volume-output` to accept the risk.
 - Check the free space on the output volume, or on the local upload workspace, before RAM and live capture start. The wizard also counts the selected files and RAM for directory, VHDX, E01 and fully staged S3 output. Directory collections include files that can only be read through raw NTFS, such as `$MFT`, in their space check, and ZIP output is checked before its workspace is created. An insufficient-space error shows the destination, the space needed, the space available and the shortfall.
 - Added `verify-delivery --e01 FILE` for 64-bit SFTP receivers. Linux and macOS can create a compressed E01 segment set from selected files or a streamed partition, verify the media hash, and record each segment’s SHA-256.
 - Export a verified SFTP delivery to a new VHDX on a 64-bit receiver, including macOS and Linux, with `verify-delivery --vhdx FILE`. Selected files go into a generated NTFS volume under `/Evidence`, and a `forensic-copy` partition keeps its bytes from offset zero. The receipt records the virtual media SHA-256. No external imaging tools or administrator access are needed.
