@@ -40,7 +40,7 @@ globset = "0.4.22"
 # indicatif 0.18.6 plus the multiline redraw fix (console-rs/indicatif#861).
 indicatif = { git = "https://github.com/console-rs/indicatif", rev = "a876008415b7b58fa6592aa3a78ff8bd41963696" }
 ntfs = "0.4"
-ys-vhdx-mount = { git = "https://github.com/Yamato-Security/ys-vhdx-parser", rev = "79a0d639e7b92f21f2a3cdb476070aed8e7a20f1" }
+ys-vhdx-mount = { git = "https://github.com/Yamato-Security/ys-vhdx-parser", rev = "6b0a2bd41145bc8194c909ecac28536003c1f884" }
 rayon = "1.12"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0.156"
