@@ -116,6 +116,10 @@ pub fn print_collection_settings(
         }
         for (label, enabled) in [
             (ram.as_str(), plan.memory_requested),
+            (
+                "Compress RAM dump",
+                plan.memory_requested && options.memory_options.memory_compress,
+            ),
             ("Pagefiles alongside RAM", live.paired_pagefiles),
             ("Swapfile alongside RAM", live.paired_swapfile),
             ("Live system inventory", live.live_info),
@@ -290,8 +294,12 @@ pub fn print_lists(plan: &Plan, catalog: &Catalog, disabled: &[String]) -> anyho
         let mut actions = Vec::new();
         let swap_disabled = disabled.iter().any(|id| id == "windows.swapfile");
         let ram_on = "enable with -m or --memory";
+        let ram_label = match &live.memory_output_file {
+            Some(file) => format!("Physical RAM dump ({file})"),
+            None => "Physical RAM dump".to_owned(),
+        };
         for (name, selected, enable) in [
-            ("Physical RAM dump", plan.memory_requested, ram_on),
+            (ram_label.as_str(), plan.memory_requested, ram_on),
             (
                 "Active pagefiles (pagefile.sys) alongside RAM",
                 live.paired_pagefiles,

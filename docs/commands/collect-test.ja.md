@@ -6,6 +6,8 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
 
 `-o DIR` で指定したローカルディレクトリに収集計画を書き出します。選択したファイルとストリームを、内容をコピーせずに事前確認できます。既定の形式は JSON です。表計算ソフトで扱う場合は `--plan-format csv` を指定します。収集元ごとの行には、ID、コンピューター名、ルート、取得方法、予定しているファイル・ストリームの数とサイズが表示されます。アーティファクトごとの行には、名前、ID、一致した件数が表示されます。どちらの一覧でも、サイズを先に、ファイル・ストリームの数を後に表示します。緑の行が先頭に並び、判明しているバイト数が大きい順に表示されます。サイズの一部しか見積もれない場合は、判明している小計と、サイズが不明な件数を表示します。青は一致したすべてのサイズが不明、オレンジは一致なしまたは収集元なし、赤はそのアーティファクトが除外されたことを示します。同順のものは名前順に並びます。「一致なし」は、探索した場所で候補が見つからなかったことを意味します。探索のカバレッジが不完全な場合は、別に表示されます。1 つのファイルやストリームが、複数のアーティファクトのファミリーに一致することがあります。全体の合計では 1 回だけ数えます。除外された項目には、有効にする方法が表示されます。エントロピーの高いバイナリは `-e` または `--high-entropy`、プロセスのスキャンは `-p` または `--scan-processes` を指定すると表示されます。使用中のページファイルはライブ取得の項目に表示され、`-m` を指定すると RAM と一緒に取得されます。ライブ取得の一覧は別に表示され、RAM、それに付随するファイル、稼働中のシステム情報、YARA が含まれます。`-m` は、ライブ収集で RAM の取得フェーズを選択します。事前確認では DumpIt を実行せず、仮のバイト数をディスクの合計に加えることもありません。これらの選択内容は、`Plan.json` の `MemoryRequested` と `LiveAcquisition` に記録されます。ライブでの事前確認では、除外した Windows の回復パーティション（WinRE）を `Excluded` として表示します。そのアーティファクトも事前確認するには、`--include-recovery-partitions` を追加します。探索で見つかった問題の総数は、状態ごとの内訳とともに表示されます。コンソールの内訳を省略するには `-q` を使います。
 
+RAM の取得を選択すると、コンソールに予定のファイル名が表示されます。`-m` を指定すると `Memory.dmp`、さらに `--memory-compress` を指定すると `Memory.zdmp` になります。JSON では `LiveAcquisition.MemoryOutputFile`、CSV のサマリーでは `MemoryOutputFile` に記録されます。RAM の取得を無効にすると、JSON ではこの項目が省略され、CSV のセルは空欄になります。
+
 CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクトリの直下に書き出します。
 
 | ファイル | 内容 |
@@ -83,6 +85,7 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
 
     RAM Acquisition:
       -m, --memory                           Acquire physical RAM first with a separately supplied DumpIt toolkit
+          --memory-compress                  Plan a compressed RAM dump (Memory.zdmp) with --memory
           --no-memory-pagefile               Do not copy active pagefiles during RAM capture (default: copy) [alias: --no-pagefile]
           --no-memory-swapfile               Skip swapfile.sys during RAM capture (default: copy if present)
           --dumpit <FILE_OR_DIR>             DumpIt toolkit directory or executable (otherwise tools/DumpIt beside Kumade)

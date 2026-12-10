@@ -70,6 +70,8 @@ The owned collection contains:
 
 - `Memory/Memory.dmp`: uncompressed Microsoft full-memory dump, including retained
   partial bytes if the tool failed after creating the file. Check the manifest status.
+  With `--memory-compress`, this is `Memory/Memory.zdmp` instead (see
+  [compressed RAM dumps](#compressed-ram-dumps)).
 - `Memory/Swapfile.sys`: the Windows OS-volume swapfile when present and enabled.
 - `Memory/Pagefile0.sys`, `Pagefile1.sys`, …: active pagefiles, when present.
   `Memory/Pagefiles.json` covers both kinds of companion and records each original source path, read time bounds,
@@ -83,8 +85,10 @@ The owned collection contains:
 - First `Manifest.jsonl` / `Manifest.csv` row: `windows.memory`, with captured bytes,
   SHA-256, status, path and acquisition time bounds. `Coverage.csv` reflects that result.
 
-Kumade requests `/QUIET /TYPE DMP /NOCOMPRESS /NOLYTICS /NOJSON /OUTPUT <file>`.
-Usage analytics and vendor JSON sidecars are disabled. A successful task requires
+Kumade requests `/QUIET /TYPE DMP /NOCOMPRESS /NOLYTICS /NOJSON /OUTPUT <file>`,
+or `/COMPRESS` instead of `/NOCOMPRESS` with `--memory-compress`. Without either
+flag, DumpIt would compress on machines with more than 32 GB of RAM, so Kumade
+always passes one. Usage analytics and vendor JSON sidecars are disabled. A successful task requires
 exit success, a native-architecture full-dump header, ordered nonoverlapping
 physical-memory runs, matching declared page counts, matching required/file
 lengths and stored-byte SHA-256 verification. These structural checks do not prove
@@ -104,6 +108,35 @@ architecture/version restrictions or a security product. Kumade does not disable
 these controls or reboot the machine. Secure the destination: RAM can contain
 passwords, session tokens and other sensitive data.
 
+## Compressed RAM dumps
+
+Add `--memory-compress` to `-m`, or answer yes to `Compress RAM dump?` in the
+wizard, to save RAM as DumpIt's compressed `Memory/Memory.zdmp`. DumpIt compresses
+64 KiB to 2 MiB blocks with the Windows LZNT1 algorithm and keeps a block
+uncompressed when compression would not make it smaller. Unused and repetitive
+memory compresses well, so the file is usually much smaller than RAM, and DumpIt
+can finish sooner when the destination is slow. Space checks still budget the
+full RAM size, because the compressed size is not known in advance. The progress
+display shows the bytes written instead of a percentage.
+
+During validation, Kumade calculates the stored and decompressed SHA-256 hashes in the same pass. It checks the header and the
+CRC-32 of every block, decompresses each block with the same Windows function that
+Comae Z2Dmp uses, and applies the full-dump checks above to the decompressed data.
+Any failure makes the task **Failed**, and the stored bytes are kept. The manifest
+SHA-256 covers the `.zdmp` file as stored. `Acquisition.json` records
+`"Compressed": true` and a `Compression` object with the block size, the number of
+blocks, the decompressed size and `DecompressedSHA256`.
+
+Most memory analyzers, including Volatility and MemProcFS, cannot read `.zdmp`
+files. Convert the file on Windows with `Z2Dmp.exe`, which comes in the same Comae
+Toolkit as DumpIt, then compare the result with `DecompressedSHA256`. Z2Dmp
+requires the output name to end in `.dmp`.
+
+```powershell
+E:\Tools\Comae-Toolkit\x64\Z2Dmp.exe Memory\Memory.zdmp E:\Analysis\Memory.dmp
+(Get-FileHash E:\Analysis\Memory.dmp -Algorithm SHA256).Hash -eq '<DecompressedSHA256>'
+```
+
 ## Staging, containers and remote delivery
 
 DumpIt requires a seekable output file. Kumade creates a protected
@@ -113,8 +146,8 @@ Use external storage where possible; do not choose the source disk simply for
 convenience. The initial budget is physical RAM plus active pagefile sizes, 64 MiB headroom and
 `--reserve-mib`; runtime reserve checks still apply.
 
-Directory output attempts a same-volume hard link into `Memory/Memory.dmp` to
-avoid a second RAM-sized allocation. Its capacity check reserves metadata and
+Directory output attempts a same-volume hard link into `Memory/Memory.dmp` (or
+`Memory/Memory.zdmp`) to avoid a second RAM-sized allocation. Its capacity check reserves metadata and
 remaining disk artifacts without requiring another dump-sized allocation. If the
 link fails (for example across volumes or on a filesystem without hard links),
 Kumade checks the full additional copy size plus the reserve before creating
@@ -127,9 +160,10 @@ SFTP plus live `--memory` **requires** an explicit `--memory-staging-dir` so a
 multi-GiB local write cannot happen silently in metadata-only staging. For example,
 add `--memory --dumpit E:\Tools\Comae-Toolkit --memory-staging-dir E:\RamStage`
 to your existing pinned-host-key SFTP collection command. The staged dump is
-streamed directly to SFTP (gzip unless `--sftp-no-compression`), before VSS/disk
+streamed directly to SFTP (gzip unless `--sftp-no-compression`; a `.zdmp` is
+already compressed and is sent as is), before VSS/disk
 collection. It is not copied into the metadata staging tree. The remote manifest
-points to `Early/Memory/Memory.dmp`, with status **Transferred** and `Verified=false`
+points to `Early/Memory/Memory.dmp` (or `Memory.zdmp`), with status **Transferred** and `Verified=false`
 until trusted server readback. The early upload is reused, not sent twice.
 Publication failure retains the original stage. The final delivery descriptor is
 published before successful-run staging cleanup; keep that descriptor's SHA-256
@@ -150,6 +184,7 @@ and recorded acquisition outcome, not completion of the entire collection.
 - [Volatility Foundation: crash-dump layer](https://github.com/volatilityfoundation/volatility3/blob/develop/volatility3/framework/layers/crash.py)
 - [32-bit structure definitions](https://github.com/volatilityfoundation/volatility3/blob/develop/volatility3/framework/symbols/windows/crash.json)
 - [64-bit structure definitions](https://github.com/volatilityfoundation/volatility3/blob/develop/volatility3/framework/symbols/windows/crash64.json)
+- [Z2Dmp: compressed `.zdmp` layout](https://github.com/MagnetForensics/Z2Dmp)
 
 The format documentation is a layout reference; no vendor executable, driver,
 or third-party implementation source is included in Kumade.

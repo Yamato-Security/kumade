@@ -53,6 +53,8 @@ pub enum Output {
 #[derive(Clone, Debug)]
 pub struct Choices {
     pub memory: bool,
+    /// Save RAM as DumpIt's compressed Memory.zdmp; only asked when RAM capture is on.
+    pub memory_compress: bool,
     pub memory_bytes: Option<u64>,
     pub artifacts: Vec<String>,
     pub restrict_artifacts: bool,
@@ -455,6 +457,8 @@ pub fn ask_volatile_options<R: BufRead, W: Write>(
         };
         let unavailable = choices.memory_unavailable.clone();
         choices.memory = prompt.feature(&label, unavailable.as_deref(), choices.memory)?;
+        choices.memory_compress =
+            choices.memory && prompt.yes("Compress RAM dump", choices.memory_compress)?;
         choices.live_info = prompt.yes("Live system inventory", choices.live_info)?;
     } else {
         // Offline acquisition keeps an explicit RAM request to report it as unavailable.
@@ -555,9 +559,12 @@ pub fn finish_with_preview<R: BufRead, W: Write>(
     if live_windows && choices.memory {
         let mut total = disk;
         total.add_file(choices.memory_bytes)?;
-        let ram = choices
+        let mut ram = choices
             .memory_bytes
             .map_or_else(|| "size unknown".to_owned(), crate::collect::human_bytes);
+        if choices.memory_compress {
+            ram.push_str(" before compression");
+        }
         prompt.say(
             &format!(
                 "Estimated transfer: {} (disk: {} across {} files/streams, RAM: {ram})",

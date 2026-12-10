@@ -43,6 +43,7 @@ fn fixture() -> (tempfile::TempDir, Plan, Rules) {
 fn choices() -> Choices {
     Choices {
         memory: false,
+        memory_compress: false,
         memory_bytes: None,
         artifacts: vec!["windows.prefetch".into()],
         restrict_artifacts: false,
@@ -657,6 +658,55 @@ fn live_collection_starts_with_opt_in_ram_and_its_size() {
             .unwrap()
             .starts_with("\nCollection wizard:\nRAM capture (4.0 GiB)? (y/N): ")
     );
+}
+
+#[test]
+fn ram_compression_is_asked_only_after_ram_capture_is_enabled() {
+    const RAM: &str = "RAM capture (4.0 GiB)? ";
+    const COMPRESS: &str = "Compress RAM dump? ";
+    // (answers, --memory-compress default, expected RAM, expected compression)
+    for (answers, flag, memory, compress) in [
+        ("y\ny\n", false, true, true),
+        ("y\nn\n", false, true, false),
+        ("y\n\n", false, true, false),
+        ("n\n", false, false, false),
+        ("y\n\n", true, true, true),
+        ("n\n", true, false, false),
+    ] {
+        let (_t, p, r) = fixture();
+        let mut c = choices();
+        c.memory_bytes = Some(4 << 30);
+        c.memory_compress = flag;
+        c.output_explicit = true;
+        let mut output = Vec::new();
+        let input = format!("{answers}{}", "\n".repeat(30));
+        let c = wizard::run(
+            &mut Prompt::new(Cursor::new(input), &mut output),
+            |_| Ok(p.clone()),
+            &r,
+            c,
+            true,
+            true,
+        )
+        .unwrap();
+        let text = String::from_utf8(output).unwrap();
+        assert_eq!((c.memory, c.memory_compress), (memory, compress), "{text}");
+        assert_eq!(text.contains(COMPRESS), memory, "{text}");
+        if memory {
+            let default = if flag { "(Y/n)" } else { "(y/N)" };
+            assert!(text.contains(&format!("{COMPRESS}{default}: ")), "{text}");
+            assert!(position(&text, RAM) < position(&text, COMPRESS), "{text}");
+            assert!(
+                position(&text, COMPRESS) < position(&text, "Live system inventory? "),
+                "{text}"
+            );
+            assert_eq!(
+                text.contains("RAM: 4.0 GiB before compression)"),
+                compress,
+                "{text}"
+            );
+        }
+    }
 }
 
 #[test]

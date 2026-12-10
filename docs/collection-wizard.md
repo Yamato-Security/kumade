@@ -57,6 +57,7 @@ For `collect`, exit code `0` means complete, `3` means partial and `2` means an 
 If you pipe answers into the live Windows wizard, remove the old answer to
 `Full partition imaging?`. The wizard now starts with RAM capture. When RAM
 capture is unavailable, the first input goes to the live system inventory question.
+When you enable RAM capture, the next question is `Compress RAM dump?`, so add an answer for it.
 On supported Windows hosts, provide separate answers for creating a new snapshot and reading existing snapshots.
 
 ## Defaults
@@ -68,6 +69,7 @@ See [acquisition order](acquisition-order.md) for every step.
 | Feature | Default |
 |---|---|
 | New physical RAM capture | Off; `--memory` requires a separately supplied DumpIt toolkit |
+| [Compressed RAM dump](memory-acquisition.md#compressed-ram-dumps) (`Memory.zdmp`) | Off. Asked after RAM capture is enabled. Enable with `--memory-compress`. |
 | Paging files and swapfile paired with new RAM | Both on with `-m`. Skip each independently with `--no-memory-pagefile` or `--no-memory-swapfile`. |
 | Live inventory | On for live collection, with at most two query workers. The fast queries run right after RAM; the slower ones run after the hot disk artifacts. |
 | New VSS snapshot | Off. Enable with `--create-vss-snapshot`. |
@@ -165,7 +167,8 @@ Category sizes may overlap because a file can match several artifact families.
 The final total counts each planned file or stream once. When you select live RAM
 capture, it also includes the estimated RAM dump size and shows the disk and RAM
 amounts separately. If Windows cannot report the physical memory size, the wizard
-marks RAM as an unknown-size item. Additional paired paging data and dump headers
+marks RAM as an unknown-size item. With compression, the RAM amount is marked
+`before compression`; the compressed file is usually much smaller. Additional paired paging data and dump headers
 can increase the transfer. Different source
 paths, hard links, or identical file content collected from different locations
 remain separate observations, consistent with normal acquisition.

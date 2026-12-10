@@ -48,6 +48,7 @@ Local Output:
 
 RAM Acquisition:
   -m, --memory                           Acquire physical RAM first with a separately supplied DumpIt toolkit
+      --memory-compress                  Plan a compressed RAM dump (Memory.zdmp) with --memory
       --no-memory-pagefile               Do not copy active pagefiles during RAM capture (default: copy) [alias: --no-pagefile]
       --no-memory-swapfile               Skip swapfile.sys during RAM capture (default: copy if present)
       --dumpit <FILE_OR_DIR>             DumpIt toolkit directory or executable (otherwise tools/DumpIt beside Kumade)

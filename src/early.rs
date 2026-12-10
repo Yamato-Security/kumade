@@ -265,7 +265,11 @@ impl Capture {
                 "Unsafe memory evidence"
             );
             let name = entry.file_name();
-            let payload = name == "Memory.dmp"
+            // Memory.dmp, or Memory.zdmp with --memory-compress.
+            let payload = row
+                .relative_output_path
+                .as_deref()
+                .is_some_and(|p| self.root.join(p) == entry.path())
                 || self.pagefiles()?.iter().any(|r| {
                     r.relative_output_path
                         .as_deref()
@@ -598,11 +602,16 @@ mod memory_tests {
         fixture_size(parent, b"fixture captured RAM".len() as u64)
     }
     fn fixture_size(parent: &Path, size: u64) -> Arc<Capture> {
+        fixture_named(parent, size, "Memory.dmp")
+    }
+    /// `name` is Memory.dmp, or Memory.zdmp for a compressed capture.
+    fn fixture_named(parent: &Path, size: u64, name: &str) -> Arc<Capture> {
         let root = parent.join("stage");
         fs::create_dir(&root).unwrap();
         let root = platform::canonicalize(&root).unwrap();
         let mut row = crate::memory::unavailable(&root, "RAMHOST", "fixture").unwrap();
-        let path = root.join("Memory/Memory.dmp");
+        let dump = format!("Memory/{name}");
+        let path = root.join(&dump);
         fs::write(&path, b"fixture captured RAM").unwrap();
         fs::OpenOptions::new()
             .write(true)
@@ -614,16 +623,12 @@ mod memory_tests {
         row.bytes_read = bytes;
         row.logical_size = Some(bytes);
         row.sha256 = Some(digest);
-        row.relative_output_path = Some("Memory/Memory.dmp".into());
+        row.relative_output_path = Some(dump.clone());
         row.status = "Acquired".into();
         row.verified = true;
         collect::write_json_new(&root.join("MemoryRequest.json"), &Some(&row)).unwrap();
         let mut hashes = std::collections::BTreeMap::new();
-        for name in [
-            "MemoryRequest.json",
-            "Memory/Memory.dmp",
-            "Memory/Acquisition.json",
-        ] {
+        for name in ["MemoryRequest.json", &dump, "Memory/Acquisition.json"] {
             hashes.insert(name, collect::hash_file(&root.join(name)).unwrap().1);
         }
         collect::write_json_new(&root.join("Seal.json"),&json!({"Kind":"KumadeEarlyVolatile","SchemaVersion":1,"Computer":"RAMHOST","Hashes":hashes})).unwrap();
@@ -735,27 +740,38 @@ mod memory_tests {
     }
     #[test]
     fn successful_ram_is_first_verified_and_sealed_in_directory_output() {
-        let t = tempfile::tempdir().unwrap();
-        let capture = fixture(t.path());
-        let p = plan(t.path());
-        let (root, summary) = collect::collect(
-            &p,
-            &t.path().join("output"),
-            &options(capture.clone(), None),
-        )
-        .unwrap();
-        assert_eq!(summary.collected, 1);
-        assert_eq!(summary.failed, 0);
-        assert_eq!(crate::verify::verify(&root).unwrap(), (1, true));
-        assert_eq!(verify(capture.path()).unwrap(), (1, true));
-        let rows = fs::read_to_string(root.join("Manifest.jsonl")).unwrap();
-        let row: Record = serde_json::from_str(rows.trim()).unwrap();
-        assert_eq!(row.artifact_ids, "windows.memory");
-        assert_eq!(row.status, "Acquired");
-        let coverage = fs::read_to_string(root.join("Coverage.csv")).unwrap();
-        assert!(coverage.contains("Memory,windows.memory,1,1,0,0,0,Acquired"));
-        fs::write(root.join("Memory/Acquisition.json"), b"tampered").unwrap();
-        assert!(crate::verify::verify(&root).is_err());
+        for name in ["Memory.dmp", "Memory.zdmp"] {
+            let t = tempfile::tempdir().unwrap();
+            let size = b"fixture captured RAM".len() as u64;
+            let capture = fixture_named(t.path(), size, name);
+            let p = plan(t.path());
+            let (root, summary) = collect::collect(
+                &p,
+                &t.path().join("output"),
+                &options(capture.clone(), None),
+            )
+            .unwrap();
+            assert_eq!(summary.collected, 1);
+            assert_eq!(summary.failed, 0);
+            assert_eq!(crate::verify::verify(&root).unwrap(), (1, true));
+            assert_eq!(verify(capture.path()).unwrap(), (1, true));
+            let rows = fs::read_to_string(root.join("Manifest.jsonl")).unwrap();
+            let row: Record = serde_json::from_str(rows.trim()).unwrap();
+            assert_eq!(row.artifact_ids, "windows.memory");
+            assert_eq!(row.status, "Acquired");
+            let dump = format!("Memory/{name}");
+            assert_eq!(row.relative_output_path.as_deref(), Some(dump.as_str()));
+            // The dump is a manifest payload; only its sidecars are sealed as metadata.
+            let seal: serde_json::Value =
+                serde_json::from_reader(fs::File::open(root.join("Seal.json")).unwrap()).unwrap();
+            let sealed = seal["MetadataSHA256"].as_object().unwrap();
+            assert!(sealed.contains_key("Memory/Acquisition.json"), "{seal}");
+            assert!(!sealed.contains_key(&dump), "{seal}");
+            let coverage = fs::read_to_string(root.join("Coverage.csv")).unwrap();
+            assert!(coverage.contains("Memory,windows.memory,1,1,0,0,0,Acquired"));
+            fs::write(root.join("Memory/Acquisition.json"), b"tampered").unwrap();
+            assert!(crate::verify::verify(&root).is_err());
+        }
     }
     /// Fallback fixtures are small; budgets are checked with injected free-space
     /// probes, so the results do not depend on the free space of the test host.
@@ -783,36 +799,38 @@ mod memory_tests {
     }
     fn imported_dump_matches(root: &Path, row: &Record) {
         assert_eq!(
-            collect::hash_file(&root.join("Memory/Memory.dmp")).unwrap(),
+            collect::hash_file(&root.join(row.relative_output_path.as_deref().unwrap())).unwrap(),
             (row.bytes_read, row.sha256.clone().unwrap())
         );
     }
 
     #[test]
     fn same_volume_ram_import_does_not_require_a_second_dump_budget() {
-        let t = tempfile::tempdir().unwrap();
-        let capture = fixture_size(t.path(), FALLBACK_DUMP);
-        let output = t.path().join("output");
-        fs::create_dir(&output).unwrap();
-        // Room for the metadata files only: a copy of the dump would need
-        // FALLBACK_DUMP more, so success means the dump was linked, not copied.
-        let reserve = 64 * 1024 * 1024;
-        let row = capture
-            .import_memory_with(
-                &output,
-                None,
-                reserve,
-                None,
-                |source, target| fs::hard_link(source, target),
-                fixed_space(reserve + 1024 * 1024),
-            )
-            .unwrap()
-            .unwrap();
-        assert_eq!(row.status, "Acquired");
-        assert!(row.verified);
-        imported_dump_matches(&output, &row);
-        capture.cleanup().unwrap();
-        imported_dump_matches(&output, &row);
+        for name in ["Memory.dmp", "Memory.zdmp"] {
+            let t = tempfile::tempdir().unwrap();
+            let capture = fixture_named(t.path(), FALLBACK_DUMP, name);
+            let output = t.path().join("output");
+            fs::create_dir(&output).unwrap();
+            // Room for the metadata files only: a copy of the dump would need
+            // FALLBACK_DUMP more, so success means the dump was linked, not copied.
+            let reserve = 64 * 1024 * 1024;
+            let row = capture
+                .import_memory_with(
+                    &output,
+                    None,
+                    reserve,
+                    None,
+                    |source, target| fs::hard_link(source, target),
+                    fixed_space(reserve + 1024 * 1024),
+                )
+                .unwrap()
+                .unwrap();
+            assert_eq!(row.status, "Acquired");
+            assert!(row.verified);
+            imported_dump_matches(&output, &row);
+            capture.cleanup().unwrap();
+            imported_dump_matches(&output, &row);
+        }
     }
     #[test]
     fn ram_copy_fallback_requires_its_full_budget_before_creating_a_dump() {
@@ -953,13 +971,20 @@ mod memory_tests {
     }
     #[test]
     fn remote_ram_uploaded_once_and_native_readback_succeeds() {
-        for (gzip, paging) in [(false, false), (true, false), (false, true), (true, true)] {
+        for (gzip, paging, name) in [
+            (false, false, "Memory.dmp"),
+            (true, false, "Memory.dmp"),
+            (false, true, "Memory.dmp"),
+            (true, true, "Memory.dmp"),
+            (true, false, "Memory.zdmp"),
+        ] {
             let t = tempfile::tempdir().unwrap();
             let capture = if paging {
                 fixture_with_pagefile(t.path())
             } else {
-                fixture(t.path())
+                fixture_named(t.path(), b"fixture captured RAM".len() as u64, name)
             };
+            let dump = format!("Memory/{name}");
             let p = plan(t.path());
             let incoming = t.path().join("incoming");
             fs::create_dir(&incoming).unwrap();
@@ -974,8 +999,8 @@ mod memory_tests {
                 &options(capture.clone(), Some(target.clone())),
             )
             .unwrap();
-            assert!(!root.join("Memory/Memory.dmp").exists());
-            assert!(capture.path().join("Memory/Memory.dmp").exists());
+            assert!(!root.join(&dump).exists());
+            assert!(capture.path().join(&dump).exists());
             let row: Record = serde_json::from_str(
                 fs::read_to_string(root.join("Manifest.jsonl"))
                     .unwrap()
@@ -986,14 +1011,27 @@ mod memory_tests {
             .unwrap();
             assert_eq!(row.status, "Transferred");
             assert!(!row.verified);
-            assert_eq!(
-                row.relative_output_path.as_deref(),
-                Some("Early/Memory/Memory.dmp")
-            );
-            let (name, hash) = target.publish(&root, &summary).unwrap();
+            let logical = format!("Early/{dump}");
+            assert_eq!(row.relative_output_path.as_deref(), Some(logical.as_str()));
+            let (delivery, hash) = target.publish(&root, &summary).unwrap();
+            // A .zdmp is already compressed, so it is never gzipped again.
+            let descriptor: serde_json::Value =
+                serde_json::from_slice(&fs::read(incoming.join(&delivery)).unwrap()).unwrap();
+            let object = descriptor["Objects"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|o| o["RelativePath"] == logical.as_str())
+                .unwrap();
+            let expected = if gzip && name == "Memory.dmp" {
+                "gzip"
+            } else {
+                "none"
+            };
+            assert_eq!(object["Encoding"], expected, "{object}");
             let code = crate::sftp_verify::run(&crate::sftp_verify::Options {
                 incoming,
-                delivery: name,
+                delivery,
                 sha256: hash,
                 receipt: t.path().join("receipt.json"),
                 restore: None,

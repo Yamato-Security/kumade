@@ -16,6 +16,10 @@ use std::{
 #[derive(Clone, Debug, clap::Args)]
 #[group(id = "DumpItMemoryOptions")]
 pub struct Args {
+    /// Save RAM as a compressed DumpIt Memory.zdmp (convert it with Comae Z2Dmp before analysis)
+    #[cfg_attr(target_os = "linux", arg(hide = true))]
+    #[arg(long, requires = "memory")]
+    pub memory_compress: bool,
     /// Do not copy active pagefiles during RAM capture (default: copy)
     #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(long, visible_alias = "no-pagefile", requires = "memory")]
@@ -44,6 +48,7 @@ pub struct Args {
 impl Default for Args {
     fn default() -> Self {
         Self {
+            memory_compress: false,
             no_memory_pagefile: false,
             no_memory_swapfile: false,
             dumpit: None,
@@ -230,15 +235,226 @@ pub fn validate_dump(path: &Path, arch: Architecture) -> Result<DumpLayout> {
     let mut signature = [0; 8];
     file.read_exact(&mut signature)
         .context("Incomplete RAM dump header")?;
-    let (size, machine_offset, type_offset, runs_offset, run_start, width, run_end) =
-        match &signature {
-            b"PAGEDU64" => (8192, 48, 3992, 136, 152, 8, 840),
-            b"PAGEDUMP" => (4096, 32, 3976, 100, 108, 4, 800),
-            _ => bail!("Not an uncompressed Microsoft full-memory dump"),
-        };
+    let size = match &signature {
+        b"PAGEDU64" => 8192,
+        b"PAGEDUMP" => 4096,
+        _ => bail!("Not an uncompressed Microsoft full-memory dump"),
+    };
     let mut header = vec![0; size];
     file.seek(SeekFrom::Start(0))?;
     file.read_exact(&mut header)?;
+    let layout = check_header(&header, arch)?;
+    ensure!(
+        length == layout.expected_bytes,
+        "RAM dump length mismatch: expected {}, found {length}",
+        layout.expected_bytes
+    );
+    Ok(layout)
+}
+
+/// DumpIt's `/COMPRESS` output, as read by Comae Z2Dmp (github.com/MagnetForensics/Z2Dmp):
+/// a 4 KiB header page (signature, version, decompressed size, block size, data type,
+/// compression format), then `ZBLK` blocks. Each block holds its stored length and the
+/// CRC-32 of the stored bytes. A block whose stored length equals the block size is
+/// kept uncompressed.
+const ZDMP_MAGIC: &[u8; 4] = b"ZDMP";
+const ZDMP_BLOCK_MAGIC: &[u8; 4] = b"ZBLK";
+const ZDMP_VERSION: u32 = 0x100;
+const ZDMP_DATA_OFFSET: usize = 4096;
+const ZDMP_COMPRESSED: u16 = 1;
+/// `COMPRESSION_FORMAT_LZNT1`, the only format DumpIt's driver writes.
+const ZDMP_LZNT1: u16 = 2;
+/// DumpIt uses 64 KiB to 2 MiB blocks; anything far larger is not its output.
+const ZDMP_MAX_BLOCK: u32 = 16 * 1024 * 1024;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Compression {
+    pub format: String,
+    pub algorithm: String,
+    pub block_bytes: u32,
+    pub blocks: u64,
+    pub decompressed_bytes: u64,
+    /// Matches the SHA-256 of the `.dmp` that Comae Z2Dmp writes from this file.
+    #[serde(rename = "DecompressedSHA256")]
+    pub decompressed_sha256: String,
+}
+
+/// Decompress every block of a DumpIt `.zdmp`, check each block's CRC-32, then apply
+/// the full-dump checks to the decompressed header and length.
+pub fn validate_zdmp(path: &Path, arch: Architecture) -> Result<(DumpLayout, Compression)> {
+    let checked = validate_zdmp_with(path, arch, native_decompress)?;
+    Ok((checked.layout, checked.compression))
+}
+
+#[derive(Debug)]
+struct ValidatedZdmp {
+    layout: DumpLayout,
+    compression: Compression,
+    stored: (u64, String),
+}
+
+fn validate_zdmp_with(
+    path: &Path,
+    arch: Architecture,
+    mut decompress: impl FnMut(u16, &[u8], &mut [u8]) -> Result<usize>,
+) -> Result<ValidatedZdmp> {
+    use sha2::Digest;
+    let file = platform::open_source(path)?;
+    let length = file.metadata()?.len();
+    let stored_reader = collect::HashedReader::new(file, length);
+    let mut file = std::io::BufReader::with_capacity(1024 * 1024, stored_reader);
+    // The stored digest covers the entire header, including its reserved bytes.
+    let mut header = [0; ZDMP_DATA_OFFSET];
+    file.read_exact(&mut header)
+        .context("Incomplete compressed RAM dump header")?;
+    ensure!(
+        &header[..4] == ZDMP_MAGIC,
+        "Not a DumpIt compressed RAM dump"
+    );
+    let u32_at =
+        |offset: usize| u32::from_le_bytes(header[offset..offset + 4].try_into().expect("bounded"));
+    let version = u32_at(4);
+    ensure!(
+        version == ZDMP_VERSION,
+        "Unsupported compressed RAM dump version {version:#x}"
+    );
+    let declared = u64::from_le_bytes(header[8..16].try_into()?);
+    let block = u32_at(16);
+    ensure!(
+        (4096..=ZDMP_MAX_BLOCK).contains(&block) && block % 4096 == 0,
+        "Invalid compressed RAM dump block size {block}"
+    );
+    // DataType flags: 1 = compressed, 2 = encrypted. Kumade only requests compression.
+    let data_type = u16::from_le_bytes(header[20..22].try_into()?);
+    ensure!(
+        data_type == ZDMP_COMPRESSED,
+        "Unsupported compressed RAM dump data type {data_type}; only unencrypted compression is supported"
+    );
+    let format = u16::from_le_bytes(header[22..24].try_into()?);
+    ensure!(
+        format == ZDMP_LZNT1,
+        "Unsupported compressed RAM dump format {format}"
+    );
+    let mut stored = vec![0; block as usize];
+    let mut plain = vec![0; block as usize];
+    let mut dump_header = Vec::with_capacity(8192);
+    let mut hasher = sha2::Sha256::new();
+    let (mut total, mut blocks) = (0u64, 0u64);
+    loop {
+        let mut tag = [0; 12];
+        match read_up_to(&mut file, &mut tag)? {
+            0 => break,
+            12 => {}
+            _ => bail!("Truncated compressed RAM dump block header"),
+        }
+        ensure!(
+            &tag[..4] == ZDMP_BLOCK_MAGIC,
+            "Invalid compressed RAM dump block {blocks}"
+        );
+        let size = u32::from_le_bytes(tag[4..8].try_into()?);
+        let crc = u32::from_le_bytes(tag[8..12].try_into()?);
+        ensure!(
+            size > 0 && size <= block,
+            "Invalid compressed RAM dump block {blocks} length {size}"
+        );
+        let data = &mut stored[..size as usize];
+        file.read_exact(data)
+            .with_context(|| format!("Truncated compressed RAM dump block {blocks}"))?;
+        ensure!(
+            crc32fast::hash(data) == crc,
+            "Compressed RAM dump block {blocks} CRC-32 mismatch"
+        );
+        let output: &[u8] = if size == block {
+            data
+        } else {
+            let produced = decompress(format, data, &mut plain)
+                .with_context(|| format!("Cannot decompress compressed RAM dump block {blocks}"))?;
+            plain
+                .get(..produced)
+                .context("Decompressed RAM dump block exceeds the block size")?
+        };
+        hasher.update(output);
+        let wanted = 8192usize
+            .saturating_sub(dump_header.len())
+            .min(output.len());
+        dump_header.extend_from_slice(&output[..wanted]);
+        total = total
+            .checked_add(output.len() as u64)
+            .context("Decompressed RAM dump length overflow")?;
+        blocks += 1;
+    }
+    let layout = check_header(&dump_header, arch).context("Decompressed RAM dump")?;
+    ensure!(
+        total == declared,
+        "Compressed RAM dump header declares {declared} bytes, but its blocks decompress to {total}"
+    );
+    ensure!(
+        total == layout.expected_bytes,
+        "Decompressed RAM dump length mismatch: expected {}, found {total}",
+        layout.expected_bytes
+    );
+    Ok(ValidatedZdmp {
+        stored: file.into_inner().finish()?,
+        layout,
+        compression: Compression {
+            format: "ZDMP".into(),
+            algorithm: "LZNT1".into(),
+            block_bytes: block,
+            blocks,
+            decompressed_bytes: total,
+            decompressed_sha256: hex(&hasher.finalize()),
+        },
+    })
+}
+
+/// Fill `buffer` unless the input ends first; return how many bytes were read.
+fn read_up_to(reader: &mut impl Read, buffer: &mut [u8]) -> Result<usize> {
+    let mut filled = 0;
+    while filled < buffer.len() {
+        match reader.read(&mut buffer[filled..]) {
+            Ok(0) => break,
+            Ok(n) => filled += n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Ok(filled)
+}
+
+/// Decompress with ntdll, as Comae Z2Dmp does, so Kumade checks the same bytes it produces.
+#[cfg(windows)]
+fn native_decompress(format: u16, input: &[u8], output: &mut [u8]) -> Result<usize> {
+    use windows_sys::Wdk::Storage::FileSystem::RtlDecompressBuffer;
+    let mut produced = 0u32;
+    // SAFETY: both buffers are valid for their stated lengths and `produced` is writable.
+    let status = unsafe {
+        RtlDecompressBuffer(
+            format,
+            output.as_mut_ptr(),
+            u32::try_from(output.len())?,
+            input.as_ptr(),
+            u32::try_from(input.len())?,
+            &mut produced,
+        )
+    };
+    ensure!(status >= 0, "NTSTATUS {:#010x}", status as u32);
+    Ok(produced as usize)
+}
+#[cfg(not(windows))]
+fn native_decompress(_: u16, _: &[u8], _: &mut [u8]) -> Result<usize> {
+    bail!("Compressed RAM dumps can only be decompressed on Windows")
+}
+
+/// Check a Microsoft full-memory dump header and return the layout it describes.
+fn check_header(header: &[u8], arch: Architecture) -> Result<DumpLayout> {
+    let (size, machine_offset, type_offset, runs_offset, run_start, width, run_end) =
+        match header.get(..8) {
+            Some(b"PAGEDU64") => (8192, 48, 3992, 136, 152, 8, 840),
+            Some(b"PAGEDUMP") => (4096, 32, 3976, 100, 108, 4, 800),
+            _ => bail!("Not a Microsoft full-memory dump"),
+        };
+    let header = header.get(..size).context("Incomplete RAM dump header")?;
     let u32_at = |offset| {
         u32::from_le_bytes(
             header[offset..offset + 4]
@@ -307,10 +523,6 @@ pub fn validate_dump(path: &Path, arch: Architecture) -> Result<DumpLayout> {
         required == expected_bytes,
         "RAM dump RequiredDumpSpace differs from physical runs"
     );
-    ensure!(
-        length == expected_bytes,
-        "RAM dump length mismatch: expected {expected_bytes}, found {length}"
-    );
     Ok(DumpLayout {
         machine,
         dump_type,
@@ -378,7 +590,8 @@ fn execute(
     reserve: u64,
     timeout: Duration,
     quiet: bool,
-    estimate: u64,
+    // None when the final size is unknown (compressed output).
+    estimate: Option<u64>,
 ) -> Result<(std::process::ExitStatus, Vec<u8>, Vec<u8>)> {
     #[cfg(windows)]
     let job = crate::live_info::QueryJob::new()?;
@@ -398,7 +611,10 @@ fn execute(
     let stderr = child.stderr.take().context("Missing capture stderr")?;
     let out = std::thread::spawn(move || drain(stdout));
     let err = std::thread::spawn(move || drain(stderr));
-    let bar = crate::ui::progress_bar(estimate.max(1), quiet);
+    let bar = match estimate {
+        Some(bytes) => crate::ui::progress_bar(bytes.max(1), quiet),
+        None => crate::ui::bytes_spinner(quiet),
+    };
     let start = Instant::now();
     let mut failure = None;
     let status = loop {
@@ -410,7 +626,8 @@ fn execute(
                 break None;
             }
         }
-        bar.set_position(fs::metadata(output).map_or(0, |m| m.len()).min(estimate));
+        let written = fs::metadata(output).map_or(0, |m| m.len());
+        bar.set_position(estimate.map_or(written, |bytes| written.min(bytes)));
         if start.elapsed() >= timeout {
             failure = Some("DumpIt capture timed out".into());
             break None;
@@ -489,10 +706,12 @@ fn diagnostics(stdout: &[u8]) -> (Option<u64>, Option<u32>) {
 /// Status and reason of a capture whose provider exited successfully and whose
 /// dump passed the structural checks. Pages the provider could not read make
 /// the capture partial: the file is complete in layout but not in content.
-fn completed(inaccessible_pages: Option<u64>) -> (&'static str, String) {
-    let mut reason = String::from(
-        "DumpIt exit success; full-dump physical runs/length checked and stored bytes SHA-256 verified. Live RAM is not an atomic snapshot.",
-    );
+fn completed(inaccessible_pages: Option<u64>, compressed: bool) -> (&'static str, String) {
+    let mut reason = String::from(if compressed {
+        "DumpIt exit success; compressed blocks CRC-32 checked and decompressed, full-dump physical runs/length checked and stored bytes SHA-256 verified. Live RAM is not an atomic snapshot."
+    } else {
+        "DumpIt exit success; full-dump physical runs/length checked and stored bytes SHA-256 verified. Live RAM is not an atomic snapshot."
+    });
     match inaccessible_pages {
         Some(pages) if pages > 0 => {
             reason.push_str(&format!(" DumpIt reported {pages} inaccessible pages."));
@@ -501,6 +720,28 @@ fn completed(inaccessible_pages: Option<u64>) -> (&'static str, String) {
         _ => ("Acquired", reason),
     }
 }
+/// DumpIt arguments before `/OUTPUT <file>`. Compression is always explicit:
+/// without either flag, DumpIt compresses on machines with more than 32 GB of RAM.
+fn dumpit_arguments(compress: bool) -> [&'static str; 6] {
+    [
+        "/QUIET",
+        "/TYPE",
+        "DMP",
+        if compress { "/COMPRESS" } else { "/NOCOMPRESS" },
+        "/NOLYTICS",
+        "/NOJSON",
+    ]
+}
+
+/// DumpIt replaces the extension of compressed output with `.zdmp`, so ask for that name.
+pub fn output_name(compress: bool) -> &'static str {
+    if compress {
+        "Memory.zdmp"
+    } else {
+        "Memory.dmp"
+    }
+}
+
 /// Errors become explicit failed acquisition records; any partial bytes are retained and hashed.
 pub fn acquire(
     root: &Path,
@@ -511,10 +752,14 @@ pub fn acquire(
 ) -> Result<Record> {
     let directory = root.join("Memory");
     fs::create_dir(&directory)?;
-    let path = directory.join("Memory.dmp");
+    let compress = args.memory_compress;
+    let name = output_name(compress);
+    let path = directory.join(name);
     let mut row = record(computer);
     let mut tool_hash = None;
     let mut layout = None;
+    let mut compression = None;
+    let mut validated_stored = None;
     let mut exit_code = None;
     let mut inaccessible_pages = None;
     let mut nt_status = None;
@@ -579,15 +824,8 @@ pub fn acquire(
         let mut command = Command::new(&tool);
         command
             .current_dir(&directory)
-            .args([
-                "/QUIET",
-                "/TYPE",
-                "DMP",
-                "/NOCOMPRESS",
-                "/NOLYTICS",
-                "/NOJSON",
-                "/OUTPUT",
-            ])
+            .args(dumpit_arguments(compress))
+            .arg("/OUTPUT")
             .arg(&path);
         let timeout = Duration::from_secs(args.memory_timeout);
         let execution = std::thread::scope(|scope| {
@@ -613,7 +851,14 @@ pub fn acquire(
             }
             pending.clear();
             provider_started = Some(utc_now());
-            let execution = execute(command, &path, reserve, timeout, quiet, estimate);
+            let execution = execute(
+                command,
+                &path,
+                reserve,
+                timeout,
+                quiet,
+                (!compress).then_some(estimate),
+            );
             provider_finished = Some(utc_now());
             capture_stopped.store(true, std::sync::atomic::Ordering::Release);
             for worker in workers {
@@ -639,7 +884,17 @@ pub fn acquire(
             nt_status.is_none_or(|code| code == 0),
             "DumpIt reported nonzero NtStatus: {nt_status:?}; inspect provider logs"
         );
-        layout = Some(validate_dump(&path, arch)?);
+        if compress {
+            if !quiet {
+                crate::ui::status("Checking the compressed RAM dump…");
+            }
+            let checked = validate_zdmp_with(&path, arch, native_decompress)?;
+            layout = Some(checked.layout);
+            compression = Some(checked.compression);
+            validated_stored = Some(checked.stored);
+        } else {
+            layout = Some(validate_dump(&path, arch)?);
+        }
         Ok(())
     })();
     companion_result.context("Paired inventory could not be sealed; staging retained")?;
@@ -654,20 +909,24 @@ pub fn acquire(
     if pairing {
         collect::write_json_new(&root.join(crate::pagefile::INVENTORY), &pagefile_rows)?;
     }
-    if path.exists() {
+    if outcome.is_ok() || path.try_exists()? {
         ensure!(
             path.symlink_metadata()?.is_file() && !platform::is_reparse_directory(&path),
             "Unsafe RAM output"
         );
-        let (bytes, digest) = collect::hash_file(&path)?;
+        let (bytes, digest) = match validated_stored {
+            Some(stored) => stored,
+            // Includes partial provider output and compressed files that failed validation.
+            None => collect::hash_file(&path)?,
+        };
         row.bytes_read = bytes;
         row.logical_size = Some(bytes);
         row.sha256 = Some(digest);
-        row.relative_output_path = Some("Memory/Memory.dmp".into());
+        row.relative_output_path = Some(format!("Memory/{name}"));
     }
     match outcome {
         Ok(()) => {
-            let (status, reason) = completed(inaccessible_pages);
+            let (status, reason) = completed(inaccessible_pages, compress);
             row.status = status.into();
             row.reason = reason;
             // The stored bytes were hashed and the layout checked; a partial
@@ -682,9 +941,11 @@ pub fn acquire(
         }
     }
     row.finished_utc = utc_now();
+    let mut arguments = dumpit_arguments(compress).to_vec();
+    arguments.extend(["/OUTPUT", name]);
     collect::write_json_new(
         &directory.join("Acquisition.json"),
-        &serde_json::json!({"SchemaVersion":1,"Provider":"DumpIt","ProviderStartedUTC":provider_started,"ProviderFinishedUTC":provider_finished,"PagefilesEnabled":!args.no_memory_pagefile,"SwapfileEnabled":!args.no_memory_swapfile,"ToolSHA256":tool_hash,"ExitCode":exit_code,"InaccessiblePages":inaccessible_pages,"NtStatus":nt_status,"DumpLayout":layout,"Record":row,"Arguments":["/QUIET","/TYPE","DMP","/NOCOMPRESS","/NOLYTICS","/NOJSON","/OUTPUT","Memory.dmp"],"LogRetentionBytesPerStream":LOG_LIMIT,"Limitations":["Live RAM is non-atomic; integrity hashes are not proof of semantic completeness","Driver load/unload changes the live host; platform security can block acquisition","DumpIt requires a staged file even for remote delivery"]}),
+        &serde_json::json!({"SchemaVersion":1,"Provider":"DumpIt","ProviderStartedUTC":provider_started,"ProviderFinishedUTC":provider_finished,"PagefilesEnabled":!args.no_memory_pagefile,"SwapfileEnabled":!args.no_memory_swapfile,"Compressed":compress,"ToolSHA256":tool_hash,"ExitCode":exit_code,"InaccessiblePages":inaccessible_pages,"NtStatus":nt_status,"DumpLayout":layout,"Compression":compression,"Record":row,"Arguments":arguments,"LogRetentionBytesPerStream":LOG_LIMIT,"Limitations":["Live RAM is non-atomic; integrity hashes are not proof of semantic completeness","Driver load/unload changes the live host; platform security can block acquisition","DumpIt requires a staged file even for remote delivery"]}),
     )?;
     Ok(row)
 }
@@ -693,12 +954,18 @@ pub fn acquire(
 mod tests {
     use super::*;
     fn dump(root: &Path, arch: Architecture) -> PathBuf {
+        let path = root.join("Memory.dmp");
+        fs::write(&path, dump_pages(arch, 2)).unwrap();
+        path
+    }
+    /// A full dump with one physical run of `pages` zero-filled pages.
+    fn dump_pages(arch: Architecture, pages: u64) -> Vec<u8> {
         let (size, machine, dtype, runs, start, width) = if arch == Architecture::X86 {
             (4096, 32, 3976, 100, 108, 4)
         } else {
             (8192, 48, 3992, 136, 152, 8)
         };
-        let mut h = vec![0; size + 4096 * 2];
+        let mut h = vec![0; size + 4096 * pages as usize];
         h[..8].copy_from_slice(if arch == Architecture::X86 {
             b"PAGEDUMP"
         } else {
@@ -708,17 +975,15 @@ mod tests {
         h[dtype..dtype + 4].copy_from_slice(&1u32.to_le_bytes());
         h[runs..runs + 4].copy_from_slice(&1u32.to_le_bytes());
         if width == 8 {
-            h[runs + 8..runs + 16].copy_from_slice(&2u64.to_le_bytes());
-            h[start + 8..start + 16].copy_from_slice(&2u64.to_le_bytes());
+            h[runs + 8..runs + 16].copy_from_slice(&pages.to_le_bytes());
+            h[start + 8..start + 16].copy_from_slice(&pages.to_le_bytes());
         } else {
-            h[runs + 4..runs + 8].copy_from_slice(&2u32.to_le_bytes());
-            h[start + 4..start + 8].copy_from_slice(&2u32.to_le_bytes());
+            h[runs + 4..runs + 8].copy_from_slice(&(pages as u32).to_le_bytes());
+            h[start + 4..start + 8].copy_from_slice(&(pages as u32).to_le_bytes());
         }
         let len = h.len() as u64;
         h[4000..4008].copy_from_slice(&len.to_le_bytes());
-        let path = root.join("Memory.dmp");
-        fs::write(&path, h).unwrap();
-        path
+        h
     }
     #[test]
     fn full_dump_architectures_and_lengths() {
@@ -824,15 +1089,26 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let p = t.path().join("dump with spaces.dmp");
         let start = Instant::now();
-        assert!(execute(child("hang"), &p, 0, Duration::from_millis(150), true, 1).is_err());
+        assert!(
+            execute(
+                child("hang"),
+                &p,
+                0,
+                Duration::from_millis(150),
+                true,
+                Some(1)
+            )
+            .is_err()
+        );
         assert!(start.elapsed() < Duration::from_secs(20));
         assert!(t.path().join("DumpIt-stderr.txt").exists());
         let (status, stdout, _) =
-            execute(child("fail"), &p, 0, Duration::from_secs(20), true, 1).unwrap();
+            execute(child("fail"), &p, 0, Duration::from_secs(20), true, Some(1)).unwrap();
         assert_eq!(status.code(), Some(7));
         assert!(String::from_utf8_lossy(&stdout).contains("provider failed"));
+        // Compressed captures have no known final size.
         let (_, stdout, _) =
-            execute(child("flood"), &p, 0, Duration::from_secs(20), true, 1).unwrap();
+            execute(child("flood"), &p, 0, Duration::from_secs(20), true, None).unwrap();
         assert_eq!(stdout.len(), LOG_LIMIT as usize);
     }
     #[test]
@@ -851,11 +1127,257 @@ mod tests {
     }
     #[test]
     fn inaccessible_pages_make_a_structurally_valid_capture_partial() {
-        assert_eq!(completed(None).0, "Acquired");
-        assert_eq!(completed(Some(0)).0, "Acquired");
-        let (status, reason) = completed(Some(5));
-        assert_eq!(status, "Partial");
-        assert!(reason.contains("5 inaccessible pages"), "{reason}");
+        for compressed in [false, true] {
+            assert_eq!(completed(None, compressed).0, "Acquired");
+            assert_eq!(completed(Some(0), compressed).0, "Acquired");
+            let (status, reason) = completed(Some(5), compressed);
+            assert_eq!(status, "Partial");
+            assert!(reason.contains("5 inaccessible pages"), "{reason}");
+            assert_eq!(
+                reason.contains("compressed blocks CRC-32 checked"),
+                compressed
+            );
+        }
+    }
+    #[test]
+    fn compression_is_always_explicit_and_names_the_zdmp_output() {
+        let plain = dumpit_arguments(false);
+        assert!(plain.contains(&"/NOCOMPRESS") && !plain.contains(&"/COMPRESS"));
+        assert_eq!(output_name(false), "Memory.dmp");
+        let compressed = dumpit_arguments(true);
+        assert!(compressed.contains(&"/COMPRESS") && !compressed.contains(&"/NOCOMPRESS"));
+        assert_eq!(output_name(true), "Memory.zdmp");
+        for arguments in [plain, compressed] {
+            assert_eq!(arguments[..3], ["/QUIET", "/TYPE", "DMP"]);
+            assert!(arguments.contains(&"/NOLYTICS") && arguments.contains(&"/NOJSON"));
+        }
+    }
+
+    /// Build a DumpIt `.zdmp` from a plain dump. `compress` returns a block's stored
+    /// form; a result that is not smaller than the block keeps the block uncompressed.
+    fn zdmp_bytes(
+        plain: &[u8],
+        block: usize,
+        mut compress: impl FnMut(&[u8]) -> Vec<u8>,
+    ) -> Vec<u8> {
+        let mut out = vec![0; ZDMP_DATA_OFFSET];
+        out[..4].copy_from_slice(ZDMP_MAGIC);
+        out[4..8].copy_from_slice(&ZDMP_VERSION.to_le_bytes());
+        out[8..16].copy_from_slice(&(plain.len() as u64).to_le_bytes());
+        out[16..20].copy_from_slice(&(block as u32).to_le_bytes());
+        out[20..22].copy_from_slice(&ZDMP_COMPRESSED.to_le_bytes());
+        out[22..24].copy_from_slice(&ZDMP_LZNT1.to_le_bytes());
+        for chunk in plain.chunks(block) {
+            let mut data = compress(chunk);
+            if data.len() >= block {
+                assert_eq!(chunk.len(), block, "a short final block must compress");
+                data = chunk.to_vec();
+            }
+            out.extend_from_slice(ZDMP_BLOCK_MAGIC);
+            out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            out.extend_from_slice(&crc32fast::hash(&data).to_le_bytes());
+            out.extend_from_slice(&data);
+        }
+        out
+    }
+    /// A stand-in codec for platforms without ntdll: a length, then the block
+    /// without its trailing zero bytes.
+    fn trim_zeros(chunk: &[u8]) -> Vec<u8> {
+        let end = chunk.iter().rposition(|&b| b != 0).map_or(0, |i| i + 1);
+        let mut out = (chunk.len() as u32).to_le_bytes().to_vec();
+        out.extend_from_slice(&chunk[..end]);
+        out
+    }
+    fn untrim_zeros(format: u16, input: &[u8], output: &mut [u8]) -> Result<usize> {
+        ensure!(format == ZDMP_LZNT1, "unexpected format");
+        let length = u32::from_le_bytes(input[..4].try_into()?) as usize;
+        let body = &input[4..];
+        ensure!(
+            length <= output.len() && body.len() <= length,
+            "corrupt block"
+        );
+        output[..body.len()].copy_from_slice(body);
+        output[body.len()..length].fill(0);
+        Ok(length)
+    }
+    fn sha256(bytes: &[u8]) -> String {
+        use sha2::Digest;
+        hex(&sha2::Sha256::digest(bytes))
+    }
+    #[test]
+    fn compressed_dumps_are_decompressed_and_checked_like_full_dumps() {
+        for arch in [Architecture::X86, Architecture::X64, Architecture::Arm64] {
+            let t = tempfile::tempdir().unwrap();
+            let plain = fs::read(dump(t.path(), arch)).unwrap();
+            let path = t.path().join("Memory.zdmp");
+            // Uncompressed blocks need no decompressor, so every platform runs this.
+            fs::write(&path, zdmp_bytes(&plain, 4096, <[u8]>::to_vec)).unwrap();
+            let (layout, compression) = validate_zdmp(&path, arch).unwrap();
+            assert_eq!(layout.pages, 2);
+            assert_eq!(compression.blocks, plain.len() as u64 / 4096);
+            assert_eq!(compression.decompressed_bytes, plain.len() as u64);
+            assert_eq!(compression.decompressed_sha256, sha256(&plain));
+            if arch != Architecture::X64 {
+                assert!(validate_zdmp(&path, Architecture::X64).is_err());
+            }
+            // Compressed blocks, including a short final block.
+            for block in [4096, 8192, 65536] {
+                let mut stored = zdmp_bytes(&plain, block, trim_zeros);
+                stored[ZDMP_DATA_OFFSET - 1] = 0xa5;
+                fs::write(&path, &stored).unwrap();
+                let checked = validate_zdmp_with(&path, arch, untrim_zeros).unwrap();
+                assert_eq!(checked.layout.expected_bytes, plain.len() as u64);
+                assert_eq!(checked.compression.block_bytes, block as u32);
+                assert_eq!(checked.compression.decompressed_sha256, sha256(&plain));
+                assert_eq!(checked.stored, (stored.len() as u64, sha256(&stored)));
+            }
+            // An uncompressed dump is not a compressed one, and vice versa.
+            assert!(validate_zdmp(&dump(t.path(), arch), arch).is_err());
+            assert!(validate_dump(&path, arch).is_err());
+        }
+    }
+    #[test]
+    fn malformed_compressed_dumps_never_pass() {
+        let t = tempfile::tempdir().unwrap();
+        let plain = fs::read(dump(t.path(), Architecture::X64)).unwrap();
+        let good = zdmp_bytes(&plain, 4096, trim_zeros);
+        let path = t.path().join("Memory.zdmp");
+        let check = |bytes: &[u8]| {
+            fs::write(&path, bytes).unwrap();
+            validate_zdmp_with(&path, Architecture::X64, untrim_zeros)
+                .map(|_| ())
+                .unwrap_err()
+                .to_string()
+        };
+        let patched = |offset: usize, value: &[u8]| {
+            let mut bytes = good.clone();
+            bytes[offset..offset + value.len()].copy_from_slice(value);
+            bytes
+        };
+        fs::write(&path, &good).unwrap();
+        validate_zdmp_with(&path, Architecture::X64, untrim_zeros).unwrap();
+        let first = ZDMP_DATA_OFFSET;
+        for (bytes, expected) in [
+            (
+                good[..100].to_vec(),
+                "Incomplete compressed RAM dump header",
+            ),
+            (patched(0, b"ZDMQ"), "Not a DumpIt compressed RAM dump"),
+            (patched(4, &0x200u32.to_le_bytes()), "version 0x200"),
+            (patched(16, &1000u32.to_le_bytes()), "block size 1000"),
+            (patched(16, &(64u32 << 20).to_le_bytes()), "block size"),
+            (patched(20, &3u16.to_le_bytes()), "data type 3"),
+            (patched(20, &0u16.to_le_bytes()), "data type 0"),
+            (patched(22, &4u16.to_le_bytes()), "format 4"),
+            (
+                patched(8, &(plain.len() as u64 + 4096).to_le_bytes()),
+                "declares",
+            ),
+            (
+                patched(first, b"ZBLX"),
+                "Invalid compressed RAM dump block 0",
+            ),
+            (patched(first + 4, &0u32.to_le_bytes()), "length 0"),
+            (patched(first + 4, &4097u32.to_le_bytes()), "length 4097"),
+            (
+                patched(first + 8, &0u32.to_le_bytes()),
+                "block 0 CRC-32 mismatch",
+            ),
+            (
+                good[..good.len() - 1].to_vec(),
+                "Truncated compressed RAM dump block",
+            ),
+            (
+                [&good[..], b"ZBLK"].concat(),
+                "Truncated compressed RAM dump block header",
+            ),
+            (good[..first].to_vec(), "Decompressed RAM dump"),
+        ] {
+            let error = check(&bytes);
+            assert!(error.contains(expected), "{expected}: {error}");
+        }
+        // A changed stored byte fails its block CRC.
+        let mut flipped = good.clone();
+        flipped[first + 12] ^= 1;
+        assert!(check(&flipped).contains("CRC-32 mismatch"));
+        // Decompressor failures name the block.
+        fs::write(&path, &good).unwrap();
+        let error =
+            validate_zdmp_with(&path, Architecture::X64, |_, _, _| bail!("bad data")).unwrap_err();
+        assert!(
+            format!("{error:#}").contains("block 0: bad data"),
+            "{error:#}"
+        );
+        // The decompressed dump must match its own header, not just the container.
+        let short = &plain[..plain.len() - 4096];
+        let error = check(&zdmp_bytes(short, 4096, trim_zeros));
+        assert!(error.contains("length mismatch"), "{error}");
+        let error = format!(
+            "{:#}",
+            validate_zdmp_with(&path, Architecture::Arm64, untrim_zeros).unwrap_err()
+        );
+        assert!(error.contains("architecture differs"), "{error}");
+    }
+    /// The same ntdll calls DumpIt's driver and Comae Z2Dmp use.
+    #[cfg(windows)]
+    #[test]
+    fn windows_lznt1_blocks_from_rtlcompressbuffer_decompress_to_the_original_dump() {
+        use windows_sys::Wdk::Storage::FileSystem::{
+            RtlCompressBuffer, RtlGetCompressionWorkSpaceSize,
+        };
+        const BLOCK: usize = 65536;
+        // 31 pages: a compressible block, an incompressible block and a short final block.
+        let t = tempfile::tempdir().unwrap();
+        let mut plain = dump_pages(Architecture::X64, 31);
+        let mut state = 0x2545_f491_4f6c_dd1du64;
+        for (i, byte) in plain.iter_mut().enumerate().skip(8192) {
+            *byte = if (BLOCK..2 * BLOCK).contains(&i) {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                state as u8
+            } else {
+                (i % 251) as u8
+            };
+        }
+        let (mut workspace_size, mut fragment) = (0u32, 0u32);
+        // SAFETY: writable outputs for the workspace sizes.
+        let status = unsafe {
+            RtlGetCompressionWorkSpaceSize(ZDMP_LZNT1, &mut workspace_size, &mut fragment)
+        };
+        assert!(status >= 0, "{status:#x}");
+        let mut workspace = vec![0u8; workspace_size as usize];
+        let mut stored = 0;
+        let compress = |chunk: &[u8]| {
+            let mut out = vec![0u8; BLOCK];
+            let mut size = 0u32;
+            // SAFETY: valid buffers for their lengths; the workspace has the reported size.
+            let status = unsafe {
+                RtlCompressBuffer(
+                    ZDMP_LZNT1,
+                    chunk.as_ptr(),
+                    chunk.len() as u32,
+                    out.as_mut_ptr(),
+                    out.len() as u32,
+                    4096,
+                    &mut size,
+                    workspace.as_mut_ptr().cast(),
+                )
+            };
+            if status < 0 {
+                stored += 1;
+                return chunk.to_vec();
+            }
+            out.truncate(size as usize);
+            out
+        };
+        let path = t.path().join("Memory.zdmp");
+        fs::write(&path, zdmp_bytes(&plain, BLOCK, compress)).unwrap();
+        assert_eq!(stored, 1, "the random block is kept uncompressed");
+        let (layout, compression) = validate_zdmp(&path, Architecture::X64).unwrap();
+        assert_eq!(layout.pages, 31);
+        assert_eq!(compression.blocks, 3);
+        assert_eq!(compression.decompressed_sha256, sha256(&plain));
     }
     #[test]
     fn no_provider_is_never_success() {
