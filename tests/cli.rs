@@ -114,7 +114,7 @@ fn root_lists_commands_and_bare_commands_with_options_print_help() {
         assert_eq!(
             help.contains("--vhdx "),
             (command == "verify-delivery" && cfg!(target_pointer_width = "64"))
-                || (matches!(command, "collect" | "collect-test") && !cfg!(target_os = "linux"))
+                || (command == "collect" && !cfg!(target_os = "linux"))
         );
         for line in help.lines().skip_while(|line| !line.starts_with("Usage:")) {
             if !line.starts_with(' ') {
@@ -164,7 +164,7 @@ fn collection_help_keeps_provider_options_with_their_acquisition_method() {
                     "--vhdx-size-gib",
                     "--e01-volume-size-gib",
                 ],
-                windows_help,
+                windows_help && collect,
             ),
             (
                 "RAM Acquisition",
@@ -218,7 +218,7 @@ fn collection_help_keeps_provider_options_with_their_acquisition_method() {
         ] {
             if !visible {
                 for option in options {
-                    assert!(!help.contains(option), "{command} shows {option} on Linux");
+                    assert!(!help.contains(option), "{command} shouldn't show {option}");
                 }
                 continue;
             }

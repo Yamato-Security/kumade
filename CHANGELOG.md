@@ -2,11 +2,8 @@
 
 ## Unreleased
 
-- Clarify CLI names: `forensic-copy --verify-sha256` rereads the saved image, `receive-sftp --collectors` counts collectors, `--max-upload-objects` includes metadata and probes, `verify-delivery --delivery-sha256` checks the delivery digest, and `collect --e01-volume-size-gib` sets the virtual volume capacity.
+- Rename CLI options to say what they do. Update scripts that use the previous names. `forensic-copy --hash` is now `--verify-sha256` (rereads the saved image). On `receive-sftp`, `--sources` is now `--collectors` (counts collectors), `--max-files` is now `--max-upload-objects` (includes metadata and probes) and `--max-gib` is now `--max-stored-gib`. `--max-decoded-gib` is now `--max-uncompressed-gib` on `receive-sftp`, `verify-delivery` and `verify-s3`. `verify-delivery --sha256` is now `--delivery-sha256` (checks the delivery digest), and `collect --e01-size-gib` is now `--e01-volume-size-gib` (sets the virtual volume capacity).
 - Remove `--paging`. Use `--swapfile`, `--hibernation`, `--crash-dump` or `--minidumps` to add individual disk artifacts. Active pagefiles are acquired with RAM (`-m`). `collect-test` help now shows a local plan destination and omits unavailable outputs and new snapshot creation. Clarify `--artifact` and `--background` in command help.
-
-- Rename `--max-gib` to `--max-stored-gib` on `receive-sftp` and `--max-decoded-gib` to `--max-uncompressed-gib` on `receive-sftp`, `verify-delivery` and `verify-s3`. Update scripts that use the previous names.
-
 - `collect` and `collect-test` can read selected NTFS artifacts directly from raw DD files and physical E01 segment sets with `--image FILE`. A BitLocker-encrypted or ReFS volume in the image can't be read. It is listed as a discovery error, and the collection is marked partial. Native 4 KiB-sector NTFS is supported. Missing or truncated partitions are reported, and the artifacts that can still be read are collected. A selected reparse-point file is reported as unsupported.
 
 ## 1.0.0 — Initial Release — 2026-12-07
