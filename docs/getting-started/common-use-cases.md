@@ -27,10 +27,10 @@ With `-m`, Kumade also attempts to capture active pagefiles and the Windows swap
 
 ## 2. Image a partition over SFTP as DD or E01 { #partition-over-sftp }
 
-**On the analyst’s 64-bit Linux or macOS receiver**, start the listener on its reachable IP. Put the receiver binary on your PATH and use an existing, protected evidence directory. Set the credential lifetime for the expected transfer time and both quotas above the full partition size. This example allows 550 GiB per quota.
+**On the analyst’s 64-bit Linux or macOS receiver**, start the listener on its reachable IP. Put the receiver binary on your PATH and use an existing, protected evidence directory. Set the credential lifetime for the expected transfer time. The default limits are 100 GiB stored after compression and 1,024 GiB at full uncompressed size during verification, per source. For a 512 GiB partition, the example allows 550 GiB for each so the upload can finish even if the data compresses poorly. You can omit either option when its default is sufficient.
 
 ```sh
-kumade receive-sftp --listen 192.0.2.10:2222 -o /srv/evidence --expires 8h --max-gib 550 --max-decoded-gib 550
+kumade receive-sftp --listen 192.0.2.10:2222 -o /srv/evidence --expires 8h --max-stored-gib 550 --max-uncompressed-gib 550
 ```
 
 **On the Windows source**, replace the example IP, username and pinned host-key fingerprint with the values supplied by the receiver operator. Enter the temporary password at the hidden prompt. This streams all sectors of `C:` without creating an image file on the source. A live partition can change during the read. Add `--create-vss-snapshot` if the acquisition should use a new Windows shadow copy.
@@ -50,13 +50,13 @@ digest='COLLECTOR_DELIVERY_SHA256'
 For a **raw DD**, restore into a new directory. A Windows drive-letter source such as `C:` produces `C.dd` and `ForensicCopy.json`.
 
 ```sh
-kumade verify-delivery --incoming "$incoming" --delivery "$delivery" --sha256 "$digest" --uploader-revoked --receipt ./dd-receipt.json --restore ./restored --max-decoded-gib 550
+kumade verify-delivery --incoming "$incoming" --delivery "$delivery" --delivery-sha256 "$digest" --uploader-revoked --receipt ./dd-receipt.json --restore ./restored --max-uncompressed-gib 550
 ```
 
 For a **compressed E01**, export the same delivery directly on the receiver. Kumade reopens the segment set and checks its decoded media SHA-256 against the acquisition hash. Keep all segments together. Either export can be run against the same upload. Allow receiver space for working files and final output. [Partition imaging](../forensic-copy.md) · [Receiver and readback](../SFTP-Receiver.md)
 
 ```sh
-kumade verify-delivery --incoming "$incoming" --delivery "$delivery" --sha256 "$digest" --uploader-revoked --receipt ./e01-receipt.json --e01 ./HOST01-C.E01 --max-decoded-gib 550
+kumade verify-delivery --incoming "$incoming" --delivery "$delivery" --delivery-sha256 "$digest" --uploader-revoked --receipt ./e01-receipt.json --e01 ./HOST01-C.E01 --max-uncompressed-gib 550
 ```
 
 ## 3. Upload triage evidence to S3 from a script { #background-s3 }

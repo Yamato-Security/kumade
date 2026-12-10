@@ -6,7 +6,7 @@ Pass `--image FILE` to open an E01 or DD file directly. See [collecting from dis
 
 Use an elevated, native Windows build for live/raw evidence. With no source,
 Kumade discovers fixed volumes and uses its artifact catalog to select evidence. Add `--include-recovery-partitions` to include Windows recovery partitions (WinRE), or name one explicitly with `--volume`.
-Use `--artifact` to narrow the scope or `-d` to specify an offline source.
+Use `--artifact` to narrow the disk artifacts or `-d` to specify an offline source. On a live host, inventory still runs unless you add `--no-live-info`.
 On live Windows, the wizard starts with RAM capture. To image an entire partition, use [`forensic-copy`](forensic-copy.md).
 
 ```powershell
@@ -62,7 +62,7 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
     Usage: kumade.exe collect [OPTIONS]
 
     Options:
-      -b, --background         Run without prompts or stdout; errors and remote receipts go to stderr
+      -b, --background         Run without prompts or stdout and wait for completion (errors and remote receipts go to stderr)
       -w, --no-wizard          Skip the wizard and use collection defaults plus any options you specify
       -T, --threads <THREADS>  Maximum acquisition workers (default: available logical CPUs, at most 4) [default: 4]
       -q, --quiet              Suppress progress and routine console messages
@@ -79,8 +79,7 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
 
     Artifact Selection:
           --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded
-          --artifact <ID>      Limit scope to an artifact ID; repeat to include several
-          --paging             Select swap, hibernation and existing crash dumps, including minidumps
+          --artifact <ID>      Limit disk collection to these artifact families (repeatable). Live inventory runs unless --no-live-info is set
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition
           --hibernation        Include hiberfil.sys in disk collection (default: on)
@@ -98,7 +97,7 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
           --vhdx [<FILE_OR_DIR>]       Save to an NTFS VHDX; a directory (or no value: Kumade-Results beside the executable) names it by hostname and UTC start time
           --vhdx-size-gib <GIB>        Virtual capacity in GiB (default: automatic, dynamically allocated)
           --e01 [<FILE_OR_DIR>]        Save to compressed E01 segments; a directory (or no value: Kumade-Results beside the executable) names them by hostname and UTC start time
-          --e01-size-gib <GIB>         NTFS capacity in GiB before E01 compression (default: automatic)
+          --e01-volume-size-gib <GIB>  Virtual volume capacity in GiB before E01 compression (default: automatic)
 
     RAM Acquisition:
       -m, --memory                           Acquire physical RAM first with a separately supplied DumpIt toolkit

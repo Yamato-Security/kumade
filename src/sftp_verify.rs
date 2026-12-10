@@ -39,7 +39,11 @@ pub struct Options {
     #[arg(help_heading = "Delivery Verification", long)]
     pub delivery: String,
     /// Delivery SHA256 printed by the collector (compare independently)
-    #[arg(help_heading = "Delivery Verification", long)]
+    #[arg(
+        help_heading = "Delivery Verification",
+        long = "delivery-sha256",
+        value_name = "SHA256"
+    )]
     pub sha256: String,
     /// Confirm upload credentials have been revoked and existing sessions ended
     #[arg(help_heading = "Delivery Verification", long, required = true)]
@@ -67,9 +71,9 @@ pub struct Options {
     #[cfg_attr(target_pointer_width = "64", arg(help_heading = "Output and Restore", long, value_name = "FILE", conflicts_with_all = ["restore", "vhdx"]))]
     #[cfg_attr(not(target_pointer_width = "64"), arg(skip))]
     pub e01: Option<PathBuf>,
-    /// Maximum total decoded GiB, including sparse logical zero ranges
+    /// Maximum uncompressed GiB to verify, including sparse zero ranges
     #[arg(help_heading = "Output and Restore", long,default_value_t=1024,value_parser=clap::value_parser!(u64).range(1..=1048576))]
-    pub max_decoded_gib: u64,
+    pub max_uncompressed_gib: u64,
 }
 pub struct Inputs {
     pub incoming: PathBuf,
@@ -270,7 +274,7 @@ pub fn run(options: &Options) -> Result<u8> {
         Source::Local(&root),
         &options.delivery,
         &options.sha256,
-        options.max_decoded_gib,
+        options.max_uncompressed_gib,
         options.restore.as_deref(),
         options
             .vhdx
@@ -289,7 +293,7 @@ pub(crate) fn run_s3(
         Source::S3(bucket),
         name,
         &options.sha256,
-        options.max_decoded_gib,
+        options.max_uncompressed_gib,
         options.restore.as_deref(),
         None,
         &options.receipt,
@@ -299,7 +303,7 @@ fn verify_to_receipt(
     source: Source<'_>,
     delivery: &str,
     sha256: &str,
-    max_gib: u64,
+    max_uncompressed_gib: u64,
     restore: Option<&Path>,
     image: Option<(ImageFormat, &Path)>,
     receipt_path: &Path,
@@ -343,9 +347,9 @@ fn verify_to_receipt(
         &source,
         delivery,
         sha256,
-        max_gib
+        max_uncompressed_gib
             .checked_mul(1 << 30)
-            .context("Decoded quota overflow")?,
+            .context("Uncompressed quota overflow")?,
         restore,
         None,
     )?;
@@ -469,7 +473,10 @@ fn verify_objects(
         logical_bytes = logical_bytes
             .checked_add(object.logical_bytes)
             .context("Decoded size overflow")?;
-        ensure!(logical_bytes <= max_decoded_bytes, "Decoded quota exceeded");
+        ensure!(
+            logical_bytes <= max_decoded_bytes,
+            "Uncompressed data exceeds --max-uncompressed-gib"
+        );
         if let Some(closed) = closed {
             let info = closed
                 .get(&object.name)
@@ -1021,7 +1028,7 @@ mod tests {
                 incoming: incoming.clone(),
                 delivery: delivery.clone(),
                 sha256: inputs.sha256.clone(),
-                max_decoded_gib: 1,
+                max_uncompressed_gib: 1,
                 restore: None,
                 receipt: image_receipt.clone(),
                 vhdx: Some(vhdx),
@@ -1045,7 +1052,7 @@ mod tests {
                 incoming: incoming.clone(),
                 delivery: delivery.clone(),
                 sha256: inputs.sha256.clone(),
-                max_decoded_gib: 1,
+                max_uncompressed_gib: 1,
                 restore: None,
                 vhdx: None,
                 e01: Some(output.clone()),

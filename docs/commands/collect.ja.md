@@ -4,7 +4,7 @@ DFIR アーティファクトを収集します。
 
 E01 または DD のファイルを直接開くには `--image FILE` を指定します。[ディスクイメージからの収集](../collection/offline.md#disk-images)を参照してください。
 
-ライブ収集や NTFS の直接読み取りが必要な証拠には、Windows ネイティブのビルドを管理者として実行してください。収集元を指定しない場合、Kumade は固定ボリュームを検出し、アーティファクトのカタログに従って証拠を選択します。Windows の回復パーティション（WinRE）も含めるには `--include-recovery-partitions` を指定するか、`--volume` で明示的に指定します。`--artifact` で範囲を絞り込むか、`-d` でオフラインの収集元を指定できます。稼働中の Windows では、ウィザードは RAM の取得から始まります。パーティション全体のイメージを取得するには、[`forensic-copy`](forensic-copy.md) を使ってください。
+ライブ収集や NTFS の直接読み取りが必要な証拠には、Windows ネイティブのビルドを管理者として実行してください。収集元を指定しない場合、Kumade は固定ボリュームを検出し、アーティファクトのカタログに従って証拠を選択します。Windows の回復パーティション（WinRE）も含めるには `--include-recovery-partitions` を指定するか、`--volume` で明示的に指定します。稼働中の端末で `--artifact` を指定するとディスク上の収集対象だけを絞り込みます。ライブインベントリも省略するには `--no-live-info` を追加します。`-d` でオフラインの収集元を指定できます。稼働中の Windows では、ウィザードは RAM の取得から始まります。パーティション全体のイメージを取得するには、[`forensic-copy`](forensic-copy.md) を使ってください。
 
 ```powershell
 .\kumade.exe collect -o E:\Evidence
@@ -47,7 +47,7 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
     Usage: kumade.exe collect [OPTIONS]
 
     Options:
-      -b, --background         Run without prompts or stdout; errors and remote receipts go to stderr
+      -b, --background         Run without prompts or stdout and wait for completion (errors and remote receipts go to stderr)
       -w, --no-wizard          Skip the wizard and use collection defaults plus any options you specify
       -T, --threads <THREADS>  Maximum acquisition workers (default: available logical CPUs, at most 4) [default: 4]
       -q, --quiet              Suppress progress and routine console messages
@@ -64,8 +64,7 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
 
     Artifact Selection:
           --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded
-          --artifact <ID>      Limit scope to an artifact ID; repeat to include several
-          --paging             Select swap, hibernation and existing crash dumps, including minidumps
+          --artifact <ID>      Limit disk collection to these artifact families (repeatable). Live inventory runs unless --no-live-info is set
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition
           --hibernation        Include hiberfil.sys in disk collection (default: on)
@@ -83,7 +82,7 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
           --vhdx [<FILE_OR_DIR>]       Save to an NTFS VHDX; a directory (or no value: Kumade-Results beside the executable) names it by hostname and UTC start time
           --vhdx-size-gib <GIB>        Virtual capacity in GiB (default: automatic, dynamically allocated)
           --e01 [<FILE_OR_DIR>]        Save to compressed E01 segments; a directory (or no value: Kumade-Results beside the executable) names them by hostname and UTC start time
-          --e01-size-gib <GIB>         NTFS capacity in GiB before E01 compression (default: automatic)
+          --e01-volume-size-gib <GIB>  Virtual volume capacity in GiB before E01 compression (default: automatic)
 
     RAM Acquisition:
       -m, --memory                           Acquire physical RAM first with a separately supplied DumpIt toolkit

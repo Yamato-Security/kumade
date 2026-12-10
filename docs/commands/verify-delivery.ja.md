@@ -6,7 +6,7 @@ SFTP で転送された証拠をローカルで検証し、必要に応じてフ
 
 ```powershell
 .\kumade.exe verify-delivery --incoming D:\Evidence\SESSION\incoming `
-  --delivery UUID-delivery.json --sha256 COLLECTOR_PRINTED_SHA256 `
+  --delivery UUID-delivery.json --delivery-sha256 COLLECTOR_PRINTED_SHA256 `
   --receipt D:\Evidence\NewReceipt.json --uploader-revoked
 ```
 
@@ -33,23 +33,23 @@ SFTP で転送された証拠をローカルで検証し、必要に応じてフ
 
     Verify an SFTP delivery locally and optionally reconstruct files
 
-    Usage: kumade verify-delivery [OPTIONS] --incoming <INCOMING> --delivery <DELIVERY> --sha256 <SHA256> --uploader-revoked --receipt <RECEIPT>
+    Usage: kumade verify-delivery [OPTIONS] --incoming <INCOMING> --delivery <DELIVERY> --delivery-sha256 <SHA256> --uploader-revoked --receipt <RECEIPT>
 
     Options:
       -h, --help  Print help
 
     Delivery Verification:
-          --incoming <INCOMING>  Flat incoming object directory from an SFTP delivery
-          --delivery <DELIVERY>  Final UUID-delivery.json object name
-          --sha256 <SHA256>      Delivery SHA256 printed by the collector (compare independently)
-          --uploader-revoked     Confirm upload credentials have been revoked and existing sessions ended
+          --incoming <INCOMING>       Flat incoming object directory from an SFTP delivery
+          --delivery <DELIVERY>       Final UUID-delivery.json object name
+          --delivery-sha256 <SHA256>  Delivery SHA256 printed by the collector (compare independently)
+          --uploader-revoked          Confirm upload credentials have been revoked and existing sessions ended
 
     Output and Restore:
-          --receipt <RECEIPT>                  New readback receipt path (will not overwrite an existing file)
-          --restore <RESTORE>                  Optional new directory in which to reconstruct files (extra server disk space)
-          --vhdx <FILE>                        Export the verified delivery to a new VHDX on the receiver
-          --e01 <FILE>                         Export the verified delivery to a new compressed E01 segment set on the receiver
-          --max-decoded-gib <MAX_DECODED_GIB>  Maximum total decoded GiB, including sparse logical zero ranges [default: 1024]
+          --receipt <RECEIPT>                            New readback receipt path (will not overwrite an existing file)
+          --restore <RESTORE>                            Optional new directory in which to reconstruct files (extra server disk space)
+          --vhdx <FILE>                                  Export the verified delivery to a new VHDX on the receiver
+          --e01 <FILE>                                   Export the verified delivery to a new compressed E01 segment set on the receiver
+          --max-uncompressed-gib <MAX_UNCOMPRESSED_GIB>  Maximum uncompressed GiB to verify, including sparse zero ranges [default: 1024]
     ```
 
 [ヘルプのテキスト版をダウンロード](help/verify-delivery.txt)。

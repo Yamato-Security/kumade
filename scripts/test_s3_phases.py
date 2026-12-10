@@ -89,6 +89,7 @@ def main(binary):
             pub = json.loads((ws / (phase + "-published.json")).read_text())
             relative = next(k for k in server.objects if k.endswith("/" + pub["Name"]))
             args = ["verify-s3", "--s3", "s3:/" + relative, *original[2:], "--sha256", pub["Sha256"],
+                    "--max-uncompressed-gib", "1",
                     "--restore", restore, "--receipt", receipt or root / (restore.name + "-receipt")]
             return invoke(args, code, reader=True)
         try:

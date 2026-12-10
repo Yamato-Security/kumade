@@ -114,9 +114,9 @@ pub struct VerifyArgs {
     /// Optional new local directory for restored evidence
     #[arg(help_heading = "Output and Restore", long)]
     pub restore: Option<PathBuf>,
-    /// Maximum total decoded GiB
+    /// Maximum uncompressed GiB to verify
     #[arg(help_heading = "Output and Restore", long, default_value_t=1024, value_parser=clap::value_parser!(u64).range(1..=1048576))]
-    pub max_decoded_gib: u64,
+    pub max_uncompressed_gib: u64,
 }
 
 fn parse_endpoint(value: &str) -> Result<Url> {

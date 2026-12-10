@@ -26,7 +26,7 @@ native IPv6 addresses remain distinct. The default is one collection.
 ### Collect from several computers
 
 ```powershell
-.\kumade.exe receive-sftp --listen 0.0.0.0:2222 --output D:\Evidence --sources 6 --expires 4h
+.\kumade.exe receive-sftp --listen 0.0.0.0:2222 --output D:\Evidence --collectors 6 --expires 4h
 ```
 
 The receiver prints six numbered credential pairs. Distribute one pair per
@@ -117,11 +117,11 @@ protection.
 ## Limits and server resource use
 
 - `--expires 2h`: seconds or an `s`, `m` or `h` suffix; maximum seven days.
-- `--max-gib 100`: maximum stored/compressed upload bytes per source.
-- `--max-files 100000`: maximum objects per source, including journals and probes.
+- `--max-stored-gib 100`: maximum stored/compressed upload bytes per source.
+- `--max-upload-objects 100000`: maximum objects per source, including journals and probes.
 - `--reserve-mib 2048`: keep this much destination disk space free.
 - `--max-connections 8`: bound SSH connections, including unauthenticated ones.
-- `--max-decoded-gib 1024`: bound logical data processed during verification of each source.
+- `--max-uncompressed-gib 1024`: bound logical data processed during verification of each source.
 
 There are also bounded protocol packets and open handles, a handshake deadline,
 three authentication attempts per connection, and a ten-failures-per-minute
@@ -152,7 +152,7 @@ folders without Python, run:
 
 ```powershell
 .\kumade.exe verify-delivery --incoming D:\Evidence\SESSION\incoming `
-  --delivery UUID-delivery.json --sha256 COLLECTOR_PRINTED_SHA256 `
+  --delivery UUID-delivery.json --delivery-sha256 COLLECTOR_PRINTED_SHA256 `
   --receipt D:\Evidence\RestoredReceipt.json --restore D:\Evidence\RestoredCase `
   --uploader-revoked
 ```
@@ -173,7 +173,7 @@ After revoking the upload credential, run the following on the receiver. Use the
 
 ```sh
 kumade verify-delivery --incoming /cases/session/incoming \
-  --delivery UUID-delivery.json --sha256 COLLECTOR_PRINTED_SHA256 \
+  --delivery UUID-delivery.json --delivery-sha256 COLLECTOR_PRINTED_SHA256 \
   --uploader-revoked --receipt /cases/case-receipt.json --vhdx /cases/case.vhdx
 ```
 
@@ -196,7 +196,7 @@ Run this command on the 64-bit Linux or macOS receiver after the sender finishes
 
 ```sh
 kumade verify-delivery --incoming /cases/session/incoming \
-  --delivery UUID-delivery.json --sha256 COLLECTOR_PRINTED_SHA256 \
+  --delivery UUID-delivery.json --delivery-sha256 COLLECTOR_PRINTED_SHA256 \
   --uploader-revoked --receipt /cases/case-receipt.json --e01 /cases/case.E01
 ```
 

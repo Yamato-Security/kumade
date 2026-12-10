@@ -13,7 +13,7 @@ Collect DFIR artifacts
 Usage: kumade collect [OPTIONS]
 
 Options:
-  -b, --background         Run without prompts or stdout; errors and remote receipts go to stderr
+  -b, --background         Run without prompts or stdout and wait for completion (errors and remote receipts go to stderr)
   -w, --no-wizard          Skip the wizard and use collection defaults plus any options you specify
   -T, --threads <THREADS>  Maximum acquisition workers (default: available logical CPUs, at most 4) [default: 4]
   -q, --quiet              Suppress progress and routine console messages
@@ -28,8 +28,7 @@ Input:
 
 Artifact Selection:
       --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded
-      --artifact <ID>      Limit scope to an artifact ID; repeat to include several
-      --paging             Select swap, hibernation and existing crash dumps, including minidumps
+      --artifact <ID>      Limit disk collection to these artifact families (repeatable)
       --swapfile           Include swapfile.sys in disk collection (default: on)
       --no-swapfile        Exclude swapfile.sys from disk collection
       --hibernation        Include hiberfil.sys in disk collection (default: on)

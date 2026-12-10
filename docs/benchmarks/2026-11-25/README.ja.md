@@ -52,6 +52,8 @@
 | YARA Forge Full を追加 | `--scan-processes --yara-ruleset full --yara-release 20261122` |
 | RAM + ページファイル + VSS + VHDX | `--memory --dumpit <TOOLKIT> --create-vss-snapshot --vhdx <OUTPUT>` |
 
+掲載したコマンドは計測時のビルドで使用したものです。現在のビルドでは、スワップファイル、休止状態ファイル、クラッシュダンプ、ミニダンプを `--swapfile`、`--hibernation`、`--crash-dump`、`--minidumps` で個別に選択します。
+
 エントロピーの測定では、蓄積された同じバイナリのコピーをスキャンしないよう、このベンチマークで生成した出力ツリーも除外しています。それ以外の既定の拡張子の範囲、しきい値、対象範囲、サイズの上限は変更していません。現在書き込み中の出力も、収集ツール自身が除外します。
 
 ## 時間のばらつきと収集元のカバレッジ { #timing-variation-and-source-coverage }

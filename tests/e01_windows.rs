@@ -110,7 +110,15 @@ fn e01_cli_preserves_sealed_payloads_named_streams_and_ntfs_metadata() -> Result
             "--e01",
         ])
         .arg(&output)
-        .args(["--e01-size-gib", "1", "--reserve-mib", "0", "-T", "2", "-v"])
+        .args([
+            "--e01-volume-size-gib",
+            "1",
+            "--reserve-mib",
+            "0",
+            "-T",
+            "2",
+            "-v",
+        ])
         .output()?;
     ensure!(
         run.status.success(),

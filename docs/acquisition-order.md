@@ -105,7 +105,7 @@ VHDX** when late candidates or report sizes require it. The owned virtual-disk
 handle, image path, disk number, unique disk identity and NTFS volume are checked.
 The operation increases its virtual capacity and extends its existing data
 partition; it does not initialize/format another disk or touch source partitions.
-An explicit `--vhdx-size-gib`/`--e01-size-gib` remains a limit. Physical host
+An explicit `--vhdx-size-gib`/`--e01-volume-size-gib` remains a limit. Physical host
 reserves and E01 output headroom are rechecked; failures retain partial evidence.
 
 Collector output paths and early staging are excluded from entropy discovery.

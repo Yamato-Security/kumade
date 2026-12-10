@@ -88,16 +88,16 @@ fn records(temp: &Path) -> (PathBuf, Vec<Record>) {
 #[test]
 fn paging_bundle_selects_disk_artifacts_and_leaves_pagefiles_to_live_ram() {
     let rules = Rules::load(DEFAULT_CATALOG).unwrap();
-    let defaults = wizard::default_artifacts(&rules, &[], false);
+    let defaults = wizard::default_artifacts(&rules, &[]);
     assert!(defaults.iter().any(|id| id == "windows.hibernation"));
     assert!(defaults.iter().any(|id| id == "windows.crashdump"));
     assert!(!defaults.iter().any(|id| id == "windows.pagefile"));
-    let paging = wizard::default_artifacts(&rules, &[], true);
+    let paging = wizard::default_artifacts(&rules, &["windows.paging".into()]);
     assert!(!paging.iter().any(|id| id == "windows.pagefile"));
     assert!(defaults.iter().any(|id| id == "windows.swapfile"));
     assert!(defaults.iter().any(|id| id == "windows.minidumps"));
     let (temp, source) = fixture();
-    let out = invoke(temp.path(), &source, "collect-test", &["--paging"], None);
+    let out = invoke(temp.path(), &source, "collect-test", &[], None);
     assert!(
         out.status.success(),
         "{}",
@@ -199,7 +199,8 @@ fn broad_paging_and_hibernation_capture_one_verified_copy() {
             "--artifact",
             "windows.hibernation",
             "--hibernation",
-            "--paging",
+            "--artifact",
+            "windows.paging",
         ],
         None,
     );
@@ -518,7 +519,7 @@ fn dry_run_records_runtime_choices_separately_from_disk_files() {
         (&["-m"][..], true, true, true, true),
         (&["-m", "--no-memory-swapfile"][..], true, true, false, true),
         (
-            &["-m", "--no-swapfile", "--no-pagefile", "--paging"][..],
+            &["-m", "--no-swapfile", "--no-pagefile"][..],
             true,
             false,
             false,

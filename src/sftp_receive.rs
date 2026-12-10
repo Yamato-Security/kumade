@@ -51,8 +51,8 @@ pub struct Options {
     )]
     pub listen: SocketAddr,
     /// Number of independent collectors to issue temporary credentials to
-    #[arg(help_heading = "Listener and Access", long, default_value_t=1, value_parser=clap::value_parser!(u32).range(1..=64))]
-    pub sources: u32,
+    #[arg(help_heading = "Listener and Access", long, value_name="COUNT", default_value_t=1, value_parser=clap::value_parser!(u32).range(1..=64))]
+    pub collectors: u32,
     /// Credential lifetime: seconds, or a suffix s/m/h (maximum: 7 days)
     #[arg(help_heading = "Listener and Access", long, default_value="2h", value_parser=parse_duration)]
     pub expires: Duration,
@@ -69,15 +69,15 @@ pub struct Options {
     /// Keep this much free disk space in MiB
     #[arg(help_heading = "Storage and Limits", long, default_value_t = 2048)]
     pub reserve_mib: u64,
-    /// Maximum stored upload bytes per source in GiB (compressed bytes)
+    /// Maximum GiB stored per source, measured after any upload compression
     #[arg(help_heading = "Storage and Limits", long, default_value_t=100, value_parser=clap::value_parser!(u64).range(1..=65536))]
-    pub max_gib: u64,
-    /// Maximum decoded bytes per source during readback in GiB
+    pub max_stored_gib: u64,
+    /// Maximum uncompressed GiB to verify per source
     #[arg(help_heading = "Storage and Limits", long, default_value_t=1024, value_parser=clap::value_parser!(u64).range(1..=1048576))]
-    pub max_decoded_gib: u64,
+    pub max_uncompressed_gib: u64,
     /// Maximum upload objects per source, including journals and probes
     #[arg(help_heading = "Storage and Limits", long, default_value_t=100000, value_parser=clap::value_parser!(u32).range(1..=1000000))]
-    pub max_files: u32,
+    pub max_upload_objects: u32,
 }
 pub fn parse_duration(value: &str) -> std::result::Result<Duration, String> {
     let (number, multiplier) = match value.as_bytes().last() {
@@ -663,8 +663,8 @@ pub fn run(options: &Options) -> Result<u8> {
 }
 async fn serve(options: &Options) -> Result<u8> {
     ensure!(
-        (1..=64).contains(&options.sources),
-        "Use 1 through 64 sources"
+        (1..=64).contains(&options.collectors),
+        "Use 1 through 64 collectors"
     );
     let parent = paths::resolve_future(&options.output)?;
     fs::create_dir_all(&parent)?;
@@ -691,13 +691,13 @@ async fn serve(options: &Options) -> Result<u8> {
         .context("Expiry overflow")?;
     let expires_utc = chrono::Utc::now() + chrono::Duration::from_std(options.expires)?;
     let max_bytes = options
-        .max_gib
+        .max_stored_gib
         .checked_mul(1 << 30)
         .context("Quota overflow")?;
     let max_decoded_bytes = options
-        .max_decoded_gib
+        .max_uncompressed_gib
         .checked_mul(1 << 30)
-        .context("Decoded quota overflow")?;
+        .context("Uncompressed quota overflow")?;
     let reserve = options
         .reserve_mib
         .checked_mul(1 << 20)
@@ -706,9 +706,9 @@ async fn serve(options: &Options) -> Result<u8> {
     let mut pending = Vec::new();
     let mut credentials = Vec::new();
     let pending_bytes = Arc::new(Mutex::new(0));
-    for number in 1..=options.sources {
+    for number in 1..=options.collectors {
         let label = format!("source-{number:02}");
-        let source_root = if options.sources == 1 {
+        let source_root = if options.collectors == 1 {
             root.clone()
         } else {
             let path = root.join(&label);
@@ -733,7 +733,7 @@ async fn serve(options: &Options) -> Result<u8> {
             uploads: HashMap::new(),
             resumable: HashMap::new(),
             max_bytes,
-            max_files: options.max_files,
+            max_files: options.max_upload_objects,
             reserve,
             pending_bytes: pending_bytes.clone(),
             closed: BTreeMap::new(),
@@ -743,7 +743,7 @@ async fn serve(options: &Options) -> Result<u8> {
         }));
         collect::write_json_new(
             &source_root.join("Receiver.json"),
-            &serde_json::json!({"SchemaVersion":1,"StartedUtc":utc_now(),"ExpiresUtc":expires_utc.to_rfc3339(),"Username":username,"HostKeyFingerprint":pin,"Listen":addr.to_string(),"MaxStoredGiB":options.max_gib,"MaxDecodedGiB":options.max_decoded_gib,"MaxFiles":options.max_files,"AllowIPs":options.allow_ips}),
+            &serde_json::json!({"SchemaVersion":1,"StartedUtc":utc_now(),"ExpiresUtc":expires_utc.to_rfc3339(),"Username":username,"HostKeyFingerprint":pin,"Listen":addr.to_string(),"MaxStoredGiB":options.max_stored_gib,"MaxDecodedGiB":options.max_uncompressed_gib,"MaxFiles":options.max_upload_objects,"AllowIPs":options.allow_ips}),
         )?;
         accounts.insert(username_hash, account.clone());
         pending.push((source_root, account));
@@ -757,10 +757,13 @@ async fn serve(options: &Options) -> Result<u8> {
     ui::field("Expires UTC", expires_utc.to_rfc3339());
     ui::field(
         "Stored quota per source",
-        format!("{} GiB / {} objects", options.max_gib, options.max_files),
+        format!(
+            "{} GiB / {} objects",
+            options.max_stored_gib, options.max_upload_objects
+        ),
     );
     for (label, username, password) in credentials {
-        if options.sources > 1 {
+        if options.collectors > 1 {
             ui::field("Source", label);
         }
         ui::field("Temporary username", username);

@@ -52,6 +52,8 @@ For a single change, add the flags below to that baseline. The example commands 
 | Add YARA Forge Full | `--scan-processes --yara-ruleset full --yara-release 20261122` |
 | RAM + pagefiles + VSS + VHDX | `--memory --dumpit <TOOLKIT> --create-vss-snapshot --vhdx <OUTPUT>` |
 
+These historical commands match the measured build. Current builds select disk swap, hibernation, crash dumps and minidumps individually with `--swapfile`, `--hibernation`, `--crash-dump` and `--minidumps`.
+
 The high-entropy runs additionally exclude this benchmark’s generated output tree to avoid scanning accumulated copies of the same binaries. The default extension coverage, threshold, scope and size limits are otherwise unchanged. The currently written output is also excluded by the collector.
 
 ## Timing variation and source coverage

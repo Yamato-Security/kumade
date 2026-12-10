@@ -78,6 +78,7 @@ enum Command {
     /// Download or update a compressed YARA Forge rule package
     UpdateRules(kumade::yara_rules::UpdateOptions),
     /// Discover files and write a plan without copying evidence
+    #[command(mut_args = plan_help_arg)]
     CollectTest {
         #[command(flatten)]
         options: CollectionArgs,
@@ -96,7 +97,7 @@ enum Command {
     /// Scan running Windows processes with YARA Forge or local YARA rules
     #[command(hide = cfg!(target_os = "linux"))]
     ScanProcesses {
-        /// Run without prompts or stdout; errors and remote receipts go to stderr
+        /// Run without prompts or stdout and wait for completion (errors and remote receipts go to stderr)
         #[arg(short = 'b', long)]
         background: bool,
         #[command(flatten)]
@@ -119,7 +120,7 @@ enum Command {
         .args(["vhdx_size_gib"])
         .conflicts_with_all(["output", "e01", "sftp", "s3", "zip"])),
     group(clap::ArgGroup::new("e01_options").multiple(true)
-        .args(["e01_size_gib"])
+        .args(["e01_volume_size_gib"])
         .conflicts_with_all(["output", "vhdx", "sftp", "s3", "zip"])),
     group(clap::ArgGroup::new("s3_options").multiple(true)
         .args(["s3_direct", "s3_recovery_dir", "s3_hybrid_dir", "s3_region", "s3_endpoint",
@@ -140,7 +141,7 @@ enum Command {
         .conflicts_with("sources")),
 )]
 struct CollectionArgs {
-    /// Run without prompts or stdout; errors and remote receipts go to stderr
+    /// Run without prompts or stdout and wait for completion (errors and remote receipts go to stderr)
     #[arg(short = 'b', long)]
     background: bool,
     /// Skip the wizard and use collection defaults plus any options you specify
@@ -193,7 +194,11 @@ struct CollectionArgs {
     /// Explicit acquisition catalog; executable-directory configs are never auto-loaded
     #[arg(help_heading = "Artifact Selection", long)]
     catalog: Option<PathBuf>,
-    /// Limit scope to an artifact ID; repeat to include several
+    /// Limit disk collection to these artifact families (repeatable). Live inventory runs unless --no-live-info is set
+    #[cfg_attr(
+        target_os = "linux",
+        arg(help = "Limit disk collection to these artifact families (repeatable)")
+    )]
     #[arg(
         help_heading = "Artifact Selection",
         long = "artifact",
@@ -236,10 +241,10 @@ struct CollectionArgs {
     #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(help_heading = "Local Output", long, value_name = "FILE_OR_DIR", conflicts_with_all = ["output", "vhdx", "sftp"])]
     e01: Option<Option<PathBuf>>,
-    /// NTFS capacity in GiB before E01 compression (default: automatic)
+    /// Virtual volume capacity in GiB before E01 compression (default: automatic)
     #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(help_heading = "Local Output", long, value_name = "GIB", requires = "e01", value_parser = clap::value_parser!(u64).range(1..=65536))]
-    e01_size_gib: Option<u64>,
+    e01_volume_size_gib: Option<u64>,
 
     /// Acquire physical RAM first with a separately supplied DumpIt toolkit
     #[cfg_attr(target_os = "linux", arg(hide = true))]
@@ -247,9 +252,6 @@ struct CollectionArgs {
     memory: bool,
     #[command(flatten, next_help_heading = "RAM Acquisition")]
     memory_options: kumade::memory::Args,
-    /// Select swap, hibernation and existing crash dumps, including minidumps
-    #[arg(help_heading = "Artifact Selection", long)]
-    paging: bool,
     /// Include swapfile.sys in disk collection (default: on)
     #[arg(
         help_heading = "Artifact Selection",
@@ -387,7 +389,7 @@ struct CollectionArgs {
     .args(["sftp_user", "sftp_host_key", "sftp_port", "sftp_directory", "sftp_password_stdin",
            "sftp_timeout", "sftp_retries", "sftp_no_compression"]).conflicts_with("output")))]
 struct ForensicCopyArgs {
-    /// Run without prompts or stdout; errors and remote receipts go to stderr
+    /// Run without prompts or stdout and wait for completion (errors and remote receipts go to stderr)
     #[arg(short = 'b', long)]
     background: bool,
     /// Suppress progress and routine console messages
@@ -415,9 +417,9 @@ struct ForensicCopyArgs {
         required_unless_present = "sftp"
     )]
     output: Option<PathBuf>,
-    /// Verify a local image by SHA-256 readback (SFTP images are always hashed)
+    /// Reread the saved local image and compare SHA-256 with the acquisition hash (automatic for SFTP)
     #[arg(help_heading = "Output", long)]
-    hash: bool,
+    verify_sha256: bool,
     /// Keep this much destination space free (MiB)
     #[arg(
         help_heading = "Output",
@@ -442,7 +444,7 @@ struct ForensicCopyArgs {
 
 #[derive(Args)]
 struct LiveInfoArgs {
-    /// Run without prompts or stdout; errors and remote receipts go to stderr
+    /// Run without prompts or stdout and wait for completion (errors and remote receipts go to stderr)
     #[arg(short = 'b', long)]
     background: bool,
     /// Concurrent PowerShell queries
@@ -741,6 +743,29 @@ fn sources(
     })
 }
 
+// Planning always writes a local plan. Keep shared parsing and runtime validation, but
+// advertise only usable destinations and their options in every form of subcommand help.
+fn plan_help_arg(arg: clap::Arg) -> clap::Arg {
+    match arg.get_long() {
+        Some("artifact") => arg.help("Limit the disk artifacts included in the plan (repeatable)"),
+        Some("output") => arg
+            .required_unless_present(clap::builder::Resettable::Reset)
+            .required(true)
+            .help("Directory for the discovery plan"),
+        Some(
+            "zip"
+            | "vhdx"
+            | "vhdx-size-gib"
+            | "e01"
+            | "e01-volume-size-gib"
+            | "create-vss-snapshot"
+            | "vss-timeout",
+        ) => arg.hide(true),
+        Some(name) if name.starts_with("sftp") || name.starts_with("s3") => arg.hide(true),
+        _ => arg,
+    }
+}
+
 fn run() -> Result<u8> {
     let started_utc = kumade::model::utc_now();
     let mut args: Vec<_> = std::env::args_os().collect();
@@ -796,7 +821,7 @@ fn run() -> Result<u8> {
                         kumade::forensic_copy::Destination::Sftp(args.sftp)
                     }
                 },
-                hash: args.hash,
+                hash: args.verify_sha256,
                 reserve_mib: args.reserve_mib,
                 quiet: args.quiet,
                 vss: args.create_vss_snapshot,
@@ -989,8 +1014,7 @@ fn run() -> Result<u8> {
     if options.scan_processes {
         kumade::yara_scan::check_host()?;
     }
-    let mut defaults =
-        kumade::wizard::default_artifacts(&rules, &options.artifacts, options.paging);
+    let mut defaults = kumade::wizard::default_artifacts(&rules, &options.artifacts);
     let disk_choices = [
         (
             "windows.swapfile",
@@ -1221,7 +1245,7 @@ fn run() -> Result<u8> {
             || options.scan_processes
             || options.memory
             || (options.live_input() && !options.no_live_info),
-        "Nothing selected for collection; use --hibernation, --paging or --artifact to select evidence"
+        "Nothing selected for collection; use --hibernation or --artifact to select evidence"
     );
     ensure!(
         !options.memory
@@ -1538,7 +1562,12 @@ fn run() -> Result<u8> {
     let result = if options.zip.is_some() {
         kumade::zip_output::collect(&plan, &output, &collect_options)
     } else if options.e01.is_some() {
-        e01::collect(&plan, &output, options.e01_size_gib, &collect_options)
+        e01::collect(
+            &plan,
+            &output,
+            options.e01_volume_size_gib,
+            &collect_options,
+        )
     } else if options.vhdx.is_some() {
         vhdx::collect(&plan, &output, options.vhdx_size_gib, &collect_options)
     } else if let Some(phases) = &phases {
@@ -1663,12 +1692,12 @@ mod tests {
                     args.push("--create-vss-snapshot");
                 }
                 if hash {
-                    args.push("--hash");
+                    args.push("--verify-sha256");
                 }
                 let Some(Command::ForensicCopy(copy)) = parse_args(args).unwrap().command else {
                     panic!("expected forensic-copy");
                 };
-                assert_eq!(copy.hash, hash);
+                assert_eq!(copy.verify_sha256, hash);
                 assert_eq!(copy.create_vss_snapshot, snapshot);
             }
         }
@@ -1898,7 +1927,6 @@ mod tests {
             "collect",
             "-w",
             "--memory",
-            "--paging",
             "--hibernation",
             "--create-vss-snapshot",
             "--vss-snapshots",
@@ -1911,7 +1939,7 @@ mod tests {
             panic!("expected collect")
         };
         assert!(options.no_wizard);
-        assert!(options.memory && options.paging && options.hibernation);
+        assert!(options.memory && options.hibernation);
         assert!(options.create_vss_snapshot && options.vss_snapshots.is_some());
         assert!(options.scan_processes && options.entropy.high_entropy);
         assert!(!options.no_live_info);

@@ -1024,8 +1024,8 @@ pub(crate) fn verify(args: &VerifyArgs, bucket: &Bucket, name: &str) -> Result<u
             .context("Phase size overflow")?;
     }
     ensure!(
-        bytes <= args.max_decoded_gib * (1 << 30),
-        "Phase exceeds decoded quota"
+        bytes <= args.max_uncompressed_gib * (1 << 30),
+        "Phase exceeds --max-uncompressed-gib"
     );
     if m.phase == "collection" {
         for file in [

@@ -586,7 +586,10 @@ pub(super) fn run(options: &Options) -> Result<()> {
                 format!("Passed ({} readback)", report.readback.to_lowercase()),
             );
         } else {
-            crate::ui::field("Verification", "Skipped (use --hash for SHA-256 readback)");
+            crate::ui::field(
+                "Verification",
+                "Skipped (use --verify-sha256 for SHA-256 readback)",
+            );
         }
         crate::ui::field("Results saved", output.display());
     }

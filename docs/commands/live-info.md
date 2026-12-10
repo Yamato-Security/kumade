@@ -38,7 +38,7 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
     Usage: kumade live-info [OPTIONS]
 
     Options:
-      -b, --background         Run without prompts or stdout; errors and remote receipts go to stderr
+      -b, --background         Run without prompts or stdout and wait for completion (errors and remote receipts go to stderr)
       -T, --threads <THREADS>  Concurrent PowerShell queries [default: 2]
           --timeout <TIMEOUT>  Deadline for each query in seconds [default: 90]
       -q, --quiet              Suppress progress

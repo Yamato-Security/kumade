@@ -12,7 +12,7 @@ before snapshots, entropy analysis, process scanning or evidence output.
 
 # Scripted collection: the defaults and explicit command-line options, without the wizard:
 .\kumade.exe collect -w -o E:\Evidence
-.\kumade.exe collect -w --paging --vhdx E:\Evidence
+.\kumade.exe collect -w --vhdx E:\Evidence
 
 # Optional process scan. The standard binary defaults to Core, bundled binaries to their embedded pack:
 .\kumade.exe collect --no-wizard --scan-processes -o E:\Evidence
@@ -85,7 +85,7 @@ See [acquisition order](acquisition-order.md) for every step.
 
 Each disk family has its own wizard choice and estimate. With an explicit `--artifact` selection, use
 `--swapfile`, `--hibernation`, `--crash-dump` or `--minidumps` to add just that family.
-`--paging` and the legacy ID `windows.paging` select all four disk families. The legacy ID
+The legacy catalog ID `windows.paging` selects all four disk families. The legacy ID
 `windows.crashdumps` selects both existing dump families. Individual exclusions take precedence.
 `--no-swapfile` also disables the RAM-phase swapfile copy. Active pagefiles are captured alongside RAM with `-m`; `--no-memory-pagefile` (alias `--no-pagefile`) skips them.
 See [hibernation acquisition](hibernation-acquisition.md) for VSS exclusions.

@@ -232,7 +232,7 @@ async def exercise(binary, root, *, parallel=False, retries=True):
                     case / "incoming",
                     "--delivery",
                     receipt["DeliveryId"] + "-delivery.json",
-                    "--sha256",
+                    "--delivery-sha256",
                     receipt["DeliverySHA256"],
                     "--receipt",
                     root / (source + "-receipt.json"),

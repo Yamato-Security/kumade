@@ -29,9 +29,9 @@ external evidence destination:
 file. A custom `--catalog` must define `windows.hibernation` for the flag to work.
 
 The wizard has a separate **Hibernation file only (hiberfil.sys)** question,
-showing estimated logical bytes and file/stream count. Its default is Yes within the normal disk scope. `--paging` and
-`--artifact windows.paging` select the four disk memory families, including
-`hiberfil.sys`. Use `--no-hibernation` to exclude just that file, including with `--paging`.
+showing estimated logical bytes and file/stream count. Its default is Yes within the normal disk scope. The legacy catalog selection
+`--artifact windows.paging` includes the four disk memory families, including
+`hiberfil.sys`. Use `--no-hibernation` to exclude just that file.
 
 ## Acquisition and output
 

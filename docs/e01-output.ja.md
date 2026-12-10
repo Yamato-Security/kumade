@@ -7,13 +7,13 @@ LinuxまたはmacOSの受信側でSFTPの転送データを処理するには、
 ```powershell
 .\kumade.exe --e01 E:\Evidence
 .\kumade.exe --e01 E:\Evidence\HOST01.e01
-.\kumade.exe --e01 E:\Evidence\HOST01.e01 --e01-size-gib 8
+.\kumade.exe --e01 E:\Evidence\HOST01.e01 --e01-volume-size-gib 8
 .\kumade.exe --e01 E:\Evidence\HOST01.e01 -v
 ```
 
 E01 の収集には、管理者として実行した Windows と、[VHDX 出力](vhdx-output.md)と同じ組み込みの Virtual Disk API と PowerShell の Storage コマンドレットが必要です。圧縮と検証には、Yamato Security の Rust 製 EWF ライターを使います。収集ツールのために Python、libewf、FUSE、外部のエンコーダーをインストールする必要はありません。Windows の x86、x64、ARM64 のビルドにこの機能が含まれています。
 
-`--e01 FILE`、`--vhdx FILE`、`-o DIR` は同時に指定できません。既定の出力は引き続きディレクトリです。`collect-test` はコンテナーを作成しません。`--e01-size-gib` は**圧縮前の NTFS ディスクの容量**を設定し、VHDX と同じサイズの確認が行われます。圧縮後のファイルサイズを設定するものではありません。省略した場合、容量は自動で決まります。収集、圧縮、検証は `-T, --threads` に従います。詳細表示モードでは、進行状況バーを描画せずに、取得の試行を一覧表示します。
+`--e01 FILE`、`--vhdx FILE`、`-o DIR` は同時に指定できません。既定の出力は引き続きディレクトリです。`collect-test` はコンテナーを作成しません。`--e01-volume-size-gib` は**圧縮前の NTFS ディスクの容量**を設定し、VHDX と同じサイズの確認が行われます。圧縮後のファイルサイズを設定するものではありません。省略した場合、容量は自動で決まります。収集、圧縮、検証は `-T, --threads` に従います。詳細表示モードでは、進行状況バーを描画せずに、取得の試行を一覧表示します。
 
 ## 内容と保持 { #contents-and-preservation }
 

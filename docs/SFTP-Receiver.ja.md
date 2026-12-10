@@ -27,7 +27,7 @@ Python のランタイム、管理者アカウント、ファイルシステム�
 ### 複数のコンピューターから収集する { #collect-from-several-computers }
 
 ```powershell
-.\kumade.exe receive-sftp --listen 0.0.0.0:2222 --output D:\Evidence --sources 6 --expires 4h
+.\kumade.exe receive-sftp --listen 0.0.0.0:2222 --output D:\Evidence --collectors 6 --expires 4h
 ```
 
 受信サーバーは、番号付きの認証情報を 6 組表示します。コンピューターごとに 1 組を、
@@ -113,11 +113,11 @@ fsync、クローズです。書き込み中のオブジェクトに再接続す
 ## 制限とサーバーのリソース使用量 { #limits-and-server-resource-use }
 
 - `--expires 2h`：秒数、または `s`、`m`、`h` の接尾辞を付けて指定します。最大 7 日です。
-- `--max-gib 100`：収集元ごとの、保存時（圧縮後）のアップロード量の上限です。
-- `--max-files 100000`：ジャーナルとプローブを含む、収集元ごとのオブジェクト数の上限です。
+- `--max-stored-gib 100`：収集元ごとの、保存時（圧縮後）のアップロード量の上限です。
+- `--max-upload-objects 100000`：ジャーナルとプローブを含む、収集元ごとのオブジェクト数の上限です。
 - `--reserve-mib 2048`：保存先のディスクに残しておく空き容量です。
 - `--max-connections 8`：未認証の接続を含む、SSH 接続数の上限です。
-- `--max-decoded-gib 1024`：各収集元の検証で処理する論理データ量の上限です。
+- `--max-uncompressed-gib 1024`：各収集元の検証で処理する論理データ量の上限です。
 
 このほか、プロトコルのパケットと開いているハンドルの数の上限、ハンドシェイクの期限、
 1 接続あたり 3 回までの認証試行、既知の認証情報ごとに 1 分あたり 10 回の失敗で
@@ -148,7 +148,7 @@ fsync、クローズです。書き込み中のオブジェクトに再接続す
 
 ```powershell
 .\kumade.exe verify-delivery --incoming D:\Evidence\SESSION\incoming `
-  --delivery UUID-delivery.json --sha256 COLLECTOR_PRINTED_SHA256 `
+  --delivery UUID-delivery.json --delivery-sha256 COLLECTOR_PRINTED_SHA256 `
   --receipt D:\Evidence\RestoredReceipt.json --restore D:\Evidence\RestoredCase `
   --uploader-revoked
 ```
@@ -168,7 +168,7 @@ fsync、クローズです。書き込み中のオブジェクトに再接続す
 
 ```sh
 kumade verify-delivery --incoming /cases/session/incoming \
-  --delivery UUID-delivery.json --sha256 COLLECTOR_PRINTED_SHA256 \
+  --delivery UUID-delivery.json --delivery-sha256 COLLECTOR_PRINTED_SHA256 \
   --uploader-revoked --receipt /cases/case-receipt.json --vhdx /cases/case.vhdx
 ```
 
@@ -191,7 +191,7 @@ Kumade は転送オブジェクトを検証してからイメージを作成し�
 
 ```sh
 kumade verify-delivery --incoming /cases/session/incoming \
-  --delivery UUID-delivery.json --sha256 COLLECTOR_PRINTED_SHA256 \
+  --delivery UUID-delivery.json --delivery-sha256 COLLECTOR_PRINTED_SHA256 \
   --uploader-revoked --receipt /cases/case-receipt.json --e01 /cases/case.E01
 ```
 
