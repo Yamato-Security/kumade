@@ -9,19 +9,19 @@ Use a destination on a different external physical disk, or stream directly with
 ```powershell
 .\kumade.exe forensic-copy -s C: -o E:\Evidence
 .\kumade.exe forensic-copy -s C: --create-vss-snapshot -o E:\Evidence
-.\kumade.exe forensic-copy -s D: -o E:\Evidence --hash
+.\kumade.exe forensic-copy -s D: -o E:\Evidence --verify-sha256
 ```
 
 From a Linux live boot, mount the external destination and leave the source partition unmounted:
 
 ```sh
-sudo ./kumade forensic-copy -s /dev/nvme0n1p3 -o /mnt/evidence --hash
+sudo ./kumade forensic-copy -s /dev/nvme0n1p3 -o /mnt/evidence --verify-sha256
 ```
 
 SFTP always hashes the image and the trusted receiver verifies it. See [streaming and restoration](../forensic-copy.md#stream-directly-to-an-analyst-workstation).
 
 Local output defaults to a single copy pass and checks the saved image length.
-For a read-only source, add `--hash` to compare the acquired stream's SHA-256
+For a read-only source, add `--verify-sha256` to compare the acquired stream's SHA-256
 with an independent readback of the saved image. A live volume can change
 during either mode. See [partition imaging](../forensic-copy.md).
 
@@ -47,7 +47,7 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
     Usage: kumade.exe forensic-copy [OPTIONS] --source <VOLUME> <--output <DIR>|--sftp <HOST>>
 
     Options:
-      -b, --background  Run without prompts or stdout; errors and remote receipts go to stderr
+      -b, --background  Run without prompts or stdout and wait for completion (errors and remote receipts go to stderr)
       -q, --quiet       Suppress progress and routine console messages
       -h, --help        Print help
 
@@ -56,7 +56,7 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
 
     Output:
       -o, --output <DIR>               Destination directory on a different external physical drive
-          --hash                       Verify a local image by SHA-256 readback (SFTP images are always hashed)
+          --verify-sha256              Reread the saved local image and compare SHA-256 with the acquisition hash (automatic for SFTP)
           --reserve-mib <RESERVE_MIB>  Keep this much destination space free (MiB) [default: 2048]
 
     SFTP Upload:

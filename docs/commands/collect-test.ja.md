@@ -4,7 +4,7 @@
 
 E01 または DD のファイルを直接開くには `--image FILE` を指定します。[ディスクイメージからの収集](../collection/offline.md#disk-images)を参照してください。
 
-選択したファイルとストリームを、内容をコピーせずに事前確認できます。既定の形式は JSON です。表計算ソフトで扱う場合は `--plan-format csv` を指定します。収集元ごとの行には、ID、コンピューター名、ルート、取得方法、予定しているファイル・ストリームの数とサイズが表示されます。アーティファクトごとの行には、名前、ID、一致した件数が表示されます。どちらの一覧でも、サイズを先に、ファイル・ストリームの数を後に表示します。緑の行が先頭に並び、判明しているバイト数が大きい順に表示されます。サイズの一部しか見積もれない場合は、判明している小計と、サイズが不明な件数を表示します。青は一致したすべてのサイズが不明、オレンジは一致なしまたは収集元なし、赤はそのアーティファクトが除外されたことを示します。同順のものは名前順に並びます。「一致なし」は、探索した場所で候補が見つからなかったことを意味します。探索のカバレッジが不完全な場合は、別に表示されます。1 つのファイルやストリームが、複数のアーティファクトのファミリーに一致することがあります。全体の合計では 1 回だけ数えます。除外された項目には、有効にする方法が表示されます。エントロピーの高いバイナリは `-e` または `--high-entropy`、プロセスのスキャンは `-p` または `--scan-processes` を指定すると表示されます。使用中のページファイルはライブ取得の項目に表示され、`-m` を指定すると RAM と一緒に取得されます。ライブ取得の一覧は別に表示され、RAM、それに付随するファイル、稼働中のシステム情報、YARA が含まれます。`-m` は、ライブ収集で RAM の取得フェーズを選択します。事前確認では DumpIt を実行せず、仮のバイト数をディスクの合計に加えることもありません。これらの選択内容は、`Plan.json` の `MemoryRequested` と `LiveAcquisition` に記録されます。ライブでの事前確認では、除外した Windows の回復パーティション（WinRE）を `Excluded` として表示します。そのアーティファクトも事前確認するには、`--include-recovery-partitions` を追加します。探索で見つかった問題の総数は、状態ごとの内訳とともに表示されます。コンソールの内訳を省略するには `-q` を使います。
+`-o DIR` で指定したローカルディレクトリに収集計画を書き出します。選択したファイルとストリームを、内容をコピーせずに事前確認できます。既定の形式は JSON です。表計算ソフトで扱う場合は `--plan-format csv` を指定します。収集元ごとの行には、ID、コンピューター名、ルート、取得方法、予定しているファイル・ストリームの数とサイズが表示されます。アーティファクトごとの行には、名前、ID、一致した件数が表示されます。どちらの一覧でも、サイズを先に、ファイル・ストリームの数を後に表示します。緑の行が先頭に並び、判明しているバイト数が大きい順に表示されます。サイズの一部しか見積もれない場合は、判明している小計と、サイズが不明な件数を表示します。青は一致したすべてのサイズが不明、オレンジは一致なしまたは収集元なし、赤はそのアーティファクトが除外されたことを示します。同順のものは名前順に並びます。「一致なし」は、探索した場所で候補が見つからなかったことを意味します。探索のカバレッジが不完全な場合は、別に表示されます。1 つのファイルやストリームが、複数のアーティファクトのファミリーに一致することがあります。全体の合計では 1 回だけ数えます。除外された項目には、有効にする方法が表示されます。エントロピーの高いバイナリは `-e` または `--high-entropy`、プロセスのスキャンは `-p` または `--scan-processes` を指定すると表示されます。使用中のページファイルはライブ取得の項目に表示され、`-m` を指定すると RAM と一緒に取得されます。ライブ取得の一覧は別に表示され、RAM、それに付随するファイル、稼働中のシステム情報、YARA が含まれます。`-m` は、ライブ収集で RAM の取得フェーズを選択します。事前確認では DumpIt を実行せず、仮のバイト数をディスクの合計に加えることもありません。これらの選択内容は、`Plan.json` の `MemoryRequested` と `LiveAcquisition` に記録されます。ライブでの事前確認では、除外した Windows の回復パーティション（WinRE）を `Excluded` として表示します。そのアーティファクトも事前確認するには、`--include-recovery-partitions` を追加します。探索で見つかった問題の総数は、状態ごとの内訳とともに表示されます。コンソールの内訳を省略するには `-q` を使います。
 
 CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクトリの直下に書き出します。
 
@@ -45,10 +45,10 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
 
     Discover files and write a plan without copying evidence
 
-    Usage: kumade.exe collect-test [OPTIONS]
+    Usage: kumade.exe collect-test [OPTIONS] --output <DIR>
 
     Options:
-      -b, --background         Run without prompts or stdout; errors and remote receipts go to stderr
+      -b, --background         Run without prompts or stdout and wait for completion (errors and remote receipts go to stderr)
       -w, --no-wizard          Skip the wizard and use collection defaults plus any options you specify
       -T, --threads <THREADS>  Maximum acquisition workers (default: available logical CPUs, at most 4) [default: 4]
       -q, --quiet              Suppress progress and routine console messages
@@ -65,8 +65,7 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
 
     Artifact Selection:
           --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded
-          --artifact <ID>      Limit scope to an artifact ID; repeat to include several
-          --paging             Select swap, hibernation and existing crash dumps, including minidumps
+          --artifact <ID>      Limit the disk artifacts included in the plan (repeatable)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition
           --hibernation        Include hiberfil.sys in disk collection (default: on)
@@ -77,14 +76,9 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
           --no-minidumps       Exclude Windows/Minidump files from disk collection
 
     Local Output:
-      -o, --output <DIR>               Output parent directory (required unless --zip, --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
+      -o, --output <DIR>               Directory for the discovery plan
           --allow-same-volume-output   Permit collection output or staging on a selected source volume (may overwrite recoverable evidence)
           --reserve-mib <RESERVE_MIB>  Keep this much destination space free (MiB) [default: 2048]
-          --zip [<FILE_OR_DIR>]        Save a verified ZIP archive (directory or filename; default: Kumade-Results beside the executable)
-          --vhdx [<FILE_OR_DIR>]       Save to an NTFS VHDX; a directory (or no value: Kumade-Results beside the executable) names it by hostname and UTC start time
-          --vhdx-size-gib <GIB>        Virtual capacity in GiB (default: automatic, dynamically allocated)
-          --e01 [<FILE_OR_DIR>]        Save to compressed E01 segments; a directory (or no value: Kumade-Results beside the executable) names them by hostname and UTC start time
-          --e01-size-gib <GIB>         NTFS capacity in GiB before E01 compression (default: automatic)
           --plan-format <PLAN_FORMAT>  Format of the discovery plan [default: json] [possible values: json, csv]
 
     RAM Acquisition:
@@ -102,9 +96,7 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
           --live-info-timeout <LIVE_INFO_TIMEOUT>  Per-provider live-response deadline in seconds [default: 90]
 
     Volume Shadow Copies:
-          --create-vss-snapshot          Create a temporary VSS snapshot and collect from it
           --vss-snapshots [<SELECTION>]  Also collect from existing VSS snapshots. Omit SELECTION for all, or specify newest, a count per volume, or a GUID
-          --vss-timeout <SECONDS>        VSS snapshot creation deadline in seconds
 
     YARA Process Scanning:
       -p, --scan-processes               Scan live process memory after hot disk artifacts (default: off)
@@ -124,28 +116,6 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
           --entropy-coverage <ENTROPY_COVERAGE>                Built-in extension list to open: standard (exe dll sys scr com cpl ocx xll drv pyd node), broad (adds wll ax acm tsp ime bpl efi) or comprehensive (adds bin dat tmp ini cfg png jpg cmd) [possible values: standard, broad, comprehensive]
           --entropy-extension <EXT>                            Also open files with this extension (case-insensitive, dot optional); repeat as needed
           --entropy-all-files                                  Open every regular file instead of only the built-in extension list
-
-    SFTP Upload:
-          --sftp-staging-dir <SFTP_STAGING_DIR>  Parent for private metadata-only staging (default: system temporary directory)
-          --sftp <HOST>                          Stream evidence to this SFTP host (no local payload copies)
-          --sftp-user <SFTP_USER>                Temporary upload-only account name
-          --sftp-host-key <SFTP_HOST_KEY>        Required pinned SSH host-key fingerprint, e.g. SHA256:... from the server administrator
-          --sftp-port <SFTP_PORT>                SFTP port (default: 22)
-          --sftp-directory <SFTP_DIRECTORY>      Pre-provisioned upload directory inside the server chroot (default: /incoming)
-          --sftp-password-stdin                  Read the password from the first stdin line instead of a hidden terminal prompt
-          --sftp-timeout <SFTP_TIMEOUT>          Per-operation network deadline in seconds (default: 60)
-          --sftp-retries <SFTP_RETRIES>          Maximum reconnect attempts per collection with a resume-capable receiver (default: 3)
-          --sftp-no-compression                  Disable gzip payload compression (sparse zero ranges will use network bandwidth)
-
-    S3 Upload:
-          --s3 <S3>                            Collect to s3://BUCKET/PREFIX using hybrid delivery by default
-          --s3-direct                          Stream directly without a restartable workspace
-          --s3-recovery-dir <S3_RECOVERY_DIR>  Stage the entire collection here for restartable delivery
-          --s3-hybrid-dir <S3_HYBRID_DIR>      Hybrid workspace parent (default: beside the executable on a separate volume)
-          --s3-region <S3_REGION>              AWS region (default: AWS_REGION, AWS_DEFAULT_REGION or us-east-1)
-          --s3-endpoint <S3_ENDPOINT>          Explicit S3-compatible HTTPS endpoint (HTTP allowed on loopback for testing)
-          --s3-staging-dir <S3_STAGING_DIR>    Existing staging parent for hybrid evidence or direct-mode metadata
-          --s3-part-mib <S3_PART_MIB>          Multipart buffer or recovery chunk size in MiB (default 8, range 5–256)
     ```
 
 [Windows 版のヘルプ](help/collect-test.txt) · [Linux 版（オフライン収集）のヘルプ](help/collect-test-linux.txt)。

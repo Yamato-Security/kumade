@@ -2,7 +2,7 @@
 
 アップロード専用の一時 SFTP アカウントで証拠を受信します。
 
-1 台の収集端末から受信する場合はリスナーを 1 つ起動し、複数のコンピューターから受信する場合は `--sources N` を追加します。収集元ごとに、アップロード専用の一時的な認証情報、個別の保存領域、独立した読み戻し検証が割り当てられます。受信サーバーは、すべての収集元で共通のホストキーのフィンガープリントを 1 つ表示します。
+1 台の収集端末から受信する場合はリスナーを 1 つ起動し、複数のコンピューターから受信する場合は `--collectors N` を追加します。収集元ごとに、アップロード専用の一時的な認証情報、個別の保存領域、独立した読み戻し検証が割り当てられます。受信サーバーは、すべての収集元で共通のホストキーのフィンガープリントを 1 つ表示します。
 
 ```powershell
 .\kumade.exe receive-sftp --listen 0.0.0.0:2222 --allow-ip 192.0.2.20 --output D:\Evidence --expires 2h
@@ -38,7 +38,7 @@
 
     Listener and Access:
           --listen <LISTEN>                    Bind address (explicitly select a network interface for remote collection) [default: 127.0.0.1:2222]
-          --sources <SOURCES>                  Number of independent collectors to issue temporary credentials to [default: 1]
+          --collectors <COUNT>                 Number of independent collectors to issue temporary credentials to [default: 1]
           --expires <EXPIRES>                  Credential lifetime: seconds, or a suffix s/m/h (maximum: 7 days) [default: 2h]
           --allow-ip <ALLOW_IPS>               Accept connections only from these exact IP addresses; repeat
           --max-connections <MAX_CONNECTIONS>  Maximum simultaneous SSH connections (authenticated or not) [default: 8]
@@ -48,7 +48,7 @@
           --reserve-mib <RESERVE_MIB>                    Keep this much free disk space in MiB [default: 2048]
           --max-stored-gib <MAX_STORED_GIB>              Maximum GiB stored per source, measured after any upload compression [default: 100]
           --max-uncompressed-gib <MAX_UNCOMPRESSED_GIB>  Maximum uncompressed GiB to verify per source [default: 1024]
-          --max-files <MAX_FILES>                        Maximum upload objects per source, including journals and probes [default: 100000]
+          --max-upload-objects <MAX_UPLOAD_OBJECTS>      Maximum upload objects per source, including journals and probes [default: 100000]
     ```
 
 [ヘルプのテキスト版をダウンロード](help/receive-sftp.txt)。

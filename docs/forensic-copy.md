@@ -25,11 +25,11 @@ with the same name fails instead of overwriting it. There is no raw-disk
 write/format mode and no overwrite switch.
 
 By default Kumade copies the partition in one pass and checks the saved length.
-To also verify a write-blocked or read-only source, add `--hash`. The source
+To also verify a write-blocked or read-only source, add `--verify-sha256`. The source
 must be visible to Windows as a logical volume. For example:
 
 ```powershell
-.\kumade.exe forensic-copy -s D: -o E:\Evidence --hash
+.\kumade.exe forensic-copy -s D: -o E:\Evidence --verify-sha256
 ```
 
 To read a crash-consistent VSS view, add `--create-vss-snapshot` (native elevated Windows):
@@ -64,12 +64,12 @@ The source may contain NTFS, BitLocker ciphertext or another filesystem. Kumade 
 the partition as bytes and does not need to mount or decrypt it.
 
 ```sh
-sudo ./kumade forensic-copy -s /dev/nvme0n1p3 -o /mnt/evidence --hash
+sudo ./kumade forensic-copy -s /dev/nvme0n1p3 -o /mnt/evidence --verify-sha256
 ```
 
 With that source, the run directory on the destination contains `nvme0n1p3.dd`
 and `ForensicCopy.json`. Its hostname identifies the live Linux environment.
-The default copies once and checks the length. With `--hash`, Kumade also
+The default copies once and checks the length. With `--verify-sha256`, Kumade also
 syncs the image, reopens it for buffered readback and compares its SHA-256.
 `sha256sum nvme0n1p3.dd` can independently verify the image later.
 
@@ -119,7 +119,7 @@ and records the hash of the decoded image in `PartitionImageSHA256`. To restore
 the ordinary `.dd` and `ForensicCopy.json` on the workstation:
 
 ```sh
-./kumade verify-delivery --incoming '<session>/incoming' --delivery '<UUID>-delivery.json' --sha256 '<collector-delivery-sha256>' --uploader-revoked --receipt ./restore-receipt.json --restore ./restored-image --max-uncompressed-gib 550
+./kumade verify-delivery --incoming '<session>/incoming' --delivery '<UUID>-delivery.json' --delivery-sha256 '<collector-delivery-sha256>' --uploader-revoked --receipt ./restore-receipt.json --restore ./restored-image --max-uncompressed-gib 550
 ```
 
 The protected session directory is printed by the receiver. Allow extra space
@@ -151,9 +151,9 @@ write handle. It publishes `C.dd` without overwriting an existing file.
 | Mode | What happens before publication | Successful receipt |
 |---|---|---|
 | Default | One copy pass. No SHA-256 calculation or destination readback. | `Status: Copied`, `Verified: false`, `Readback: None`. Both digests are `null`. |
-| `--hash` | Kumade hashes the acquired stream, reopens the saved image, checks its length again and compares its SHA-256 with the acquisition hash. | `Status: Verified`, `Verified: true`. Both digests match. |
+| `--verify-sha256` | Kumade hashes the acquired stream, reopens the saved image, checks its length again and compares its SHA-256 with the acquisition hash. | `Status: Verified`, `Verified: true`. Both digests match. |
 
-For `--hash`, `Readback` is `Unbuffered` when Kumade can bypass the Windows
+For `--verify-sha256`, `Readback` is `Unbuffered` when Kumade can bypass the Windows
 file cache. It is `Buffered` when the destination sector size does not divide
 the image length, such as a 4 KiB destination with a 512-byte-sector source.
 
@@ -165,7 +165,7 @@ leave an `InProgress` receipt or prevent saving the final error. Treat anything
 without the final successful receipt as incomplete until independently checked.
 The receipt is not digitally signed and is not tamper-proof.
 
-To independently check an image acquired with `--hash`:
+To independently check an image acquired with `--verify-sha256`:
 
 ```powershell
 Get-FileHash -LiteralPath 'E:\Evidence\HOST01_<UTC>\C.dd' -Algorithm SHA256

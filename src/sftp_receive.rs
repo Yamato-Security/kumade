@@ -51,8 +51,8 @@ pub struct Options {
     )]
     pub listen: SocketAddr,
     /// Number of independent collectors to issue temporary credentials to
-    #[arg(help_heading = "Listener and Access", long, default_value_t=1, value_parser=clap::value_parser!(u32).range(1..=64))]
-    pub sources: u32,
+    #[arg(help_heading = "Listener and Access", long, value_name="COUNT", default_value_t=1, value_parser=clap::value_parser!(u32).range(1..=64))]
+    pub collectors: u32,
     /// Credential lifetime: seconds, or a suffix s/m/h (maximum: 7 days)
     #[arg(help_heading = "Listener and Access", long, default_value="2h", value_parser=parse_duration)]
     pub expires: Duration,
@@ -77,7 +77,7 @@ pub struct Options {
     pub max_uncompressed_gib: u64,
     /// Maximum upload objects per source, including journals and probes
     #[arg(help_heading = "Storage and Limits", long, default_value_t=100000, value_parser=clap::value_parser!(u32).range(1..=1000000))]
-    pub max_files: u32,
+    pub max_upload_objects: u32,
 }
 pub fn parse_duration(value: &str) -> std::result::Result<Duration, String> {
     let (number, multiplier) = match value.as_bytes().last() {
@@ -663,8 +663,8 @@ pub fn run(options: &Options) -> Result<u8> {
 }
 async fn serve(options: &Options) -> Result<u8> {
     ensure!(
-        (1..=64).contains(&options.sources),
-        "Use 1 through 64 sources"
+        (1..=64).contains(&options.collectors),
+        "Use 1 through 64 collectors"
     );
     let parent = paths::resolve_future(&options.output)?;
     fs::create_dir_all(&parent)?;
@@ -706,9 +706,9 @@ async fn serve(options: &Options) -> Result<u8> {
     let mut pending = Vec::new();
     let mut credentials = Vec::new();
     let pending_bytes = Arc::new(Mutex::new(0));
-    for number in 1..=options.sources {
+    for number in 1..=options.collectors {
         let label = format!("source-{number:02}");
-        let source_root = if options.sources == 1 {
+        let source_root = if options.collectors == 1 {
             root.clone()
         } else {
             let path = root.join(&label);
@@ -733,7 +733,7 @@ async fn serve(options: &Options) -> Result<u8> {
             uploads: HashMap::new(),
             resumable: HashMap::new(),
             max_bytes,
-            max_files: options.max_files,
+            max_files: options.max_upload_objects,
             reserve,
             pending_bytes: pending_bytes.clone(),
             closed: BTreeMap::new(),
@@ -743,7 +743,7 @@ async fn serve(options: &Options) -> Result<u8> {
         }));
         collect::write_json_new(
             &source_root.join("Receiver.json"),
-            &serde_json::json!({"SchemaVersion":1,"StartedUtc":utc_now(),"ExpiresUtc":expires_utc.to_rfc3339(),"Username":username,"HostKeyFingerprint":pin,"Listen":addr.to_string(),"MaxStoredGiB":options.max_stored_gib,"MaxDecodedGiB":options.max_uncompressed_gib,"MaxFiles":options.max_files,"AllowIPs":options.allow_ips}),
+            &serde_json::json!({"SchemaVersion":1,"StartedUtc":utc_now(),"ExpiresUtc":expires_utc.to_rfc3339(),"Username":username,"HostKeyFingerprint":pin,"Listen":addr.to_string(),"MaxStoredGiB":options.max_stored_gib,"MaxDecodedGiB":options.max_uncompressed_gib,"MaxFiles":options.max_upload_objects,"AllowIPs":options.allow_ips}),
         )?;
         accounts.insert(username_hash, account.clone());
         pending.push((source_root, account));
@@ -759,11 +759,11 @@ async fn serve(options: &Options) -> Result<u8> {
         "Stored quota per source",
         format!(
             "{} GiB / {} objects",
-            options.max_stored_gib, options.max_files
+            options.max_stored_gib, options.max_upload_objects
         ),
     );
     for (label, username, password) in credentials {
-        if options.sources > 1 {
+        if options.collectors > 1 {
             ui::field("Source", label);
         }
         ui::field("Temporary username", username);

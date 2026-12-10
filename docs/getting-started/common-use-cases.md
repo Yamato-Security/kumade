@@ -50,13 +50,13 @@ digest='COLLECTOR_DELIVERY_SHA256'
 For a **raw DD**, restore into a new directory. A Windows drive-letter source such as `C:` produces `C.dd` and `ForensicCopy.json`.
 
 ```sh
-kumade verify-delivery --incoming "$incoming" --delivery "$delivery" --sha256 "$digest" --uploader-revoked --receipt ./dd-receipt.json --restore ./restored --max-uncompressed-gib 550
+kumade verify-delivery --incoming "$incoming" --delivery "$delivery" --delivery-sha256 "$digest" --uploader-revoked --receipt ./dd-receipt.json --restore ./restored --max-uncompressed-gib 550
 ```
 
 For a **compressed E01**, export the same delivery directly on the receiver. Kumade reopens the segment set and checks its decoded media SHA-256 against the acquisition hash. Keep all segments together. Either export can be run against the same upload. Allow receiver space for working files and final output. [Partition imaging](../forensic-copy.md) · [Receiver and readback](../SFTP-Receiver.md)
 
 ```sh
-kumade verify-delivery --incoming "$incoming" --delivery "$delivery" --sha256 "$digest" --uploader-revoked --receipt ./e01-receipt.json --e01 ./HOST01-C.E01 --max-uncompressed-gib 550
+kumade verify-delivery --incoming "$incoming" --delivery "$delivery" --delivery-sha256 "$digest" --uploader-revoked --receipt ./e01-receipt.json --e01 ./HOST01-C.E01 --max-uncompressed-gib 550
 ```
 
 ## 3. Upload triage evidence to S3 from a script { #background-s3 }

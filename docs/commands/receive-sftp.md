@@ -2,7 +2,7 @@
 
 Receive evidence through a temporary upload-only SFTP account.
 
-Start one listener for a single collector or add `--sources N` for multiple
+Start one listener for a single collector or add `--collectors N` for multiple
 computers. Each source gets a temporary upload-only credential, separate storage
 and independent readback verification. The receiver prints one host-key
 fingerprint shared by all sources.
@@ -46,7 +46,7 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
 
     Listener and Access:
           --listen <LISTEN>                    Bind address (explicitly select a network interface for remote collection) [default: 127.0.0.1:2222]
-          --sources <SOURCES>                  Number of independent collectors to issue temporary credentials to [default: 1]
+          --collectors <COUNT>                 Number of independent collectors to issue temporary credentials to [default: 1]
           --expires <EXPIRES>                  Credential lifetime: seconds, or a suffix s/m/h (maximum: 7 days) [default: 2h]
           --allow-ip <ALLOW_IPS>               Accept connections only from these exact IP addresses; repeat
           --max-connections <MAX_CONNECTIONS>  Maximum simultaneous SSH connections (authenticated or not) [default: 8]
@@ -56,7 +56,7 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
           --reserve-mib <RESERVE_MIB>                    Keep this much free disk space in MiB [default: 2048]
           --max-stored-gib <MAX_STORED_GIB>              Maximum GiB stored per source, measured after any upload compression [default: 100]
           --max-uncompressed-gib <MAX_UNCOMPRESSED_GIB>  Maximum uncompressed GiB to verify per source [default: 1024]
-          --max-files <MAX_FILES>                        Maximum upload objects per source, including journals and probes [default: 100000]
+          --max-upload-objects <MAX_UPLOAD_OBJECTS>      Maximum upload objects per source, including journals and probes [default: 100000]
     ```
 
 [Download plain-text help](help/receive-sftp.txt).

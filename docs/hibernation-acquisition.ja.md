@@ -22,7 +22,7 @@ Kumade は、ディスクの取得時に既定で既存の `hiberfil.sys` を収
 
 `--hibernation` は、通常の既定値または明示的な `--artifact` の範囲に、このファミリーを追加します。範囲の広い収集を 1 つのファイルだけに絞り込むものではありません。独自の `--catalog` を使う場合、このフラグを機能させるには、カタログに `windows.hibernation` を定義しておく必要があります。
 
-ウィザードには、**Hibernation file only (hiberfil.sys)**（休止状態ファイルのみ）という独立した質問があり、推定の論理バイト数と、ファイル・ストリームの数が表示されます。通常のディスク収集の範囲では、既定値は Yes です。`--paging` と `--artifact windows.paging` は、`hiberfil.sys` を含む、ディスク上のメモリ関連の 4 つのファミリーを選択します。このファイルだけを除外するには `--no-hibernation` を使います。`--paging` と組み合わせることもできます。
+ウィザードには、**Hibernation file only (hiberfil.sys)**（休止状態ファイルのみ）という独立した質問があり、推定の論理バイト数と、ファイル・ストリームの数が表示されます。通常のディスク収集の範囲では、既定値は Yes です。従来のカタログ指定 `--artifact windows.paging` は、`hiberfil.sys` を含む、ディスク上のメモリ関連の 4 つのファミリーを選択します。このファイルだけを除外するには `--no-hibernation` を使います。
 
 ## 取得と出力 { #acquisition-and-output }
 

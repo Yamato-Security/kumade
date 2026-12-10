@@ -144,19 +144,26 @@ fn collection_help_keeps_provider_options_with_their_acquisition_method() {
         let output = run(&[command, "-h"]);
         let help = String::from_utf8(output.stdout).unwrap();
         let windows_help = !cfg!(target_os = "linux");
+        let collect = command == "collect";
         for (heading, options, visible) in [
             ("Options", &["--quiet", "--verbose"][..], true),
             ("Input", &["--source"], true),
             ("Input", &["--volume"], windows_help),
             (
                 "Artifact Selection",
-                &["--catalog", "--artifact", "--paging", "--hibernation"],
+                &["--catalog", "--artifact", "--hibernation"],
                 true,
             ),
-            ("Local Output", &["--output", "--zip"], true),
+            ("Local Output", &["--output"], true),
+            ("Local Output", &["--zip"], collect),
             (
                 "Local Output",
-                &["--vhdx", "--e01", "--vhdx-size-gib", "--e01-size-gib"],
+                &[
+                    "--vhdx",
+                    "--e01",
+                    "--vhdx-size-gib",
+                    "--e01-volume-size-gib",
+                ],
                 windows_help,
             ),
             (
@@ -183,8 +190,8 @@ fn collection_help_keeps_provider_options_with_their_acquisition_method() {
             ),
             (
                 "Volume Shadow Copies",
-                &["--create-vss-snapshot", "--vss-snapshots", "--vss-timeout"],
-                windows_help,
+                &["--create-vss-snapshot", "--vss-timeout"],
+                windows_help && collect,
             ),
             (
                 "YARA Process Scanning",
@@ -201,8 +208,13 @@ fn collection_help_keeps_provider_options_with_their_acquisition_method() {
                 &["--high-entropy", "--entropy-scope"],
                 true,
             ),
-            ("SFTP Upload", &["--sftp", "--sftp-user"], true),
-            ("S3 Upload", &["--s3", "--s3-region", "--s3-part-mib"], true),
+            ("Volume Shadow Copies", &["--vss-snapshots"], windows_help),
+            ("SFTP Upload", &["--sftp", "--sftp-user"], collect),
+            (
+                "S3 Upload",
+                &["--s3", "--s3-region", "--s3-part-mib"],
+                collect,
+            ),
         ] {
             if !visible {
                 for option in options {
@@ -252,8 +264,14 @@ fn check_support_runs_directly_and_help_is_explicit() {
 }
 
 #[test]
-fn transfer_quota_flags_reject_the_old_names() {
+fn renamed_flags_reject_the_old_names() {
     for (command, old, new) in [
+        ("collect", "--paging", "--swapfile"),
+        ("collect-test", "--paging", "--hibernation"),
+        ("receive-sftp", "--sources", "--collectors"),
+        ("receive-sftp", "--max-files", "--max-upload-objects"),
+        ("verify-delivery", "--sha256", "--delivery-sha256"),
+        ("forensic-copy", "--hash", "--verify-sha256"),
         ("receive-sftp", "--max-gib", "--max-stored-gib"),
         (
             "receive-sftp",
@@ -277,6 +295,34 @@ fn transfer_quota_flags_reject_the_old_names() {
                 .contains(&format!("unexpected argument '{old}'"))
         );
     }
+}
+
+#[test]
+fn plan_help_requires_a_local_output_and_hides_acquisition_destinations() {
+    for args in [["collect-test", "--help"], ["help", "collect-test"]] {
+        let output = run(&args);
+        assert!(output.status.success());
+        let help = String::from_utf8(output.stdout).unwrap();
+        assert!(
+            help.lines()
+                .any(|line| line.starts_with("Usage:") && line.contains("--output <DIR>"))
+        );
+        for option in [
+            "--zip",
+            "--vhdx",
+            "--e01",
+            "--sftp",
+            "--s3",
+            "--create-vss-snapshot",
+            "--vss-timeout",
+        ] {
+            assert!(!help.contains(option), "{args:?} still advertises {option}");
+        }
+    }
+
+    let old = run(&["collect", "--e01-size-gib", "1"]);
+    assert_eq!(old.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&old.stderr).contains("unexpected argument '--e01-size-gib'"));
 }
 
 #[test]
@@ -796,9 +842,9 @@ fn e01_options_reject_conflicts_and_invalid_capacity() {
     for args in [
         vec!["--e01", "case.E01", "-o", "out"],
         vec!["--e01", "case.E01", "--vhdx", "case.vhdx"],
-        vec!["--e01-size-gib", "1"],
-        vec!["--e01", "case.E01", "--e01-size-gib", "0"],
-        vec!["--e01", "case.E01", "--e01-size-gib", "65537"],
+        vec!["--e01-volume-size-gib", "1"],
+        vec!["--e01", "case.E01", "--e01-volume-size-gib", "0"],
+        vec!["--e01", "case.E01", "--e01-volume-size-gib", "65537"],
         vec!["collect-test", "--e01", "case.E01"],
     ] {
         assert_eq!(run(&args).status.code(), Some(2), "{args:?}");

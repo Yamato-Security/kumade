@@ -14,10 +14,10 @@ Kumade を管理者として実行します。十分な空き容量のある外�
 
 `-o, --output <DIR>` には外部ディスク上のディレクトリを指定します。Kumade は必要に応じてこのディレクトリを作成し、その中に、ホスト名と開始時刻（UTC）を名前にした新しいディレクトリを作成します。同じ名前で再実行すると、上書きせずに失敗します。ディスクへ直接書き込むモードやフォーマットするモード、上書きを許可するオプションはありません。
 
-既定では、Kumade はパーティションを 1 回でコピーし、保存したサイズを確認します。ライトブロッカーを介した収集元や読み取り専用の収集元で検証も行うには、`--hash` を追加します。収集元は、Windows から論理ボリュームとして見えている必要があります。たとえば次のように実行します。
+既定では、Kumade はパーティションを 1 回でコピーし、保存したサイズを確認します。ライトブロッカーを介した収集元や読み取り専用の収集元で検証も行うには、`--verify-sha256` を追加します。収集元は、Windows から論理ボリュームとして見えている必要があります。たとえば次のように実行します。
 
 ```powershell
-.\kumade.exe forensic-copy -s D: -o E:\Evidence --hash
+.\kumade.exe forensic-copy -s D: -o E:\Evidence --verify-sha256
 ```
 
 クラッシュ整合性のある VSS のビューから読み取るには、`--create-vss-snapshot` を追加します（管理者として実行したネイティブの Windows が必要です）。
@@ -43,10 +43,10 @@ Kumade を管理者として実行します。十分な空き容量のある外�
 Linux を起動し、`lsblk -o NAME,TYPE,SIZE,TRAN,MOUNTPOINTS` で、収集元のパーティションと、それとは別の外部の保存先ディスクを確認します。収集元のパーティションはマウントしないでください。保存先のファイルシステムをマウントし、そのディレクトリを `-o` に指定します。収集元には NTFS、BitLocker の暗号文、その他のファイルシステムが含まれていてもかまいません。Kumade はパーティションをバイト列として読み取るため、マウントや復号は必要ありません。
 
 ```sh
-sudo ./kumade forensic-copy -s /dev/nvme0n1p3 -o /mnt/evidence --hash
+sudo ./kumade forensic-copy -s /dev/nvme0n1p3 -o /mnt/evidence --verify-sha256
 ```
 
-この収集元の場合、保存先の実行ディレクトリには `nvme0n1p3.dd` と `ForensicCopy.json` が作成されます。ディレクトリ名のホスト名は、Linux のライブ環境のものになります。既定では 1 回コピーしてサイズを確認します。`--hash` を指定すると、Kumade はイメージを同期し、バッファー付きの読み戻しのために開き直して、SHA-256 を照合します。後から `sha256sum nvme0n1p3.dd` で、イメージを独立して検証することもできます。
+この収集元の場合、保存先の実行ディレクトリには `nvme0n1p3.dd` と `ForensicCopy.json` が作成されます。ディレクトリ名のホスト名は、Linux のライブ環境のものになります。既定では 1 回コピーしてサイズを確認します。`--verify-sha256` を指定すると、Kumade はイメージを同期し、バッファー付きの読み戻しのために開き直して、SHA-256 を照合します。後から `sha256sum nvme0n1p3.dd` で、イメージを独立して検証することもできます。
 
 Kumade はパーティションを読み取り専用で開き、コピー中はブロックデバイスを排他的に確保します。読み取り専用のファイルシステムであっても、開始前にアンマウントしてください。ハードウェアのライトブロッカーを使うと、さらに保護できます。パーティションは sysfs から直接識別できる必要があります。ディスク全体、ループデバイス、LVM/device-mapper、ソフトウェア RAID のデバイスは対象外です。
 
@@ -71,7 +71,7 @@ Windows では、同じコマンドを `-s C:` を付けて管理者として実
 アップロード後、収集ツールが表示した **Delivery SHA256** を受信サーバーの `ReadbackReceipt.json` と比較します。成功した受信サーバーは `VerifiedPartitionImage` を報告し、デコードしたイメージのハッシュを `PartitionImageSHA256` に記録します。解析用端末で通常の `.dd` と `ForensicCopy.json` を復元するには、次を実行します。
 
 ```sh
-./kumade verify-delivery --incoming '<session>/incoming' --delivery '<UUID>-delivery.json' --sha256 '<collector-delivery-sha256>' --uploader-revoked --receipt ./restore-receipt.json --restore ./restored-image --max-uncompressed-gib 550
+./kumade verify-delivery --incoming '<session>/incoming' --delivery '<UUID>-delivery.json' --delivery-sha256 '<collector-delivery-sha256>' --uploader-revoked --receipt ./restore-receipt.json --restore ./restored-image --max-uncompressed-gib 550
 ```
 
 保護されたセッションディレクトリは、受信サーバーが表示します。復元するイメージのために、追加の空き容量を確保してください。`ForensicCopy.json` には送信側での観測結果が記録されるため、受信サーバーが独自の受領記録を発行した後も、その読み戻しは保留のままです。実行中の送信側は、短時間の中断の後、内蔵の受信サーバーに再接続できます。どちらかのプロセスを再起動した場合は、取得をやり直す必要があります。収集元の読み取りが途中で終わったり、再試行の回数を使い切ったりすると、実行は不完全なままになります。容量制限と復旧の詳細は、[受信サーバーのガイド](SFTP-Receiver.md)を参照してください。
@@ -91,13 +91,13 @@ GUID だけで指定した収集元では、`Volume.dd` を使います。イメ
 | モード | 公開前の処理 | 成功時の記録ファイル |
 |---|---|---|
 | 既定 | 1 回だけコピーします。SHA-256 の計算や保存先の読み戻しは行いません。 | `Status: Copied`、`Verified: false`、`Readback: None`。どちらのダイジェストも `null` です。 |
-| `--hash` | 取得したストリームのハッシュを計算し、保存したイメージを開き直して、サイズを再確認し、SHA-256 を取得時のハッシュと照合します。 | `Status: Verified`、`Verified: true`。両方のダイジェストが一致します。 |
+| `--verify-sha256` | 取得したストリームのハッシュを計算し、保存したイメージを開き直して、サイズを再確認し、SHA-256 を取得時のハッシュと照合します。 | `Status: Verified`、`Verified: true`。両方のダイジェストが一致します。 |
 
-`--hash` の場合、Windows のファイルキャッシュを迂回できるときは、`Readback` が `Unbuffered` になります。保存先のセクターサイズでイメージのサイズが割り切れない場合は、`Buffered` になります。たとえば、セクターサイズが 512 バイトの収集元を、セクターサイズが 4 KiB の保存先に保存する場合です。
+`--verify-sha256` の場合、Windows のファイルキャッシュを迂回できるときは、`Readback` が `Unbuffered` になります。保存先のセクターサイズでイメージのサイズが割り切れない場合は、`Buffered` になります。たとえば、セクターサイズが 512 バイトの収集元を、セクターサイズが 4 KiB の保存先に保存する場合です。
 
 読み取り、書き込み、フラッシュ、検証、最終処理のいずれかでエラーが起きると、取得を中止して 0 以外の終了コードを返します。途中までのイメージは残ります。不良セクターを黙ってゼロで埋めることはありません。`ForensicCopy.json` には、可能な場合に `Failed` と書き込んだバイト数が記録されます。プロセスの中断や強制終了、保存先の切断があると、記録ファイルが `InProgress` のまま残ったり、最終的なエラーを保存できなかったりします。成功を示す最終的な記録ファイルがないものは、独立して確認するまで不完全なものとして扱ってください。記録ファイルにはデジタル署名がなく、改ざんを防ぐものではありません。
 
-`--hash` で取得したイメージを独立して確認するには、次を実行します。
+`--verify-sha256` で取得したイメージを独立して確認するには、次を実行します。
 
 ```powershell
 Get-FileHash -LiteralPath 'E:\Evidence\HOST01_<UTC>\C.dd' -Algorithm SHA256

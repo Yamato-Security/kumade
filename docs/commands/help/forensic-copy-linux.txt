@@ -13,7 +13,7 @@ Create a bit-for-bit image of an offline partition
 Usage: kumade forensic-copy [OPTIONS] --source <PARTITION> <--output <DIR>|--sftp <HOST>>
 
 Options:
-  -b, --background  Run without prompts or stdout; errors and remote receipts go to stderr
+  -b, --background  Run without prompts or stdout and wait for completion (errors and remote receipts go to stderr)
   -q, --quiet       Suppress progress and routine console messages
   -h, --help        Print help
 
@@ -22,7 +22,7 @@ Input:
 
 Output:
   -o, --output <DIR>               Destination directory on a different external physical drive
-      --hash                       Verify a local image by SHA-256 readback (SFTP images are always hashed)
+      --verify-sha256              Reread the saved local image and compare SHA-256 with the acquisition hash (automatic for SFTP)
       --reserve-mib <RESERVE_MIB>  Keep this much destination space free (MiB) [default: 2048]
 
 SFTP Upload:

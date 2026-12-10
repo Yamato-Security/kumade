@@ -51,7 +51,7 @@ $collection = 'E:\Restored\HOST01_2026-12-06_09-00-00'
 $incoming = 'E:\Receiver\incoming'
 $delivery = Read-Host 'Delivery object name (UUID-delivery.json)'
 $sha = Read-Host 'Delivery SHA-256 from the collector'
-kumade verify-delivery --incoming $incoming --delivery $delivery --sha256 $sha --uploader-revoked --receipt "$analysis\DeliveryReceipt.json" --restore $collection
+kumade verify-delivery --incoming $incoming --delivery $delivery --delivery-sha256 $sha --uploader-revoked --receipt "$analysis\DeliveryReceipt.json" --restore $collection
 ```
 
 復元先の親ディレクトリは、事前に作成してください。復元では、ドライブのフォルダーとマニフェストを `$collection` の直下に再構成します。読み戻しが成功したら、そこで 2 つの**ディレクトリ用**のパーサーコマンドを実行します。転送の受領記録は保管してください。リモートのマニフェストは `Transferred` のままの場合があります。この入力には `verify-delivery` を使ってください。復元では、通常のファイルについて、収集元のタイムスタンプや ACL は再現されません。S3 については、別の [S3 の検証と復元のガイド](../S3.md)を参照してください。

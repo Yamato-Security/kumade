@@ -8,7 +8,7 @@
 
 # Scripted collection: the defaults and explicit command-line options, without the wizard:
 .\kumade.exe collect -w -o E:\Evidence
-.\kumade.exe collect -w --paging --vhdx E:\Evidence
+.\kumade.exe collect -w --vhdx E:\Evidence
 
 # Optional process scan. The standard binary defaults to Core, bundled binaries to their embedded pack:
 .\kumade.exe collect --no-wizard --scan-processes -o E:\Evidence
@@ -61,7 +61,7 @@ $LASTEXITCODE
 | SHA-256 と保存先での読み戻し | ローカルのコピーは収集ツールが確認します。リモートの読み戻しには、SFTP の受信サーバー、または解析用端末での `verify-s3` を使います。 |
 | 保存先 | 既定はディレクトリ出力です。Windows では ZIP、VHDX、E01 も選べます。SFTP や S3 は、接続オプションを明示して選択します。 |
 
-ディスク上の各ファミリーには、ウィザードでの個別の選択肢と見積もりがあります。`--artifact` で明示的に選択している場合は、`--swapfile`、`--hibernation`、`--crash-dump`、`--minidumps` で、そのファミリーだけを追加できます。`--paging` と旧 ID の `windows.paging` は、ディスク上の 4 つのファミリーをすべて選択します。旧 ID の `windows.crashdumps` は、既存のダンプの 2 つのファミリーを選択します。個別の除外指定が優先されます。`--no-swapfile` は、RAM のフェーズでのスワップファイルのコピーも無効にします。使用中のページファイルは、`-m` を指定すると RAM と並行して取得します。`--no-memory-pagefile`（別名 `--no-pagefile`）で省略できます。VSS での除外については、[休止状態ファイルの取得](hibernation-acquisition.md)を参照してください。
+ディスク上の各ファミリーには、ウィザードでの個別の選択肢と見積もりがあります。`--artifact` で明示的に選択している場合は、`--swapfile`、`--hibernation`、`--crash-dump`、`--minidumps` で、そのファミリーだけを追加できます。旧カタログ ID の `windows.paging` は、ディスク上の 4 つのファミリーをすべて選択します。旧 ID の `windows.crashdumps` は、既存のダンプの 2 つのファミリーを選択します。個別の除外指定が優先されます。`--no-swapfile` は、RAM のフェーズでのスワップファイルのコピーも無効にします。使用中のページファイルは、`-m` を指定すると RAM と並行して取得します。`--no-memory-pagefile`（別名 `--no-pagefile`）で省略できます。VSS での除外については、[休止状態ファイルの取得](hibernation-acquisition.md)を参照してください。
 
 明示した機能フラグは、ウィザードの初期回答になります。`--zip`、`--vhdx`、`--e01`、`--sftp`、`--s3` を指定すると、出力モードが固定されます。Windows でディレクトリ出力を選んだ場合、ウィザードは VHDX、E01、ZIP も提示します。`-T` を明示した場合はその値がワーカー数の初期値となり、変更もできます。オフラインの収集元では、稼働中のシステム情報、VSS、プロセスメモリの YARA スキャンは選択肢に表示されません。バイナリがホストのネイティブアーキテクチャに対応していない場合も、ウィザードで VSS と YARA は無効になります。エントロピーのスキャンとファイルの収集はオフラインでも動作します。Windows では、オフラインの入力をコンテナにまとめることもできます。
 

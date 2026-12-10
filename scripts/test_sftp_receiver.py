@@ -42,7 +42,7 @@ def receiver(
         "1",
     ]
     if sources > 1:
-        arguments.extend(["--sources", str(sources)])
+        arguments.extend(["--collectors", str(sources)])
     for address in allow_ips:
         arguments.extend(["--allow-ip", address])
     process = subprocess.Popen(
@@ -280,7 +280,7 @@ def execute(binary):
                         str(case / "incoming"),
                         "--delivery",
                         delivery,
-                        "--sha256",
+                        "--delivery-sha256",
                         receipt["DeliverySHA256"],
                         "--receipt",
                         str(case / "SecondReceipt.json"),
@@ -309,7 +309,7 @@ def execute(binary):
                     receipt_dir = root / (f"{mode}-{image_type}-receipts")
                     image_receipt = receipt_dir / "ImageReceipt.json"
                     args = [str(binary), "verify-delivery", "--incoming", str(case / "incoming"),
-                            "--delivery", delivery, "--sha256", receipt["DeliverySHA256"],
+                            "--delivery", delivery, "--delivery-sha256", receipt["DeliverySHA256"],
                             "--receipt", str(image_receipt), f"--{image_type}", str(image), "--uploader-revoked"]
                     if image_type == "e01":
                         for incompatible in (["--restore", str(root / "unused")], ["--vhdx", str(root / "unused.vhdx")]):
@@ -353,7 +353,7 @@ def execute(binary):
                             str(incoming),
                             "--delivery",
                             delivery,
-                            "--sha256",
+                            "--delivery-sha256",
                             receipt["DeliverySHA256"],
                             "--receipt",
                             str(root / "MustNotExist.json"),

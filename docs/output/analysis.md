@@ -51,7 +51,7 @@ $collection = 'E:\Restored\HOST01_2026-12-06_09-00-00'
 $incoming = 'E:\Receiver\incoming'
 $delivery = Read-Host 'Delivery object name (UUID-delivery.json)'
 $sha = Read-Host 'Delivery SHA-256 from the collector'
-kumade verify-delivery --incoming $incoming --delivery $delivery --sha256 $sha --uploader-revoked --receipt "$analysis\DeliveryReceipt.json" --restore $collection
+kumade verify-delivery --incoming $incoming --delivery $delivery --delivery-sha256 $sha --uploader-revoked --receipt "$analysis\DeliveryReceipt.json" --restore $collection
 ```
 
 Create the restore parent beforehand. The restore reconstructs the drive folders and manifests directly under `$collection`. After successful readback, run the two **directory** parser commands there. Preserve the delivery receipt: the remote manifest can still say `Transferred`. Use `verify-delivery` for this input. The restore does not reproduce source timestamps and ACLs on ordinary files. For S3, use the separate [S3 verification and restore guide](../S3.md).

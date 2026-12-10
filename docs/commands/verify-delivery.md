@@ -8,7 +8,7 @@ collector. A new receipt is required; restoration is optional and needs extra sp
 
 ```powershell
 .\kumade.exe verify-delivery --incoming D:\Evidence\SESSION\incoming `
-  --delivery UUID-delivery.json --sha256 COLLECTOR_PRINTED_SHA256 `
+  --delivery UUID-delivery.json --delivery-sha256 COLLECTOR_PRINTED_SHA256 `
   --receipt D:\Evidence\NewReceipt.json --uploader-revoked
 ```
 
@@ -39,16 +39,16 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
 
     Verify an SFTP delivery locally and optionally reconstruct files
 
-    Usage: kumade verify-delivery [OPTIONS] --incoming <INCOMING> --delivery <DELIVERY> --sha256 <SHA256> --uploader-revoked --receipt <RECEIPT>
+    Usage: kumade verify-delivery [OPTIONS] --incoming <INCOMING> --delivery <DELIVERY> --delivery-sha256 <SHA256> --uploader-revoked --receipt <RECEIPT>
 
     Options:
       -h, --help  Print help
 
     Delivery Verification:
-          --incoming <INCOMING>  Flat incoming object directory from an SFTP delivery
-          --delivery <DELIVERY>  Final UUID-delivery.json object name
-          --sha256 <SHA256>      Delivery SHA256 printed by the collector (compare independently)
-          --uploader-revoked     Confirm upload credentials have been revoked and existing sessions ended
+          --incoming <INCOMING>       Flat incoming object directory from an SFTP delivery
+          --delivery <DELIVERY>       Final UUID-delivery.json object name
+          --delivery-sha256 <SHA256>  Delivery SHA256 printed by the collector (compare independently)
+          --uploader-revoked          Confirm upload credentials have been revoked and existing sessions ended
 
     Output and Restore:
           --receipt <RECEIPT>                            New readback receipt path (will not overwrite an existing file)

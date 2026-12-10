@@ -75,13 +75,9 @@ fn yes_no_defaults_reprompt_and_eof_are_safe() {
 #[test]
 fn default_selection_excludes_paging_but_honors_explicit_selection() {
     let r = rules();
+    assert_eq!(wizard::default_artifacts(&r, &[]), vec!["windows.prefetch"]);
     assert_eq!(
-        wizard::default_artifacts(&r, &[], false),
-        vec!["windows.prefetch"]
-    );
-    assert_eq!(wizard::default_artifacts(&r, &[], true).len(), 2);
-    assert_eq!(
-        wizard::default_artifacts(&r, &["windows.paging".into()], false),
+        wizard::default_artifacts(&r, &["windows.paging".into()]),
         vec!["windows.paging"]
     );
 }
@@ -180,7 +176,12 @@ fn incomplete_discovery_survives_wizard_selection_and_reports_partial() {
     .unwrap();
     let result = cli(
         temp.path(),
-        &["--artifact", "windows.prefetch", "--paging"],
+        &[
+            "--artifact",
+            "windows.prefetch",
+            "--artifact",
+            "windows.paging",
+        ],
         &"\n".repeat(20),
     );
     assert_eq!(
@@ -401,8 +402,26 @@ fn unattended_mode_uses_safe_defaults_and_can_explicitly_include_paging() {
     for (args, paging) in [
         (&["-w"][..], false),
         (&["--no-wizard"][..], false),
-        (&["-w", "--paging"][..], true),
-        (&["--yes", "--paging"][..], true),
+        (
+            &[
+                "-w",
+                "--artifact",
+                "windows.prefetch",
+                "--artifact",
+                "windows.paging",
+            ][..],
+            true,
+        ),
+        (
+            &[
+                "--yes",
+                "--artifact",
+                "windows.prefetch",
+                "--artifact",
+                "windows.paging",
+            ][..],
+            true,
+        ),
     ] {
         let (t, _p, _r) = fixture();
         let o = cli(t.path(), args, "");
@@ -432,7 +451,13 @@ fn unattended_summary_distinguishes_empty_files_from_missing_files_and_respects_
         let source = t.path().join("source");
         fs::write(source.join("Windows/Prefetch/ONE.pf"), b"").unwrap();
         fs::rename(source.join("swapfile.sys"), source.join("other.sys")).unwrap();
-        let mut args = vec!["--no-wizard", "--paging"];
+        let mut args = vec![
+            "--no-wizard",
+            "--artifact",
+            "windows.prefetch",
+            "--artifact",
+            "windows.paging",
+        ];
         if quiet {
             args.push("-q");
         }
@@ -590,7 +615,12 @@ fn cli_wizard_sizes_the_paging_family_added_to_an_explicit_scope() {
     let (t, _p, _r) = fixture();
     let o = cli(
         t.path(),
-        &["--artifact", "windows.prefetch", "--paging"],
+        &[
+            "--artifact",
+            "windows.prefetch",
+            "--artifact",
+            "windows.paging",
+        ],
         &"\n".repeat(20),
     );
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));

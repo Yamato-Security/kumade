@@ -27,7 +27,7 @@ Use the native package for the host architecture. See
 '''),
     'collect': ('Collect DFIR artifacts', r'''Use an elevated, native Windows build for live/raw evidence. With no source,
 Kumade discovers fixed volumes and uses its artifact catalog to select evidence. Add `--include-recovery-partitions` to include Windows recovery partitions (WinRE), or name one explicitly with `--volume`.
-Use `--artifact` to narrow the scope or `-d` to specify an offline source.
+Use `--artifact` to narrow the disk artifacts or `-d` to specify an offline source. On a live host, inventory still runs unless you add `--no-live-info`.
 On live Windows, the wizard starts with RAM capture. To image an entire partition, use [`forensic-copy`](forensic-copy.md).
 
 ```powershell
@@ -60,19 +60,19 @@ Use a destination on a different external physical disk, or stream directly with
 ```powershell
 .\kumade.exe forensic-copy -s C: -o E:\Evidence
 .\kumade.exe forensic-copy -s C: --create-vss-snapshot -o E:\Evidence
-.\kumade.exe forensic-copy -s D: -o E:\Evidence --hash
+.\kumade.exe forensic-copy -s D: -o E:\Evidence --verify-sha256
 ```
 
 From a Linux live boot, mount the external destination and leave the source partition unmounted:
 
 ```sh
-sudo ./kumade forensic-copy -s /dev/nvme0n1p3 -o /mnt/evidence --hash
+sudo ./kumade forensic-copy -s /dev/nvme0n1p3 -o /mnt/evidence --verify-sha256
 ```
 
 SFTP always hashes the image and the trusted receiver verifies it. See [streaming and restoration](../forensic-copy.md#stream-directly-to-an-analyst-workstation).
 
 Local output defaults to a single copy pass and checks the saved image length.
-For a read-only source, add `--hash` to compare the acquired stream's SHA-256
+For a read-only source, add `--verify-sha256` to compare the acquired stream's SHA-256
 with an independent readback of the saved image. A live volume can change
 during either mode. See [partition imaging](../forensic-copy.md).
 '''),
@@ -115,7 +115,7 @@ workers; the collection integration also uses at most two. Provider failures
 are explicit rather than empty success. See [live inventory](../live-info.md)
 and its [generated field reference](../collection/live-datasets.md).
 '''),
-    'collect-test': ('Discover files and write a plan without copying evidence', r'''Preview the selected files and streams without copying their contents. The default format is JSON. Use `--plan-format csv` for spreadsheet output.
+    'collect-test': ('Discover files and write a plan without copying evidence', r'''Write the discovery plan to a local directory with `-o DIR`. Preview selected files and streams without copying their contents. The default format is JSON. Use `--plan-format csv` for spreadsheet output.
 Each source line gives its ID, computer, root, acquisition mode, and planned file/stream counts and sizes.
 Each artifact line gives its name, ID, and matches. Both lists show size first, followed by the file/stream count.
 Green rows appear first, largest known byte count first. For a partial estimate, the line shows the known subtotal and the number of unknown sizes.
@@ -151,7 +151,7 @@ Logical estimates can overlap by family. Locked/raw-only sizes may be unknown
 or require metadata reads; planning does not hash every payload to estimate it.
 Read [size estimation](../collection-wizard.md#size-estimation).
 '''),
-    'receive-sftp': ('Receive evidence through a temporary upload-only SFTP account', r'''Start one listener for a single collector or add `--sources N` for multiple
+    'receive-sftp': ('Receive evidence through a temporary upload-only SFTP account', r'''Start one listener for a single collector or add `--collectors N` for multiple
 computers. Each source gets a temporary upload-only credential, separate storage
 and independent readback verification. The receiver prints one host-key
 fingerprint shared by all sources.
@@ -219,7 +219,7 @@ collector. A new receipt is required; restoration is optional and needs extra sp
 
 ```powershell
 .\kumade.exe verify-delivery --incoming D:\Evidence\SESSION\incoming `
-  --delivery UUID-delivery.json --sha256 COLLECTOR_PRINTED_SHA256 `
+  --delivery UUID-delivery.json --delivery-sha256 COLLECTOR_PRINTED_SHA256 `
   --receipt D:\Evidence\NewReceipt.json --uploader-revoked
 ```
 

@@ -7,18 +7,18 @@ Windows または Linux で、パーティションのビット単位のイメ�
 ```powershell
 .\kumade.exe forensic-copy -s C: -o E:\Evidence
 .\kumade.exe forensic-copy -s C: --create-vss-snapshot -o E:\Evidence
-.\kumade.exe forensic-copy -s D: -o E:\Evidence --hash
+.\kumade.exe forensic-copy -s D: -o E:\Evidence --verify-sha256
 ```
 
 Linux のライブ環境から起動した場合は、外部の保存先をマウントし、収集元のパーティションはマウントせずに実行します。
 
 ```sh
-sudo ./kumade forensic-copy -s /dev/nvme0n1p3 -o /mnt/evidence --hash
+sudo ./kumade forensic-copy -s /dev/nvme0n1p3 -o /mnt/evidence --verify-sha256
 ```
 
 SFTP では常にイメージのハッシュを計算し、信頼できる受信サーバーが検証します。[直接転送と復元](../forensic-copy.md#stream-directly-to-an-analyst-workstation)を参照してください。
 
-ローカルへの出力では、既定で 1 回だけコピーし、保存したイメージの長さを確認します。読み取り専用の収集元では、`--hash` を付けると、取得したデータの SHA-256 を、保存したイメージを別途読み戻した結果と照合します。どちらのモードでも、稼働中のボリュームはコピー中に変化する可能性があります。[パーティションのイメージ取得](../forensic-copy.md)を参照してください。
+ローカルへの出力では、既定で 1 回だけコピーし、保存したイメージの長さを確認します。読み取り専用の収集元では、`--verify-sha256` を付けると、取得したデータの SHA-256 を、保存したイメージを別途読み戻した結果と照合します。どちらのモードでも、稼働中のボリュームはコピー中に変化する可能性があります。[パーティションのイメージ取得](../forensic-copy.md)を参照してください。
 
 ## コマンドヘルプ全文 { #full-command-help }
 
@@ -42,7 +42,7 @@ SFTP では常にイメージのハッシュを計算し、信頼できる受信
     Usage: kumade.exe forensic-copy [OPTIONS] --source <VOLUME> <--output <DIR>|--sftp <HOST>>
 
     Options:
-      -b, --background  Run without prompts or stdout; errors and remote receipts go to stderr
+      -b, --background  Run without prompts or stdout and wait for completion (errors and remote receipts go to stderr)
       -q, --quiet       Suppress progress and routine console messages
       -h, --help        Print help
 
@@ -51,7 +51,7 @@ SFTP では常にイメージのハッシュを計算し、信頼できる受信
 
     Output:
       -o, --output <DIR>               Destination directory on a different external physical drive
-          --hash                       Verify a local image by SHA-256 readback (SFTP images are always hashed)
+          --verify-sha256              Reread the saved local image and compare SHA-256 with the acquisition hash (automatic for SFTP)
           --reserve-mib <RESERVE_MIB>  Keep this much destination space free (MiB) [default: 2048]
 
     SFTP Upload:

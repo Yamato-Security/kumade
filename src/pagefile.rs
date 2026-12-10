@@ -463,7 +463,7 @@ pub fn acquire(
     Ok(rows)
 }
 
-/// Avoid a second, later copy when --paging also selected the same active file.
+/// Avoid a second, later copy when disk artifact selection also includes the same active file.
 pub fn deduplicate_plan(plan: &mut Plan, rows: &[Record]) {
     fn key(path: &Path) -> String {
         let text = path.to_string_lossy().replace('/', "\\");

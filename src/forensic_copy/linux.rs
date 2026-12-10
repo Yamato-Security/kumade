@@ -408,7 +408,10 @@ pub(super) fn run(options: &Options) -> Result<()> {
             crate::ui::field("SHA-256", hash);
             crate::ui::field("Verification", "Passed (buffered readback)");
         } else {
-            crate::ui::field("Verification", "Skipped (use --hash for SHA-256 readback)");
+            crate::ui::field(
+                "Verification",
+                "Skipped (use --verify-sha256 for SHA-256 readback)",
+            );
         }
         crate::ui::field("Results saved", output.display());
     }

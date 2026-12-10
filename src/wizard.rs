@@ -156,26 +156,18 @@ impl Sizes {
     }
 }
 
-pub fn default_artifacts(rules: &Rules, explicit: &[String], paging: bool) -> Vec<String> {
-    let mut ids: Vec<String> = if explicit.is_empty() {
+pub fn default_artifacts(rules: &Rules, explicit: &[String]) -> Vec<String> {
+    let ids: Vec<String> = if explicit.is_empty() {
         rules
             .catalog
             .artifacts
             .iter()
-            .filter(|d| paging || d.id != "windows.paging")
+            .filter(|d| d.id != "windows.paging")
             .map(|d| d.id.clone())
             .collect()
     } else {
         explicit.to_vec()
     };
-    if paging
-        && (rules.has_family("windows.paging")
-            || crate::catalog::DISK_MEMORY_FAMILIES
-                .iter()
-                .any(|id| rules.has_family(id)))
-    {
-        ids.push("windows.paging".into());
-    }
     rules.expand_selection(&ids)
 }
 /// An empty explicit selection means no artifacts, whereas discovery's [] means all.

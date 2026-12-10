@@ -39,7 +39,11 @@ pub struct Options {
     #[arg(help_heading = "Delivery Verification", long)]
     pub delivery: String,
     /// Delivery SHA256 printed by the collector (compare independently)
-    #[arg(help_heading = "Delivery Verification", long)]
+    #[arg(
+        help_heading = "Delivery Verification",
+        long = "delivery-sha256",
+        value_name = "SHA256"
+    )]
     pub sha256: String,
     /// Confirm upload credentials have been revoked and existing sessions ended
     #[arg(help_heading = "Delivery Verification", long, required = true)]

@@ -50,13 +50,13 @@ digest='COLLECTOR_DELIVERY_SHA256'
 **RAW（DD）** で保存するには、新しいディレクトリに復元する。Windows のドライブ文字 `C:` を指定した場合は `C.dd` と `ForensicCopy.json` が生成される。
 
 ```sh
-kumade verify-delivery --incoming "$incoming" --delivery "$delivery" --sha256 "$digest" --uploader-revoked --receipt ./dd-receipt.json --restore ./restored --max-uncompressed-gib 550
+kumade verify-delivery --incoming "$incoming" --delivery "$delivery" --delivery-sha256 "$digest" --uploader-revoked --receipt ./dd-receipt.json --restore ./restored --max-uncompressed-gib 550
 ```
 
 **圧縮 E01** で保存するには、同じ転送結果から受信側で直接書き出す。Kumade はセグメント一式を再度開き、展開後のメディアの SHA-256 が取得時のハッシュと一致することを確かめる。全セグメントは一緒に保管する。一度の転送から両形式を書き出せる。受信側に作業ファイルと最終出力のための空き容量を確保する。[パーティションの取得](../forensic-copy.md) · [受信と読み戻し検証](../SFTP-Receiver.md)
 
 ```sh
-kumade verify-delivery --incoming "$incoming" --delivery "$delivery" --sha256 "$digest" --uploader-revoked --receipt ./e01-receipt.json --e01 ./HOST01-C.E01 --max-uncompressed-gib 550
+kumade verify-delivery --incoming "$incoming" --delivery "$delivery" --delivery-sha256 "$digest" --uploader-revoked --receipt ./e01-receipt.json --e01 ./HOST01-C.E01 --max-uncompressed-gib 550
 ```
 
 ## 3. スクリプトからトリアージ結果を S3 に送る { #background-s3 }
