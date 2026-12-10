@@ -27,10 +27,10 @@
 
 ## 2. SFTP 経由でパーティションを DD または E01 として保存する { #partition-over-sftp }
 
-**アナリスト側の 64 ビット Linux または macOS** で、収集元から到達できる IP アドレスを指定して受信を開始する。受信用のバイナリに PATH を通し、証拠の保存先にはアクセスを制限した既存のディレクトリを使う。認証情報の有効期間は想定転送時間に合わせ、二つの上限値はどちらもパーティションの総容量より大きくする。この例では各上限を 550 GiB とする。
+**アナリスト側の 64 ビット Linux または macOS** で、収集元から到達できる IP アドレスを指定して受信を開始する。受信用のバイナリに PATH を通し、証拠の保存先にはアクセスを制限した既存のディレクトリを使う。認証情報の有効期間は想定転送時間に合わせる。既定の上限は収集元ごとに、圧縮後の保存容量が 100 GiB、検証時の非圧縮データ量が 1,024 GiB。この例では 512 GiB のパーティションを想定し、圧縮で容量がほとんど減らなくても転送できるよう、両方を 550 GiB にしている。既定値で足りる項目は指定を省略できる。
 
 ```sh
-kumade receive-sftp --listen 192.0.2.10:2222 -o /srv/evidence --expires 8h --max-gib 550 --max-decoded-gib 550
+kumade receive-sftp --listen 192.0.2.10:2222 -o /srv/evidence --expires 8h --max-stored-gib 550 --max-uncompressed-gib 550
 ```
 
 **収集元の Windows** で、例の IP アドレス、ユーザー名、ホスト鍵フィンガープリントを受信側の担当者から受け取った値に置き換える。一時パスワードは入力内容が表示されないプロンプトで入力する。収集元にイメージファイルを作らず、`C:` の全セクタを転送する。稼働中のパーティションは読み取り中にも変化する。新しい Windows シャドウコピーから取得するには `--create-vss-snapshot` を追加する。
@@ -50,13 +50,13 @@ digest='COLLECTOR_DELIVERY_SHA256'
 **RAW（DD）** で保存するには、新しいディレクトリに復元する。Windows のドライブ文字 `C:` を指定した場合は `C.dd` と `ForensicCopy.json` が生成される。
 
 ```sh
-kumade verify-delivery --incoming "$incoming" --delivery "$delivery" --sha256 "$digest" --uploader-revoked --receipt ./dd-receipt.json --restore ./restored --max-decoded-gib 550
+kumade verify-delivery --incoming "$incoming" --delivery "$delivery" --sha256 "$digest" --uploader-revoked --receipt ./dd-receipt.json --restore ./restored --max-uncompressed-gib 550
 ```
 
 **圧縮 E01** で保存するには、同じ転送結果から受信側で直接書き出す。Kumade はセグメント一式を再度開き、展開後のメディアの SHA-256 が取得時のハッシュと一致することを確かめる。全セグメントは一緒に保管する。一度の転送から両形式を書き出せる。受信側に作業ファイルと最終出力のための空き容量を確保する。[パーティションの取得](../forensic-copy.md) · [受信と読み戻し検証](../SFTP-Receiver.md)
 
 ```sh
-kumade verify-delivery --incoming "$incoming" --delivery "$delivery" --sha256 "$digest" --uploader-revoked --receipt ./e01-receipt.json --e01 ./HOST01-C.E01 --max-decoded-gib 550
+kumade verify-delivery --incoming "$incoming" --delivery "$delivery" --sha256 "$digest" --uploader-revoked --receipt ./e01-receipt.json --e01 ./HOST01-C.E01 --max-uncompressed-gib 550
 ```
 
 ## 3. スクリプトからトリアージ結果を S3 に送る { #background-s3 }

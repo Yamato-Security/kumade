@@ -117,11 +117,11 @@ protection.
 ## Limits and server resource use
 
 - `--expires 2h`: seconds or an `s`, `m` or `h` suffix; maximum seven days.
-- `--max-gib 100`: maximum stored/compressed upload bytes per source.
+- `--max-stored-gib 100`: maximum stored/compressed upload bytes per source.
 - `--max-files 100000`: maximum objects per source, including journals and probes.
 - `--reserve-mib 2048`: keep this much destination disk space free.
 - `--max-connections 8`: bound SSH connections, including unauthenticated ones.
-- `--max-decoded-gib 1024`: bound logical data processed during verification of each source.
+- `--max-uncompressed-gib 1024`: bound logical data processed during verification of each source.
 
 There are also bounded protocol packets and open handles, a handshake deadline,
 three authentication attempts per connection, and a ten-failures-per-minute

@@ -999,7 +999,7 @@ mod memory_tests {
                 restore: None,
                 vhdx: None,
                 e01: None,
-                max_decoded_gib: 1,
+                max_uncompressed_gib: 1,
                 uploader_revoked: true,
             })
             .unwrap();

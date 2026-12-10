@@ -51,11 +51,11 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
           --uploader-revoked     Confirm upload credentials have been revoked and existing sessions ended
 
     Output and Restore:
-          --receipt <RECEIPT>                  New readback receipt path (will not overwrite an existing file)
-          --restore <RESTORE>                  Optional new directory in which to reconstruct files (extra server disk space)
-          --vhdx <FILE>                        Export the verified delivery to a new VHDX on the receiver
-          --e01 <FILE>                         Export the verified delivery to a new compressed E01 segment set on the receiver
-          --max-decoded-gib <MAX_DECODED_GIB>  Maximum total decoded GiB, including sparse logical zero ranges [default: 1024]
+          --receipt <RECEIPT>                            New readback receipt path (will not overwrite an existing file)
+          --restore <RESTORE>                            Optional new directory in which to reconstruct files (extra server disk space)
+          --vhdx <FILE>                                  Export the verified delivery to a new VHDX on the receiver
+          --e01 <FILE>                                   Export the verified delivery to a new compressed E01 segment set on the receiver
+          --max-uncompressed-gib <MAX_UNCOMPRESSED_GIB>  Maximum uncompressed GiB to verify, including sparse zero ranges [default: 1024]
     ```
 
 [Download plain-text help](help/verify-delivery.txt).

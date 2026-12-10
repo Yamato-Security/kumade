@@ -57,7 +57,7 @@ Kumade はパーティションを読み取り専用で開き、コピー中は�
 両端で更新済みの Kumade を使うと、外部ドライブやローカルの一時イメージを使わずに、パーティションをアップロード専用の SFTP 受信サーバーへ送れます。解析用の Linux 端末で受信サーバーを起動します。例のアドレスは、解析用端末に到達できる IP アドレスに置き換えてください。
 
 ```sh
-./kumade receive-sftp --listen 192.0.2.10:2222 -o /srv/evidence --expires 8h --max-gib 550 --max-decoded-gib 550
+./kumade receive-sftp --listen 192.0.2.10:2222 -o /srv/evidence --expires 8h --max-stored-gib 550 --max-uncompressed-gib 550
 ```
 
 Linux のライブシステムでは、収集元のパーティションをマウントしないでください。受信サーバーが表示した一時ユーザー名と、固定する SSH フィンガープリントに置き換えます。パスワードは Kumade が尋ねます。
@@ -71,7 +71,7 @@ Windows では、同じコマンドを `-s C:` を付けて管理者として実
 アップロード後、収集ツールが表示した **Delivery SHA256** を受信サーバーの `ReadbackReceipt.json` と比較します。成功した受信サーバーは `VerifiedPartitionImage` を報告し、デコードしたイメージのハッシュを `PartitionImageSHA256` に記録します。解析用端末で通常の `.dd` と `ForensicCopy.json` を復元するには、次を実行します。
 
 ```sh
-./kumade verify-delivery --incoming '<session>/incoming' --delivery '<UUID>-delivery.json' --sha256 '<collector-delivery-sha256>' --uploader-revoked --receipt ./restore-receipt.json --restore ./restored-image --max-decoded-gib 550
+./kumade verify-delivery --incoming '<session>/incoming' --delivery '<UUID>-delivery.json' --sha256 '<collector-delivery-sha256>' --uploader-revoked --receipt ./restore-receipt.json --restore ./restored-image --max-uncompressed-gib 550
 ```
 
 保護されたセッションディレクトリは、受信サーバーが表示します。復元するイメージのために、追加の空き容量を確保してください。`ForensicCopy.json` には送信側での観測結果が記録されるため、受信サーバーが独自の受領記録を発行した後も、その読み戻しは保留のままです。実行中の送信側は、短時間の中断の後、内蔵の受信サーバーに再接続できます。どちらかのプロセスを再起動した場合は、取得をやり直す必要があります。収集元の読み取りが途中で終わったり、再試行の回数を使い切ったりすると、実行は不完全なままになります。容量制限と復旧の詳細は、[受信サーバーのガイド](SFTP-Receiver.md)を参照してください。

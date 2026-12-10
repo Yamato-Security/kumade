@@ -95,7 +95,7 @@ On the analyst's Linux workstation, start the receiver. Replace the example
 address with the workstation's reachable IP:
 
 ```sh
-./kumade receive-sftp --listen 192.0.2.10:2222 -o /srv/evidence --expires 8h --max-gib 550 --max-decoded-gib 550
+./kumade receive-sftp --listen 192.0.2.10:2222 -o /srv/evidence --expires 8h --max-stored-gib 550 --max-uncompressed-gib 550
 ```
 
 On the Linux live system, leave the source partition unmounted. Substitute the
@@ -119,7 +119,7 @@ and records the hash of the decoded image in `PartitionImageSHA256`. To restore
 the ordinary `.dd` and `ForensicCopy.json` on the workstation:
 
 ```sh
-./kumade verify-delivery --incoming '<session>/incoming' --delivery '<UUID>-delivery.json' --sha256 '<collector-delivery-sha256>' --uploader-revoked --receipt ./restore-receipt.json --restore ./restored-image --max-decoded-gib 550
+./kumade verify-delivery --incoming '<session>/incoming' --delivery '<UUID>-delivery.json' --sha256 '<collector-delivery-sha256>' --uploader-revoked --receipt ./restore-receipt.json --restore ./restored-image --max-uncompressed-gib 550
 ```
 
 The protected session directory is printed by the receiver. Allow extra space

@@ -39,9 +39,9 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
           --s3-endpoint <S3_ENDPOINT>  Explicit S3-compatible HTTPS endpoint (HTTP allowed on loopback for testing)
 
     Output and Restore:
-          --receipt <RECEIPT>                  New local receipt file
-          --restore <RESTORE>                  Optional new local directory for restored evidence
-          --max-decoded-gib <MAX_DECODED_GIB>  Maximum total decoded GiB [default: 1024]
+          --receipt <RECEIPT>                            New local receipt file
+          --restore <RESTORE>                            Optional new local directory for restored evidence
+          --max-uncompressed-gib <MAX_UNCOMPRESSED_GIB>  Maximum uncompressed GiB to verify [default: 1024]
     ```
 
 [Download plain-text help](help/verify-s3.txt).

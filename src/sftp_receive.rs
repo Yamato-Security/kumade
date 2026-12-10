@@ -69,12 +69,12 @@ pub struct Options {
     /// Keep this much free disk space in MiB
     #[arg(help_heading = "Storage and Limits", long, default_value_t = 2048)]
     pub reserve_mib: u64,
-    /// Maximum stored upload bytes per source in GiB (compressed bytes)
+    /// Maximum GiB stored per source, measured after any upload compression
     #[arg(help_heading = "Storage and Limits", long, default_value_t=100, value_parser=clap::value_parser!(u64).range(1..=65536))]
-    pub max_gib: u64,
-    /// Maximum decoded bytes per source during readback in GiB
+    pub max_stored_gib: u64,
+    /// Maximum uncompressed GiB to verify per source
     #[arg(help_heading = "Storage and Limits", long, default_value_t=1024, value_parser=clap::value_parser!(u64).range(1..=1048576))]
-    pub max_decoded_gib: u64,
+    pub max_uncompressed_gib: u64,
     /// Maximum upload objects per source, including journals and probes
     #[arg(help_heading = "Storage and Limits", long, default_value_t=100000, value_parser=clap::value_parser!(u32).range(1..=1000000))]
     pub max_files: u32,
@@ -691,13 +691,13 @@ async fn serve(options: &Options) -> Result<u8> {
         .context("Expiry overflow")?;
     let expires_utc = chrono::Utc::now() + chrono::Duration::from_std(options.expires)?;
     let max_bytes = options
-        .max_gib
+        .max_stored_gib
         .checked_mul(1 << 30)
         .context("Quota overflow")?;
     let max_decoded_bytes = options
-        .max_decoded_gib
+        .max_uncompressed_gib
         .checked_mul(1 << 30)
-        .context("Decoded quota overflow")?;
+        .context("Uncompressed quota overflow")?;
     let reserve = options
         .reserve_mib
         .checked_mul(1 << 20)
@@ -743,7 +743,7 @@ async fn serve(options: &Options) -> Result<u8> {
         }));
         collect::write_json_new(
             &source_root.join("Receiver.json"),
-            &serde_json::json!({"SchemaVersion":1,"StartedUtc":utc_now(),"ExpiresUtc":expires_utc.to_rfc3339(),"Username":username,"HostKeyFingerprint":pin,"Listen":addr.to_string(),"MaxStoredGiB":options.max_gib,"MaxDecodedGiB":options.max_decoded_gib,"MaxFiles":options.max_files,"AllowIPs":options.allow_ips}),
+            &serde_json::json!({"SchemaVersion":1,"StartedUtc":utc_now(),"ExpiresUtc":expires_utc.to_rfc3339(),"Username":username,"HostKeyFingerprint":pin,"Listen":addr.to_string(),"MaxStoredGiB":options.max_stored_gib,"MaxDecodedGiB":options.max_uncompressed_gib,"MaxFiles":options.max_files,"AllowIPs":options.allow_ips}),
         )?;
         accounts.insert(username_hash, account.clone());
         pending.push((source_root, account));
@@ -757,7 +757,10 @@ async fn serve(options: &Options) -> Result<u8> {
     ui::field("Expires UTC", expires_utc.to_rfc3339());
     ui::field(
         "Stored quota per source",
-        format!("{} GiB / {} objects", options.max_gib, options.max_files),
+        format!(
+            "{} GiB / {} objects",
+            options.max_stored_gib, options.max_files
+        ),
     );
     for (label, username, password) in credentials {
         if options.sources > 1 {

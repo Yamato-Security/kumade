@@ -36,7 +36,9 @@ def receiver(
         expires,
         "--reserve-mib",
         "0",
-        "--max-decoded-gib",
+        "--max-stored-gib",
+        "1",
+        "--max-uncompressed-gib",
         "1",
     ]
     if sources > 1:
@@ -284,7 +286,7 @@ def execute(binary):
                         str(case / "SecondReceipt.json"),
                         "--restore",
                         str(restored),
-                        "--max-decoded-gib",
+                        "--max-uncompressed-gib",
                         "1",
                         "--uploader-revoked",
                     ],

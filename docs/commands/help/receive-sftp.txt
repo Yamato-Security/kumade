@@ -23,8 +23,8 @@ Listener and Access:
       --max-connections <MAX_CONNECTIONS>  Maximum simultaneous SSH connections (authenticated or not) [default: 8]
 
 Storage and Limits:
-  -o, --output <OUTPUT>                    Evidence parent; creates a new protected session directory
-      --reserve-mib <RESERVE_MIB>          Keep this much free disk space in MiB [default: 2048]
-      --max-gib <MAX_GIB>                  Maximum stored upload bytes per source in GiB (compressed bytes) [default: 100]
-      --max-decoded-gib <MAX_DECODED_GIB>  Maximum decoded bytes per source during readback in GiB [default: 1024]
-      --max-files <MAX_FILES>              Maximum upload objects per source, including journals and probes [default: 100000]
+  -o, --output <OUTPUT>                              Evidence parent; creates a new protected session directory
+      --reserve-mib <RESERVE_MIB>                    Keep this much free disk space in MiB [default: 2048]
+      --max-stored-gib <MAX_STORED_GIB>              Maximum GiB stored per source, measured after any upload compression [default: 100]
+      --max-uncompressed-gib <MAX_UNCOMPRESSED_GIB>  Maximum uncompressed GiB to verify per source [default: 1024]
+      --max-files <MAX_FILES>                        Maximum upload objects per source, including journals and probes [default: 100000]

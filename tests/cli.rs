@@ -252,6 +252,34 @@ fn check_support_runs_directly_and_help_is_explicit() {
 }
 
 #[test]
+fn transfer_quota_flags_reject_the_old_names() {
+    for (command, old, new) in [
+        ("receive-sftp", "--max-gib", "--max-stored-gib"),
+        (
+            "receive-sftp",
+            "--max-decoded-gib",
+            "--max-uncompressed-gib",
+        ),
+        (
+            "verify-delivery",
+            "--max-decoded-gib",
+            "--max-uncompressed-gib",
+        ),
+        ("verify-s3", "--max-decoded-gib", "--max-uncompressed-gib"),
+    ] {
+        let help = run(&[command, "--help"]);
+        assert!(help.status.success());
+        assert!(String::from_utf8_lossy(&help.stdout).contains(new));
+        let rejected = run(&[command, old, "2"]);
+        assert_eq!(rejected.status.code(), Some(2));
+        assert!(
+            String::from_utf8_lossy(&rejected.stderr)
+                .contains(&format!("unexpected argument '{old}'"))
+        );
+    }
+}
+
+#[test]
 fn explicit_flags_run_default_inspection_actions() {
     let catalog = run(&["list-artifacts", "--builtin"]);
     assert!(catalog.status.success());
