@@ -366,6 +366,8 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
     }
 }
 
+// fstool is a 64-bit-only dependency; tests/core.rs covers the same planning on 32-bit.
+#[cfg(target_pointer_width = "64")]
 #[test]
 fn image_follows_iis_log_folders_from_applicationhost_config() {
     use fstool::{
