@@ -60,6 +60,8 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
     {
         4
     } else if [
+        "windows.adcs",
+        "windows.sql",
         "windows.srum",
         "windows.sum",
         "windows.bits",

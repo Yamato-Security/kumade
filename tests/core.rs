@@ -212,6 +212,77 @@ fn iis_logs_follow_applicationhost_config_and_aspnet_files_are_planned() {
 }
 
 #[test]
+fn default_catalog_collects_incident_files_with_bounded_scope() {
+    let root = TempDir::new().unwrap();
+    let included = [
+        ("windows.staging", "Windows/Temp/tool.Cs"),
+        ("windows.staging", "Windows/Temp/diagnostic.DMP"),
+        ("windows.staging", "Windows/Temp/request.csr"),
+        ("windows.staging", "Windows/deploy.cmd"),
+        ("windows.staging", "Users/Public/output.txt"),
+        (
+            "windows.staging",
+            "Users/test/AppData/Local/Temp/runtime.log",
+        ),
+        ("windows.ransomware", "Users/test/Documents/RANSOM_NOTE.txt"),
+        (
+            "windows.ransomware",
+            "Users/Public/Documents/report.xlsx.encrypted",
+        ),
+        (
+            "windows.ransomware",
+            "Users/Default/Documents/HOW_TO_DECRYPT.html",
+        ),
+        ("windows.adcs", "Windows/System32/CertLog/issuer.edb"),
+        ("windows.adcs", "Windows/System32/CertLog/edb.chk"),
+        (
+            "windows.adcs",
+            "Windows/System32/certsrv/CertEnroll/issuer.crl",
+        ),
+        ("windows.adcs", "Windows/System32/certsrv/en-US/certnew.cer"),
+        (
+            "windows.sql",
+            "Program Files/Microsoft SQL Server/MSSQL16.EXPRESS/MSSQL/DATA/master.mdf",
+        ),
+        (
+            "windows.sql",
+            "Program Files (x86)/Microsoft SQL Server/MSSQL12.LOCAL/MSSQL/Data/MSDBLog.ldf",
+        ),
+    ];
+    let excluded = [
+        "Windows/Temp/nested/output.txt",
+        "Windows/Temp/unrelated.iso",
+        "Users/Public/Documents/report.xlsx",
+        "Users/test/Documents/ordinary.txt",
+        "Users/test/Documents/personal/report.locked",
+        "Program Files/Microsoft SQL Server/MSSQL16.EXPRESS/MSSQL/DATA/customer.mdf",
+        "Program Files/Microsoft SQL Server/MSSQL16.EXPRESS/MSSQL/DATA/tempdb.mdf",
+    ];
+    for path in included.iter().map(|(_, path)| path).chain(&excluded) {
+        let file = root.path().join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, b"fixture").unwrap();
+    }
+    let plan = plan(discovery::directory_source(root.path(), "C", "HOST01").unwrap());
+    for (family, path) in included {
+        let file = plan
+            .files
+            .iter()
+            .find(|f| f.relative_path == Path::new(path))
+            .unwrap_or_else(|| panic!("Missing {path}"));
+        assert!(file.artifacts.iter().any(|id| id == family), "{path}");
+    }
+    for path in excluded {
+        assert!(
+            plan.files
+                .iter()
+                .all(|f| f.relative_path != Path::new(path)),
+            "{path}"
+        );
+    }
+}
+
+#[test]
 fn malformed_catalog_is_rejected() {
     for text in [
         "SchemaVersion: 99\nArtifacts: []",

@@ -149,6 +149,10 @@ Artifacts:
     Name: ASP.NET Framework configuration, compilation output and System.Web versions
     Category: ServerRoles
     Patterns: ['Windows/Microsoft.NET/Framework*/v*/Config/**', 'Windows/Microsoft.NET/Framework*/v*/Temporary ASP.NET Files/**', 'Windows/Microsoft.NET/Framework*/v*/System.Web.dll', 'Windows/Microsoft.NET/assembly/GAC_*/System.Web/*/System.Web.dll', 'Windows/assembly/GAC_*/System.Web/*/System.Web.dll']
+  - Id: windows.adcs
+    Name: AD CS database, recovery files and public enrollment certificates
+    Category: ServerRoles
+    Patterns: ['Windows/System32/CertLog/**', 'Windows/System32/CertSrv/CertEnroll/**', 'Windows/System32/CertSrv/*/certnew.cer']
   - Id: windows.dc
     Name: Locally present AD database and recovery files
     Category: ServerRoles
@@ -158,9 +162,23 @@ Artifacts:
     Category: ServerRoles
     Patterns: ['Windows/System32/dhcp/**', 'Windows/System32/dns/**']
   - Id: windows.sql
-    Name: SQL log and configuration stores in standard installation paths
+    Name: SQL Server logs, configuration and master and msdb database files
     Category: ServerRoles
-    Patterns: ['Program Files/Microsoft SQL Server/**/Log/**', 'Program Files/Microsoft SQL Server/**/Binn/*.ini', 'Program Files (x86)/Microsoft SQL Server/**/Log/**']
+    Patterns: ['Program Files/Microsoft SQL Server/**/Log/**', 'Program Files/Microsoft SQL Server/**/Binn/*.ini', 'Program Files (x86)/Microsoft SQL Server/**/Log/**', 'Program Files (x86)/Microsoft SQL Server/**/Binn/*.ini',
+               'Program Files/Microsoft SQL Server/*/MSSQL/DATA/{master.mdf,mastlog.ldf,MSDBData.mdf,MSDBLog.ldf}',
+               'Program Files (x86)/Microsoft SQL Server/*/MSSQL/DATA/{master.mdf,mastlog.ldf,MSDBData.mdf,MSDBLog.ldf}']
+  - Id: windows.staging
+    Name: Executables, scripts and associated files in common staging locations
+    Category: Incident files
+    Patterns:
+      - 'Windows/*.{exe,bat,cmd,ps1,vbs,js}'
+      - 'Windows/Temp/*.{exe,dll,bat,cmd,ps1,vbs,js,cs,txt,log,dmp,hiv,pfx,csr,inf,req}'
+      - 'Users/Public/*.{exe,dll,bat,cmd,ps1,vbs,js,txt,log}'
+    ProfilePatterns: ['AppData/Local/Temp/*.{txt,log}']
+  - Id: windows.ransomware
+    Name: Potential ransom notes and encrypted documents
+    Category: Incident files
+    ProfilePatterns: ['Documents/*{ransom,decrypt}*.{txt,htm,html}', 'Documents/*.{encrypted,locked}']
   - Id: windows.hibernation
     Name: Hibernation file (hiberfil.sys)
     Category: Hibernation
