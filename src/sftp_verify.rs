@@ -14,7 +14,7 @@
 
 //! Trusted local readback of an SFTP delivery. Network credentials never gain read access.
 use crate::{
-    collect,
+    collect::{self, HashedReader},
     model::{Plan, Record, Summary, hex, utc_now},
     platform,
     sftp::Object,
@@ -178,43 +178,6 @@ impl Source<'_> {
             Self::Local(root) => Ok(Box::new(open(root, name)?)),
             Self::S3(bucket) => bucket.open(name),
         }
-    }
-}
-/// Hash and bound the stored stream while decoding it, so readback of a
-/// multi-gigabyte payload needs one GET and no temporary copy.
-struct HashedReader<R> {
-    inner: R,
-    hash: Sha256,
-    bytes: u64,
-    limit: u64,
-}
-impl<R: Read> HashedReader<R> {
-    fn new(inner: R, limit: u64) -> Self {
-        Self {
-            inner,
-            limit,
-            hash: Sha256::new(),
-            bytes: 0,
-        }
-    }
-    fn check(self, expected: &str) -> Result<()> {
-        ensure!(
-            self.bytes == self.limit && hex(&self.hash.finalize()) == expected,
-            "Object size or SHA-256 mismatch"
-        );
-        Ok(())
-    }
-}
-impl<R: Read> Read for HashedReader<R> {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        let n = self.inner.read(buf)?;
-        self.bytes = self
-            .bytes
-            .checked_add(n as u64)
-            .filter(|n| *n <= self.limit)
-            .ok_or_else(|| std::io::Error::other("Object exceeds declared size"))?;
-        self.hash.update(&buf[..n]);
-        Ok(n)
     }
 }
 fn read_metadata(source: &Source<'_>, object: &Object) -> Result<Vec<u8>> {

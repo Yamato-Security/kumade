@@ -63,7 +63,7 @@ Kumade は `/QUIET /TYPE DMP /NOCOMPRESS /NOLYTICS /NOJSON /OUTPUT <file>` を�
 
 `-m` に `--memory-compress` を追加するか、ウィザードの `Compress RAM dump?` に yes と答えると、RAM を DumpIt の圧縮形式の `Memory/Memory.zdmp` として保存します。DumpIt は 64 KiB から 2 MiB のブロック単位で、Windows の LZNT1 アルゴリズムを使って圧縮します。圧縮してもサイズが小さくならないブロックは、圧縮せずに保存します。使われていないメモリや繰り返しの多いメモリはよく圧縮できるため、通常はファイルが RAM よりかなり小さくなり、保存先が遅い場合は DumpIt の処理も早く終わります。圧縮後のサイズは事前にわからないため、空き容量のチェックでは引き続き RAM の全サイズを確保します。進行状況は、割合ではなく書き込んだバイト数で表示します。
 
-DumpIt の終了後、Kumade はファイル全体を 1 回読み取ります。ヘッダーとすべてのブロックの CRC-32 を確認し、Comae Z2Dmp と同じ Windows の関数で各ブロックを展開して、展開したデータに上記のフルダンプのチェックを適用します。いずれかのチェックに失敗した場合、タスクは **Failed** となり、保存したデータは保持します。マニフェストの SHA-256 は、保存した `.zdmp` ファイルそのものが対象です。`Acquisition.json` には `"Compressed": true` と、ブロックサイズ、ブロック数、展開後のサイズ、`DecompressedSHA256` を含む `Compression` オブジェクトを記録します。
+Kumade はダンプの検証時に、保存したデータと展開したデータの SHA-256 を 1 回の読み取りで計算します。ヘッダーとすべてのブロックの CRC-32 を確認し、Comae Z2Dmp と同じ Windows の関数で各ブロックを展開して、展開したデータに上記のフルダンプのチェックを適用します。いずれかのチェックに失敗した場合、タスクは **Failed** となり、保存したデータは保持します。マニフェストの SHA-256 は、保存した `.zdmp` ファイルそのものが対象です。`Acquisition.json` には `"Compressed": true` と、ブロックサイズ、ブロック数、展開後のサイズ、`DecompressedSHA256` を含む `Compression` オブジェクトを記録します。
 
 Volatility や MemProcFS など、多くのメモリ解析ツールは `.zdmp` ファイルを読み取れません。DumpIt と同じ Comae Toolkit に含まれる `Z2Dmp.exe` を使って Windows 上で変換し、結果を `DecompressedSHA256` と比較してください。Z2Dmp では、出力ファイル名の拡張子を `.dmp` にする必要があります。
 

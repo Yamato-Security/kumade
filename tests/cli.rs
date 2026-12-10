@@ -1065,6 +1065,67 @@ fn explicit_volatile_staging_cannot_write_inside_offline_evidence() {
 }
 
 #[test]
+fn planning_reports_the_requested_ram_filename_in_console_json_and_csv() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("source");
+    fs::create_dir_all(source.join("Windows")).unwrap();
+    let out = temp.path().join("preview");
+    for (flags, expected) in [
+        (vec![], None),
+        (vec!["-m"], Some("Memory.dmp")),
+        (vec!["-m", "--memory-compress"], Some("Memory.zdmp")),
+    ] {
+        for format in ["json", "csv"] {
+            let mut args = vec![
+                "collect-test",
+                "--allow-same-volume-output",
+                "-d",
+                arg(&source),
+                "-o",
+                arg(&out),
+                "--plan-format",
+                format,
+                "--artifact",
+                "windows.prefetch",
+            ];
+            args.extend(&flags);
+            let result = run(&args);
+            assert!(
+                result.status.success(),
+                "{}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+            let console = String::from_utf8(result.stdout).unwrap();
+            for filename in ["Memory.dmp", "Memory.zdmp"] {
+                assert_eq!(console.contains(filename), expected == Some(filename));
+            }
+            if format == "json" {
+                let mut plan: serde_json::Value =
+                    serde_json::from_reader(fs::File::open(out.join("Plan.json")).unwrap())
+                        .unwrap();
+                assert_eq!(plan["MemoryRequested"], expected.is_some());
+                assert_eq!(
+                    plan["LiveAcquisition"]["MemoryOutputFile"].as_str(),
+                    expected
+                );
+                // An older plan is still readable when the setting was never recorded.
+                plan["LiveAcquisition"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("MemoryOutputFile");
+                let old: kumade::model::Plan = serde_json::from_value(plan).unwrap();
+                assert!(old.live_acquisition.unwrap().memory_output_file.is_none());
+            } else {
+                let mut table = csv::Reader::from_path(out.join("Plan-Summary.csv")).unwrap();
+                let summary: std::collections::HashMap<String, String> =
+                    table.deserialize().next().unwrap().unwrap();
+                assert_eq!(summary["MemoryOutputFile"], expected.unwrap_or(""));
+            }
+        }
+    }
+}
+
+#[test]
 fn csv_preview_exports_files_coverage_and_live_choices_and_can_be_refreshed() {
     let temp = tempfile::tempdir().unwrap();
     let src = temp.path().join("C");

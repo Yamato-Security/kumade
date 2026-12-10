@@ -748,6 +748,9 @@ fn sources(
 fn plan_help_arg(arg: clap::Arg) -> clap::Arg {
     match arg.get_long() {
         Some("artifact") => arg.help("Limit the disk artifacts included in the plan (repeatable)"),
+        Some("memory-compress") => {
+            arg.help("Plan a compressed RAM dump (Memory.zdmp) with --memory")
+        }
         Some("output") => arg
             .required_unless_present(clap::builder::Resettable::Reset)
             .required(true)
@@ -1444,6 +1447,9 @@ fn run() -> Result<u8> {
     plan.source_volume_used_bytes = source_volume_used_bytes;
     plan.live_acquisition = Some(kumade::model::LiveAcquisition {
         live_source: options.live_input(),
+        memory_output_file: options.memory.then(|| {
+            kumade::memory::output_name(options.memory_options.memory_compress).to_owned()
+        }),
         paired_pagefiles: options.memory && !options.memory_options.no_memory_pagefile,
         paired_swapfile: options.memory && !options.memory_options.no_memory_swapfile,
         live_info: live_options.is_some(),

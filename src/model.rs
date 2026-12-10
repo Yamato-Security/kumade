@@ -137,6 +137,9 @@ pub struct Coverage {
 #[serde(rename_all = "PascalCase")]
 pub struct LiveAcquisition {
     pub live_source: bool,
+    /// Requested DumpIt output filename. Older plans do not record this choice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_output_file: Option<String>,
     pub paired_pagefiles: bool,
     pub paired_swapfile: bool,
     pub live_info: bool,

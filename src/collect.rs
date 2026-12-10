@@ -61,6 +61,48 @@ pub fn hash_file(path: &Path) -> Result<(u64, String)> {
     ))
 }
 
+/// Count and hash stored bytes as they are read, enforcing the expected stream length.
+pub(crate) struct HashedReader<R> {
+    inner: R,
+    hash: Sha256,
+    bytes: u64,
+    limit: u64,
+}
+impl<R: Read> HashedReader<R> {
+    pub(crate) fn new(inner: R, limit: u64) -> Self {
+        Self {
+            inner,
+            limit,
+            hash: Sha256::new(),
+            bytes: 0,
+        }
+    }
+    pub(crate) fn finish(self) -> Result<(u64, String)> {
+        ensure!(self.bytes == self.limit, "Object size or SHA-256 mismatch");
+        Ok((self.bytes, hex(&self.hash.finalize())))
+    }
+
+    pub(crate) fn check(self, expected: &str) -> Result<()> {
+        ensure!(
+            self.finish()?.1 == expected,
+            "Object size or SHA-256 mismatch"
+        );
+        Ok(())
+    }
+}
+impl<R: Read> Read for HashedReader<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        self.bytes = self
+            .bytes
+            .checked_add(n as u64)
+            .filter(|n| *n <= self.limit)
+            .ok_or_else(|| std::io::Error::other("Object exceeds declared size"))?;
+        self.hash.update(&buf[..n]);
+        Ok(n)
+    }
+}
+
 pub(crate) fn hash_reader(mut file: impl Read) -> Result<(u64, String)> {
     let mut hash = Sha256::new();
     let mut bytes = 0u64;

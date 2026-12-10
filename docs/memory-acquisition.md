@@ -119,7 +119,7 @@ can finish sooner when the destination is slow. Space checks still budget the
 full RAM size, because the compressed size is not known in advance. The progress
 display shows the bytes written instead of a percentage.
 
-After DumpIt exits, Kumade reads the whole file once. It checks the header and the
+During validation, Kumade calculates the stored and decompressed SHA-256 hashes in the same pass. It checks the header and the
 CRC-32 of every block, decompresses each block with the same Windows function that
 Comae Z2Dmp uses, and applies the full-dump checks above to the decompressed data.
 Any failure makes the task **Failed**, and the stored bytes are kept. The manifest

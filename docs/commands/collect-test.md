@@ -12,6 +12,9 @@ Blue means every matched size is unknown, orange means no matches or no sources,
 “No matches” means discovery found no candidates in the locations it searched. Incomplete coverage is marked separately.
 A file or stream may match several artifact families. The overall total counts it once.
 Excluded items show how to enable them. High-entropy binaries appear with `-e` or `--high-entropy` and the process scan with `-p` or `--scan-processes`. Active pagefiles appear under live acquisitions and are paired with RAM using `-m`. The separate live acquisitions list shows RAM, its paired files, live inventory and YARA. `-m` selects the RAM phase for a live collection. Previewing it does not run DumpIt or add hypothetical bytes to the disk totals. `Plan.json` records these choices under `MemoryRequested` and `LiveAcquisition`.
+
+When RAM capture is selected, the console preview shows the planned filename. With `-m` it is `Memory.dmp`, and adding `--memory-compress` selects `Memory.zdmp`. The filename is recorded in `LiveAcquisition.MemoryOutputFile` in JSON and `MemoryOutputFile` in the CSV summary. With RAM capture disabled, the JSON field is omitted and the CSV cell is empty.
+
 Live previews list skipped Windows recovery partitions (WinRE) as `Excluded`. Add `--include-recovery-partitions` to preview their artifacts too.
 The discovery issue total is broken down by status. Use `-q` to skip the console breakdown.
 
@@ -97,7 +100,7 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
 
     RAM Acquisition:
       -m, --memory                           Acquire physical RAM first with a separately supplied DumpIt toolkit
-          --memory-compress                  Save RAM as a compressed DumpIt Memory.zdmp (convert it with Comae Z2Dmp before analysis)
+          --memory-compress                  Plan a compressed RAM dump (Memory.zdmp) with --memory
           --no-memory-pagefile               Do not copy active pagefiles during RAM capture (default: copy) [alias: --no-pagefile]
           --no-memory-swapfile               Skip swapfile.sys during RAM capture (default: copy if present)
           --dumpit <FILE_OR_DIR>             DumpIt toolkit directory or executable (otherwise tools/DumpIt beside Kumade)

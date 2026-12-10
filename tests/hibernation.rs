@@ -555,7 +555,7 @@ fn dry_run_records_runtime_choices_separately_from_disk_files() {
         );
         let stdout = String::from_utf8(result.stdout).unwrap();
         assert!(stdout.contains(if memory {
-            "Physical RAM dump ( requested; unavailable on offline sources )"
+            "Physical RAM dump (Memory.dmp) ( requested; unavailable on offline sources )"
         } else {
             "Physical RAM dump ( excluded ) — enable with -m"
         }));

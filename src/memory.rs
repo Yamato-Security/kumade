@@ -260,7 +260,7 @@ pub fn validate_dump(path: &Path, arch: Architecture) -> Result<DumpLayout> {
 const ZDMP_MAGIC: &[u8; 4] = b"ZDMP";
 const ZDMP_BLOCK_MAGIC: &[u8; 4] = b"ZBLK";
 const ZDMP_VERSION: u32 = 0x100;
-const ZDMP_DATA_OFFSET: u64 = 4096;
+const ZDMP_DATA_OFFSET: usize = 4096;
 const ZDMP_COMPRESSED: u16 = 1;
 /// `COMPRESSION_FORMAT_LZNT1`, the only format DumpIt's driver writes.
 const ZDMP_LZNT1: u16 = 2;
@@ -283,24 +283,31 @@ pub struct Compression {
 /// Decompress every block of a DumpIt `.zdmp`, check each block's CRC-32, then apply
 /// the full-dump checks to the decompressed header and length.
 pub fn validate_zdmp(path: &Path, arch: Architecture) -> Result<(DumpLayout, Compression)> {
-    validate_zdmp_with(path, arch, native_decompress)
+    let checked = validate_zdmp_with(path, arch, native_decompress)?;
+    Ok((checked.layout, checked.compression))
+}
+
+#[derive(Debug)]
+struct ValidatedZdmp {
+    layout: DumpLayout,
+    compression: Compression,
+    stored: (u64, String),
 }
 
 fn validate_zdmp_with(
     path: &Path,
     arch: Architecture,
     mut decompress: impl FnMut(u16, &[u8], &mut [u8]) -> Result<usize>,
-) -> Result<(DumpLayout, Compression)> {
+) -> Result<ValidatedZdmp> {
     use sha2::Digest;
     let file = platform::open_source(path)?;
     let length = file.metadata()?.len();
-    ensure!(
-        length >= ZDMP_DATA_OFFSET,
-        "Incomplete compressed RAM dump header"
-    );
-    let mut file = std::io::BufReader::with_capacity(1024 * 1024, file);
-    let mut header = [0; 24];
-    file.read_exact(&mut header)?;
+    let stored_reader = collect::HashedReader::new(file, length);
+    let mut file = std::io::BufReader::with_capacity(1024 * 1024, stored_reader);
+    // The stored digest covers the entire header, including its reserved bytes.
+    let mut header = [0; ZDMP_DATA_OFFSET];
+    file.read_exact(&mut header)
+        .context("Incomplete compressed RAM dump header")?;
     ensure!(
         &header[..4] == ZDMP_MAGIC,
         "Not a DumpIt compressed RAM dump"
@@ -329,7 +336,6 @@ fn validate_zdmp_with(
         format == ZDMP_LZNT1,
         "Unsupported compressed RAM dump format {format}"
     );
-    file.seek(SeekFrom::Start(ZDMP_DATA_OFFSET))?;
     let mut stored = vec![0; block as usize];
     let mut plain = vec![0; block as usize];
     let mut dump_header = Vec::with_capacity(8192);
@@ -388,9 +394,10 @@ fn validate_zdmp_with(
         "Decompressed RAM dump length mismatch: expected {}, found {total}",
         layout.expected_bytes
     );
-    Ok((
+    Ok(ValidatedZdmp {
+        stored: file.into_inner().finish()?,
         layout,
-        Compression {
+        compression: Compression {
             format: "ZDMP".into(),
             algorithm: "LZNT1".into(),
             block_bytes: block,
@@ -398,7 +405,7 @@ fn validate_zdmp_with(
             decompressed_bytes: total,
             decompressed_sha256: hex(&hasher.finalize()),
         },
-    ))
+    })
 }
 
 /// Fill `buffer` unless the input ends first; return how many bytes were read.
@@ -752,6 +759,7 @@ pub fn acquire(
     let mut tool_hash = None;
     let mut layout = None;
     let mut compression = None;
+    let mut validated_stored = None;
     let mut exit_code = None;
     let mut inaccessible_pages = None;
     let mut nt_status = None;
@@ -880,9 +888,10 @@ pub fn acquire(
             if !quiet {
                 crate::ui::status("Checking the compressed RAM dump…");
             }
-            let (checked, details) = validate_zdmp(&path, arch)?;
-            layout = Some(checked);
-            compression = Some(details);
+            let checked = validate_zdmp_with(&path, arch, native_decompress)?;
+            layout = Some(checked.layout);
+            compression = Some(checked.compression);
+            validated_stored = Some(checked.stored);
         } else {
             layout = Some(validate_dump(&path, arch)?);
         }
@@ -900,12 +909,16 @@ pub fn acquire(
     if pairing {
         collect::write_json_new(&root.join(crate::pagefile::INVENTORY), &pagefile_rows)?;
     }
-    if path.exists() {
+    if outcome.is_ok() || path.try_exists()? {
         ensure!(
             path.symlink_metadata()?.is_file() && !platform::is_reparse_directory(&path),
             "Unsafe RAM output"
         );
-        let (bytes, digest) = collect::hash_file(&path)?;
+        let (bytes, digest) = match validated_stored {
+            Some(stored) => stored,
+            // Includes partial provider output and compressed files that failed validation.
+            None => collect::hash_file(&path)?,
+        };
         row.bytes_read = bytes;
         row.logical_size = Some(bytes);
         row.sha256 = Some(digest);
@@ -1147,7 +1160,7 @@ mod tests {
         block: usize,
         mut compress: impl FnMut(&[u8]) -> Vec<u8>,
     ) -> Vec<u8> {
-        let mut out = vec![0; ZDMP_DATA_OFFSET as usize];
+        let mut out = vec![0; ZDMP_DATA_OFFSET];
         out[..4].copy_from_slice(ZDMP_MAGIC);
         out[4..8].copy_from_slice(&ZDMP_VERSION.to_le_bytes());
         out[8..16].copy_from_slice(&(plain.len() as u64).to_le_bytes());
@@ -1209,11 +1222,14 @@ mod tests {
             }
             // Compressed blocks, including a short final block.
             for block in [4096, 8192, 65536] {
-                fs::write(&path, zdmp_bytes(&plain, block, trim_zeros)).unwrap();
-                let (layout, compression) = validate_zdmp_with(&path, arch, untrim_zeros).unwrap();
-                assert_eq!(layout.expected_bytes, plain.len() as u64);
-                assert_eq!(compression.block_bytes, block as u32);
-                assert_eq!(compression.decompressed_sha256, sha256(&plain));
+                let mut stored = zdmp_bytes(&plain, block, trim_zeros);
+                stored[ZDMP_DATA_OFFSET - 1] = 0xa5;
+                fs::write(&path, &stored).unwrap();
+                let checked = validate_zdmp_with(&path, arch, untrim_zeros).unwrap();
+                assert_eq!(checked.layout.expected_bytes, plain.len() as u64);
+                assert_eq!(checked.compression.block_bytes, block as u32);
+                assert_eq!(checked.compression.decompressed_sha256, sha256(&plain));
+                assert_eq!(checked.stored, (stored.len() as u64, sha256(&stored)));
             }
             // An uncompressed dump is not a compressed one, and vice versa.
             assert!(validate_zdmp(&dump(t.path(), arch), arch).is_err());
@@ -1240,7 +1256,7 @@ mod tests {
         };
         fs::write(&path, &good).unwrap();
         validate_zdmp_with(&path, Architecture::X64, untrim_zeros).unwrap();
-        let first = ZDMP_DATA_OFFSET as usize;
+        let first = ZDMP_DATA_OFFSET;
         for (bytes, expected) in [
             (
                 good[..100].to_vec(),
