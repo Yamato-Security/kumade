@@ -60,8 +60,6 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
     {
         4
     } else if [
-        "windows.adcs",
-        "windows.sql",
         "windows.srum",
         "windows.sum",
         "windows.bits",
@@ -72,6 +70,7 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
     .iter()
     .any(|id| has(id))
         || artifacts.iter().any(|a| a.starts_with("windows.browsers."))
+        || server_database(path, has)
     {
         5
     } else if ["windows.prefetch", "windows.pca", "windows.powershell"]
@@ -100,6 +99,13 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
     } else {
         7
     }
+}
+/// SQL Server and AD CS write these database files while the service runs. The rest of
+/// those families, such as SQL Server text and setup logs and published CA certificates,
+/// stays with the other artifacts so it does not delay execution traces or YARA.
+fn server_database(path: &str, has: impl Fn(&str) -> bool) -> bool {
+    (has("windows.sql") && (path.ends_with(".mdf") || path.ends_with(".ldf")))
+        || (has("windows.adcs") && path.starts_with("windows/system32/certlog/"))
 }
 /// A native file and all its ADS share the earliest priority of the group.
 /// The base/stream barrier then applies *within* that priority, never after all disk files.

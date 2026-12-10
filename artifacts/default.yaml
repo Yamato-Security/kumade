@@ -150,7 +150,7 @@ Artifacts:
     Category: ServerRoles
     Patterns: ['Windows/Microsoft.NET/Framework*/v*/Config/**', 'Windows/Microsoft.NET/Framework*/v*/Temporary ASP.NET Files/**', 'Windows/Microsoft.NET/Framework*/v*/System.Web.dll', 'Windows/Microsoft.NET/assembly/GAC_*/System.Web/*/System.Web.dll', 'Windows/assembly/GAC_*/System.Web/*/System.Web.dll']
   - Id: windows.adcs
-    Name: AD CS database, recovery files and public enrollment certificates
+    Name: AD CS database and recovery files, published CA certificates and CRLs, and the Web Enrollment certificate pickup page (certnew.cer)
     Category: ServerRoles
     Patterns: ['Windows/System32/CertLog/**', 'Windows/System32/CertSrv/CertEnroll/**', 'Windows/System32/CertSrv/*/certnew.cer']
   - Id: windows.dc

@@ -62,7 +62,7 @@ def catalogue(lang='en'):
                 if item.get(key):
                     lines.append('| '+label+' | '+'<br>'.join(code(p)for p in item[key])+' |')
             if item['Id'] == 'windows.staging':
-                lines += ['', '一致したファイルには正規のインストーラーやログも含まれます。各パターンは指定フォルダーの直下だけを対象とします。'
+                lines += ['', 'これらのパターンは指定フォルダーの直下だけを対象とし、正規のインストーラーやログも収集することがあります。一致したファイルを評価するときは、パス、タイムスタンプ、ファイルの内容を確認してください。'
                           if lang == 'ja' else 'These nonrecursive patterns can also collect legitimate installers and logs. Review the path, timestamps and file contents when assessing a match.']
             if item['Id'] == 'windows.ransomware':
                 lines += ['', 'Documents 直下のファイルを名前と拡張子で選びます。別の拡張子や保存場所が判明した場合はカスタムカタログに追加してください。'

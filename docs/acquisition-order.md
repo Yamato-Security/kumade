@@ -28,7 +28,9 @@ After scope confirmation:
    - Windows event logs.
    - Registry hives, Amcache and recovery files.
    - Active databases/queues: SRUM, SUM, BITS, WMI, ActivitiesCache,
-     notifications and browser profile stores.
+     notifications, browser profile stores, SQL Server master and msdb
+     database files and the AD CS database folder (`CertLog`). Other
+     server-role files, such as SQL Server text logs, come later.
 5. **Optional process-memory YARA and remaining live inventory.** Slow software,
    Appx, DISM/patch inventories and other configuration queries do not postpone
    the hot disk groups above. YARA remains a live scan at its actual recorded
