@@ -54,6 +54,8 @@ the USN journal streams `$J` and `$Max`, `$Secure:$SDS`, `$Boot` and `$Bitmap`.
 Use `--artifact <ID>` to narrow the selection. The sealed `client_info.json` lets
 Juntei associate the drive folders with one computer. [Analyze a collection](analysis.md)
 
+For IIS, Kumade reads the active `applicationHost.config`, including local shared configuration named in `redirection.config` and external `sites` or `log` sections named by `configSource`. It follows per-site HTTP, FTP, failed-request tracing and central log layouts on the selected volumes. A configuration on D can still refer to the Windows volume with `%SystemDrive%`. For offline directory inputs, use drive labels such as `C` and `D` when they are known. Check the plan’s discovery issues for unavailable drive letters, network shares or unreadable configuration. An unlabeled image partition alone does not establish its Windows drive letter.
+
 ## Names and timestamps
 
 Windows-incompatible names are encoded reversibly. Very long directory-mode

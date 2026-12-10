@@ -377,9 +377,9 @@ fn image_follows_iis_log_folders_from_applicationhost_config() {
     };
     let temp = tempdir().unwrap();
     let root = temp.path();
-    let config = br#"<configuration><system.applicationHost><sites>
-        <siteDefaults><logFile directory="%SystemDrive%\Logs\IIS" /></siteDefaults>
-    </sites></system.applicationHost></configuration>"#;
+    let redirect = br#"<configuration><configurationRedirection enabled="true" path="%SystemDrive%\IISConfig"/></configuration>"#;
+    let config = br#"<configuration><system.applicationHost><sites configSource="sites.config"/></system.applicationHost></configuration>"#;
+    let sites = br#"<sites><siteDefaults><logFile directory="%SystemDrive%\Logs\IIS" /></siteDefaults></sites>"#;
     let payload = b"GET /(X(A))/... 400";
     {
         let mut disk = FileBackend::create(root.join("web.dd"), 66 << 20).unwrap();
@@ -404,6 +404,8 @@ fn image_follows_iis_log_folders_from_applicationhost_config() {
                 "/Logs",
                 "/Logs/IIS",
                 "/Logs/IIS/W3SVC1",
+                "/Logs/IIS/accounting",
+                "/IISConfig",
                 "/Logs/Other",
             ] {
                 ntfs.create_dir(&mut volume, path, meta).unwrap();
@@ -419,9 +421,12 @@ fn image_follows_iis_log_folders_from_applicationhost_config() {
                 .unwrap();
             };
             add(
-                "/Windows/System32/inetsrv/config/applicationHost.config",
-                config,
+                "/Windows/System32/inetsrv/config/redirection.config",
+                redirect,
             );
+            add("/IISConfig/applicationHost.config", config);
+            add("/IISConfig/sites.config", sites);
+            add("/Logs/IIS/accounting/unrelated.csv", b"unrelated");
             add("/Logs/IIS/W3SVC1/u_ex261209.log", payload);
             add("/Windows/System32/LogFiles/HTTPERR/httperr1.log", payload);
             add("/Logs/Other/app.log", payload);
@@ -451,11 +456,16 @@ fn image_follows_iis_log_folders_from_applicationhost_config() {
     for path in [
         "/Volume-1/Logs/IIS/W3SVC1/u_ex261209.log",
         "/Volume-1/Windows/System32/LogFiles/HTTPERR/httperr1.log",
-        "/Volume-1/Windows/System32/inetsrv/config/applicationHost.config",
+        "/Volume-1/Windows/System32/inetsrv/config/redirection.config",
+        "/Volume-1/IISConfig/applicationHost.config",
+        "/Volume-1/IISConfig/sites.config",
     ] {
         assert!(names.iter().any(|n| n.ends_with(path)), "{path}: {names:?}");
     }
-    assert!(!names.iter().any(|n| n.ends_with("/Logs/Other/app.log")));
+    assert!(
+        !names.iter().any(|n| n.ends_with("/Logs/Other/app.log")
+            || n.ends_with("/Logs/IIS/accounting/unrelated.csv"))
+    );
 }
 
 #[test]

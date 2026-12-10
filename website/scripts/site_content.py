@@ -63,11 +63,11 @@ def catalogue(lang='en'):
                     lines.append('| '+label+' | '+'<br>'.join(code(p)for p in item[key])+' |')
             if item['Id'] == 'windows.iis':
                 if lang == 'ja':
-                    lines += ['', '`applicationHost.config` でサイト、FTP、集中ログ、失敗した要求のトレースに指定されたログフォルダー（例: `D:\\Logs\\IIS`）も、選択した各ボリュームから収集します。'
-                              'ネットワーク共有上のフォルダー、ボリュームのルート、解決できない環境変数を含むパスは収集せず、`DiscoveryIssues.csv` に記録します。']
+                    lines += ['', '有効な IIS 構成で指定されたボリュームから、サイト別の HTTP・FTP ログ、集中ログ、失敗した要求のトレースを収集します。'
+                              '元のドライブを特定できない場合や、ネットワーク共有、読み取れない構成ファイルがある場合は、`DiscoveryIssues.csv` を確認してください。']
                 else:
-                    lines += ['', 'Also collects the log folders that `applicationHost.config` sets for sites, FTP, central logging and Failed Request Tracing, such as `D:\\Logs\\IIS`, from every selected volume. '
-                              'A folder on a network share, a volume root or a path with an unresolved environment variable is not collected and is listed in `DiscoveryIssues.csv`.']
+                    lines += ['', 'Collects per-site HTTP and FTP logs, central logs and Failed Request Tracing files on the volume identified by the active IIS configuration. '
+                              'Check `DiscoveryIssues.csv` for unknown drive mappings, network shares and unreadable configuration files.']
             if item['Id'] == 'windows.hibernation':
                 if lang == 'ja':
                     lines += ['', '既定のディスク収集に含まれます。収集範囲を絞り込んでいる場合は `--hibernation` を追加するか、`--artifact windows.hibernation` を選択してください。'

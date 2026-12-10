@@ -134,6 +134,8 @@ fn iis_logs_follow_applicationhost_config_and_aspnet_files_are_planned() {
         write(c.join(path));
     }
     write(d.join("Logs/Other/app.log"));
+    write(c.join("Logs/IIS/W3SVC2/wrong-drive.log"));
+    write(d.join("Logs/IIS/accounting/quarterly.csv"));
     write(c.join("Windows/Microsoft.NET/Framework64/v4.0.30319/unrelated.dll"));
     let sources = || {
         vec![
@@ -162,6 +164,8 @@ fn iis_logs_follow_applicationhost_config_and_aspnet_files_are_planned() {
         assert_eq!(artifacts, ["windows.aspnet"], "{path}");
     }
     assert!(planned(&plan, "D", "Logs/Other/app.log").is_none());
+    assert!(planned(&plan, "C", "Logs/IIS/W3SVC2/wrong-drive.log").is_none());
+    assert!(planned(&plan, "D", "Logs/IIS/accounting/quarterly.csv").is_none());
     assert!(
         planned(
             &plan,

@@ -200,8 +200,7 @@ pub fn build_plan(
     }
     // Follow IIS log folders that applicationHost.config moves outside the catalog paths.
     let mut configured_issues = Vec::new();
-    let configured = crate::iis::configured_rules(rules, &sources, &only, &mut configured_issues);
-    let rules = configured.as_ref().unwrap_or(rules);
+    let configured = crate::iis::configured_rules(rules, &sources, &only, &mut configured_issues)?;
     let mut plan = Plan {
         schema_version: SCHEMA_VERSION,
         created_utc: utc_now(),
@@ -219,6 +218,7 @@ pub fn build_plan(
     };
     let mut files: BTreeMap<(String, PathBuf, Option<String>), PlannedFile> = BTreeMap::new();
     for source in &plan.sources {
+        let rules = configured.get(&source.id).unwrap_or(rules);
         let enabled = |i: usize| {
             (only.is_empty() || only.contains(&rules.catalog.artifacts[i].id))
                 && (!source.metadata_only
