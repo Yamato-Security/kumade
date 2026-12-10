@@ -112,6 +112,7 @@ impl Pattern {
     }
 }
 
+#[derive(Clone)]
 pub struct Rules {
     pub catalog: Catalog,
     pub sha256: String,
@@ -216,6 +217,23 @@ impl Rules {
             // The volume-root pagefile belongs to the RAM acquisition phase.
             excluded_paths: vec![Pattern::new("pagefile.sys")?],
         })
+    }
+    /// Add volume patterns found on the evidence itself, such as relocated IIS log
+    /// folders, to an existing family.
+    pub fn add_patterns(&mut self, id: &str, patterns: &[String]) -> Result<()> {
+        let index = self
+            .catalog
+            .artifacts
+            .iter()
+            .position(|a| a.id == id)
+            .with_context(|| format!("Unknown artifact ID: {id}"))?;
+        for pattern in patterns {
+            if !self.catalog.artifacts[index].patterns.contains(pattern) {
+                self.files[index].push(Pattern::new(pattern)?);
+                self.catalog.artifacts[index].patterns.push(pattern.clone());
+            }
+        }
+        Ok(())
     }
     pub fn exclude_disk_path(&mut self, pattern: &str) -> Result<()> {
         self.excluded_paths.push(Pattern::new(pattern)?);

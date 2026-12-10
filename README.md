@@ -72,7 +72,7 @@ for Kumade's measurements.
 
 8. **[Live-response inventory](docs/live-info.md)**: 59 structured Windows data sets in CSV, JSON or JSONL, with UTC observation times, PascalCase fields and sealed provenance. Included automatically in live collections; inventory-only `live-info` is also available.
 
-9. **Embedded acquisition catalog** with 46 artifact families, including event logs,
+9. **Embedded acquisition catalog** with 47 artifact families, including event logs,
   registry, Prefetch, Jump Lists, SRUM recovery families, browsers, Outlook,
   local GPO/SYSVOL, Defender, standard paging-file locations, etc...
 

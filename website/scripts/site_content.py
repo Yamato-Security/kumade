@@ -61,6 +61,13 @@ def catalogue(lang='en'):
             for key, label in [('Patterns','Volume'), ('ProfilePatterns','Profile'), ('RawPaths','Raw NTFS')]:
                 if item.get(key):
                     lines.append('| '+label+' | '+'<br>'.join(code(p)for p in item[key])+' |')
+            if item['Id'] == 'windows.iis':
+                if lang == 'ja':
+                    lines += ['', '`applicationHost.config` でサイト、FTP、集中ログ、失敗した要求のトレースに指定されたログフォルダー（例: `D:\\Logs\\IIS`）も、選択した各ボリュームから収集します。'
+                              'ネットワーク共有上のフォルダー、ボリュームのルート、解決できない環境変数を含むパスは収集せず、`DiscoveryIssues.csv` に記録します。']
+                else:
+                    lines += ['', 'Also collects the log folders that `applicationHost.config` sets for sites, FTP, central logging and Failed Request Tracing, such as `D:\\Logs\\IIS`, from every selected volume. '
+                              'A folder on a network share, a volume root or a path with an unresolved environment variable is not collected and is listed in `DiscoveryIssues.csv`.']
             if item['Id'] == 'windows.hibernation':
                 if lang == 'ja':
                     lines += ['', '既定のディスク収集に含まれます。収集範囲を絞り込んでいる場合は `--hibernation` を追加するか、`--artifact windows.hibernation` を選択してください。'

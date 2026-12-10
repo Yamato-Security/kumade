@@ -367,6 +367,96 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
 }
 
 #[test]
+fn image_follows_iis_log_folders_from_applicationhost_config() {
+    use fstool::{
+        block::{BlockDevice, FileBackend},
+        fs::{FileMeta, ntfs::Ntfs},
+        part::{Gpt, Partition, PartitionKind, PartitionTable, slice_partition},
+    };
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    let config = br#"<configuration><system.applicationHost><sites>
+        <siteDefaults><logFile directory="%SystemDrive%\Logs\IIS" /></siteDefaults>
+    </sites></system.applicationHost></configuration>"#;
+    let payload = b"GET /(X(A))/... 400";
+    {
+        let mut disk = FileBackend::create(root.join("web.dd"), 66 << 20).unwrap();
+        let table = Gpt::build(vec![Partition::new(
+            2048,
+            131072,
+            PartitionKind::MicrosoftBasicData,
+        )])
+        .unwrap();
+        table.write(&mut disk).unwrap();
+        {
+            let mut volume = slice_partition(&table, &mut disk, 0).unwrap();
+            let mut ntfs = Ntfs::format(&mut volume, &Default::default()).unwrap();
+            let meta = FileMeta::default();
+            for path in [
+                "/Windows",
+                "/Windows/System32",
+                "/Windows/System32/inetsrv",
+                "/Windows/System32/inetsrv/config",
+                "/Windows/System32/LogFiles",
+                "/Windows/System32/LogFiles/HTTPERR",
+                "/Logs",
+                "/Logs/IIS",
+                "/Logs/IIS/W3SVC1",
+                "/Logs/Other",
+            ] {
+                ntfs.create_dir(&mut volume, path, meta).unwrap();
+            }
+            let mut add = |path: &str, bytes: &[u8]| {
+                ntfs.create_file_from_reader(
+                    &mut volume,
+                    path,
+                    &mut &bytes[..],
+                    bytes.len() as u64,
+                    meta,
+                )
+                .unwrap();
+            };
+            add(
+                "/Windows/System32/inetsrv/config/applicationHost.config",
+                config,
+            );
+            add("/Logs/IIS/W3SVC1/u_ex261209.log", payload);
+            add("/Windows/System32/LogFiles/HTTPERR/httperr1.log", payload);
+            add("/Logs/Other/app.log", payload);
+            ntfs.flush(&mut volume).unwrap();
+        }
+        disk.sync().unwrap();
+    }
+    success(
+        root,
+        &[
+            "collect",
+            "-w",
+            "--image",
+            "web.dd",
+            "--computer",
+            "WEB",
+            "--artifact",
+            "windows.iis",
+            "--zip",
+            "triage.zip",
+            "--reserve-mib",
+            "0",
+        ],
+    );
+    let zip = zip::ZipArchive::new(fs::File::open(root.join("triage.zip")).unwrap()).unwrap();
+    let names: Vec<_> = zip.file_names().map(|n| n.unwrap().into_owned()).collect();
+    for path in [
+        "/Volume-1/Logs/IIS/W3SVC1/u_ex261209.log",
+        "/Volume-1/Windows/System32/LogFiles/HTTPERR/httperr1.log",
+        "/Volume-1/Windows/System32/inetsrv/config/applicationHost.config",
+    ] {
+        assert!(names.iter().any(|n| n.ends_with(path)), "{path}: {names:?}");
+    }
+    assert!(!names.iter().any(|n| n.ends_with("/Logs/Other/app.log")));
+}
+
+#[test]
 fn missing_partition_in_truncated_dd_makes_readable_collection_partial() {
     let tmp = tempdir().unwrap();
     let root = tmp.path();

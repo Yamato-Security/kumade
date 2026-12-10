@@ -22,6 +22,7 @@ pub mod disk_image;
 pub mod e01;
 pub mod entropy;
 pub mod forensic_copy;
+pub mod iis;
 pub mod live_info;
 pub mod metadata;
 pub mod model;

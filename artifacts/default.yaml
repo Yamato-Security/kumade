@@ -142,9 +142,13 @@ Artifacts:
     Patterns: ['ProgramData/ssh/**']
     ProfilePatterns: ['.ssh/**']
   - Id: windows.iis
-    Name: IIS logs, configuration and web content
+    Name: IIS and HTTP.sys logs, configuration and web content
     Category: ServerRoles
-    Patterns: ['inetpub/**', 'Windows/System32/inetsrv/config/**']
+    Patterns: ['inetpub/**', 'Windows/System32/inetsrv/config/**', 'Windows/System32/LogFiles/HTTPERR/**', 'Windows/System32/LogFiles/W3SVC*/**', 'Windows/System32/LogFiles/FTPSVC*/**']
+  - Id: windows.aspnet
+    Name: ASP.NET Framework configuration, compilation output and System.Web versions
+    Category: ServerRoles
+    Patterns: ['Windows/Microsoft.NET/Framework*/v*/Config/**', 'Windows/Microsoft.NET/Framework*/v*/Temporary ASP.NET Files/**', 'Windows/Microsoft.NET/Framework*/v*/System.Web.dll', 'Windows/Microsoft.NET/assembly/GAC_*/System.Web/*/System.Web.dll', 'Windows/assembly/GAC_*/System.Web/*/System.Web.dll']
   - Id: windows.dc
     Name: Locally present AD database and recovery files
     Category: ServerRoles

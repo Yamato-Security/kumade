@@ -2075,6 +2075,7 @@ dependencies = [
  "vhdx-rs",
  "walkdir",
  "windows-sys 0.101.0",
+ "xmlparser",
  "ys-e01-parser",
  "ys-vhdx-mount",
  "zeroize",
