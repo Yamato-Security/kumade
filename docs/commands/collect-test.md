@@ -97,6 +97,7 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
 
     RAM Acquisition:
       -m, --memory                           Acquire physical RAM first with a separately supplied DumpIt toolkit
+          --memory-compress                  Save RAM as a compressed DumpIt Memory.zdmp (convert it with Comae Z2Dmp before analysis)
           --no-memory-pagefile               Do not copy active pagefiles during RAM capture (default: copy) [alias: --no-pagefile]
           --no-memory-swapfile               Skip swapfile.sys during RAM capture (default: copy if present)
           --dumpit <FILE_OR_DIR>             DumpIt toolkit directory or executable (otherwise tools/DumpIt beside Kumade)

@@ -232,6 +232,25 @@ pub fn scan_spinner(quiet: bool) -> ProgressBar {
     bar
 }
 
+/// Output whose final size is unknown, such as a compressed RAM dump.
+pub fn bytes_spinner(quiet: bool) -> ProgressBar {
+    if quiet || background_enabled() {
+        return ProgressBar::hidden();
+    }
+    let bar = ProgressBar::with_draw_target(None, ProgressDrawTarget::stdout_with_hz(10));
+    bar.set_style(
+        ProgressStyle::with_template(&format!(
+            "\n{} {} {}\n",
+            paint("[{elapsed_precise}]", WHITE, colors_enabled()),
+            paint("{spinner}", GREEN, colors_enabled()),
+            paint("{bytes} written", WHITE, colors_enabled()),
+        ))
+        .expect("static byte template is valid"),
+    );
+    bar.enable_steady_tick(Duration::from_millis(300));
+    bar
+}
+
 pub fn progress_message(path: &str, size: Option<u64>) -> String {
     let width = Term::stdout().size().1 as usize;
     message_with_width(path, size, width)

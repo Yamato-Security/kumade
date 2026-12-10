@@ -1073,6 +1073,7 @@ fn run() -> Result<u8> {
         let live_windows = cfg!(windows) && options.live_input();
         let mut choices = kumade::wizard::Choices {
             memory: options.memory,
+            memory_compress: options.memory_options.memory_compress,
             memory_bytes: kumade::memory::physical_bytes().ok(),
             artifacts: defaults,
             restrict_artifacts: !options.artifacts.is_empty(),
@@ -1202,6 +1203,7 @@ fn run() -> Result<u8> {
             }
         }
         options.memory = choices.memory;
+        options.memory_options.memory_compress = choices.memory && choices.memory_compress;
         selected = choices.artifacts;
         options.no_live_info = !choices.live_info;
         options.create_vss_snapshot = choices.vss;
@@ -1863,8 +1865,8 @@ mod tests {
             }
         }
         // Check the existing output conflicts, the four mounted-source conflicts and
-        // the 19 options whose required parents are incompatible with image input.
-        assert_eq!(checked, (2 + 7 + 9) * (outputs.len() - 1) + 1 + 3 + 19);
+        // the 20 options whose required parents are incompatible with image input.
+        assert_eq!(checked, (2 + 7 + 9) * (outputs.len() - 1) + 1 + 3 + 20);
     }
 
     #[test]
@@ -2248,7 +2250,20 @@ mod tests {
             assert_eq!(selected.no_memory_pagefile, skip_page);
             assert_eq!(selected.no_memory_swapfile, skip_swap);
         }
-        for option in ["--no-memory-pagefile", "--no-memory-swapfile"] {
+        assert!(
+            !parse_args(["kumade", "-m"])
+                .unwrap()
+                .options
+                .memory_options
+                .memory_compress
+        );
+        let compressed = parse_args(["kumade", "-m", "--memory-compress"]).unwrap();
+        assert!(compressed.options.memory_options.memory_compress);
+        for option in [
+            "--no-memory-pagefile",
+            "--no-memory-swapfile",
+            "--memory-compress",
+        ] {
             assert!(parse_args(["kumade", option]).is_err());
         }
     }

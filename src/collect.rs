@@ -1650,20 +1650,19 @@ fn collect_inner(
         metadata.insert(name.to_owned(), hash_file(&root.join(name))?.1);
     }
     if plan.memory_requested {
+        // The RAM dump (Memory.dmp or Memory.zdmp) and paired pagefiles are manifest
+        // payloads; everything else under Memory/ is sealed as metadata.
+        let payloads: Vec<&str> = memory_record
+            .iter()
+            .chain(&pagefile_records)
+            .filter_map(|r| r.relative_output_path.as_deref())
+            .map(|p| p.strip_prefix("Early/").unwrap_or(p))
+            .collect();
         for entry in fs::read_dir(root.join("Memory"))? {
             let entry = entry?;
-            if entry.file_name() != "Memory.dmp"
-                && !pagefile_records.iter().any(|r| {
-                    r.relative_output_path.as_deref().is_some_and(|p| {
-                        p.strip_prefix("Early/").unwrap_or(p)
-                            == format!("Memory/{}", entry.file_name().to_string_lossy())
-                    })
-                })
-            {
-                metadata.insert(
-                    format!("Memory/{}", entry.file_name().to_string_lossy()),
-                    hash_file(&entry.path())?.1,
-                );
+            let name = format!("Memory/{}", entry.file_name().to_string_lossy());
+            if !payloads.contains(&name.as_str()) {
+                metadata.insert(name, hash_file(&entry.path())?.1);
             }
         }
     }

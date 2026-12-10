@@ -116,6 +116,10 @@ pub fn print_collection_settings(
         }
         for (label, enabled) in [
             (ram.as_str(), plan.memory_requested),
+            (
+                "Compress RAM dump",
+                plan.memory_requested && options.memory_options.memory_compress,
+            ),
             ("Pagefiles alongside RAM", live.paired_pagefiles),
             ("Swapfile alongside RAM", live.paired_swapfile),
             ("Live system inventory", live.live_info),

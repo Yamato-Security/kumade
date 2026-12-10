@@ -170,6 +170,7 @@ fn collection_help_keeps_provider_options_with_their_acquisition_method() {
                 "RAM Acquisition",
                 &[
                     "--memory",
+                    "--memory-compress",
                     "--dumpit",
                     "--dumpit-sha256",
                     "--memory-staging-dir",

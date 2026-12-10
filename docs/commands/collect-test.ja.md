@@ -83,6 +83,7 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
 
     RAM Acquisition:
       -m, --memory                           Acquire physical RAM first with a separately supplied DumpIt toolkit
+          --memory-compress                  Save RAM as a compressed DumpIt Memory.zdmp (convert it with Comae Z2Dmp before analysis)
           --no-memory-pagefile               Do not copy active pagefiles during RAM capture (default: copy) [alias: --no-pagefile]
           --no-memory-swapfile               Skip swapfile.sys during RAM capture (default: copy if present)
           --dumpit <FILE_OR_DIR>             DumpIt toolkit directory or executable (otherwise tools/DumpIt beside Kumade)

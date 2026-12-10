@@ -2044,6 +2044,7 @@ dependencies = [
  "chrono",
  "clap",
  "console",
+ "crc32fast",
  "csv",
  "flate2",
  "fs2",

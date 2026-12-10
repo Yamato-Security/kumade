@@ -338,6 +338,7 @@ fn wizard_can_choose_hibernation_without_the_broad_paging_group() {
     let plan = discovery::build_plan(vec![source], &rules, &[], false).unwrap();
     let choices = Choices {
         memory: false,
+        memory_compress: false,
         memory_bytes: None,
         artifacts: vec![],
         restrict_artifacts: false,
