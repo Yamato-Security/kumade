@@ -95,6 +95,126 @@ fn embedded_catalog_is_valid_and_has_broad_families() {
         assert!(r.catalog.artifacts.iter().any(|d| d.id == id));
     }
 }
+/// ASP.NET exploitation such as CVE-2026-142748 is investigated from IIS and HTTP.sys
+/// logs, ASP.NET configuration and compilation output, and the System.Web version.
+#[test]
+fn iis_logs_follow_applicationhost_config_and_aspnet_files_are_planned() {
+    let temp = TempDir::new().unwrap();
+    let c = temp.path().join("C");
+    let d = temp.path().join("D");
+    let write = |path: PathBuf| {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, b"evidence").unwrap();
+    };
+    let config = c.join(kumade::iis::CONFIG);
+    fs::create_dir_all(config.parent().unwrap()).unwrap();
+    fs::write(
+        &config,
+        r#"<configuration><system.applicationHost><sites>
+            <site name="Shop" id="2"><logFile directory="D:\Logs\IIS" /></site>
+            <siteDefaults><traceFailedRequestsLogging directory="\\logserver\freb" /></siteDefaults>
+        </sites></system.applicationHost></configuration>"#,
+    )
+    .unwrap();
+    let iis = [
+        (&d, "Logs/IIS/W3SVC2/u_ex261209.log"),
+        (&c, "inetpub/logs/LogFiles/W3SVC1/u_ex261209.log"),
+        (&c, "Windows/System32/LogFiles/HTTPERR/httperr1.log"),
+    ];
+    let aspnet = [
+        "Windows/Microsoft.NET/Framework64/v4.0.30319/Config/web.config",
+        "Windows/Microsoft.NET/Framework64/v4.0.30319/Temporary ASP.NET Files/root/1a2b3c4d/5e6f7a8b/App_Web_x1y2z3.dll",
+        "Windows/Microsoft.NET/Framework64/v4.0.30319/System.Web.dll",
+        "Windows/Microsoft.NET/assembly/GAC_64/System.Web/v4.0_4.0.0.0__b03f5f7f11d50a3a/System.Web.dll",
+    ];
+    for (root, path) in iis {
+        write(root.join(path));
+    }
+    for path in aspnet {
+        write(c.join(path));
+    }
+    write(d.join("Logs/Other/app.log"));
+    write(c.join("Logs/IIS/W3SVC2/wrong-drive.log"));
+    write(d.join("Logs/IIS/accounting/quarterly.csv"));
+    write(c.join("Windows/Microsoft.NET/Framework64/v4.0.30319/unrelated.dll"));
+    let sources = || {
+        vec![
+            discovery::directory_source(&c, "C", "WEB").unwrap(),
+            discovery::directory_source(&d, "D", "WEB").unwrap(),
+        ]
+    };
+    let rules = rules();
+    let planned = |plan: &Plan, source: &str, path: &str| {
+        plan.files
+            .iter()
+            .find(|f| {
+                f.source_id == source && paths::relative_text(&f.relative_path).unwrap() == path
+            })
+            .map(|f| f.artifacts.clone())
+    };
+
+    let plan = discovery::build_plan(sources(), &rules, &[], false).unwrap();
+    for (root, path) in iis {
+        let source = if root == &d { "D" } else { "C" };
+        let artifacts = planned(&plan, source, path).unwrap_or_else(|| panic!("{path}"));
+        assert!(artifacts.contains(&"windows.iis".to_owned()), "{path}");
+    }
+    for path in aspnet {
+        let artifacts = planned(&plan, "C", path).unwrap_or_else(|| panic!("{path}"));
+        assert_eq!(artifacts, ["windows.aspnet"], "{path}");
+    }
+    assert!(planned(&plan, "D", "Logs/Other/app.log").is_none());
+    assert!(planned(&plan, "C", "Logs/IIS/W3SVC2/wrong-drive.log").is_none());
+    assert!(planned(&plan, "D", "Logs/IIS/accounting/quarterly.csv").is_none());
+    assert!(
+        planned(
+            &plan,
+            "C",
+            "Windows/Microsoft.NET/Framework64/v4.0.30319/unrelated.dll"
+        )
+        .is_none()
+    );
+    // A log share cannot be collected locally; it is reported, not treated as a failure.
+    let share = plan
+        .issues
+        .iter()
+        .find(|i| i.reason.contains(r"\\logserver\freb"))
+        .unwrap();
+    assert_eq!(
+        (
+            share.source_id.as_str(),
+            share.status.as_str(),
+            share.path.as_str()
+        ),
+        ("C", "Excluded", kumade::iis::CONFIG)
+    );
+    let coverage = |source: &str| {
+        plan.coverage
+            .iter()
+            .find(|c| c.source_id == source && c.artifact_id == "windows.iis")
+            .unwrap()
+            .status
+            .clone()
+    };
+    assert_eq!(
+        (coverage("C"), coverage("D")),
+        ("Planned".into(), "Planned".into())
+    );
+
+    // The configuration only extends the IIS family when that family is selected.
+    let plan =
+        discovery::build_plan(sources(), &rules, &["windows.aspnet".to_owned()], false).unwrap();
+    assert!(planned(&plan, "D", "Logs/IIS/W3SVC2/u_ex261209.log").is_none());
+    assert!(plan.issues.iter().all(|i| i.path != kumade::iis::CONFIG));
+    assert!(
+        !rules
+            .catalog
+            .artifacts
+            .iter()
+            .any(|a| a.patterns.iter().any(|p| p == "Logs/IIS/**"))
+    );
+}
+
 #[test]
 fn malformed_catalog_is_rejected() {
     for text in [

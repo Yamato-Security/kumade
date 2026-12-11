@@ -61,6 +61,13 @@ def catalogue(lang='en'):
             for key, label in [('Patterns','Volume'), ('ProfilePatterns','Profile'), ('RawPaths','Raw NTFS')]:
                 if item.get(key):
                     lines.append('| '+label+' | '+'<br>'.join(code(p)for p in item[key])+' |')
+            if item['Id'] == 'windows.iis':
+                if lang == 'ja':
+                    lines += ['', '有効な IIS 構成で指定されたボリュームから、サイト別の HTTP・FTP ログ、集中ログ、失敗した要求のトレースを収集します。'
+                              '元のドライブを特定できない場合や、ネットワーク共有、読み取れない構成ファイルがある場合は、`DiscoveryIssues.csv` を確認してください。']
+                else:
+                    lines += ['', 'Collects per-site HTTP and FTP logs, central logs and Failed Request Tracing files on the volume identified by the active IIS configuration. '
+                              'Check `DiscoveryIssues.csv` for unknown drive mappings, network shares and unreadable configuration files.']
             if item['Id'] == 'windows.hibernation':
                 if lang == 'ja':
                     lines += ['', '既定のディスク収集に含まれます。収集範囲を絞り込んでいる場合は `--hibernation` を追加するか、`--artifact windows.hibernation` を選択してください。'

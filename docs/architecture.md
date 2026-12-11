@@ -359,7 +359,7 @@ This is the starting acceptance backlog, not a statement that implementations al
 | Remote access | RDP cache/configuration, SSH/WinRM/client history and existing VPN/remote-support logs |
 | Scripting/tools | PowerShell console history/transcripts, command history where persisted, WSL/terminal/developer/AI-tool stores with reviewed definitions |
 | Filesystem context | ADS for selected files, security descriptors, hardlink/reparse metadata, relevant user documents or referenced payloads selected by explicit rules |
-| Server roles | Applicable IIS logs/webroot configuration, SQL logs/configuration, DC NTDS/log/SYSVOL stores, DHCP/DNS/RDS/certificate-service data where locally present |
+| Server roles | Applicable IIS and HTTP.sys logs (including log folders set in `applicationHost.config`), webroot and ASP.NET configuration, ASP.NET compilation output and `System.Web.dll` versions, SQL logs/configuration, DC NTDS/log/SYSVOL stores, DHCP/DNS/RDS/certificate-service data where locally present |
 | Memory-related disk files | All active pagefiles, swapfiles, hibernation files and existing crash dumps with correct source-volume discovery |
 | Volatile native state | Process/parent identity and creation times, loaded modules where accessible, network connections/listeners, sessions, services, drivers, routing/ARP/DNS cache and host/time metadata |
 | Historical/offline | Existing VSS and Windows.old by default when applicable; explicit image sources and additional mounted/removable sources as supported |

@@ -51,6 +51,8 @@ sha2 = "0.11.3"
 unicode-width = "0.2"
 uuid = { version = "1.29.3", features = ["v4", "serde"] }
 walkdir = "2.5.1"
+# IIS log folders named in applicationHost.config.
+roxmltree = { version = "0.21.1", default-features = false, features = ["std"] }
 # Native EWF1 encoding/verification of the staged NTFS disk.
 # Cargo.lock pins the reviewed parser revision.
 ewf-image = { package = "ys-e01-parser", git = "https://github.com/Yamato-Security/ys-e01-parser", branch = "main", features = ["writer", "parallel"] }

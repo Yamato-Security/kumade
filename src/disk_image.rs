@@ -383,6 +383,34 @@ impl ImageVolume {
         }))
     }
 
+    /// Read a small file by its volume-relative path (case-insensitive), for
+    /// configuration that guides planning. Reparse points are not followed.
+    pub(crate) fn read_small(&self, relative: &str, limit: u64) -> Result<Option<Vec<u8>>> {
+        let disk = self.disk()?;
+        let vol = &disk.volumes[self.index];
+        let parts: Vec<_> = relative.split('/').collect();
+        let mut record = ROOT_RECORD;
+        for (index, part) in parts.iter().enumerate() {
+            let entries = vol.list(record)?;
+            let Some(entry) = entries.iter().find(|e| e.name.eq_ignore_ascii_case(part)) else {
+                return Ok(None);
+            };
+            let last = index + 1 == parts.len();
+            if entry.directory == last || vol.stat(entry.record)?.reparse_point {
+                return Ok(None);
+            }
+            record = entry.record;
+        }
+        let mut reader = disk.file_reader(self.index, record)?;
+        ensure!(
+            reader.len() <= limit,
+            "{relative} is larger than {limit} bytes"
+        );
+        let mut data = Vec::new();
+        io::Read::read_to_end(&mut reader, &mut data)?;
+        Ok(Some(data))
+    }
+
     pub(crate) fn copy(
         &self,
         file: &PlannedFile,
