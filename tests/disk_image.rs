@@ -375,12 +375,15 @@ fn image_follows_iis_log_folders_from_applicationhost_config() {
         fs::{FileMeta, ntfs::Ntfs},
         part::{Gpt, Partition, PartitionKind, PartitionTable, slice_partition},
     };
+    use std::io::Read;
     let temp = tempdir().unwrap();
     let root = temp.path();
     let redirect = br#"<configuration><configurationRedirection enabled="true" path="%SystemDrive%\IISConfig"/></configuration>"#;
     let config = br#"<configuration><system.applicationHost><sites configSource="sites.config"/></system.applicationHost></configuration>"#;
     let sites = br#"<sites><siteDefaults><logFile directory="%SystemDrive%\Logs\IIS" /></siteDefaults></sites>"#;
-    let payload = b"GET /(X(A))/... 400";
+    let access_log = b"#Fields: date time cs-method cs-uri-stem sc-status\r\n2026-12-09 12:00:00 GET /index.aspx 200\r\n";
+    let previous_log = b"#Fields: date time cs-method cs-uri-stem sc-status\r\n2026-12-08 23:59:59 POST /upload 403\r\n";
+    let http_error = b"#Fields: date time s-reason\r\n2026-12-09 12:01:00 BadRequest\r\n";
     {
         let mut disk = FileBackend::create(root.join("web.dd"), 66 << 20).unwrap();
         let table = Gpt::build(vec![Partition::new(
@@ -427,9 +430,13 @@ fn image_follows_iis_log_folders_from_applicationhost_config() {
             add("/IISConfig/applicationHost.config", config);
             add("/IISConfig/sites.config", sites);
             add("/Logs/IIS/accounting/unrelated.csv", b"unrelated");
-            add("/Logs/IIS/W3SVC1/u_ex261209.log", payload);
-            add("/Windows/System32/LogFiles/HTTPERR/httperr1.log", payload);
-            add("/Logs/Other/app.log", payload);
+            add("/Logs/IIS/W3SVC1/u_ex261209.log", access_log);
+            add("/Logs/IIS/W3SVC1/u_ex261208.log", previous_log);
+            add(
+                "/Windows/System32/LogFiles/HTTPERR/httperr1.log",
+                http_error,
+            );
+            add("/Logs/Other/app.log", b"unrelated");
             ntfs.flush(&mut volume).unwrap();
         }
         disk.sync().unwrap();
@@ -451,16 +458,38 @@ fn image_follows_iis_log_folders_from_applicationhost_config() {
             "0",
         ],
     );
-    let zip = zip::ZipArchive::new(fs::File::open(root.join("triage.zip")).unwrap()).unwrap();
+    let mut zip = zip::ZipArchive::new(fs::File::open(root.join("triage.zip")).unwrap()).unwrap();
     let names: Vec<_> = zip.file_names().map(|n| n.unwrap().into_owned()).collect();
-    for path in [
-        "/Volume-1/Logs/IIS/W3SVC1/u_ex261209.log",
-        "/Volume-1/Windows/System32/LogFiles/HTTPERR/httperr1.log",
-        "/Volume-1/Windows/System32/inetsrv/config/redirection.config",
-        "/Volume-1/IISConfig/applicationHost.config",
-        "/Volume-1/IISConfig/sites.config",
+    for (path, expected) in [
+        (
+            "/Volume-1/Logs/IIS/W3SVC1/u_ex261209.log",
+            access_log.as_slice(),
+        ),
+        (
+            "/Volume-1/Logs/IIS/W3SVC1/u_ex261208.log",
+            previous_log.as_slice(),
+        ),
+        (
+            "/Volume-1/Windows/System32/LogFiles/HTTPERR/httperr1.log",
+            http_error.as_slice(),
+        ),
+        (
+            "/Volume-1/Windows/System32/inetsrv/config/redirection.config",
+            redirect.as_slice(),
+        ),
+        (
+            "/Volume-1/IISConfig/applicationHost.config",
+            config.as_slice(),
+        ),
+        ("/Volume-1/IISConfig/sites.config", sites.as_slice()),
     ] {
-        assert!(names.iter().any(|n| n.ends_with(path)), "{path}: {names:?}");
+        let name = names
+            .iter()
+            .find(|n| n.ends_with(path))
+            .unwrap_or_else(|| panic!("Missing {path}"));
+        let mut bytes = Vec::new();
+        zip.by_name(name).unwrap().read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, expected, "{path}");
     }
     assert!(
         !names.iter().any(|n| n.ends_with("/Logs/Other/app.log")

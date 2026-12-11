@@ -483,3 +483,43 @@ fn unfinished_early_stage_cannot_pass_as_standalone_live_info() {
     collect::write_json_new(&root.join("MemoryRequest.json"), &serde_json::Value::Null).unwrap();
     assert!(kumade::verify::verify(root).is_err());
 }
+
+#[test]
+fn server_databases_join_active_databases_but_role_logs_do_not() {
+    let t = tempfile::tempdir().unwrap();
+    let sql = "Program Files/Microsoft SQL Server";
+    let expected = [
+        (
+            format!("{sql}/MSSQL16.MSSQLSERVER/MSSQL/DATA/master.mdf"),
+            5,
+        ),
+        (
+            format!("{sql}/MSSQL16.MSSQLSERVER/MSSQL/DATA/MSDBLog.ldf"),
+            5,
+        ),
+        (format!("{sql}/MSSQL16.MSSQLSERVER/MSSQL/Log/ERRORLOG"), 7),
+        (format!("{sql}/160/Setup Bootstrap/Log/Summary.txt"), 7),
+        ("Windows/System32/CertLog/issuer.edb".into(), 5),
+        ("Windows/System32/CertLog/edb.log".into(), 5),
+        ("Windows/System32/CertSrv/CertEnroll/issuer.crl".into(), 7),
+    ];
+    for (path, _) in &expected {
+        let file = t.path().join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, b"fixture").unwrap();
+    }
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let source = discovery::directory_source(t.path(), "C", "SERVER").unwrap();
+    let plan = discovery::build_plan(vec![source], &rules, &[], false).unwrap();
+    for (path, group) in &expected {
+        let file = plan
+            .files
+            .iter()
+            .find(|f| f.relative_path == Path::new(path))
+            .unwrap_or_else(|| panic!("Missing {path}"));
+        assert_eq!(ordering::disk_priority(file), *group, "{path}");
+    }
+    // The wizard asks about server roles with the families acquired after YARA.
+    assert_eq!(ordering::artifact_priority("windows.sql"), 7);
+    assert_eq!(ordering::artifact_priority("windows.adcs"), 7);
+}
