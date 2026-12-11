@@ -378,9 +378,9 @@ fn image_follows_iis_log_folders_from_applicationhost_config() {
     use std::io::Read;
     let temp = tempdir().unwrap();
     let root = temp.path();
-    let config = br#"<configuration><system.applicationHost><sites>
-        <siteDefaults><logFile directory="%SystemDrive%\Logs\IIS" /></siteDefaults>
-    </sites></system.applicationHost></configuration>"#;
+    let redirect = br#"<configuration><configurationRedirection enabled="true" path="%SystemDrive%\IISConfig"/></configuration>"#;
+    let config = br#"<configuration><system.applicationHost><sites configSource="sites.config"/></system.applicationHost></configuration>"#;
+    let sites = br#"<sites><siteDefaults><logFile directory="%SystemDrive%\Logs\IIS" /></siteDefaults></sites>"#;
     let access_log = b"#Fields: date time cs-method cs-uri-stem sc-status\r\n2026-12-09 12:00:00 GET /index.aspx 200\r\n";
     let previous_log = b"#Fields: date time cs-method cs-uri-stem sc-status\r\n2026-12-08 23:59:59 POST /upload 403\r\n";
     let http_error = b"#Fields: date time s-reason\r\n2026-12-09 12:01:00 BadRequest\r\n";
@@ -407,6 +407,8 @@ fn image_follows_iis_log_folders_from_applicationhost_config() {
                 "/Logs",
                 "/Logs/IIS",
                 "/Logs/IIS/W3SVC1",
+                "/Logs/IIS/accounting",
+                "/IISConfig",
                 "/Logs/Other",
             ] {
                 ntfs.create_dir(&mut volume, path, meta).unwrap();
@@ -422,9 +424,12 @@ fn image_follows_iis_log_folders_from_applicationhost_config() {
                 .unwrap();
             };
             add(
-                "/Windows/System32/inetsrv/config/applicationHost.config",
-                config,
+                "/Windows/System32/inetsrv/config/redirection.config",
+                redirect,
             );
+            add("/IISConfig/applicationHost.config", config);
+            add("/IISConfig/sites.config", sites);
+            add("/Logs/IIS/accounting/unrelated.csv", b"unrelated");
             add("/Logs/IIS/W3SVC1/u_ex261209.log", access_log);
             add("/Logs/IIS/W3SVC1/u_ex261208.log", previous_log);
             add(
@@ -469,9 +474,14 @@ fn image_follows_iis_log_folders_from_applicationhost_config() {
             http_error.as_slice(),
         ),
         (
-            "/Volume-1/Windows/System32/inetsrv/config/applicationHost.config",
+            "/Volume-1/Windows/System32/inetsrv/config/redirection.config",
+            redirect.as_slice(),
+        ),
+        (
+            "/Volume-1/IISConfig/applicationHost.config",
             config.as_slice(),
         ),
+        ("/Volume-1/IISConfig/sites.config", sites.as_slice()),
     ] {
         let name = names
             .iter()
@@ -481,7 +491,10 @@ fn image_follows_iis_log_folders_from_applicationhost_config() {
         zip.by_name(name).unwrap().read_to_end(&mut bytes).unwrap();
         assert_eq!(bytes, expected, "{path}");
     }
-    assert!(!names.iter().any(|n| n.ends_with("/Logs/Other/app.log")));
+    assert!(
+        !names.iter().any(|n| n.ends_with("/Logs/Other/app.log")
+            || n.ends_with("/Logs/IIS/accounting/unrelated.csv"))
+    );
 }
 
 #[test]
