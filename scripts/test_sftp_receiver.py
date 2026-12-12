@@ -228,15 +228,26 @@ def execute(binary):
                     timeout=30,
                 )
                 assert failed.returncode == 2, "Wrong password accepted"
-                result = subprocess.run(
-                    arguments,
-                    input=fields["Temporary password"] + "\n",
-                    capture_output=True,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    timeout=60,
-                )
+                # A disconnected progress viewer must not interrupt delivery.
+                # Exercise the receipt fallback on the uncompressed round trip.
+                stdout = subprocess.PIPE
+                if mode == "plain":
+                    reader, stdout = os.pipe()
+                    os.close(reader)
+                try:
+                    result = subprocess.run(
+                        arguments,
+                        input=fields["Temporary password"] + "\n",
+                        stdout=stdout,
+                        stderr=subprocess.PIPE,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        timeout=60,
+                    )
+                finally:
+                    if mode == "plain":
+                        os.close(stdout)
                 if result.returncode != expected_exit:
                     raise AssertionError(
                         "Collection failed: "
@@ -244,7 +255,7 @@ def execute(binary):
                             fields["Temporary password"], "[redacted]"
                         )
                     )
-                assert fields["Temporary password"] not in result.stdout + result.stderr
+                assert fields["Temporary password"] not in (result.stdout or "") + result.stderr
                 assert not list(staging.iterdir()), (
                     "Collector left local payload or metadata staging"
                 )
@@ -262,7 +273,7 @@ def execute(binary):
                 )
                 if partial:
                     assert result.stdout == "", "Background collection wrote to stdout"
-                receipt_output = result.stderr if partial else result.stdout
+                receipt_output = result.stderr if partial or mode == "plain" else result.stdout
                 assert receipt["DeliverySHA256"] in receipt_output, (
                     "Server/collector delivery digests differ"
                 )
@@ -297,6 +308,8 @@ def execute(binary):
                     timeout=60,
                 )
                 assert verified.returncode == expected_exit, verified.stderr
+                state = "Partial" if partial else "Complete"
+                assert f"Acquisition state: {state}" in verified.stdout.splitlines()
                 for name, data in contents.items():
                     assert (
                         hashlib.sha256(

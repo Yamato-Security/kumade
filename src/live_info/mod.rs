@@ -632,7 +632,7 @@ fn collect_with_prior(root: &Path, options: &Options, prior: Option<Outcome>) ->
     }
     if let Some(bar) = bar {
         bar.finish_and_clear();
-        println!();
+        crate::ui::blank_line();
     }
     previous.extend(collected);
     let entries = previous;

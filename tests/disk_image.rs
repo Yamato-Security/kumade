@@ -16,8 +16,9 @@ use ewf_image::{SequentialOptions, SequentialWriter};
 use kumade::model::{Plan, Record, sha256};
 use std::{
     fs,
+    io::{BufRead, BufReader},
     path::Path,
-    process::{Command, Output},
+    process::{Command, Output, Stdio},
 };
 use tempfile::tempdir;
 
@@ -70,6 +71,89 @@ fn segmented(path: &Path) {
     assert!(path.with_extension("E02").is_file());
 }
 
+fn assert_image_collection(root: &Path, output: &str) {
+    let run = fs::read_dir(root.join(output))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    assert!(run.join("Seal.json").is_file());
+    success(root, &["verify", run.to_str().unwrap()]);
+    let plan: Plan = serde_json::from_slice(&fs::read(run.join("Plan.json")).unwrap()).unwrap();
+    assert_eq!(plan.sources.len(), 1);
+    assert_eq!(plan.sources[0].image.as_ref().unwrap().offset, 0);
+    assert_eq!(plan.files.len(), 5);
+    assert!(plan.issues.is_empty());
+    let records = fs::read_to_string(run.join("Manifest.jsonl")).unwrap();
+    let mut hashes = vec![];
+    for line in records.lines() {
+        let row: Record = serde_json::from_str(line).unwrap();
+        assert_eq!(row.method, "ImageNTFS");
+        assert_eq!(row.status, "Acquired");
+        if row.source_path.ends_with("file-with-12345") {
+            assert!(
+                row.created_utc
+                    .as_deref()
+                    .unwrap()
+                    .starts_with("2023-01-23T20:45:12")
+            );
+        }
+        let hash = sha256(&fs::read(run.join(row.relative_output_path.unwrap())).unwrap());
+        assert_eq!(row.sha256.as_deref(), Some(hash.as_str()));
+        hashes.push(hash);
+    }
+    hashes.sort();
+    let mut expected = HASHES;
+    expected.sort();
+    assert_eq!(hashes, expected);
+}
+
+#[test]
+fn closing_the_progress_reader_does_not_interrupt_acquisition() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    fs::write(root.join("case.dd"), NTFS).unwrap();
+    fs::write(root.join("catalog.yaml"), CATALOG).unwrap();
+    for (output, close_before_start) in [("closed", true), ("during", false)] {
+        let (reader, writer) = std::io::pipe().unwrap();
+        // Drop before spawning for a deterministic broken pipe, or disconnect
+        // the log viewer after the first acquisition stage has started.
+        let reader = (!close_before_start).then_some(reader);
+        let child = Command::new(env!("CARGO_BIN_EXE_kumade"))
+            .current_dir(root)
+            .args([
+                "collect",
+                "-w",
+                "--image",
+                "case.dd",
+                "--catalog",
+                "catalog.yaml",
+                "--reserve-mib",
+                "0",
+                "-o",
+                output,
+            ])
+            .stdout(writer)
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let saw_stage = reader.is_none_or(|pipe| {
+            BufReader::new(pipe)
+                .lines()
+                .any(|line| line.unwrap().contains("Acquisition stage: MFT"))
+        });
+        let result = child.wait_with_output().unwrap();
+        assert!(
+            result.status.success() && saw_stage,
+            "{output}: {}: {}",
+            result.status,
+            String::from_utf8_lossy(&result.stderr)
+        );
+        assert_image_collection(root, output);
+    }
+}
+
 #[test]
 fn collect_raw_and_segmented_e01_agrees_with_independent_ntfs_reader() {
     let tmp = tempdir().unwrap();
@@ -93,40 +177,7 @@ fn collect_raw_and_segmented_e01_agrees_with_independent_ntfs_reader() {
                 output,
             ],
         );
-        let run = fs::read_dir(root.join(output))
-            .unwrap()
-            .next()
-            .unwrap()
-            .unwrap()
-            .path();
-        success(root, &["verify", run.to_str().unwrap()]);
-        let plan: Plan = serde_json::from_slice(&fs::read(run.join("Plan.json")).unwrap()).unwrap();
-        assert_eq!(plan.sources.len(), 1);
-        assert_eq!(plan.sources[0].image.as_ref().unwrap().offset, 0);
-        assert_eq!(plan.files.len(), 5);
-        assert!(plan.issues.is_empty());
-        let records = fs::read_to_string(run.join("Manifest.jsonl")).unwrap();
-        let mut hashes = vec![];
-        for line in records.lines() {
-            let row: Record = serde_json::from_str(line).unwrap();
-            assert_eq!(row.method, "ImageNTFS");
-            assert_eq!(row.status, "Acquired");
-            if row.source_path.ends_with("file-with-12345") {
-                assert!(
-                    row.created_utc
-                        .as_deref()
-                        .unwrap()
-                        .starts_with("2023-01-23T20:45:12")
-                );
-            }
-            let hash = sha256(&fs::read(run.join(row.relative_output_path.unwrap())).unwrap());
-            assert_eq!(row.sha256.as_deref(), Some(hash.as_str()));
-            hashes.push(hash);
-        }
-        hashes.sort();
-        let mut expected = HASHES;
-        expected.sort();
-        assert_eq!(hashes, expected);
+        assert_image_collection(root, output);
     }
     assert_eq!(fs::read(root.join("case.dd")).unwrap(), NTFS);
     fs::remove_file(root.join("case.E02")).unwrap();

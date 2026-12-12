@@ -59,7 +59,7 @@ them. See [historical snapshots](vss-existing.md) and [new VSS acquisition](vss.
 - Failed partial payloads are retained and identified in the manifest.
 - Hash verification uses bounded reads, not whole-file allocations.
 - Acquisition overlap merges artifact selectors but preserves logical source paths.
-- Source changes since planning or during copying produce `Partial`.
+- Kumade records changes in size or timestamps during a live read. These alone do not cause `Partial`. A file replacement or a change to offline or snapshot evidence does.
 - Incomplete enumeration prevents treating unobserved families as proven absent.
 - `Coverage.csv` contains final acquisition counts, not only the original plan.
 - `Seal.json` hashes the manifest and all exported metadata. It is not a digital signature.
@@ -68,9 +68,9 @@ them. See [historical snapshots](vss-existing.md) and [new VSS acquisition](vss.
 - An unset (zero) NTFS timestamp becomes `null` in UTC metadata rather than an
   invented observation at the Windows epoch; original acquired bytes are retained.
 
-Exit `0` means complete **within the selected prototype scope**, `2` is a fatal
-argument/environment/verification error, and `3` is a partial collection. The
-full design's more granular exit codes are not implemented yet.
+For `collect`, exit code `0` means Kumade completed the selected collection.
+Exit code `2` indicates a fatal error and `3` indicates a partial collection.
+Check `Coverage.csv` to see which artifacts the selection covered.
 
 ## Windows qualification
 

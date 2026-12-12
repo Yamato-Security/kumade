@@ -105,7 +105,7 @@ pub fn print_collection_settings(
 ) {
     use kumade::wizard::{Sizes, incomplete_artifacts, ordered_categories};
 
-    println!();
+    ui::blank_line();
     ui::heading("Collection settings:");
     if let Some(live) = &plan.live_acquisition {
         let mut ram = "RAM capture".to_owned();
@@ -182,7 +182,7 @@ pub fn print_collection_settings(
     ] {
         Setting::selected(enabled).print(label);
     }
-    println!();
+    ui::blank_line();
 }
 
 pub fn print_lists(plan: &Plan, catalog: &Catalog, disabled: &[String]) -> anyhow::Result<()> {

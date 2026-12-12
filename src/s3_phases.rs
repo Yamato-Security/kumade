@@ -420,7 +420,7 @@ impl Run {
             hybrid: args.s3_recovery_dir.is_none(),
         };
         save(&root.join("Session.json"), &session)?;
-        ui::receipt_field("S3 recovery workspace", root.display());
+        ui::receipt_field("S3 recovery workspace", root.display())?;
         let acquisition_lock = File::create_new(root.join("Acquisition.lock"))?;
         fs2::FileExt::try_lock_exclusive(&acquisition_lock)?;
         let upload_lock = File::create_new(root.join("Upload.lock"))?;
@@ -448,10 +448,10 @@ impl Run {
                 Ok((uploader.location.uri(), sizes.bytes))
             })();
             if let Err(error) = &result {
-                eprintln!(
+                ui::diagnostic(format_args!(
                     "S3 upload paused: {error:#}. Acquisition continues in {}",
                     workspace.display()
-                );
+                ));
             }
             result
         });
@@ -529,7 +529,7 @@ impl Drop for Run {
         if self.worker.is_some()
             && let Err(e) = self.join()
         {
-            eprintln!("S3 upload interrupted: {e:#}");
+            ui::diagnostic(format_args!("S3 upload interrupted: {e:#}"));
         }
     }
 }
@@ -777,24 +777,25 @@ impl Uploader {
                 })?;
             save(&marker, &published)?;
             acknowledged(&manifest, manifest_bytes)?;
-            print_phase(scope, &self.location, &published);
+            print_phase(scope, &self.location, &published)?;
         }
         Ok(())
     }
 }
-fn print_phase(scope: &str, location: &Location, p: &Published) {
+fn print_phase(scope: &str, location: &Location, p: &Published) -> Result<()> {
     ui::receipt_field(
         &format!("S3 {scope} URI"),
         format!("{}/{}", location.uri(), p.name),
-    );
-    ui::receipt_field(&format!("S3 {scope} SHA256"), &p.sha256);
+    )?;
+    ui::receipt_field(&format!("S3 {scope} SHA256"), &p.sha256)?;
+    Ok(())
 }
 pub fn resume(args: &ResumeArgs) -> Result<u8> {
     let mut up = Uploader::open(&args.workspace, &args.s3, &args.connection)?;
     for scope in PHASES {
         let saved = up.root.join(format!("{scope}-published.json"));
         if saved.try_exists()? {
-            print_phase(scope, &up.location, &json(&saved)?);
+            print_phase(scope, &up.location, &json(&saved)?)?;
         }
     }
     // Publish already sealed phases even if a crash damaged later acquisition metadata.

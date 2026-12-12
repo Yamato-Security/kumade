@@ -1148,9 +1148,9 @@ fn collect_inner(
     let records = Arc::new(Mutex::new(Vec::new()));
     let journal_errors = Arc::new(Mutex::new(Vec::new()));
     if !options.quiet {
-        println!();
+        ui::blank_line();
         ui::status("Collecting evidence…");
-        println!();
+        ui::blank_line();
     }
     let mut ntfs_metadata = capture_metadata.then(Vec::<metadata::Snapshot>::new);
     let mut snapshot_keys = std::collections::HashSet::new();
@@ -1475,7 +1475,7 @@ fn collect_inner(
         version: env!("CARGO_PKG_VERSION").into(),
         started_utc: started,
         finished_utc: utc_now(),
-        completeness: "CompleteWithinSelectedPrototypeScope".into(),
+        completeness: crate::model::COMPLETE_STATE.into(),
         collected: 0,
         partial: 0,
         failed: 0,
@@ -1532,9 +1532,9 @@ fn collect_inner(
         0
     };
     if entropy_version_mismatches > 0 {
-        eprintln!(
+        ui::diagnostic(format_args!(
             "{entropy_version_mismatches} streamed files differed from later entropy analysis; consult HashMatchesAnalysis in the entropy report"
-        );
+        ));
     }
     if entropy_version_mismatches > 0
         || summary.failed > 0
@@ -1763,7 +1763,7 @@ fn collect_inner(
                 }
             }
         }
-        println!();
+        ui::blank_line();
         ui::heading("Results Summary:");
         ui::field("Collected", ui::count(summary.collected));
         ui::field("Partial", ui::count(summary.partial));
@@ -1822,13 +1822,7 @@ fn collect_inner(
         if let Some(status) = &summary.process_scan_status {
             ui::field("Process scan", format!("{status} (see YaraScan/)"));
         }
-        ui::field(
-            "Completeness",
-            match summary.completeness.as_str() {
-                "CompleteWithinSelectedPrototypeScope" => "Complete",
-                status => status,
-            },
-        );
+        ui::field("Completeness", ui::state_label(&summary.completeness));
         ui::field(
             "Elapsed",
             format_args!("{}s", timer.elapsed().as_secs_f64().round()),

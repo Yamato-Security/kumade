@@ -936,7 +936,7 @@ pub fn acquire(
         Err(e) => {
             row.reason = format!("{e:#}");
             if !quiet {
-                eprintln!("RAM acquisition failed: {}", row.reason);
+                crate::ui::diagnostic(format_args!("RAM acquisition failed: {}", row.reason));
             }
         }
     }
