@@ -1200,9 +1200,10 @@ pub(crate) fn mark_transferred(
     collect::note_source_version(record, source, item, &before, &after);
     if item.expected_sha256.as_ref().is_some_and(|h| h != digest) {
         record.status = "Partial".into();
-        record
-            .reason
-            .push_str(" Streamed bytes differ from the entropy analysis SHA-256.");
+        record.reason.push_str(&format!(
+            " Streamed bytes differ from the {} analysis SHA-256.",
+            item.analysis_name()
+        ));
     }
 }
 

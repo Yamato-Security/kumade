@@ -13,7 +13,23 @@
 // and limitations under the RPL.
 
 use anyhow::{Context, Result, bail};
-use std::path::{Component, Path, PathBuf};
+use std::{
+    borrow::Cow,
+    path::{Component, Path, PathBuf},
+};
+
+/// Preserve distinct source paths without replacing invalid bytes with U+FFFD.
+/// Escape a literal marker too, so it cannot collide with an encoded path.
+pub(crate) fn source_label(path: &Path) -> Cow<'_, str> {
+    const MARKER: &str = "escaped:";
+    match path.to_str() {
+        Some(text) if !text.starts_with(MARKER) => Cow::Borrowed(text),
+        _ => Cow::Owned(format!(
+            "{MARKER}{}",
+            path.as_os_str().as_encoded_bytes().escape_ascii()
+        )),
+    }
+}
 
 /// Canonicalize a future path without requiring its leaf to exist.
 pub fn resolve_future(path: &Path) -> Result<PathBuf> {
@@ -123,7 +139,7 @@ pub fn encode_component(name: &str) -> String {
 
 /// Files and directories Kumade itself writes at the root of a collection.
 /// Drive directories sit beside them, so no source may take one of these names.
-pub const RUN_ROOT_NAMES: [&str; 26] = [
+pub const RUN_ROOT_NAMES: [&str; 28] = [
     "Plan.json",
     "client_info.json",
     "Run.json",
@@ -141,6 +157,8 @@ pub const RUN_ROOT_NAMES: [&str; 26] = [
     "HighEntropyBinaries.jsonl",
     "EntropySummary.json",
     "YaraScan",
+    "YaraFileDetections.csv",
+    "YaraFileSummary.json",
     "InitialPlan.json",
     "ReparsePoints",
     "_KumadeStreams",

@@ -71,6 +71,7 @@ pub struct Choices {
     pub vss_snapshots: Option<crate::vss_history::Selection>,
     pub entropy: bool,
     pub yara: bool,
+    pub file_yara: bool,
     pub yara_ruleset: crate::yara_scan::RuleSet,
     pub output: Output,
     pub output_explicit: bool,
@@ -207,6 +208,7 @@ pub fn build_plan(
         memory_requested: memory,
         source_volume_used_bytes: None,
         live_acquisition: None,
+        file_scan: None,
         entropy_scan: None,
     })
 }
@@ -542,6 +544,16 @@ pub fn finish_with_preview<R: BufRead, W: Write>(
     let image_input = plan.sources.iter().any(|source| source.image.is_some());
     if !image_input {
         choices.entropy = prompt.yes("High-entropy PE scan", choices.entropy)?;
+        choices.file_yara = prompt.yes(
+            "Scan files with YARA and collect matches",
+            choices.file_yara,
+        )?;
+        if choices.file_yara && !choices.yara && !choices.local_yara {
+            ask_ruleset(prompt, &mut choices)?;
+        }
+        if choices.file_yara {
+            prompt.say("Additional YARA matches are unknown until scanning and excluded from the size estimate.", WHITE)?;
+        }
     }
     if windows && !choices.output_explicit {
         choices.output = if !image_input && prompt.yes("VHDX output", false)? {
@@ -589,6 +601,7 @@ pub fn finish_with_preview<R: BufRead, W: Write>(
             || choices.entropy
             || choices.live_info
             || choices.yara
+            || choices.file_yara
             || choices.memory,
         "Nothing selected for collection"
     );
@@ -604,17 +617,25 @@ fn ask_yara<R: BufRead, W: Write>(prompt: &mut Prompt<R, W>, choices: &mut Choic
         choices.yara,
     )?;
     if choices.yara && !choices.local_yara {
-        let default = match choices.yara_ruleset {
-            crate::yara_scan::RuleSet::Core => 1,
-            crate::yara_scan::RuleSet::Extended => 2,
-            crate::yara_scan::RuleSet::Full => 3,
-        };
-        choices.yara_ruleset =
-            match prompt.number("YARA Forge rules (1 Core, 2 Extended, 3 Full)", default, 3)? {
-                1 => crate::yara_scan::RuleSet::Core,
-                2 => crate::yara_scan::RuleSet::Extended,
-                _ => crate::yara_scan::RuleSet::Full,
-            };
+        ask_ruleset(prompt, choices)?;
     }
+    Ok(())
+}
+
+fn ask_ruleset<R: BufRead, W: Write>(
+    prompt: &mut Prompt<R, W>,
+    choices: &mut Choices,
+) -> Result<()> {
+    let default = match choices.yara_ruleset {
+        crate::yara_scan::RuleSet::Core => 1,
+        crate::yara_scan::RuleSet::Extended => 2,
+        crate::yara_scan::RuleSet::Full => 3,
+    };
+    choices.yara_ruleset =
+        match prompt.number("YARA Forge rules (1 Core, 2 Extended, 3 Full)", default, 3)? {
+            1 => crate::yara_scan::RuleSet::Core,
+            2 => crate::yara_scan::RuleSet::Extended,
+            _ => crate::yara_scan::RuleSet::Full,
+        };
     Ok(())
 }

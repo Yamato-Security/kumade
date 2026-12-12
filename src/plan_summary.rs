@@ -169,6 +169,10 @@ pub fn print_collection_settings(
     }
     for (label, enabled) in [
         ("Process-memory YARA scan", options.scan_processes),
+        (
+            "Scan files with YARA and collect matches",
+            options.scan_files,
+        ),
         ("High-entropy PE scan", options.entropy.high_entropy),
         (
             "Directory output",
@@ -234,21 +238,29 @@ pub fn print_lists(plan: &Plan, catalog: &Catalog, disabled: &[String]) -> anyho
             incomplete.insert(row.artifact_id.as_str());
         }
     }
+    let extra_yara = !catalog
+        .artifacts
+        .iter()
+        .any(|a| a.id == kumade::yara_scan::files::ARTIFACT);
     let extra_entropy = !catalog.artifacts.iter().any(|a| a.id == entropy::ARTIFACT);
-    let mut artifact_rows =
-        Vec::with_capacity(catalog.artifacts.len() + usize::from(extra_entropy));
+    let mut artifact_rows = Vec::with_capacity(
+        catalog.artifacts.len() + usize::from(extra_entropy) + usize::from(extra_yara),
+    );
     let families = catalog
         .artifacts
         .iter()
         .map(|a| (a.id.as_str(), a.name.as_str()))
-        .chain(extra_entropy.then_some((entropy::ARTIFACT, "High-entropy binaries")));
+        .chain(extra_entropy.then_some((entropy::ARTIFACT, "High-entropy binaries")))
+        .chain(extra_yara.then_some((kumade::yara_scan::files::ARTIFACT, "YARA-matched files")));
     let metadata_only =
         !plan.sources.is_empty() && plan.sources.iter().all(|source| source.metadata_only);
     for (id, name) in families {
+        let yara_off =
+            extra_yara && id == kumade::yara_scan::files::ARTIFACT && plan.file_scan.is_none();
         let entropy_off = extra_entropy && id == entropy::ARTIFACT && plan.entropy_scan.is_none();
         let (group, mut summary) = if let Some(totals) = artifacts.get(id) {
             size_summary(*totals)
-        } else if entropy_off {
+        } else if entropy_off || yara_off {
             (RowGroup::Excluded, "excluded".into())
         } else if plan.sources.is_empty() {
             (RowGroup::NoMatches, "no sources".into())
@@ -262,7 +274,9 @@ pub fn print_lists(plan: &Plan, catalog: &Catalog, disabled: &[String]) -> anyho
         }
         let mut line = format!(" - {name} [{id}] ( {summary} )");
         if group == RowGroup::Excluded {
-            let action = if entropy_off && metadata_only {
+            let action = if yara_off {
+                "enable with --scan-files".to_owned()
+            } else if entropy_off && metadata_only {
                 "select a full volume source with -d or --source and enable -e or --high-entropy"
                     .to_owned()
             } else if entropy_off {

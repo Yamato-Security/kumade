@@ -618,45 +618,9 @@ fn inspect(
     settings: &Settings,
     cache: &mut HashMap<PathBuf, RawVolume>,
 ) -> Result<(Option<Analysis>, Fingerprint, String)> {
-    let normal = (|| -> Result<_> {
-        let mut file = platform::open_source(path)?;
-        platform::validate_open_file(&file, &source.root)?;
-        let before = discovery::fingerprint(&file.metadata()?);
-        let result = analyze(&mut file, before.size, settings)?;
-        let after = discovery::fingerprint(&file.metadata()?);
-        ensure!(
-            discovery::same_version(&before, &after),
-            "Source changed during entropy analysis"
-        );
-        Ok((result, before, "FileAPI".into()))
-    })();
-    match normal {
-        Ok(v) => Ok(v),
-        Err(error) => {
-            // Do not mask malformed-PE or changed-content failures by reading another version.
-            let is_io = error
-                .chain()
-                .any(|e| e.downcast_ref::<std::io::Error>().is_some());
-            let Some(device) = source.raw_device.as_ref().filter(|_| is_io) else {
-                return Err(error);
-            };
-            if !cache.contains_key(device) {
-                cache.insert(device.clone(), RawVolume::open(device)?);
-            }
-            let (result, before, after) = cache
-                .get_mut(device)
-                .expect("cached volume")
-                .inspect_file(relative, |r, size| analyze(r, size, settings))
-                .with_context(|| {
-                    format!("File API failed ({error:#}); raw NTFS inspection failed")
-                })?;
-            ensure!(
-                discovery::same_version(&before, &after),
-                "Raw source changed during entropy analysis"
-            );
-            Ok((result, before, "RawNTFS".into()))
-        }
-    }
+    discovery::inspect_file(source, path, relative, cache, |reader, size| {
+        analyze(reader, size, settings)
+    })
 }
 
 /// Scope collector paths to their source, including its snapshot projection.
@@ -692,15 +656,7 @@ pub fn exclude_output_paths(
     Ok(())
 }
 
-/// Already preserved unnamed streams are analyzed from their verified collected copy.
-#[derive(Clone)]
-pub struct CopyInput {
-    /// Canonical acquisition root, in the namespace used by handle-path validation.
-    pub root: PathBuf,
-    pub path: PathBuf,
-    pub sha256: String,
-    pub before: Option<Fingerprint>,
-}
+pub use crate::discovery::CopyInput;
 
 /// Runs before any output directory/container is created, so the scan cannot ingest its own
 /// writes. It shares frozen VSS roots and never falls back to the live origin of a snapshot.

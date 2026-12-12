@@ -157,6 +157,7 @@ pub(super) fn write(plan: &Plan, mut stage: impl FnMut(&str) -> Result<File>) ->
             "LiveInfo",
             "ProcessYara",
             "EntropyScanRequested",
+            "FileYaraScanRequested",
             "MemoryOutputFile",
         ],
         |out| {
@@ -181,6 +182,7 @@ pub(super) fn write(plan: &Plan, mut stage: impl FnMut(&str) -> Result<File>) ->
                     live.map(|v| v.live_info),
                     live.map(|v| v.process_yara),
                     plan.entropy_scan.is_some(),
+                    plan.file_scan.is_some(),
                     live.and_then(|v| v.memory_output_file.as_deref()),
                 ),
             ))?;

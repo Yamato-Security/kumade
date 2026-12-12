@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Shirofune Security Co., Ltd.
 // SPDX-License-Identifier: RPL-1.5
-//! Opt-in, read-only process-memory hunting. A rule match is an analyst lead.
+//! Opt-in, read-only process-memory and file hunting. A match is an analyst lead.
 #![cfg_attr(not(windows), allow(dead_code))]
 use anyhow::{Context, Result, ensure};
 use boreal::{
@@ -21,6 +21,8 @@ use std::{
 
 #[cfg(windows)]
 mod windows;
+
+pub mod files;
 
 pub use crate::yara_rules::RuleSet;
 use crate::yara_rules::rule_url;
@@ -75,8 +77,8 @@ pub struct Options {
         conflicts_with = "rules"
     )]
     pub rules_release: String,
-    /// Local Forge ZIP or UTF-8 YARA source (offline; includes disabled)
-    #[arg(help_heading = "YARA Rules", long, value_name = "FILE")]
+    /// Use a local Forge ZIP, YARA file or directory of .yar/.yara files offline
+    #[arg(help_heading = "YARA Rules", long, value_name = "PATH")]
     pub rules: Option<PathBuf>,
 
     /// New result directory (existing directories are refused)
@@ -160,6 +162,16 @@ fn compile_with_warnings(
     timeout: u64,
     chunk_mib: u64,
 ) -> Result<(Scanner, Vec<String>)> {
+    compile_rules(
+        source,
+        ScanParams::default()
+            .process_memory(true)
+            .memory_chunk_size(Some(chunk_mib as usize * 1024 * 1024))
+            .timeout_duration(Some(Duration::from_secs(timeout))),
+    )
+}
+
+fn compile_rules(source: &str, params: ScanParams) -> Result<(Scanner, Vec<String>)> {
     let mut compiler = CompilerBuilder::new()
         .add_module(boreal::module::Console::with_callback(|_| {}))
         .build();
@@ -175,15 +187,26 @@ fn compile_with_warnings(
         scanner.rules().any(|r| !r.is_private),
         "No public YARA rules to scan"
     );
-    scanner.set_scan_params(
-        ScanParams::default()
-            .process_memory(true)
-            .compute_full_matches(true)
-            .match_max_length(0)
-            .memory_chunk_size(Some(chunk_mib as usize * 1024 * 1024))
-            .timeout_duration(Some(Duration::from_secs(timeout))),
-    );
+    scanner.set_scan_params(params.compute_full_matches(true).match_max_length(0));
     Ok((scanner, warnings))
+}
+
+fn rule_metadata(scanner: &Scanner, r: &boreal::scanner::EvaluatedRule<'_>) -> String {
+    let metadata: BTreeMap<_, _> = r
+        .metadatas
+        .iter()
+        .map(|m| {
+            let v = match m.value {
+                MetadataValue::Bytes(s) => serde_json::Value::String(
+                    String::from_utf8_lossy(scanner.get_bytes_symbol(s)).into_owned(),
+                ),
+                MetadataValue::Integer(i) => i.into(),
+                MetadataValue::Boolean(b) => b.into(),
+            };
+            (scanner.get_string_symbol(m.name), v)
+        })
+        .collect();
+    serde_json::to_string(&metadata).expect("metadata serialization")
 }
 
 pub fn detections(
@@ -192,14 +215,6 @@ pub fn detections(
     process: &ProcessResult,
 ) -> Vec<Detection> {
     result.rules.into_iter().filter(|r| r.matched).map(|r| {
-        let metadata: BTreeMap<_, _> = r.metadatas.iter().map(|m| {
-            let v = match m.value {
-                MetadataValue::Bytes(s) => serde_json::Value::String(String::from_utf8_lossy(scanner.get_bytes_symbol(s)).into_owned()),
-                MetadataValue::Integer(i) => i.into(),
-                MetadataValue::Boolean(b) => b.into(),
-            };
-            (scanner.get_string_symbol(m.name), v)
-        }).collect();
         let samples: Vec<_> = r.matches.iter().flat_map(|s| s.matches.iter().take(1).map(move |m| serde_json::json!({
             "Pattern": format!("${}", s.name), "Address": format!("0x{:X}", m.base.saturating_add(m.offset)), "Length": m.length, "XorKey": m.xor_key
         }))).take(MAX_SAMPLES).collect();
@@ -209,7 +224,7 @@ pub fn detections(
             collected_utc: crate::model::utc_now(), scan_status: process.status.clone(),
             rule: r.name.into(), namespace: r.namespace.into(),
             tags: r.tags.iter().map(|s| scanner.get_string_symbol(*s)).collect::<Vec<_>>().join(" "),
-            metadata: serde_json::to_string(&metadata).expect("metadata serialization"),
+            metadata: rule_metadata(scanner, &r),
             match_locations: serde_json::to_string(&samples).expect("location serialization"),
         }
     }).collect()
@@ -268,6 +283,19 @@ pub fn check_host() -> Result<()> {
 }
 
 pub fn run(options: &Options) -> Result<u8> {
+    run_for_collection(options).map(|(code, _)| code)
+}
+
+// The two hunts in a collection must use the exact same rules, even if the
+// latest Forge release or a local rule changes between acquisition phases.
+pub(crate) struct Prepared {
+    scanner: Scanner,
+    warnings: Vec<String>,
+    provenance: crate::yara_rules::Provenance,
+    local_paths: Vec<PathBuf>,
+}
+
+pub(crate) fn run_for_collection(options: &Options) -> Result<(u8, Prepared)> {
     #[cfg(not(windows))]
     let _ = options;
     #[cfg(not(windows))]
@@ -298,7 +326,7 @@ fn run_with(
     enumerate: impl FnOnce() -> Result<Vec<(u32, String)>>,
     scan: impl Fn(&Scanner, u32, String, &Options) -> (ProcessResult, Vec<Detection>) + Sync,
     metrics: impl Fn() -> Metrics,
-) -> Result<u8> {
+) -> Result<(u8, Prepared)> {
     ensure!(
         (1..=16).contains(&options.threads)
             && (1..=256).contains(&options.chunk_mib)
@@ -495,7 +523,15 @@ fn run_with(
             format!("{:.3}", start.elapsed().as_secs_f64()),
         );
     }
-    Ok(if incomplete > 0 { 3 } else { 0 })
+    Ok((
+        if incomplete > 0 { 3 } else { 0 },
+        Prepared {
+            scanner,
+            warnings,
+            provenance,
+            local_paths: loaded.local_paths,
+        },
+    ))
 }
 
 #[cfg(test)]

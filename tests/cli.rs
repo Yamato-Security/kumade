@@ -92,6 +92,7 @@ fn root_lists_commands_and_bare_commands_with_options_print_help() {
         "list-artifacts",
         "receive-sftp",
         "resume-s3",
+        "scan-files",
         "update-rules",
         "verify",
         "verify-delivery",
@@ -131,6 +132,7 @@ fn root_lists_commands_and_bare_commands_with_options_print_help() {
         "collect-test",
         "receive-sftp",
         "resume-s3",
+        "scan-files",
         "scan-processes",
         "update-rules",
         "verify",
@@ -236,15 +238,21 @@ fn collection_help_keeps_provider_options_with_their_acquisition_method() {
                 &["--create-vss-snapshot", "--vss-timeout"],
                 windows_help && collect,
             ),
+            ("YARA Process Scanning", &["--scan-processes"], windows_help),
             (
-                "YARA Process Scanning",
+                "YARA File Scanning",
                 &[
-                    "--scan-processes",
-                    "--yara-rules",
-                    "--yara-ruleset",
-                    "--yara-release",
+                    "--scan-files",
+                    "--yara-max-file-mib",
+                    "--yara-file-timeout",
+                    "--yara-exclude",
                 ],
-                windows_help,
+                true,
+            ),
+            (
+                "YARA Rules",
+                &["--yara-rules", "--yara-ruleset", "--yara-release"],
+                true,
             ),
             (
                 "High-Entropy File Scanning",
@@ -589,7 +597,7 @@ Artifacts:
     let lines: Vec<_> = text.lines().collect();
     for expected in [
         "Sources: 2",
-        "Artifacts: 5",
+        "Artifacts: 6",
         "Live acquisitions: 5",
         "Planned files/streams: 2",
         "Known bytes: 10 B",
@@ -601,17 +609,18 @@ Artifacts:
         .copied()
         .filter(|line| line.starts_with(" - "))
         .collect();
-    assert_eq!(rows.len(), 12);
+    assert_eq!(rows.len(), 13);
     assert!(rows[0].starts_with(" - D ( 6 B / 1 file/stream ) | HOST |"));
     assert!(rows[1].starts_with(" - C ( 4 B / 1 file/stream ) | HOST |"));
     assert_eq!(
-        &rows[2..7],
+        &rows[2..8],
         [
             " - Second [two] ( 10 B / 2 files/streams )",
             " - First [one] ( 4 B / 1 file/stream )",
             " - Third [three] ( no matches )",
             " - Fourth [four] ( excluded ) — enable with --artifact four",
             " - High-entropy binaries [windows.binaries.high_entropy] ( excluded ) — enable with -e or --high-entropy",
+            " - YARA-matched files [windows.files.yara] ( excluded ) — enable with --scan-files",
         ]
     );
     let colored = Command::new(env!("CARGO_BIN_EXE_kumade"))

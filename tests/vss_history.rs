@@ -180,6 +180,7 @@ fn live_and_historical_versions_are_separate_even_when_bytes_match() {
         live_info: None,
         process_scan: None,
         early: None,
+        file_scan: None,
         entropy: None,
     };
     let (output, summary) =

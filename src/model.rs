@@ -105,6 +105,18 @@ pub struct PlannedFile {
 }
 
 impl PlannedFile {
+    pub(crate) fn analysis_name(&self) -> &'static str {
+        if self
+            .artifacts
+            .iter()
+            .any(|a| a == crate::yara_scan::files::ARTIFACT)
+        {
+            "file YARA"
+        } else {
+            "entropy"
+        }
+    }
+
     pub(crate) fn alias_output(&self) -> Option<PathBuf> {
         (self.app_exec_link && self.stream.is_none()).then(|| {
             PathBuf::from("ReparsePoints").join(format!(
@@ -181,6 +193,8 @@ pub struct Plan {
     pub live_acquisition: Option<LiveAcquisition>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entropy_scan: Option<crate::entropy::Report>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_scan: Option<crate::yara_scan::files::Report>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

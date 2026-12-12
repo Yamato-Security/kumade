@@ -584,6 +584,7 @@ mod tests {
             memory_requested: true,
             source_volume_used_bytes: None,
             live_acquisition: None,
+            file_scan: None,
             entropy_scan: None,
         };
         let mut row = failure("HOST", String::new());

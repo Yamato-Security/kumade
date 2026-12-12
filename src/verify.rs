@@ -149,7 +149,25 @@ pub(crate) fn verify_with(
         "Run identity mismatch"
     );
     let plan: Plan = serde_json::from_reader(File::open(root.join("Plan.json"))?)?;
-    if run["EntropyDeferred"] == true {
+    if run["FileYaraDeferred"] == true {
+        ensure!(
+            plan.file_scan.is_some(),
+            "Missing file YARA scan in the final plan"
+        );
+    }
+    if let Some(scan) = &plan.file_scan {
+        for name in crate::yara_scan::files::REPORT_FILES {
+            ensure!(
+                digests.contains_key(name),
+                "Missing sealed file YARA report: {name}"
+            );
+        }
+        ensure!(
+            scan.status == "Success" || summary.completeness == "Partial",
+            "Incomplete file scan must make collection partial"
+        );
+    }
+    if run["EntropyDeferred"] == true || run["FileYaraDeferred"] == true {
         ensure!(
             digests.contains_key("InitialPlan.json"),
             "Missing initial acquisition plan"
@@ -198,7 +216,7 @@ pub(crate) fn verify_with(
         );
     }
     let expected: HashSet<_> = plan.files.iter().map(|f| f.id.clone()).collect();
-    let entropy_hashes: std::collections::HashMap<_, _> = plan
+    let analysis_hashes: std::collections::HashMap<_, _> = plan
         .files
         .iter()
         .filter_map(|f| f.expected_sha256.as_ref().map(|h| (&f.id, h)))
@@ -244,11 +262,11 @@ pub(crate) fn verify_with(
         }
         let transferred = run["HybridS3"] == true && record.status == "Transferred";
         if (record.status == "Acquired" || transferred)
-            && let Some(expected_hash) = entropy_hashes.get(&record.observation_id)
+            && let Some(expected_hash) = analysis_hashes.get(&record.observation_id)
         {
             ensure!(
                 record.sha256.as_ref() == Some(*expected_hash),
-                "Acquired binary differs from the entropy analysis hash"
+                "Acquired file differs from the discovery analysis hash"
             );
         }
         match record.status.as_str() {

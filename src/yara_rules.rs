@@ -43,7 +43,7 @@ impl Default for RuleSet {
         }
     }
 }
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Provenance {
     pub kind: String,
@@ -58,6 +58,9 @@ pub struct Provenance {
 pub struct Loaded {
     pub source: String,
     pub provenance: Provenance,
+    /// The file walker excludes only the actual inputs, even if other evidence
+    /// happens to live in the rule directory.
+    pub(crate) local_paths: Vec<PathBuf>,
 }
 pub(crate) fn read_bounded(mut reader: impl Read, limit: u64) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
@@ -224,6 +227,7 @@ fn from_archive(
 ) -> Result<Loaded> {
     let source = String::from_utf8(archive_source(bytes, set)?).context("Rules must be UTF-8")?;
     Ok(Loaded {
+        local_paths: Vec::new(),
         provenance: Provenance {
             kind: kind.into(),
             ruleset: set.name().into(),
@@ -264,12 +268,68 @@ pub fn bundle_description() -> String {
         None => "None; use a local ZIP or download rules".into(),
     }
 }
+fn local_directory(root: &Path) -> Result<Loaded> {
+    let mut source = String::new();
+    let mut local_paths = Vec::new();
+    for entry in walkdir::WalkDir::new(root)
+        .follow_root_links(false)
+        .sort_by_file_name()
+    {
+        let entry = entry.context("Cannot enumerate local YARA rules")?;
+        let path = entry.path();
+        ensure!(
+            !entry.file_type().is_symlink() && !crate::platform::is_reparse_directory(path),
+            "Refusing a link in the YARA rule directory: {}",
+            path.display()
+        );
+        if !entry.file_type().is_file()
+            || !path.extension().is_some_and(|ext| {
+                ext.eq_ignore_ascii_case("yar") || ext.eq_ignore_ascii_case("yara")
+            })
+        {
+            continue;
+        }
+        let file = crate::platform::open_source(path)?;
+        crate::platform::validate_open_file(&file, root)?;
+        let remaining = MAX_RULES
+            .checked_sub(source.len() as u64 + 1)
+            .context("Combined YARA source exceeds size limit")?;
+        let bytes = read_bounded(file, remaining)?;
+        let text = std::str::from_utf8(&bytes)
+            .with_context(|| format!("YARA rules must be UTF-8: {}", path.display()))?;
+        source.push_str(text.trim_start_matches('\u{feff}'));
+        source.push('\n');
+        local_paths.push(entry.into_path());
+    }
+    ensure!(
+        !local_paths.is_empty(),
+        "No .yar or .yara files in the rule directory"
+    );
+    Ok(Loaded {
+        provenance: Provenance {
+            kind: "LocalDirectory".into(),
+            ruleset: "local".into(),
+            release: None,
+            origin: root.display().to_string(),
+            archive_sha256: None,
+            rules_sha256: crate::model::sha256(source.as_bytes()),
+        },
+        source,
+        local_paths,
+    })
+}
+
 /// Explicit local inputs take precedence; a matching embedded pack never uses the network.
 pub fn load(path: Option<&Path>, set: RuleSet, release: &str) -> Result<Loaded> {
     rule_url(set, release)?;
     if let Some(path) = path {
+        let local = crate::platform::canonicalize(path).context("Cannot open local rules")?;
+        if local.is_dir() {
+            return local_directory(&local);
+        }
+        ensure!(local.is_file(), "Local rules must be a file or directory");
         let bytes = read_bounded(
-            File::open(path).context("Cannot open local rules")?,
+            File::open(&local).context("Cannot open local rules")?,
             MAX_RULES,
         )?;
         let is_zip = path
@@ -278,10 +338,14 @@ pub fn load(path: Option<&Path>, set: RuleSet, release: &str) -> Result<Loaded> 
             || bytes.starts_with(b"PK\x03\x04");
         if is_zip {
             let set = archive_set(&bytes)?;
-            return from_archive(&bytes, set, None, "LocalZip", path.display().to_string());
+            let mut loaded =
+                from_archive(&bytes, set, None, "LocalZip", path.display().to_string())?;
+            loaded.local_paths.push(local);
+            return Ok(loaded);
         }
         let source = String::from_utf8(bytes).context("Rules must be UTF-8")?;
         return Ok(Loaded {
+            local_paths: vec![local],
             provenance: Provenance {
                 kind: "LocalSource".into(),
                 ruleset: "local".into(),

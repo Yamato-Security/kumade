@@ -34,6 +34,17 @@ pub fn metadata_reserve(files: usize, threads: usize) -> u64 {
     64 * MIB + files as u64 * 8 * 1024 + workers as u64 * 16 * MIB
 }
 
+#[cfg(windows)]
+fn analysis_reserve(plan: &Plan) -> Result<u64> {
+    crate::entropy::metadata_reserve(plan)?
+        .checked_add(
+            plan.file_scan
+                .as_ref()
+                .map_or(0, |scan| scan.metadata_reserve()),
+        )
+        .context("Analysis report size overflow")
+}
+
 /// The virtual capacity: the explicit size, or the known evidence with headroom,
 /// the container reserve and 1 GiB per unknown-size item. Either way it is at
 /// least `largest_stream` plus headroom: a sparse stream keeps its logical size
@@ -731,9 +742,9 @@ mod windows {
             .checked_add(early_bytes)
             .and_then(|v| v.checked_add(raw_known))
             .context("Known evidence size overflow")?;
-        let entropy_reserve = crate::entropy::metadata_reserve(plan)?;
+        let report_reserve = analysis_reserve(plan)?;
         let reserve = metadata_reserve(plan.files.len(), options.threads)
-            .checked_add(entropy_reserve)
+            .checked_add(report_reserve)
             .context("Container metadata reserve overflow")?;
         let bytes = capacity(
             known,
@@ -758,7 +769,7 @@ mod windows {
         let parent = path.parent().context("VHDX output has no parent")?;
         fs::create_dir_all(parent)?;
         let required = known
-            .checked_add(entropy_reserve)
+            .checked_add(report_reserve)
             .and_then(|v| v.checked_add(512 * MIB))
             .and_then(|v| v.checked_add(options.reserve_bytes))
             .context("Host free-space estimate overflow")?;
@@ -794,6 +805,10 @@ mod windows {
             process_scan: options.process_scan.clone(),
             early: options.early.clone(),
             entropy: late_entropy,
+            file_scan: options.file_scan.clone().map(|mut settings| {
+                settings.outputs.push(path.clone());
+                settings
+            }),
             live_info: options.live_info.clone().map(|mut config| {
                 config.reserve_bytes = reserve;
                 config.host_reserve = Some(HostReserve {
@@ -811,7 +826,7 @@ mod windows {
                     .saturating_add(options.threads.min(plan.files.len().max(1)) as u64 * 16 * MIB),
             }),
         };
-        // Entropy runs after core acquisition. Grow only our own dynamic image
+        // File hunts run after core acquisition. Grow only our own dynamic image
         // once its additional payload size is known; source disks are never resized.
         let volume = image.volume.clone();
         let mut resize = |updated: &Plan| -> Result<collect::CapacityUpdate> {
@@ -822,7 +837,7 @@ mod windows {
                 .and_then(|n| n.checked_add(early_bytes))
                 .context("Expanded evidence size overflow")?;
             let new_reserve = metadata_reserve(updated.files.len(), options.threads)
-                .checked_add(crate::entropy::metadata_reserve(updated)?)
+                .checked_add(analysis_reserve(updated)?)
                 .context("Expanded metadata reserve overflow")?;
             let wanted = capacity(
                 total,
@@ -852,7 +867,7 @@ mod windows {
                     >= extra
                         .saturating_add(host_budget)
                         .saturating_add(new_reserve.saturating_sub(reserve)),
-                "Insufficient host space for deferred binary candidates and metadata"
+                "Insufficient host space for additional files and scan reports"
             );
             if wanted > image.capacity {
                 if !options.quiet {
