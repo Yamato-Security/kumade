@@ -1,0 +1,65 @@
+﻿Category,分類,Artifact family,アーティファクトの種類,Example Windows path,Kumade,Tool A,Tool B (selected triage profile),Tool C,Tool D
+NTFS,NTFS,$MFT,$MFT,C:\$MFT,1,1,1,1,1
+NTFS,NTFS,$LogFile,$LogFile,C:\$LogFile,1,0,1,0,1
+NTFS,NTFS,USN journal,USN ジャーナル,C:\$Extend\$UsnJrnl:$J,1,1,1,1,0
+NTFS,NTFS,$Secure security descriptors,$Secure のセキュリティ記述子,C:\$Secure:$SDS,1,1,1,1,0
+NTFS,NTFS,Boot sector,ブートセクター,C:\$Boot,1,0,1,0,0
+NTFS,NTFS,Allocation bitmap,クラスタ割り当てビットマップ,C:\$Bitmap,1,0,0,0,0
+NTFS,NTFS,Transactional NTFS ($Tops:$T),トランザクション NTFS（$Tops:$T）,C:\$Extend\$RmMetadata\$TxfLog\$Tops:$T,0,0,1,0,0
+Windows activity and registry,Windows の動作とレジストリ,Windows event logs,Windows イベントログ,C:\Windows\System32\winevt\Logs\Security.evtx,1,1,1,1,1
+Windows activity and registry,Windows の動作とレジストリ,System hives,システムハイブ,C:\Windows\System32\config\SYSTEM,1,1,1,1,1
+Windows activity and registry,Windows の動作とレジストリ,User hives,ユーザーハイブ,C:\Users\Example\NTUSER.DAT,1,1,1,1,1
+Windows activity and registry,Windows の動作とレジストリ,Packaged app hives,パッケージアプリのハイブ,C:\Users\Example\AppData\Local\Packages\Sample\Settings\settings.dat,0,0,1,0,0
+Windows activity and registry,Windows の動作とレジストリ,Amcache,Amcache,C:\Windows\AppCompat\Programs\Amcache.hve,1,1,1,1,1
+Windows activity and registry,Windows の動作とレジストリ,Syscache,Syscache,C:\System Volume Information\Syscache.hve,0,0,1,0,0
+Windows activity and registry,Windows の動作とレジストリ,RecentFileCache,RecentFileCache,C:\Windows\AppCompat\Programs\RecentFileCache.bcf,1,0,1,0,1
+Windows activity and registry,Windows の動作とレジストリ,Program Compatibility Assistant,プログラム互換性アシスタント,C:\Windows\AppCompat\PCA\PcaAppLaunchDic.txt,1,0,1,0,0
+Windows activity and registry,Windows の動作とレジストリ,Prefetch,Prefetch,C:\Windows\Prefetch\PROGRAM.EXE-12345678.pf,1,1,1,1,1
+Windows activity and registry,Windows の動作とレジストリ,PowerShell history,PowerShell の履歴,C:\Users\Example\AppData\Roaming\Microsoft\Windows\PowerShell\PSReadLine\ConsoleHost_history.txt,1,1,1,0,1
+Windows activity and registry,Windows の動作とレジストリ,PowerShell ISE recovery,PowerShell ISE の自動保存,C:\Users\Example\AppData\Local\Microsoft_Corporation\powershell_ise.exe_StrongName_example\1.0\AutoSaveFiles\Test.ps1,0,0,1,0,0
+Persistence and management,永続化と管理,Scheduled tasks,スケジュールされたタスク,C:\Windows\System32\Tasks\Folder\Example,1,1,1,0,1
+Persistence and management,永続化と管理,Startup folders,スタートアップフォルダー,C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Startup\Example.lnk,1,1,0,0,1
+Persistence and management,永続化と管理,WMI repository,WMI リポジトリ,C:\Windows\System32\wbem\Repository\OBJECTS.DATA,1,1,1,1,0
+Persistence and management,永続化と管理,Group Policy and SYSVOL,グループポリシーと SYSVOL,C:\Windows\System32\GroupPolicy\Machine\Registry.pol,1,0,0,0,0
+Persistence and management,永続化と管理,BITS queues,BITS キュー,C:\ProgramData\Microsoft\Network\Downloader\qmgr.db,1,0,0,0,0
+Persistence and management,永続化と管理,Intune logs,Intune ログ,C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneManagementExtension.log,1,0,0,0,0
+User activity,ユーザー操作,Recent shortcuts,最近使ったファイルのショートカット,C:\Users\Example\AppData\Roaming\Microsoft\Windows\Recent\Report.lnk,1,1,1,0,1
+User activity,ユーザー操作,Jump Lists,ジャンプリスト,C:\Users\Example\AppData\Roaming\Microsoft\Windows\Recent\AutomaticDestinations\sample.automaticDestinations-ms,1,1,1,0,1
+User activity,ユーザー操作,Explorer thumbnails and icons,エクスプローラーのサムネイルとアイコン,C:\Users\Example\AppData\Local\Microsoft\Windows\Explorer\thumbcache_256.db,1,0,0,0,1
+User activity,ユーザー操作,Windows Timeline,Windows タイムライン,C:\Users\Example\AppData\Local\ConnectedDevicesPlatform\example\ActivitiesCache.db,1,1,1,0,1
+User activity,ユーザー操作,Windows Search,Windows Search,C:\ProgramData\Microsoft\Search\Data\Applications\Windows\Windows.edb,1,0,0,0,0
+User activity,ユーザー操作,Notifications,通知,C:\Users\Example\AppData\Local\Microsoft\Windows\Notifications\wpndatabase.db,1,0,0,0,0
+User activity,ユーザー操作,Recycle Bin metadata,ごみ箱のメタデータ,C:\$Recycle.Bin\S-1-5-21-123\$I123456.txt,1,1,1,0,1
+User activity,ユーザー操作,Notepad sessions,メモ帳のセッション,C:\Users\Example\AppData\Local\Packages\Microsoft.WindowsNotepad_8wekyb3d8bbwe\LocalState\TabState\test.bin,0,0,1,0,0
+Applications and security,アプリとセキュリティ,Chromium browser data,Chromium 系ブラウザーのデータ,C:\Users\Example\AppData\Local\Google\Chrome\User Data\Default\History,1,1,1,1,1
+Applications and security,アプリとセキュリティ,Firefox profiles,Firefox プロファイル,C:\Users\Example\AppData\Roaming\Mozilla\Firefox\Profiles\test.default\places.sqlite,1,1,1,1,1
+Applications and security,アプリとセキュリティ,IE and legacy Edge WebCache,IE と旧 Edge の WebCache,C:\Users\Example\AppData\Local\Microsoft\Windows\WebCache\WebCacheV01.dat,1,1,1,1,1
+Applications and security,アプリとセキュリティ,Outlook,Outlook,C:\Users\Example\AppData\Local\Microsoft\Outlook\Mail.ost,1,0,0,0,0
+Applications and security,アプリとセキュリティ,Thunderbird,Thunderbird,C:\Users\Example\AppData\Roaming\Thunderbird\Profiles\example\prefs.js,1,0,0,0,0
+Applications and security,アプリとセキュリティ,Chat apps,チャットアプリ,C:\Users\Example\AppData\Roaming\Slack\storage\root-state.json,1,0,0,0,0
+Applications and security,アプリとセキュリティ,Developer tools and assistant history,開発ツールと AI アシスタントの履歴,C:\Users\Example\.bash_history,1,0,0,0,0
+Applications and security,アプリとセキュリティ,Cloud sync metadata,クラウド同期メタデータ,C:\Users\Example\AppData\Local\Microsoft\OneDrive\settings\Business1\SyncEngineDatabase.db,0,0,1,0,0
+Applications and security,アプリとセキュリティ,Remote support applications,リモートサポートアプリ,C:\ProgramData\AnyDesk\ad_svc.trace,0,0,1,0,0
+Applications and security,アプリとセキュリティ,Defender data files,Defender のデータファイル,C:\ProgramData\Microsoft\Windows Defender\Support\MPLog-example.log,1,0,1,0,0
+Applications and security,アプリとセキュリティ,Third-party antivirus logs,他社製ウイルス対策ソフトのログ,C:\ProgramData\Avast Software\Avast\Log\example.log,0,0,1,0,0
+Applications and security,アプリとセキュリティ,User DPAPI files,ユーザーの DPAPI ファイル,C:\Users\Example\AppData\Roaming\Microsoft\Protect\S-1-5-21-123\Preferred,0,0,1,0,0
+Systems and networking,システムとネットワーク,SRUM,SRUM,C:\Windows\System32\sru\SRUDB.dat,1,1,1,1,1
+Systems and networking,システムとネットワーク,User Access Logging,ユーザーアクセスログ（UAL）,C:\Windows\System32\LogFiles\SUM\Current.mdb,1,0,1,0,0
+Systems and networking,システムとネットワーク,RDP client cache,RDP クライアントキャッシュ,C:\Users\Example\AppData\Local\Microsoft\Terminal Server Client\Cache\Cache0000.bin,1,0,1,0,0
+Systems and networking,システムとネットワーク,SSH configuration,SSH 設定,C:\Users\Example\.ssh\config,1,0,0,0,0
+Systems and networking,システムとネットワーク,Network settings,ネットワーク設定,C:\Windows\System32\drivers\etc\hosts,1,0,0,0,1
+Systems and networking,システムとネットワーク,Windows setup logs,Windows セットアップログ,C:\Windows\inf\setupapi.dev.log,1,0,0,0,1
+Servers,サーバー,IIS logs,IIS ログ,C:\Windows\System32\LogFiles\W3SVC1\u_ex240101.log,1,0,0,0,1
+Servers,サーバー,IIS content and configuration,IIS コンテンツと設定,C:\inetpub\wwwroot\index.html,1,0,0,0,0
+Servers,サーバー,ASP.NET files,ASP.NET ファイル,C:\Windows\Microsoft.NET\Framework64\v4.0.30319\Temporary ASP.NET Files\root\example\assembly.dll,1,0,0,0,0
+Servers,サーバー,Certificate Services,証明書サービス,C:\Windows\System32\CertLog\example.edb,1,0,0,0,0
+Servers,サーバー,Active Directory database,Active Directory データベース,C:\Windows\NTDS\ntds.dit,1,0,0,0,0
+Servers,サーバー,DHCP and DNS server stores,DHCP と DNS のサーバーデータ,C:\Windows\System32\dhcp\dhcp.mdb,1,0,0,0,0
+Servers,サーバー,SQL Server,SQL Server,C:\Program Files\Microsoft SQL Server\MSSQL16.MSSQLSERVER\MSSQL\Log\ERRORLOG,1,0,0,0,0
+Incident and recovery files,インシデントと復旧関連のファイル,Files in common staging locations,不審なファイルの一時保存先,C:\Windows\Temp\sample.exe,1,0,0,0,0
+Incident and recovery files,インシデントと復旧関連のファイル,Ransom notes and encrypted documents,身代金要求文と暗号化された文書,C:\Users\Example\Documents\document.docx.encrypted,1,0,0,0,0
+Incident and recovery files,インシデントと復旧関連のファイル,Hibernation file,休止状態ファイル,C:\hiberfil.sys,1,0,0,0,0
+Incident and recovery files,インシデントと復旧関連のファイル,Swap file,スワップファイル,C:\swapfile.sys,1,0,0,0,0
+Incident and recovery files,インシデントと復旧関連のファイル,System crash dumps,システムのクラッシュダンプ,C:\Windows\MEMORY.DMP,1,0,1,0,0
+Incident and recovery files,インシデントと復旧関連のファイル,Windows minidumps,Windows ミニダンプ,C:\Windows\Minidump\test.dmp,1,0,0,0,0
+Incident and recovery files,インシデントと復旧関連のファイル,Windows Error Reporting,Windows エラー報告,C:\ProgramData\Microsoft\Windows\WER\ReportArchive\Example\Report.wer,0,0,1,0,0
