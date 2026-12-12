@@ -198,6 +198,7 @@ nav:
       - live-info: commands/live-info.md
       - receive-sftp: commands/receive-sftp.md
       - resume-s3: commands/resume-s3.md
+      - scan-files: commands/scan-files.md
       - scan-processes: commands/scan-processes.md
       - sigma-scan: commands/sigma-scan.md
       - update-rules: commands/update-rules.md

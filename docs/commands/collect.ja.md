@@ -13,9 +13,11 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
 .\kumade.exe collect -w --volume C: --hibernation -o E:\Evidence
 ```
 
-`-w`（`--no-wizard`）を指定すると、質問を省略し、既定の設定に明示したオプションを加えて収集します。`-b`（`--background`）も質問を省略し、標準出力には何も書き込みません。[スクリプト](../collection-wizard.md#running-from-a-script)から実行する場合に使います。ディスクからの既定の収集には、スワップファイル、休止状態ファイル、既存のクラッシュダンプとミニダンプが含まれます。個別に切り替えられる項目は、[ウィザードの既定値](../collection-wizard.md#defaults)に一覧があります。`-m` を指定すると、稼働中の RAM、使用中のページファイル、システムのスワップファイルをまとめて取得します。RAM に付随するこの 2 つのファイルは、`--no-memory-pagefile` と `--no-memory-swapfile` で個別に除外できます。`--memory-compress` を追加すると、RAM をサイズの小さい[圧縮ダンプ](../memory-acquisition.md#compressed-ram-dumps)（`Memory.zdmp`）として保存します。新しいスナップショットには `--create-vss-snapshot`、既存のスナップショットには `--vss-snapshots`、YARA には `-p` または `--scan-processes`、PE のエントロピースキャンには `-e` または `--high-entropy` を使います。ディレクトリ（`-o`）、[ZIP](../output/zip.md)、VHDX、E01、SFTP、S3 は択一の出力先で、いずれか 1 つを指定する必要があります。出力先を指定すると、`--no-wizard` または `--background` を付けない限り、`collect` はウィザードを起動します。[ウィザード](../collection-wizard.md)、[収集ガイド](../collection/index.md)、[RAM の取得](../memory-acquisition.md)、[休止状態ファイル](../hibernation-acquisition.md)、[S3 への転送と復旧](../S3.md)、[出力ガイド](../output/index.md)を参照してください。
+`-w`（`--no-wizard`）を指定すると、質問を省略し、既定の設定に明示したオプションを加えて収集します。`-b`（`--background`）も質問を省略し、標準出力には何も書き込みません。[スクリプト](../collection-wizard.md#running-from-a-script)から実行する場合に使います。ディスクからの既定の収集には、スワップファイル、休止状態ファイル、既存のクラッシュダンプとミニダンプが含まれます。個別に切り替えられる項目は、[ウィザードの既定値](../collection-wizard.md#defaults)に一覧があります。`-m` を指定すると、稼働中の RAM、使用中のページファイル、システムのスワップファイルをまとめて取得します。RAM に付随するこの 2 つのファイルは、`--no-memory-pagefile` と `--no-memory-swapfile` で個別に除外できます。`--memory-compress` を追加すると、RAM をサイズの小さい[圧縮ダンプ](../memory-acquisition.md#compressed-ram-dumps)（`Memory.zdmp`）として保存します。新しいスナップショットには `--create-vss-snapshot`、既存のスナップショットには `--vss-snapshots`、プロセスメモリの YARA スキャンには `-p` または `--scan-processes`、PE のエントロピースキャンには `-e` または `--high-entropy` を使います。ディレクトリ（`-o`）、[ZIP](../output/zip.md)、VHDX、E01、SFTP、S3 は択一の出力先で、いずれか 1 つを指定する必要があります。出力先を指定すると、`--no-wizard` または `--background` を付けない限り、`collect` はウィザードを起動します。[ウィザード](../collection-wizard.md)、[収集ガイド](../collection/index.md)、[RAM の取得](../memory-acquisition.md)、[休止状態ファイル](../hibernation-acquisition.md)、[S3 への転送と復旧](../S3.md)、[出力ガイド](../output/index.md)を参照してください。
 
 取得のワーカー数は、既定で利用可能な論理 CPU の数（最大 4）です。`-T` には 1～128 を指定できますが、作業項目の数を超えることはありません。`--reserve-mib` の既定値は 2048 です。ディスクやネットワークの速度に制約がある場合、ワーカーを増やしても速くなるとは限りません。
+
+[`--scan-files`](scan-files.md) を追加すると、カタログの収集後に選択した収集元をスキャンし、YARA ルールに一致したファイルを保全します。ローカルのルールファイル、ディレクトリ、または Forge の ZIP は `--yara-rules` で指定します。ファイルスキャンは既定で無効です。収集対象に選択したアーティファクト以外のファイルも調べます。
 
 ## 削減量の読み方 { #reading-the-reduction-figure }
 
@@ -105,10 +107,18 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
           --vss-timeout <SECONDS>        VSS snapshot creation deadline in seconds
 
     YARA Process Scanning:
-      -p, --scan-processes               Scan live process memory after hot disk artifacts (default: off)
-          --yara-ruleset <YARA_RULESET>  YARA Forge package (bundled selection by default, otherwise core) [possible values: core, extended, full]
-          --yara-rules <YARA_RULES>      Use a local Forge ZIP or YARA source for the process scan
-          --yara-release <YARA_RELEASE>  YARA Forge release for the process scan (default: latest)
+      -p, --scan-processes  Scan live process memory after hot disk artifacts (default: off)
+
+    YARA File Scanning:
+          --scan-files                   Scan files after catalog acquisition and collect every matching file (default: off)
+          --yara-max-file-mib <MIB>      Skip and report larger files during file scanning (default: 256 MiB)
+          --yara-file-timeout <SECONDS>  YARA evaluation deadline per file (default: 60 seconds)
+          --yara-exclude <GLOB>          Skip a source-relative path glob during file scanning (repeatable)
+
+    YARA Rules:
+          --yara-ruleset <YARA_RULESET>  YARA Forge package for file or process scans (bundled selection by default, otherwise core) [possible values: core, extended, full]
+          --yara-rules <PATH>            Use a local Forge ZIP, YARA file or directory for file or process scans
+          --yara-release <YARA_RELEASE>  YARA Forge release tag for file or process scans (default: latest)
 
     High-Entropy File Scanning:
       -e, --high-entropy                                       Scan selected source drives for high-entropy PE candidates and collect them

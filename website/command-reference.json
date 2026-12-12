@@ -10,6 +10,7 @@
     "live-info",
     "receive-sftp",
     "resume-s3",
+    "scan-files",
     "scan-processes",
     "sigma-scan",
     "update-rules",

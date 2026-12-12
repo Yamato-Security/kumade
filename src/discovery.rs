@@ -22,6 +22,68 @@ use std::{
 };
 use walkdir::WalkDir;
 
+/// Already preserved unnamed streams are analyzed from their verified collected copy.
+#[derive(Clone)]
+pub struct CopyInput {
+    /// Canonical acquisition root, in the namespace used by handle-path validation.
+    pub root: PathBuf,
+    pub path: PathBuf,
+    pub sha256: String,
+    pub before: Option<Fingerprint>,
+}
+
+/// Run a read-only filter against a validated handle. Only I/O failures permit
+/// retrying through the same source's locked-file backend, including on VSS.
+pub(crate) fn inspect_file<T>(
+    source: &Source,
+    path: &Path,
+    relative: &Path,
+    cache: &mut std::collections::HashMap<PathBuf, crate::raw::RawVolume>,
+    analyze: impl Fn(&mut dyn crate::raw::ReadSeek, u64) -> Result<T>,
+) -> Result<(T, Fingerprint, String)> {
+    use crate::{platform, raw::RawVolume};
+    use anyhow::ensure;
+    let normal = (|| -> Result<_> {
+        let mut file = platform::open_source(path)?;
+        platform::validate_open_file(&file, &source.root)?;
+        let before = fingerprint(&file.metadata()?);
+        let result = analyze(&mut file, before.size)?;
+        let after = fingerprint(&file.metadata()?);
+        ensure!(
+            same_version(&before, &after),
+            "Source changed during file analysis"
+        );
+        Ok((result, before, "FileAPI".into()))
+    })();
+    match normal {
+        Ok(v) => Ok(v),
+        Err(error) => {
+            // Do not mask analysis or changed-content failures by reading another version.
+            let is_io = error
+                .chain()
+                .any(|e| e.downcast_ref::<std::io::Error>().is_some());
+            let Some(device) = source.raw_device.as_ref().filter(|_| is_io) else {
+                return Err(error);
+            };
+            if !cache.contains_key(device) {
+                cache.insert(device.clone(), RawVolume::open(device)?);
+            }
+            let (result, before, after) = cache
+                .get_mut(device)
+                .expect("cached volume")
+                .inspect_file(relative, analyze)
+                .with_context(|| {
+                    format!("File API failed ({error:#}); raw NTFS inspection failed")
+                })?;
+            ensure!(
+                same_version(&before, &after),
+                "Raw source changed during file analysis"
+            );
+            Ok((result, before, "RawNTFS".into()))
+        }
+    }
+}
+
 pub fn fingerprint(meta: &fs::Metadata) -> Fingerprint {
     fn timestamp(value: std::io::Result<SystemTime>) -> Option<String> {
         value.ok().map(|v| {
@@ -214,6 +276,7 @@ pub fn build_plan(
         memory_requested: memory,
         source_volume_used_bytes: None,
         live_acquisition: None,
+        file_scan: None,
         entropy_scan: None,
     };
     let mut files: BTreeMap<(String, PathBuf, Option<String>), PlannedFile> = BTreeMap::new();

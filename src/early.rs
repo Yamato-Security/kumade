@@ -738,6 +738,7 @@ mod memory_tests {
             live_info: None,
             process_scan: None,
             early: Some(early),
+            file_scan: None,
             entropy: None,
         }
     }

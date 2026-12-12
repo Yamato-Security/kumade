@@ -28,6 +28,8 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
 
 論理サイズの見積もりは、ファミリー間で重複することがあります。ロック中のファイルや、NTFS の直接読み取りでしか読めないファイルのサイズは、不明になるか、メタデータの読み取りが必要になる場合があります。計画の作成時に、見積もりのためにすべてのデータのハッシュを計算することはありません。[サイズの見積もり](../collection-wizard.md#size-estimation)を参照してください。
 
+[`--scan-files`](scan-files.md) を指定すると、プレビュー時にも実際にファイルを読み取り、YARA ルールを評価します。収集計画の形式にかかわらず `YaraFileSummary.json` と `YaraFileDetections.csv` を出力します。実際に収集するまでは取得結果の欄は空欄です。
+
 ## コマンドヘルプ全文 { #full-command-help }
 
 `kumade 1.0.0` 時点のスナップショットです。別のソースやリリースのリビジョンを使う場合は、お使いのバイナリの `--help` を確認してください。
@@ -102,10 +104,18 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
           --vss-snapshots [<SELECTION>]  Also collect from existing VSS snapshots. Omit SELECTION for all, or specify newest, a count per volume, or a GUID
 
     YARA Process Scanning:
-      -p, --scan-processes               Scan live process memory after hot disk artifacts (default: off)
-          --yara-ruleset <YARA_RULESET>  YARA Forge package (bundled selection by default, otherwise core) [possible values: core, extended, full]
-          --yara-rules <YARA_RULES>      Use a local Forge ZIP or YARA source for the process scan
-          --yara-release <YARA_RELEASE>  YARA Forge release for the process scan (default: latest)
+      -p, --scan-processes  Scan live process memory after hot disk artifacts (default: off)
+
+    YARA File Scanning:
+          --scan-files                   Scan files after catalog acquisition and collect every matching file (default: off)
+          --yara-max-file-mib <MIB>      Skip and report larger files during file scanning (default: 256 MiB)
+          --yara-file-timeout <SECONDS>  YARA evaluation deadline per file (default: 60 seconds)
+          --yara-exclude <GLOB>          Skip a source-relative path glob during file scanning (repeatable)
+
+    YARA Rules:
+          --yara-ruleset <YARA_RULESET>  YARA Forge package for file or process scans (bundled selection by default, otherwise core) [possible values: core, extended, full]
+          --yara-rules <PATH>            Use a local Forge ZIP, YARA file or directory for file or process scans
+          --yara-release <YARA_RELEASE>  YARA Forge release tag for file or process scans (default: latest)
 
     High-Entropy File Scanning:
       -e, --high-entropy                                       Scan selected source drives for high-entropy PE candidates and collect them

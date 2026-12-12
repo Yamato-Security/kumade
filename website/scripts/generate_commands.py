@@ -44,12 +44,14 @@ On live Windows, the wizard starts with RAM capture. To image an entire partitio
 Default disk collection includes the swapfile, hibernation file, existing crash dump and minidumps. The [wizard defaults](../collection-wizard.md#defaults) list the independent switches.
 Use `-m` to acquire live RAM, active pagefiles and the system swapfile together. The two companions have independent opt-outs: `--no-memory-pagefile` and `--no-memory-swapfile`. Add `--memory-compress` to save RAM as a smaller [compressed dump](../memory-acquisition.md#compressed-ram-dumps) (`Memory.zdmp`).
 Use `--create-vss-snapshot` for a new snapshot, `--vss-snapshots` for historical snapshots,
-`-p` or `--scan-processes` for YARA, and `-e` or `--high-entropy` for PE entropy scanning. Directory (`-o`), [ZIP](../output/zip.md), VHDX, E01, SFTP and S3 are
+`-p` or `--scan-processes` for process memory, and `-e` or `--high-entropy` for PE entropy scanning. Directory (`-o`), [ZIP](../output/zip.md), VHDX, E01, SFTP and S3 are
 alternative outputs, and one of them is required. With an output, `collect` runs the wizard
 unless `--no-wizard` or `--background` is given. Read [the wizard](../collection-wizard.md),
 [collection guide](../collection/index.md), [RAM](../memory-acquisition.md),
 [hibernation](../hibernation-acquisition.md), [S3 delivery and recovery](../S3.md)
 and [output guide](../output/index.md).
+
+Add [`--scan-files`](scan-files.md) to scan the selected sources after catalog acquisition and collect YARA matches. Use `--yara-rules` for a local rule file, directory or Forge ZIP. The file scan is off by default. It can find files outside the selected artifact families.
 
 Acquisition defaults to available logical CPUs capped at four. `-T` accepts
 1–128 workers, bounded by work items. `--reserve-mib` defaults to 2048.
@@ -152,6 +154,7 @@ The CSV preview writes five UTF-8 tables directly in the output directory:
 | `Plan-Summary.csv` | Plan creation time, catalog hash, file and byte totals, and which live acquisitions or scans were requested. |
 
 Rerunning a preview refreshes the reports for the selected format. Switching formats leaves the earlier format in place. `collect` always writes JSON for evidence verification.
+[`--scan-files`](scan-files.md) performs real file reads and YARA evaluation during preview. It writes `YaraFileSummary.json` and `YaraFileDetections.csv` alongside either plan format. Acquisition fields stay empty until a real collection.
 With `--high-entropy`, the run also refreshes its entropy reports.
 Use a separate plan directory when working alongside an existing evidence collection.
 The plan describes the files present at discovery time. `collect-test` does not create VSS snapshots.
@@ -215,6 +218,56 @@ The result directory holds two tables:
 
 A match is a lead to investigate, not proof of compromise. To keep the logs as evidence, collect them with `collect` (the `windows.iis` artifact family).
 '''),
+    'scan-files': ('Scan live Windows volumes, a directory or a file with YARA', r'''Use `scan-files` for a report without copying the matches. Use [`collect --scan-files`](collect.md) to preserve matching files alongside the normal evidence. Both use Boreal, the same Rust YARA engine as Juntei. [`scan-processes`](scan-processes.md) examines live process memory separately.
+
+## Choose the input
+
+Run as administrator on Windows to scan local fixed volumes. Save the reports on a separate drive. Repeat `--volume` to select specific volumes. Kumade normally skips the secondary destination volume and recovery partitions. It can retry a locked file through raw NTFS when scanning a live NTFS volume. Access to protected or encrypted content can still fail.
+
+```powershell
+.\kumade.exe scan-files --volume C: --ruleset core -o E:\IR\Workstation
+.\kumade.exe scan-files -d C:\Users\Public -r E:\Rules -t jsonl -o E:\IR\Public
+.\kumade.exe scan-files -f C:\Temp\sample.bin -r E:\Rules\triage.yar -o E:\IR\Single
+```
+
+With `-d` or `-f`, Kumade uses ordinary file access on Windows, Linux and macOS. Use `--computer` to identify an offline source. Select a new output directory outside the input tree with an existing parent.
+
+```bash
+./kumade scan-files -d /mnt/windows --computer HOST01 -r ./rules -o ./file-results
+```
+
+## Select rules and control the cost
+
+- Choose `--ruleset core`, `--ruleset extended` or `--ruleset full`. A matching bundled pack runs offline. A standard binary downloads Core by default. Pin a dated release with `--rules-release YYYYMMDD` for repeatable scans.
+- For offline use, pass `--rules` with a [Forge ZIP](update-rules.md), a UTF-8 rule file or a directory. Kumade reads the ZIP in memory. Directory rules load recursively in sorted order from `.yar` and `.yara` files. Use self-contained rules. Includes are disabled and compilation errors stop the scan.
+- By default, two workers share a 256 MiB input buffer budget. `--max-file-mib` changes both the largest file accepted and that shared budget. Rule compilation and evaluation need additional memory. `-T` controls parallelism and `--timeout` sets the evaluation deadline per file in seconds (default 60).
+- Use `--exclude 'Windows/Temp/**'` to skip a source-relative glob. Repeat it for other paths. Matches are case-insensitive. The scanner skips links, reparse points, the running collector, the rule inputs and its own output.
+- Kumade reads each eligible regular file in full. It scans the unnamed stream as stored, without unpacking archives or carving deleted records. Run Juntei's `yara-scan` on a collected `$MFT` to examine individual resident streams.
+
+## Read the results
+
+| Output | What to check |
+|---|---|
+| `YaraFiles.csv` | Review the path relative to its source, size, SHA-256, read method, elapsed milliseconds, status and reason. Check `SizeLimit` and `Excluded` before interpreting a zero-hit result. |
+| `YaraDetections.csv` | One row per matching rule and file. Review tags, metadata and the first byte offset per pattern for up to 16 patterns. The report omits matched bytes. |
+| `Summary.json` | Check the rule source and hash, settings, warnings, scanned files, incomplete files and matches. `RunStarted.json` identifies the input roots. A missing summary means the run did not finish. |
+
+Select `-t jsonl` for JSON Lines tables. Exit code `0` means the selected scope completed, `3` means a partial scan (including no eligible files), and `2` means a setup or command error. A rule match alone does not change the exit code. Investigate the file and its context before treating it as malicious.
+
+## Preserve matching files
+
+```powershell
+.\kumade.exe collect-test --volume C: --scan-files --yara-rules E:\Rules -o E:\Plans\HOST01
+.\kumade.exe collect -w --volume C: --scan-files --yara-rules E:\Rules -o E:\Evidence
+.\kumade.exe collect -w -p --scan-files --yara-ruleset extended --yara-max-file-mib 512 --yara-file-timeout 120 --yara-exclude "Windows/Temp/**" -o E:\Evidence
+```
+
+The file hunt is off by default. It searches the selected volumes or directories independently of the catalog filters. A narrow `--artifact` selection does not limit this scan. `--image` is unsupported. Mount the image read-only and use a directory input. A preview performs the scan without copying files.
+
+In a collection, hot evidence and ordinary catalog files come first. A combined process and file scan reuses the same compiled rules with separate evaluation settings. Kumade scans available preserved copies and reads other files from the selected source. Each new matching path enters the normal copy, hashing and delivery workflow once, regardless of the number of hits.
+
+Review `YaraFileSummary.json` and `YaraFileDetections.csv` at the collection root. Use `ObservationId` to join the detections to the manifest. Compare `SHA256` with `AcquiredSHA256`. A false `HashMatchesAnalysis` means the bytes differ, for example because the source changed after upload. The collection is partial. A blank comparison means no captured hash was available. Check `DiscoveryIssues.csv` for failures and oversized files. Protect the output and avoid executing recovered files.
+'''),
     'scan-processes': ('Scan running Windows processes with YARA Forge or local YARA rules', r'''Run a native Windows build with suitable privileges. This is a live memory
 scan, not disk-file scanning or an offline RAM-image parser.
 
@@ -227,6 +280,7 @@ scan, not disk-file scanning or an offline RAM-image parser.
 Matching bundled packs load offline; standard binaries download Core. Pin a release or provide local ZIP/source rules for
 repeatability. Protected/inaccessible processes, read gaps, exits and timeouts
 remain visible. A match is a lead; no match is not a clean bill of health.
+Use [`scan-files`](scan-files.md) to check files on disk. For both hunts in one collection, use `collect -w -p --scan-files -o E:\Evidence`.
 See [process-memory scanning](../yara-process-scan.md) for evaluator semantics,
 chunk boundaries and rule-selection limitations.
 
@@ -242,6 +296,7 @@ SHA-256 and compilation before saving it. Existing different contents are refuse
 .\kumade.exe update-rules --ruleset full
 ```
 
+The same ZIP works offline with [`scan-files --rules <ZIP>`](scan-files.md) and `collect --scan-files --yara-rules <ZIP>`.
 Use the ZIP path printed by the command with `scan-processes --rules <ZIP>` or
 `collect --scan-processes --yara-rules <ZIP>`. Without `-o`, download beside the
 executable, without creating a subdirectory. Updating does not rewrite the embedded executable.
@@ -319,7 +374,7 @@ def main():
     (help_dir/('kumade'+suffix+'.txt')).write_text(root_help, encoding='utf-8')
     for name, (title, explanation) in PAGES.items():
         help_text = run(name, '--help')
-        platform_options = name in ('collect', 'collect-test', 'forensic-copy')
+        platform_options = name in ('collect', 'collect-test', 'forensic-copy', 'scan-files')
         canonical_help = help_dir/(name+'.txt')
         if platform_options and offline_menu:
             (help_dir/(name+'-linux.txt')).write_text(help_text, encoding='utf-8')

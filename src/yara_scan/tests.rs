@@ -72,7 +72,7 @@ fn partial_accounting_outputs_and_empty_csv_headers() {
     let out = temp.path().join("result");
     let mut opt = options(out.clone());
     opt.rules = Some(rules);
-    let code = run_with(
+    let (code, _) = run_with(
         &opt,
         || Ok(vec![(123, "protected.exe".into())]),
         |_, pid, name, _| {

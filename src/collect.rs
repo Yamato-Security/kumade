@@ -50,6 +50,7 @@ pub struct Options {
     pub host_reserve: Option<HostReserve>,
     pub live_info: Option<crate::live_info::Options>,
     pub process_scan: Option<crate::yara_scan::Options>,
+    pub file_scan: Option<crate::yara_scan::files::Settings>,
     pub early: Option<Arc<crate::early::Capture>>,
     pub entropy: Option<crate::entropy::Settings>,
 }
@@ -192,6 +193,9 @@ pub fn save_discovery_plan_as(output: &Path, plan: &Plan, format: PlanFormat) ->
         crate::entropy::write_report_with(report, &[], &mut stage).with_context(|| {
             format!("Cannot write entropy reports for '{}'", plan_path.display())
         })?;
+    }
+    if let Some(report) = &plan.file_scan {
+        report.write_reports(&[], &mut stage)?;
     }
     match format {
         PlanFormat::Json => write_json(stage("Plan.json")?, plan),
@@ -591,7 +595,10 @@ fn acquire_one_inner(
                     .is_some_and(|expected| record.sha256.as_ref() != Some(expected))
                 {
                     record.status = "Partial".into();
-                    record.reason = "Acquired content differs from the entropy analysis SHA256; captured bytes are retained".into();
+                    record.reason = format!(
+                        "Acquired content differs from the {} analysis SHA-256; captured bytes are retained",
+                        item.analysis_name()
+                    );
                 }
                 if !native_ntfs
                     && let (Some(atime), Some(mtime)) = (before.accessed_ns, before.modified_ns)
@@ -979,6 +986,7 @@ fn collect_inner(
         !options.ntfs_metadata || initial.sources.iter().all(|source| source.image.is_none()),
         "Native Windows metadata capture requires mounted or live volume sources"
     );
+    let deferred = options.entropy.is_some() || options.file_scan.is_some();
     let mut owned_plan = initial.clone();
     let plan = &mut owned_plan;
 
@@ -1096,7 +1104,7 @@ fn collect_inner(
         );
     }
     write_json_new(
-        &root.join(if options.entropy.is_some() {
+        &root.join(if deferred {
             "InitialPlan.json"
         } else {
             "Plan.json"
@@ -1118,7 +1126,7 @@ fn collect_inner(
         || (cfg!(windows)
             && plan.sources.iter().all(|src| src.image.is_none())
             && (options.remote.is_some() || phases.is_some() || zip.is_some()));
-    let mut run_metadata = serde_json::json!({"SchemaVersion":1,"RunId":run_id,"Version":env!("CARGO_PKG_VERSION"),"StartedUTC":plan.created_utc,"DirectoryTimestampTimezone":"UTC","FinalStateFile":"Summary.json","DestinationAccessControl":destination_acl,"DestinationOnLiveSource":plan.sources.iter().any(|s|s.live && (parent.starts_with(s.live_root()) || options.host_reserve.as_ref().is_some_and(|h| h.path.starts_with(s.live_root())))),"PhysicalHostDestination":options.host_reserve.as_ref().map(|h|h.path.display().to_string()),"EvidenceLayout":"DriveRoots","NativeNTFSStreams":options.ntfs_metadata,"LiveInfoEnabled":options.live_info.is_some(),"ProcessScanEnabled":options.process_scan.is_some(),"VolatilityOrdered":true,"CollectionOrder":["RAM request","Volatile process and network state","USN journal","NTFS transaction log","MFT","Event logs","Registry and active databases","Optional process YARA and remaining inventory","Other artifacts","Entropy analysis and extra binaries","Final metadata, seals and container encoding"],"RemoteDelivery":options.remote.as_ref().map(|r|r.id()),"EntropyDeferred":options.entropy.is_some(),"EntropyPreplanned":plan.entropy_scan.is_some() && options.entropy.is_none(),"VssEnabled":plan.sources.iter().any(|s|s.snapshot.is_some()),"ExistingVssEnabled":plan.sources.iter().any(|s|s.snapshot.as_ref().is_some_and(|v|v.owned_by_collector==Some(false))),"NTFSMetadataInventory":if capture_metadata {Some(metadata::FILES)}else{None},"Limitations":["New VSS snapshots are crash-consistent without application writers; historical writer consistency is unknown; live-response inventory is not snapshotted","Structural artifact validation is not implemented; Verified refers to stored-byte hashing","Acquisition is not an atomic machine snapshot"]});
+    let mut run_metadata = serde_json::json!({"SchemaVersion":1,"RunId":run_id,"Version":env!("CARGO_PKG_VERSION"),"StartedUTC":plan.created_utc,"DirectoryTimestampTimezone":"UTC","FinalStateFile":"Summary.json","DestinationAccessControl":destination_acl,"DestinationOnLiveSource":plan.sources.iter().any(|s|s.live && (parent.starts_with(s.live_root()) || options.host_reserve.as_ref().is_some_and(|h| h.path.starts_with(s.live_root())))),"PhysicalHostDestination":options.host_reserve.as_ref().map(|h|h.path.display().to_string()),"EvidenceLayout":"DriveRoots","NativeNTFSStreams":options.ntfs_metadata,"LiveInfoEnabled":options.live_info.is_some(),"ProcessScanEnabled":options.process_scan.is_some(),"VolatilityOrdered":true,"CollectionOrder":["RAM request","Volatile process and network state","USN journal","NTFS transaction log","MFT","Event logs","Registry and active databases","Optional process YARA and remaining inventory","Other artifacts","Optional entropy and file YARA scans and additional files","Final metadata, seals and container encoding"],"RemoteDelivery":options.remote.as_ref().map(|r|r.id()),"FileYaraDeferred":options.file_scan.is_some(),"EntropyDeferred":options.entropy.is_some(),"EntropyPreplanned":plan.entropy_scan.is_some() && options.entropy.is_none(),"VssEnabled":plan.sources.iter().any(|s|s.snapshot.is_some()),"ExistingVssEnabled":plan.sources.iter().any(|s|s.snapshot.as_ref().is_some_and(|v|v.owned_by_collector==Some(false))),"NTFSMetadataInventory":if capture_metadata {Some(metadata::FILES)}else{None},"Limitations":["New VSS snapshots are crash-consistent without application writers; historical writer consistency is unknown; live-response inventory is not snapshotted","Structural artifact validation is not implemented; Verified refers to stored-byte hashing","Acquisition is not an atomic machine snapshot"]});
     if zip.is_some() {
         run_metadata["ArchiveFormat"] = "ZIP".into();
     }
@@ -1133,6 +1141,7 @@ fn collect_inner(
         .flatten();
     let mut live_info = None;
     let mut process_scan_status = None;
+    let mut file_rules = None;
     let new_file = |name: &str| -> Result<File> {
         Ok(OpenOptions::new()
             .write(true)
@@ -1213,7 +1222,15 @@ fn collect_inner(
                 } else if !options.quiet {
                     ui::status(label);
                 }
-                process_scan_status = Some(process_scan(&root, config)?);
+                let (status, prepared) = process_scan(&root, config)?;
+                process_scan_status = Some(status);
+                if options.file_scan.as_ref().is_some_and(|s| {
+                    s.rules == config.rules
+                        && s.ruleset == config.ruleset
+                        && s.release == config.rules_release
+                }) {
+                    file_rules = prepared;
+                }
             }
             if let Some(config) = &options.live_info {
                 let mut config = config.clone();
@@ -1231,18 +1248,18 @@ fn collect_inner(
         let previous_ids: std::collections::HashSet<_> =
             plan.files.iter().map(|f| f.id.clone()).collect();
         if section == 2 {
-            let Some(settings) = &options.entropy else {
+            if !deferred {
                 continue;
-            };
+            }
             let mut copies = HashMap::new();
-            if zip.is_none() {
+            if !streaming && zip.is_none() {
                 let acquired = records
                     .lock()
                     .map_err(|_| anyhow::anyhow!("Record state poisoned"))?;
                 let by_id: HashMap<_, _> =
                     acquired.iter().map(|r| (&r.observation_id, r)).collect();
                 for f in &plan.files {
-                    if f.stream.is_some() {
+                    if f.stream.is_some() || f.app_exec_link {
                         continue;
                     }
                     if let Some(r) = by_id.get(&f.id).filter(|r| r.status == "Acquired")
@@ -1260,26 +1277,63 @@ fn collect_inner(
                     }
                 }
             }
-            let mut settings = settings.clone();
-            let mut outputs = vec![root.clone(), parent.clone()];
+            let mut outputs = vec![root.clone()];
+            if zip.is_some() || streaming || phases.is_some() {
+                outputs.push(parent.clone());
+            }
             if let Some(capture) = &early {
                 outputs.push(capture.root.clone());
             }
-            crate::entropy::exclude_output_paths(&mut settings, &plan.sources, &outputs)?;
-            // The full-drive scan has its own spinner and prints its own results.
-            progress.suspend(|| {
-                if !options.quiet {
-                    ui::status("Selected artifacts acquired; starting deferred entropy analysis…");
+            // Both filters run after the standard catalog, before preparing
+            // metadata or allocating space for the extra files.
+            progress.suspend(|| -> Result<()> {
+                if let Some(mut settings) = options.entropy.clone() {
+                    let mut entropy_outputs = outputs.clone();
+                    entropy_outputs.push(parent.clone());
+                    crate::entropy::exclude_output_paths(
+                        &mut settings,
+                        &plan.sources,
+                        &entropy_outputs,
+                    )?;
+                    if !options.quiet {
+                        ui::status(
+                            "Selected artifacts acquired; starting deferred entropy analysis…",
+                        );
+                    }
+                    crate::entropy::augment_with_copies(
+                        plan,
+                        &settings,
+                        &root,
+                        options.threads,
+                        options.quiet,
+                        &copies,
+                    )?;
                 }
-                crate::entropy::augment_with_copies(
-                    plan,
-                    &settings,
-                    &root,
-                    options.threads,
-                    options.quiet,
-                    &copies,
-                )
+                if let Some(mut settings) = options.file_scan.clone() {
+                    settings.outputs.extend(outputs);
+                    if !options.quiet {
+                        ui::status("Scanning files with YARA after catalog acquisition…");
+                    }
+                    crate::yara_scan::files::augment_with_copies(
+                        plan,
+                        &settings,
+                        &copies,
+                        file_rules.take(),
+                        options.threads,
+                        options.quiet,
+                    )?;
+                }
+                Ok(())
             })?;
+            if streaming {
+                // The bytes of earlier uploads are immutable. A late hunt may
+                // observe a newer generation. Keep both hashes in the hunt
+                // report, without imposing a retroactive acquisition digest.
+                let rows = records
+                    .lock()
+                    .map_err(|_| anyhow::anyhow!("Record state poisoned"))?;
+                record_changed_uploads(plan, &rows);
+            }
             #[cfg(windows)]
             if capture_metadata {
                 metadata::augment_streams(plan)?;
@@ -1321,7 +1375,11 @@ fn collect_inner(
                     ui::field(
                         "Acquisition stage",
                         if section == 2 {
-                            "Additional entropy candidates"
+                            match (options.entropy.is_some(), options.file_scan.is_some()) {
+                                (true, true) => "Additional entropy and YARA candidates",
+                                (_, true) => "Additional YARA matches",
+                                _ => "Additional entropy candidates",
+                            }
                         } else {
                             crate::ordering::LABELS[priority]
                         },
@@ -1423,7 +1481,7 @@ fn collect_inner(
                 // As in a directory collection, the bytes of a failed read are
                 // checked but the observation is not reported as verified.
                 row.verified = row.status != "Failed";
-                // Deferred entropy analysis can observe a newer source generation
+                // Deferred file analysis can observe a newer source generation
                 // after this member has already been streamed into the archive.
                 if row.status == "Acquired"
                     && item
@@ -1432,7 +1490,10 @@ fn collect_inner(
                         .is_some_and(|expected| expected != &hash)
                 {
                     row.status = "Partial".into();
-                    row.reason = "Archived bytes differ from the entropy analysis SHA-256; captured version retained".into();
+                    row.reason = format!(
+                        "Archived bytes differ from the {} analysis SHA-256; captured version retained",
+                        item.analysis_name()
+                    );
                 }
             }
             journal.append(row)?;
@@ -1514,7 +1575,7 @@ fn collect_inner(
     if options.remote.is_some() {
         summary.completeness = "PendingServerReadbackVerification".into();
     }
-    let entropy_version_mismatches = if streaming || zip.is_some() {
+    let analysis_version_mismatches = if streaming || zip.is_some() {
         let expected: HashMap<_, _> = plan
             .files
             .iter()
@@ -1531,12 +1592,12 @@ fn collect_inner(
     } else {
         0
     };
-    if entropy_version_mismatches > 0 {
+    if analysis_version_mismatches > 0 {
         ui::diagnostic(format_args!(
-            "{entropy_version_mismatches} streamed files differed from later entropy analysis; consult HashMatchesAnalysis in the entropy report"
+            "{analysis_version_mismatches} streamed files differed from later file analysis; consult HashMatchesAnalysis in the scan reports"
         ));
     }
-    if entropy_version_mismatches > 0
+    if analysis_version_mismatches > 0
         || summary.failed > 0
         || summary.partial > 0
         || summary.discovery_errors > 0
@@ -1667,7 +1728,10 @@ fn collect_inner(
     if let Some(report) = &plan.entropy_scan {
         crate::entropy::write_report(&root, report, &records)?;
     }
-    if options.entropy.is_some() {
+    if let Some(report) = &plan.file_scan {
+        report.write_reports(&records, new_file)?;
+    }
+    if deferred {
         write_json_new(&root.join("Plan.json"), plan)?;
     }
     let mut discovery = csv::Writer::from_writer(new_file("DiscoveryIssues.csv")?);
@@ -1708,11 +1772,16 @@ fn collect_inner(
             }
         }
     }
-    if options.entropy.is_some() {
+    if deferred {
         metadata.insert(
             "InitialPlan.json".into(),
             hash_file(&root.join("InitialPlan.json"))?.1,
         );
+    }
+    if plan.file_scan.is_some() {
+        for name in crate::yara_scan::files::REPORT_FILES {
+            metadata.insert(name.to_owned(), hash_file(&root.join(name))?.1);
+        }
     }
     if plan.entropy_scan.is_some() {
         for name in crate::entropy::FILES {
@@ -1819,6 +1888,15 @@ fn collect_inner(
             );
             crate::reduction::print(plan.source_volume_used_bytes, output_bytes);
         }
+        if let Some(scan) = &plan.file_scan {
+            ui::field(
+                "File YARA scan",
+                format!(
+                    "{} ({} matched files, see YaraFileDetections.csv)",
+                    scan.status, scan.matched_files
+                ),
+            );
+        }
         if let Some(status) = &summary.process_scan_status {
             ui::field("Process scan", format!("{status} (see YaraScan/)"));
         }
@@ -1835,6 +1913,32 @@ fn collect_inner(
         capture.cleanup()?;
     }
     Ok((root, summary))
+}
+
+fn record_changed_uploads(plan: &mut Plan, records: &[Record]) {
+    let sent: HashMap<_, _> = records
+        .iter()
+        .filter(|r| r.status == "Transferred")
+        .filter_map(|r| r.sha256.as_ref().map(|h| (&r.observation_id, h)))
+        .collect();
+    for item in &mut plan.files {
+        let Some(original) = sent.get(&item.id) else {
+            continue;
+        };
+        if item
+            .expected_sha256
+            .as_ref()
+            .is_some_and(|hash| hash != *original)
+        {
+            plan.issues.push(crate::model::Issue {
+                source_id: item.source_id.clone(),
+                path: item.relative_path.display().to_string(),
+                status: "Failed".into(),
+                reason: format!("{} analysis observed different content after upload. See HashMatchesAnalysis in the scan report.", item.analysis_name()),
+            });
+            item.expected_sha256 = None;
+        }
+    }
 }
 
 fn file_error_groups(records: &[Record]) -> Vec<FileErrorGroup> {
@@ -1987,13 +2091,18 @@ pub(crate) fn commit_payload(from: &Path, to: &Path) -> Result<()> {
     }
 }
 
-fn process_scan(root: &Path, config: &crate::yara_scan::Options) -> Result<String> {
+fn process_scan(
+    root: &Path,
+    config: &crate::yara_scan::Options,
+) -> Result<(String, Option<crate::yara_scan::Prepared>)> {
     let mut config = config.clone();
     config.output = root.join("YaraScan");
     config.quiet = true;
-    Ok(match crate::yara_scan::run(&config) {
-        Ok(0) => "Success".into(),
-        Ok(_) => "Partial".into(),
+    Ok(match crate::yara_scan::run_for_collection(&config) {
+        Ok((code, prepared)) => (
+            (if code == 0 { "Success" } else { "Partial" }).into(),
+            Some(prepared),
+        ),
         Err(error) => {
             fs::create_dir_all(&config.output)?;
             platform::protect_output_root(&config.output)?;
@@ -2001,7 +2110,7 @@ fn process_scan(root: &Path, config: &crate::yara_scan::Options) -> Result<Strin
                 &config.output.join("Failure.json"),
                 &serde_json::json!({"Status":"Failed","Error":format!("{error:#}")}),
             )?;
-            "Failed".into()
+            ("Failed".into(), None)
         }
     })
 }

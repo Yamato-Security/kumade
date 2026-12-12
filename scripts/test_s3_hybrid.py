@@ -133,6 +133,41 @@ def main(binary):
                 assert (restored / "_KumadeStreams/C" / hot / "Zone.Identifier").read_bytes() == alternate
             server.lost_digest = None
 
+            # A late YARA match must not invalidate an earlier upload or imply
+            # that the newly matched bytes were captured in that upload.
+            prepare()
+            stage = root / "yara"
+            marker = b"benign-yara-control"
+            (source / "extra.txt").write_bytes(marker)
+            rules = root / "example.yar"
+            rules.write_text('rule Control { strings: $a="benign-yara-control" condition: $a }')
+            server.pause_digest = hashlib.sha256(first_chunk).digest()
+            p = command(*collect(stage), "--scan-files", "--yara-rules", rules)
+            try:
+                assert server.paused.wait(35), "Cold file not reached"
+                (source / hot).write_bytes(marker)
+                server.continue_read.set()
+                out, err = p.communicate(timeout=80)
+                assert p.returncode == 3, (p.returncode, out, err)
+            finally:
+                server.continue_read.set()
+                if p.poll() is None:
+                    p.kill()
+                    p.communicate(timeout=20)
+                server.pause_digest = None
+                server.continue_read.clear()
+                server.paused.clear()
+            ws, = stage.iterdir()
+            restored = root / "yara-restored"
+            restore(ws, "collection", restored, 3)
+            run("verify", restored, code=3)
+            assert (restored / "C" / hot).read_bytes() == event
+            assert (restored / "C/extra.txt").read_bytes() == marker
+            with (restored / "YaraFileDetections.csv").open(newline="") as f:
+                matches = {row["FilePath"]: row["HashMatchesAnalysis"] for row in csv.DictReader(f)}
+            assert matches == {hot.as_posix(): "false", "extra.txt": "true"}, matches
+            (source / "extra.txt").unlink()
+
             prepare()
             stage = root / "partial"
             server.deny_bytes = b"last distinct bytes"

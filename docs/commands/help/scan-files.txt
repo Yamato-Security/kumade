@@ -1,0 +1,41 @@
+┏┓┏━┳┓ ┏┳━┓┏━┳━━━┳━━━┳━━━┓
+┃┃┃┏┛┃ ┃┃ ┗┛ ┃┏━┓┃┓┏┓┃┏━━┛
+┃┗┛┛┃┃ ┃┃┏┓┏┓┃┃ ┃┃┃┃┃┃┗━━┓
+┃┏┓┃┃┃ ┃┃┃┃┃┃┃┗━┛┃┃┃┃┃┏━━┛
+┃┃┃┗┓┗━┛┃┃┃┃┃┃┏━┓┃┛┗┛┃┗━━┓
+┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
+    by Yamato Security
+
+Version: 1.0.0
+
+Scan live Windows volumes, a directory or a file with YARA
+
+Usage: kumade.exe scan-files [OPTIONS] --output <DIR>
+
+Options:
+  -b, --background  Run without stdout and wait for completion
+  -q, --quiet       Suppress progress and routine messages
+  -h, --help        Print help
+
+Input:
+  -d, --directory <DIR>              Scan a directory recursively
+  -f, --file <FILE>                  Scan one regular file
+      --volume <VOLUME>              Select a live Windows volume such as C: (repeatable, default: local fixed volumes)
+      --include-recovery-partitions  Include Windows recovery partitions in live discovery
+      --computer <COMPUTER>          Identify the computer for an explicit file or directory
+
+Output:
+      --allow-same-volume-output  Permit writing reports on a live volume being scanned
+  -o, --output <DIR>              New result directory outside the input
+  -t, --format <FORMAT>           Result table format [default: csv] [possible values: csv, jsonl]
+
+YARA Rules:
+  -r, --rules <PATH>                   Use a local Forge ZIP, YARA file or directory of .yar/.yara files offline
+      --ruleset <RULESET>              YARA Forge package (bundled selection by default, otherwise core) [default: core] [possible values: core, extended, full]
+      --rules-release <RULES_RELEASE>  Forge release tag YYYYMMDD, or latest [default: latest]
+
+Scan Limits:
+  -T, --threads <THREADS>            Parallel file scans [default: 2]
+      --timeout <TIMEOUT>            YARA evaluation deadline per file in seconds [default: 60]
+      --max-file-mib <MAX_FILE_MIB>  Skip and report larger files instead of scanning a prefix [default: 256]
+      --exclude <GLOB>               Skip a source-relative path glob (repeatable, case-insensitive)

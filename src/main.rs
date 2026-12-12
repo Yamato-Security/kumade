@@ -22,6 +22,7 @@ use kumade::{
     discovery, e01,
     model::{Source, SourceDiscovery},
     paths, platform, ui, verify, vhdx,
+    yara_scan::files as file_yara,
 };
 use std::{
     collections::HashSet,
@@ -94,6 +95,8 @@ enum Command {
     VerifyDelivery(kumade::sftp_verify::Options),
     /// Verify an S3 collection against its delivery hash and optionally restore it
     VerifyS3(kumade::s3::VerifyArgs),
+    /// Scan live Windows volumes, a directory or a file with YARA
+    ScanFiles(file_yara::Options),
     /// Scan running Windows processes with YARA Forge or local YARA rules
     #[command(hide = cfg!(target_os = "linux"))]
     ScanProcesses {
@@ -138,9 +141,13 @@ enum Command {
     group(clap::ArgGroup::new("vss_options").multiple(true)
         .args(["vss_timeout"])
         .conflicts_with("sources")),
+    group(clap::ArgGroup::new("yara_scans").multiple(true)
+        .args(["scan_files","scan_processes"])),
     group(clap::ArgGroup::new("scan_options").multiple(true)
         .args(["yara_ruleset", "yara_rules", "yara_release"])
-        .conflicts_with("sources")),
+        .requires("yara_scans")),
+    group(clap::ArgGroup::new("file_scan_options").multiple(true)
+        .args(["yara_max_file_mib","yara_file_timeout","yara_exclude"])),
 )]
 struct CollectionArgs {
     /// Run without prompts or stdout and wait for completion (errors and remote receipts go to stderr)
@@ -171,7 +178,7 @@ struct CollectionArgs {
     #[arg(help_heading = "Input", long, value_name = "FILE",
         conflicts_with_all = ["sources", "profile_roots", "volumes", "include_recovery_partitions",
             "memory", "scan_processes", "create_vss_snapshot", "vss_snapshots", "vss_options",
-            "scan_options", "EntropyArgs", "DumpItMemoryOptions", "vhdx", "e01", "vhdx_options", "e01_options"])]
+            "scan_options", "scan_files", "file_scan_options", "EntropyArgs", "DumpItMemoryOptions", "vhdx", "e01", "vhdx_options", "e01_options"])]
     image: Option<PathBuf>,
     /// Select a specific live volume such as C: (repeatable)
     #[cfg_attr(target_os = "linux", arg(hide = true))]
@@ -343,31 +350,40 @@ struct CollectionArgs {
         conflicts_with = "sources"
     )]
     scan_processes: bool,
-    /// YARA Forge package (bundled selection by default, otherwise core)
-    #[cfg_attr(target_os = "linux", arg(hide = true))]
+    /// Scan files after catalog acquisition and collect every matching file (default: off)
+    #[arg(help_heading = "YARA File Scanning", long)]
+    scan_files: bool,
+    /// Skip and report larger files during file scanning (default: 256 MiB)
+    #[arg(help_heading="YARA File Scanning",long,value_name="MIB",requires="scan_files",value_parser=file_yara::parse_mib)]
+    yara_max_file_mib: Option<u64>,
+    /// YARA evaluation deadline per file (default: 60 seconds)
+    #[arg(help_heading="YARA File Scanning",long,value_name="SECONDS",requires="scan_files",value_parser=clap::value_parser!(u64).range(1..=3600))]
+    yara_file_timeout: Option<u64>,
+    /// Skip a source-relative path glob during file scanning (repeatable)
     #[arg(
-        help_heading = "YARA Process Scanning",
+        help_heading = "YARA File Scanning",
+        long,
+        value_name = "GLOB",
+        requires = "scan_files"
+    )]
+    yara_exclude: Vec<String>,
+    /// YARA Forge package for file or process scans (bundled selection by default, otherwise core)
+    #[arg(
+        help_heading = "YARA Rules",
         long,
         value_enum,
-        requires = "scan_processes",
         conflicts_with = "yara_rules"
     )]
     yara_ruleset: Option<kumade::yara_scan::RuleSet>,
-    /// Use a local Forge ZIP or YARA source for the process scan
-    #[cfg_attr(target_os = "linux", arg(hide = true))]
-    #[arg(
-        help_heading = "YARA Process Scanning",
-        long,
-        requires = "scan_processes"
-    )]
+    /// Use a local Forge ZIP, YARA file or directory for file or process scans
+    #[arg(help_heading = "YARA Rules", long, value_name = "PATH")]
     yara_rules: Option<PathBuf>,
-    /// YARA Forge release for the process scan (default: latest)
-    #[cfg_attr(target_os = "linux", arg(hide = true))]
+    /// YARA Forge release tag for file or process scans (default: latest)
     #[arg(
-        help_heading = "YARA Process Scanning",
+        help_heading = "YARA Rules",
         long,
-        requires = "scan_processes",
-        conflicts_with = "yara_rules"
+        conflicts_with = "yara_rules",
+        value_parser = kumade::yara_rules::parse_release
     )]
     yara_release: Option<String>,
 
@@ -591,6 +607,23 @@ impl CollectionArgs {
             None
         }
     }
+    fn file_scan_settings(&self, output: &Path) -> Option<file_yara::Settings> {
+        self.scan_files.then(|| file_yara::Settings {
+            rules: self.yara_rules.clone(),
+            ruleset: self.yara_ruleset.unwrap_or_default(),
+            release: self.yara_release.clone().unwrap_or_else(|| "latest".into()),
+            timeout: self.yara_file_timeout.unwrap_or(60),
+            max_file_mib: self.yara_max_file_mib.unwrap_or(file_yara::DEFAULT_MAX_MIB),
+            excludes: self.yara_exclude.clone(),
+            // collect excludes its new run directory. collect-test writes its plan
+            // only after scanning. Both must scan existing siblings under -o.
+            outputs: if self.archive_extension().is_some() || self.remote() {
+                vec![output.to_owned()]
+            } else {
+                Vec::new()
+            },
+        })
+    }
     fn remote(&self) -> bool {
         self.sftp.sftp.is_some() || self.s3.s3.is_some()
     }
@@ -811,6 +844,7 @@ fn run() -> Result<u8> {
         Some(Command::ResumeS3(args)) => return kumade::s3_phases::resume(&args),
         Some(Command::VerifyS3(args)) => return kumade::s3::verify(&args),
         Some(Command::VerifyDelivery(args)) => return kumade::sftp_verify::run(&args),
+        Some(Command::ScanFiles(options)) => return file_yara::run(&options),
         Some(Command::SigmaScan(options)) => return kumade::sigma_scan::run(&options),
         Some(Command::ScanProcesses {
             mut options,
@@ -935,6 +969,14 @@ fn run() -> Result<u8> {
     options.quiet |= options.background;
     options.no_wizard |= options.background;
     let plan_only = plan_format.is_some();
+    // Check explicit inputs before any wizard, source discovery or acquisition.
+    // Network access and rule compilation stay in their respective scan stages.
+    if let Some(path) = &options.yara_rules {
+        kumade::yara_rules::check_local(path)
+            .with_context(|| format!("Cannot use --yara-rules '{}'", path.display()))?;
+    }
+    let yara_exclusions =
+        file_yara::exclusion_set(&options.yara_exclude).context("Invalid --yara-exclude glob")?;
     options.sftp.validate()?;
     let interactive = !plan_only && !options.no_wizard;
     ensure!(
@@ -1071,11 +1113,13 @@ fn run() -> Result<u8> {
             // A custom catalog can match the same path through another family.
             rules.exclude_disk_path(path)?;
             options.entropy.entropy_exclude.push(path.to_owned());
+            options.yara_exclude.push(path.to_owned());
             defaults.retain(|key| key != id);
             excluded_artifacts.push(id.to_owned());
         }
     }
-    // The late entropy pass honors the same pagefile boundary as catalog discovery.
+    // Both late scans honor the same pagefile boundary as catalog discovery.
+    options.yara_exclude.push("pagefile.sys".into());
     options.entropy.entropy_exclude.push("pagefile.sys".into());
     options.memory_options.no_memory_swapfile |= options.no_swapfile;
     let mut selected = defaults.clone();
@@ -1094,6 +1138,7 @@ fn run() -> Result<u8> {
             vss_snapshots: options.vss_snapshots.clone(),
             entropy: options.entropy.high_entropy,
             yara: options.scan_processes,
+            file_yara: options.scan_files,
             local_yara: options.yara_rules.is_some(),
             // Only live Windows collections ask about RAM, VSS and process scans.
             memory_unavailable: live_windows
@@ -1221,6 +1266,7 @@ fn run() -> Result<u8> {
         options.vss_snapshots = choices.vss_snapshots;
         options.entropy.high_entropy = choices.entropy;
         options.scan_processes = choices.yara;
+        options.scan_files = choices.file_yara;
         options.yara_ruleset = Some(choices.yara_ruleset);
         options.threads = choices.threads;
         if !options.remote() && options.archive_extension().is_none() {
@@ -1256,6 +1302,7 @@ fn run() -> Result<u8> {
             || !selected.is_empty()
             || options.entropy.high_entropy
             || options.scan_processes
+            || options.scan_files
             || options.memory
             || (options.live_input() && !options.no_live_info),
         "Nothing selected for collection; use --hibernation or --artifact to select evidence"
@@ -1284,6 +1331,21 @@ fn run() -> Result<u8> {
             paths::image_destination(&destination, &paths::run_name(computer, &started_utc)?, ext)
         })
         .transpose()?;
+    if options.scan_files
+        && !options.quiet
+        && image_output.is_none()
+        && !options.remote()
+        && let Some(previous) =
+            file_yara::previous_collection(&discovered.sources, &destination, &yara_exclusions)
+    {
+        ui::diagnostic_field(
+            "Warning",
+            &format!(
+                "Possible previous Kumade collection at '{}'. Files there can match again. Use --yara-exclude with the source-relative folder to skip it.",
+                previous.display()
+            ),
+        );
+    }
     if !plan_only {
         let parent = image_output
             .as_deref()
@@ -1478,6 +1540,7 @@ fn run() -> Result<u8> {
         }
     }
     plan.issues.extend(discovered.issues);
+    let file_scan = options.file_scan_settings(&output);
     if plan_only && options.entropy.high_entropy {
         kumade::entropy::augment_plan(
             &mut plan,
@@ -1486,6 +1549,9 @@ fn run() -> Result<u8> {
             options.threads,
             options.quiet,
         )?;
+    }
+    if plan_only && let Some(settings) = &file_scan {
+        file_yara::augment_plan(&mut plan, settings, options.threads, options.quiet)?;
     }
     #[cfg(windows)]
     if options.image.is_none() && (options.remote() || options.archive_extension().is_some()) {
@@ -1525,6 +1591,9 @@ fn run() -> Result<u8> {
     if let Some(format) = plan_format {
         collect::save_discovery_plan_as(&output, &plan, format)?;
         ui::field("Plan saved", output.join(format.primary_file()).display());
+        if plan.file_scan.is_some() {
+            ui::field("File YARA reports saved", output.display());
+        }
         if plan.entropy_scan.is_some() {
             ui::field("Entropy reports saved", output.display());
         }
@@ -1548,6 +1617,7 @@ fn run() -> Result<u8> {
         verbose: options.verbose,
         ntfs_metadata: false,
         host_reserve: None,
+        file_scan,
         process_scan: if options.scan_processes {
             Some(kumade::yara_scan::Options {
                 output: PathBuf::new(),
@@ -1703,6 +1773,31 @@ mod tests {
             args.extend(["-o", "results"]);
         }
         Cli::try_parse_from(args)
+    }
+
+    #[test]
+    fn file_scan_previews_and_directory_runs_keep_the_output_parent_in_scope() {
+        for command in ["collect", "collect-test"] {
+            let cli = parse_args(["kumade", command, "--scan-files", "-o", "Desktop"]).unwrap();
+            let options = match cli.command.unwrap() {
+                Command::Collect(args) | Command::CollectTest { options: args, .. } => args,
+                _ => unreachable!(),
+            };
+            let settings = options.file_scan_settings(Path::new("Desktop")).unwrap();
+            assert!(
+                settings.outputs.is_empty(),
+                "{command} would prune the entire Desktop"
+            );
+        }
+        let cli = parse_args(["kumade", "collect", "--scan-files", "--zip", "case.zip"]).unwrap();
+        let Some(Command::Collect(options)) = cli.command else {
+            panic!("expected collect");
+        };
+        let archive = Path::new("case.zip");
+        assert_eq!(
+            options.file_scan_settings(archive).unwrap().outputs,
+            [archive]
+        );
     }
 
     #[test]
@@ -1884,9 +1979,9 @@ mod tests {
                 }
             }
         }
-        // Check the existing output conflicts, the four mounted-source conflicts and
+        // Check the existing output conflicts, the mounted-source conflict and
         // the 20 options whose required parents are incompatible with image input.
-        assert_eq!(checked, (2 + 7 + 9) * (outputs.len() - 1) + 1 + 3 + 20);
+        assert_eq!(checked, (2 + 7 + 9) * (outputs.len() - 1) + 1 + 20);
     }
 
     #[test]

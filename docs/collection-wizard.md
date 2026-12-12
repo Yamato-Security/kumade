@@ -42,8 +42,7 @@ These are plan estimates. The results summary reports acquisition outcomes. Use
 
 ### Running from a script
 
-Use `-b` (`--background`) with `collect`, `collect-test`, `forensic-copy`, `live-info`, or
-`scan-processes` to skip prompts and leave stdout empty. The command waits for collection
+Use `-b` (`--background`) with `collect`, `collect-test`, `forensic-copy`, `live-info`, `scan-files` or `scan-processes` to skip prompts and leave stdout empty. The command waits for collection
 to finish. Errors and remote verification receipts go to stderr. For SFTP, pipe the
 temporary password with `--sftp-password-stdin`.
 
@@ -87,6 +86,7 @@ See [acquisition order](acquisition-order.md) for every step.
 | Existing crash dump (`Windows/MEMORY.DMP`) | On. Disable with `--no-crash-dump`. |
 | Existing minidumps (`Windows/Minidump`) | On. Disable with `--no-minidumps`. |
 | Full-drive PE entropy discovery | Off. Enable with `-e` or `--high-entropy`. |
+| File YARA scan | Off. [`--scan-files`](commands/scan-files.md) adds matching files after catalog acquisition. |
 | SHA-256 and destination readback | Local copies are checked by the collector. Remote readback uses the SFTP receiver or `verify-s3` on the analyst workstation. |
 | Destination | Defaults to directory output. Windows also offers ZIP, VHDX and E01. Select SFTP or S3 with explicit connection options. |
 
@@ -101,7 +101,7 @@ Explicit feature flags become the wizard's initial answers. `--zip`, `--vhdx`, `
 `--sftp` and `--s3` fix the output mode. With directory output on Windows,
 the wizard can offer VHDX, E01 or ZIP.
 An explicit `-T` value is the initial worker count and can be adjusted. Offline
-sources do not offer live inventory, VSS or process-memory YARA. VSS and YARA
+sources do not offer live inventory, VSS or process-memory YARA. VSS and process scanning
 are also disabled in the wizard when the binary cannot support the native host
 architecture. Entropy scanning
 and file collection still work offline; Windows can also package offline inputs
@@ -130,6 +130,7 @@ Mail (0 B; 0 files/streams) skipped
 Hibernation file only (hiberfil.sys) (4.0 GiB; 1 files/streams)? (Y/n):
 Disk swapfile (swapfile.sys) (256.0 MiB; 1 files/streams)? (Y/n):
 High-entropy PE scan? (y/N):
+Scan files with YARA and collect matches? (y/N):
 VHDX output? (y/N):
 E01 output? (y/N):
 ZIP output? (y/N):
@@ -181,8 +182,7 @@ remain separate observations, consistent with normal acquisition.
 These are logical input lengths, not a guarantee of physical I/O, network bytes
 or output allocation. Sparse files can have very large logical sizes; VHDX/E01
 headers, added ADS, live inventory and report files add overhead. Compression
-and sparse allocation change physical output size. The entropy scan has not
-run at prompt time, so additional binary payloads are unknown. Files may change
+and sparse allocation change physical output size. File YARA and entropy scans run after this estimate, so additional matches are unknown. Files may change
 between preflight and acquisition. Native acquisition/container capacity and
 free-space checks remain authoritative.
 
@@ -210,7 +210,7 @@ marker and hashes, and checks that its incomplete count agrees with the outer
 status.
 
 Fast live inventory runs first, then hot disk artifacts, then this embedded
-process scan and slower configuration inventory. Optional entropy analysis is
+process scan and slower configuration inventory. Optional entropy and file YARA analysis are
 deferred until the selected artifacts have been acquired. See
 [acquisition order](acquisition-order.md) for the stage boundaries and protected
 early-data staging. Matching YARA rules are hunting leads, not automatic

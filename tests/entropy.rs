@@ -91,11 +91,62 @@ fn options() -> Options {
         live_info: None,
         process_scan: None,
         early: None,
+        file_scan: None,
         entropy: None,
     }
 }
 fn scan(plan: &mut Plan, output: &Path, s: &Settings) {
     entropy::augment_plan(plan, s, output, 2, true).unwrap();
+}
+
+fn file_rules(t: &TempDir) -> kumade::yara_scan::files::Settings {
+    let path = t.path().join("rules.yar");
+    fs::write(&path, "rule HasMZ { condition: uint16(0) == 0x5a4d }").unwrap();
+    kumade::yara_scan::files::Settings {
+        rules: Some(path),
+        ruleset: kumade::yara_scan::RuleSet::Core,
+        release: "latest".into(),
+        timeout: 5,
+        max_file_mib: 5,
+        excludes: vec![],
+        outputs: vec![],
+    }
+}
+
+#[test]
+fn entropy_and_yara_union_retains_both_reasons_but_copies_each_path_once() {
+    let (t, plan, out) = fixture();
+    let mut o = options();
+    o.entropy = Some(Settings::default());
+    o.file_scan = Some(file_rules(&t));
+    let (root, summary) = collect::collect(&plan, &out, &o).unwrap();
+    assert_eq!(summary.collected, 2);
+    assert_eq!(verify::verify(&root).unwrap(), (2, true));
+    let final_plan: Plan =
+        serde_json::from_reader(fs::File::open(root.join("Plan.json")).unwrap()).unwrap();
+    assert_eq!(final_plan.file_scan.unwrap().selected_new, 1);
+    assert_eq!(final_plan.files.len(), 2);
+    assert!(
+        final_plan
+            .files
+            .iter()
+            .any(|f| f.artifacts.len() == 2 && f.relative_path.ends_with("payload.cpl"))
+    );
+}
+
+#[test]
+fn yara_matched_bytes_changing_before_acquisition_are_marked_partial() {
+    let (t, mut plan, out) = fixture();
+    kumade::yara_scan::files::augment_plan(&mut plan, &file_rules(&t), 2, true).unwrap();
+    assert_eq!(plan.files.len(), 2);
+    let mut bytes = fs::read(&plan.files[0].source_path).unwrap();
+    bytes[0] = 0;
+    fs::write(&plan.files[0].source_path, bytes).unwrap();
+    let (root, summary) = collect::collect(&plan, &out, &options()).unwrap();
+    assert_eq!(summary.partial, 1);
+    assert_eq!(verify::verify(&root).unwrap(), (2, false));
+    let text = fs::read_to_string(root.join("YaraFileDetections.csv")).unwrap();
+    assert_eq!(text.lines().filter(|s| s.ends_with(",false")).count(), 1);
 }
 
 #[test]

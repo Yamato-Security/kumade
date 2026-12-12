@@ -29,6 +29,7 @@ The CSV preview writes five UTF-8 tables directly in the output directory:
 | `Plan-Summary.csv` | Plan creation time, catalog hash, file and byte totals, and which live acquisitions or scans were requested. |
 
 Rerunning a preview refreshes the reports for the selected format. Switching formats leaves the earlier format in place. `collect` always writes JSON for evidence verification.
+[`--scan-files`](scan-files.md) performs real file reads and YARA evaluation during preview. It writes `YaraFileSummary.json` and `YaraFileDetections.csv` alongside either plan format. Acquisition fields stay empty until a real collection.
 With `--high-entropy`, the run also refreshes its entropy reports.
 Use a separate plan directory when working alongside an existing evidence collection.
 The plan describes the files present at discovery time. `collect-test` does not create VSS snapshots.
@@ -117,10 +118,18 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
           --vss-snapshots [<SELECTION>]  Also collect from existing VSS snapshots. Omit SELECTION for all, or specify newest, a count per volume, or a GUID
 
     YARA Process Scanning:
-      -p, --scan-processes               Scan live process memory after hot disk artifacts (default: off)
-          --yara-ruleset <YARA_RULESET>  YARA Forge package (bundled selection by default, otherwise core) [possible values: core, extended, full]
-          --yara-rules <YARA_RULES>      Use a local Forge ZIP or YARA source for the process scan
-          --yara-release <YARA_RELEASE>  YARA Forge release for the process scan (default: latest)
+      -p, --scan-processes  Scan live process memory after hot disk artifacts (default: off)
+
+    YARA File Scanning:
+          --scan-files                   Scan files after catalog acquisition and collect every matching file (default: off)
+          --yara-max-file-mib <MIB>      Skip and report larger files during file scanning (default: 256 MiB)
+          --yara-file-timeout <SECONDS>  YARA evaluation deadline per file (default: 60 seconds)
+          --yara-exclude <GLOB>          Skip a source-relative path glob during file scanning (repeatable)
+
+    YARA Rules:
+          --yara-ruleset <YARA_RULESET>  YARA Forge package for file or process scans (bundled selection by default, otherwise core) [possible values: core, extended, full]
+          --yara-rules <PATH>            Use a local Forge ZIP, YARA file or directory for file or process scans
+          --yara-release <YARA_RELEASE>  YARA Forge release tag for file or process scans (default: latest)
 
     High-Entropy File Scanning:
       -e, --high-entropy                                       Scan selected source drives for high-entropy PE candidates and collect them

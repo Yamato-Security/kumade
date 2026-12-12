@@ -11,6 +11,7 @@ SHA-256 and compilation before saving it. Existing different contents are refuse
 .\kumade.exe update-rules --ruleset full
 ```
 
+The same ZIP works offline with [`scan-files --rules <ZIP>`](scan-files.md) and `collect --scan-files --yara-rules <ZIP>`.
 Use the ZIP path printed by the command with `scan-processes --rules <ZIP>` or
 `collect --scan-processes --yara-rules <ZIP>`. Without `-o`, download beside the
 executable, without creating a subdirectory. Updating does not rewrite the embedded executable.

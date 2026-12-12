@@ -12,6 +12,8 @@
 
 コマンドが表示した ZIP のパスを、`scan-processes --rules <ZIP>` または `collect --scan-processes --yara-rules <ZIP>` に指定してください。`-o` を指定しない場合は、サブディレクトリを作らずに、実行ファイルと同じ場所へダウンロードします。更新しても、実行ファイルに組み込まれたルールは書き換わりません。[圧縮ルール・オフラインルール](../yara-process-scan.md#compressedoffline-rule-inputs-and-updates)を参照してください。
 
+同じ ZIP は [`scan-files --rules <ZIP>`](scan-files.md) と `collect --scan-files --yara-rules <ZIP>` でもオフラインで利用できます。
+
 ## コマンドヘルプ全文 { #full-command-help }
 
 `kumade 1.0.0` 時点のスナップショットです。別のソースやリリースのリビジョンを使う場合は、お使いのバイナリの `--help` を確認してください。

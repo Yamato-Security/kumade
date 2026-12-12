@@ -12,13 +12,13 @@ mod w3c;
 use crate::{
     collect, discovery,
     model::{Issue, PlannedFile, Source, SourceDiscovery},
+    paths::source_label,
     raw::RawVolume,
 };
 use anyhow::{Context, Result, bail, ensure};
 use clap::{Args, ValueEnum};
 use serde_json::{Map, Value, json};
 use std::{
-    borrow::Cow,
     collections::{BTreeMap, HashMap},
     fs::{self, File},
     io::{self, BufWriter, Write},
@@ -119,19 +119,6 @@ pub fn rule_notices() -> &'static str {
         include_str!("../../THIRD_PARTY_NOTICES/sigma/offseq.txt"),
         "\n"
     )
-}
-
-/// Preserve distinct source paths without replacing invalid bytes with U+FFFD.
-/// Escape a literal marker too, so it cannot collide with an encoded path.
-fn source_label(path: &Path) -> Cow<'_, str> {
-    const MARKER: &str = "escaped:";
-    match path.to_str() {
-        Some(text) if !text.starts_with(MARKER) => Cow::Borrowed(text),
-        _ => Cow::Owned(format!(
-            "{MARKER}{}",
-            path.as_os_str().as_encoded_bytes().escape_ascii()
-        )),
-    }
 }
 
 fn has_log_suffix(name: &std::ffi::OsStr) -> bool {

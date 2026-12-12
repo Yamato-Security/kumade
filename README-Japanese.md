@@ -72,6 +72,8 @@ Windows の DFIR トリアージで使う収集ツールを、収集対象と機
 17. **[ZIP 出力](docs/output/zip.md)**　Deflate 圧縮と ZIP64 に対応し、保存したデータを読み返して SHA-256 を照合してから出力します。
 18. **[IIS ログの Sigma スキャン](docs/commands/sigma-scan.md)**　`sigma-scan` は、稼働中のサーバー、マウントしたボリューム、ディスクイメージ、ログフォルダーにある IIS の Web ログを、内蔵の NemesIIS、IIS2Bleed、SigmaHQ の Web サーバールール（相関ルールを含む）と照合します。ログを先にコピーする必要はありません。
 
+19. **[YARA ファイルスキャン](docs/commands/scan-files.ja.md)**　`scan-files` で稼働中のボリューム、ディレクトリ、またはファイルを調べます。`collect` に `--scan-files` を追加すると、一致したファイルを保全してスキャン時と収集時の SHA-256 を照合します。
+
 ## 謝辞
 
 本ツールは、[@tadmaddad](https://x.com/tadmaddad) 氏が開発した
