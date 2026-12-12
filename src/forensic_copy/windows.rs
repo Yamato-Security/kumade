@@ -672,6 +672,7 @@ mod tests {
     #[test]
     fn raw_partition_roundtrip_reads_the_last_sector_and_verifies_every_byte() -> Result<()> {
         use std::process::Command;
+        let _volumes = crate::platform::lock_test_volumes();
         // Storage cmdlets require native PowerShell, also for the WOW64 x86 test binary.
         let windows =
             PathBuf::from(std::env::var_os("SystemRoot").context("SystemRoot is unavailable")?);

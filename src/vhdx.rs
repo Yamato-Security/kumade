@@ -701,6 +701,7 @@ mod windows {
     #[cfg(test)]
     #[test]
     fn owned_dynamic_container_grows_without_changing_saved_payloads() {
+        let _volumes = crate::platform::lock_test_volumes();
         metadata::enable_privileges().unwrap();
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("owned-grow.vhdx");
