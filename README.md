@@ -20,35 +20,37 @@ installation, command reference, collection guides, output formats and benchmark
 
 ## Collector comparison
 
-The following table shows how Kumade compares to other popular Windows DFIR triage collectors.
+Compare Windows DFIR triage collectors by the evidence they select and the workflows they support.
 
-**○ Supported · △ Partial or indirect support · × Not provided in the reviewed collector.**
+**◎ Excellent · ○ Good · △ Partial or indirect · × Unavailable**
 
 | Capability | Kumade | Tool A | Tool B | Tool C | Tool D |
 |---|:---:|:---:|:---:|:---:|:---:|
-| Fast, targeted artifact collection | ○ | ○ | ○ | ○ | ○ |
-| Automatic collection in order of volatility across RAM, live system state, and disk artifacts | ○ | △ | △ | △ | × |
-| Standalone Windows base collector | ○ | ○ | △ | × | △ |
-| Native Linux binary for collecting evidence to a Linux machine | ○ | × | × | × | ○ |
-| Customize collection without rebuilding | ○ | ○ | ○ | △ | ○ |
+| Default collected artifacts | ≈54 | ≈20 | ≈37† | ≈13 | ≈23 |
+| Automatic collection in order of volatility across RAM, live system state, and disk artifacts | ◎ | △ | △ | △ | × |
+| Single-file Windows collector | ○ | ○ | △ | × | △ |
+| Native Linux binary for collecting evidence to a Linux machine | ◎ | × | × | × | ○ |
+| Customize collection without rebuilding | ○ | ○ | ◎ | △ | ○ |
 | Locked-file collection / raw NTFS reads | ○ | ○ | ○ | ○ | ○ |
-| VSS-backed artifact collection | ○ | ○ | ○ | × | × |
+| VSS-backed artifact collection | ◎ | ○ | ○ | × | × |
 | RAM capture integration | ○ | ○ | ○ | ○ | × |
-| Paired RAM + pagefile workflow | ○ | △ | △ | × | × |
+| Paired RAM + pagefile workflow | ◎ | △ | △ | × | × |
 | `hiberfil.sys` acquisition | ○ | ○ | ○ | × | △ |
-| Structured live-system inventory | ○ | × | △ | × | × |
-| YARA scan integration | ○ | ○ | △ | × | × |
+| Structured live-system inventory | ◎ | × | △ | × | × |
+| YARA scan integration | ◎ | ◎ | △ | × | × |
 | Automatic YARA Forge Core / Extended / Full rules | ○ | × | × | × | × |
 | High-entropy PE discovery and collection | ○ | × | × | × | × |
-| Remote evidence delivery over SFTP | ○ | × | ○ | × | ○ |
+| Remote evidence delivery over SFTP | ◎ | × | ○ | × | ○ |
 | Stream SFTP payloads without a local collection archive | ○ | × | × | × | × |
-| Built-in SFTP receiver | ○ | × | ○ | × | × |
+| Built-in SFTP receiver | ◎ | × | ◎ | × | × |
 | NTFS VHDX output container | ○ | × | ○ | × | × |
 | Compressed E01 output container | ○ | × | × | × | × |
 | Free for commercial engagements | ○ | ○ | × | ○ | ○ |
 | Open-source collector | ○ | ○ | × | ○ | ○ |
-| Recent collector-engine development | ○ | △ | × | × | × |
-| Extensive documentation | ○ | ○ | ○ | × | △ |
+| Recent public development of the collector | ○ | △ | × | × | × |
+| Documentation | ◎ | ○ | ○ | △ | △ |
+
+† Tool B requires a target. Its estimate uses the compound triage profile (v4.2). All five counts use the same 64 on-disk artifact families. Each family counts once, regardless of the number of files or products covered. [Download the artifact checklist (CSV)](docs/collector-artifact-coverage.csv)
 
 See the **[comparison guide](https://yamato-security.github.io/kumade/tool-comparison/)**
 for what each rating covers and how it was reviewed, and the **[collection benchmarks](https://yamato-security.github.io/kumade/benchmarks/)**
