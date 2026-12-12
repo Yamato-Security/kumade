@@ -64,7 +64,7 @@ Windows のフォレンジックアーティファクトを収集し、ライブ
 
     ---
 
-    [ファイル](commands/scan-files.md)とプロセスメモリを YARA で調べ、一致したファイルやエントロピーの高い PE バイナリを収集できます。
+    [ファイル](commands/scan-files.md)とプロセスメモリを YARA で調べ、一致したファイルやエントロピーの高い PE バイナリを収集できます。収集時には[永続化も調査](commands/hunt-persistence.md)し、そのエントリが起動するファイルを収集します。
 
     [スキャンを比較する](getting-started/choose-options.md)
 

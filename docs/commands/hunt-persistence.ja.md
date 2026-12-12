@@ -1,0 +1,100 @@
+# `hunt-persistence`
+
+永続化のエントリを洗い出し、疑わしさを評価して CSV に保存します。
+
+`hunt-persistence` は、Windows がプログラムを自動的に起動する場所を調べます。Run キー、サービス、スケジュールされたタスク、スタートアップフォルダー、WMI イベントサブスクリプション、COM ハイジャック、Winlogon、Image File Execution Options、LSA パッケージ、Office アドインなど、合計 131 種類のチェックがあります。各エントリは Juntei の `persistence-hunter` と同じチェックと許可リストで評価します。これらは Hexastrike の PyrsistenceSniper を基にしています。[`collect`](collect.md) も既定で同じ調査を行い、エントリそのもののファイルやエントリが起動するファイルを収集します。
+
+## 入力の選択 { #choose-the-input }
+
+稼働中のシステムを調べるには、ネイティブ版の Windows ビルドを管理者として実行し、結果は別のドライブに保存します。ロックされたレジストリハイブ、イベントログ、WMI リポジトリは NTFS から直接読み取ります。さらに、稼働中の WMI サービスに対し、すべての名前空間のイベントサブスクリプションを問い合わせます。対象のボリュームを限定するには `--volume` を指定します。複数指定も可能です。
+
+```powershell
+.\kumade.exe hunt-persistence -o E:\IR\Persistence
+.\kumade.exe hunt-persistence --volume C: --min-severity medium -o E:\IR\Alerts
+```
+
+オフラインの証拠では、マウントした Windows ボリュームを `-d` で、ディスクイメージを `--image` で指定し、`--computer` でコンピューター名を指定します。オフラインの入力では稼働中の WMI への問い合わせは行いませんが、WMI リポジトリは調べます。
+
+```bash
+./kumade hunt-persistence -d /mnt/windows/C --computer HOST01 -o ./persistence
+./kumade hunt-persistence --image HOST01.vhdx --computer HOST01 -o ./persistence
+```
+
+## エントリの評価 { #how-entries-are-rated }
+
+- `MEDIUM` と `HIGH` がアラートです。どの許可ルールにも該当しないエントリは `MEDIUM` になります。`HIGH` は独自のプロファイルのブロックルールに一致した場合です。組み込みのプロファイルにはブロックルールはありません。
+- `LOW` は、許可ルールにエントリが一致したものの、ルールが求める署名者を確認できなかったことを示します。`INFO` は、エントリと署名者がともに許可ルールに一致したことを示します。たとえば、Microsoft が署名した組み込みのサービスです。
+- エントリが起動するプログラムやスクリプトは、その場所でハッシュを計算し、埋め込まれた署名から署名者を読み取ります。埋め込みの署名がない組み込みのプログラムは、Windows のカタログから署名者を特定します。証明書チェーンは検証しません。プログラムを実行したり読み込んだりすることはありません。
+- `--profile` は、組み込みの許可・ブロックプロファイルを独自の YAML プロファイルに置き換えます。`--min-severity` は、それより低いエントリを結果の表から除きます。サマリーにはすべてのエントリが集計されます。
+- 変更日時は System、Security、Task Scheduler、Sysmon のイベントログから特定します。512 MiB を超えるログは読み取りません。`--no-timeline` を指定すると、この処理を省略します。32 ビット版はイベントログを読み取れず、64 ビット版の稼働中のシステムは調査しません。
+
+## 結果の読み方 { #read-the-results }
+
+| 出力 | 確認する項目 |
+|---|---|
+| `Persistence.csv` | エントリごとに 1 行です。チェックと ATT&CK ID、レジストリの値またはファイル、設定されたコマンド、評価とその理由、起動するプログラムとその SHA-256・署名者・LOLBin かどうか、変更日時とその根拠を確認できます。`-t jsonl` を指定すると代わりに `Persistence.jsonl` を出力します。 |
+| `PersistenceCoverage.csv` | 各チェックが完了したか、一部だけ実行できたか、読み取る対象がなかったかを確認します。エントリがない場合も、存在しないと判断する前にここを確認します。 |
+| `WmiSubscriptions.txt` | WMI のイベントフィルター、コンシューマー、バインディング、タイマーを、すべてのプロパティとともに名前空間ごとに記録します。Windows が作成する SCM Event Log のサブスクリプション以外のサブスクリプションが稼働中の問い合わせで見つかった場合に保存します。 |
+| `Summary.json` | 評価ごとの件数、チェックの状態ごとの件数、WMI への問い合わせの結果、読み取った入力の数を確認します。入力元は `RunStarted.json` に記録されます。サマリーがない場合、処理は完了していません。 |
+
+終了コード `0` はすべての入力を読み取ったこと、`3` は調査が一部未完了であること（入力を読み取れなかった、チェックが失敗した、または WMI への問い合わせが失敗した）、`2` は設定またはコマンドのエラーを示します。アラートがあるだけでは終了コードは変わりません。エントリは設定を示すものであり、プログラムが悪性であることや実行されたことの証明にはなりません。
+
+## ファイルの収集 { #collect-the-files }
+
+`collect` は、選択したアーティファクトを保存した後に永続化を調査します。収集済みの検証されたコピーがあれば、それを読み取ります。続いて、評価が `LOW` 以上のエントリについて、エントリそのもののファイルやエントリが起動するファイルをすべて収集します。プログラム、スクリプト、タスクの定義、スタートアップの項目、PowerShell のプロファイルなどが対象です。収集済みのファイルは重複してコピーしません。収集結果のルートには `Persistence.csv`、`PersistenceCoverage.csv`、`PersistenceSummary.json` も保存し、WMI による永続化が見つかった場合は `WmiSubscriptions.txt` も保存します。これらはすべて収集結果とともに封印されます。
+
+```powershell
+.\kumade.exe collect -w -o E:\Evidence
+.\kumade.exe collect -w --persistence-min-severity medium -o E:\Evidence
+.\kumade.exe collect -w --no-persistence-files -o E:\Evidence
+```
+
+収集するファイルの基準は `--persistence-min-severity` で変更し、独自のプロファイルは `--persistence-profile` で指定します。`--no-persistence-files` を指定するとこの処理を行いません。`collect-test` はこの処理を一覧に表示しますが、レジストリハイブをコピーするため実行はしません。エントリを事前に確認するには `hunt-persistence` を実行します。
+
+## コマンドヘルプ全文 { #full-command-help }
+
+`kumade 1.0.0` 時点のスナップショットです。別のバージョンでは、お使いのバイナリの `--help` を確認してください。
+
+??? info "Windows 版のヘルプを表示"
+
+    ```text
+    ┏┓┏━┳┓ ┏┳━┓┏━┳━━━┳━━━┳━━━┓
+    ┃┃┃┏┛┃ ┃┃ ┗┛ ┃┏━┓┃┓┏┓┃┏━━┛
+    ┃┗┛┛┃┃ ┃┃┏┓┏┓┃┃ ┃┃┃┃┃┃┗━━┓
+    ┃┏┓┃┃┃ ┃┃┃┃┃┃┃┗━┛┃┃┃┃┃┏━━┛
+    ┃┃┃┗┓┗━┛┃┃┃┃┃┃┏━┓┃┛┗┛┃┗━━┓
+    ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
+        by Yamato Security
+
+    Version: 1.0.0
+
+    Find persistence entries, rate how suspicious they are and save them as CSV
+
+    Usage: kumade.exe hunt-persistence [OPTIONS]
+
+    Options:
+      -b, --background   Run without stdout and wait for completion
+      -q, --quiet        Suppress progress and routine messages
+          --list-checks  List the persistence checks and exit
+      -h, --help         Print help
+
+    Input:
+      -d, --source <DIR>         Mounted Windows volume directory; repeat for additional volumes
+          --image <FILE>         Read a VHDX, E01 or raw disk image without mounting it
+          --volume <VOLUME>      Select a live Windows volume such as C: (repeatable, default: local fixed volumes)
+          --computer <COMPUTER>  Computer name for offline evidence
+
+    Analysis:
+          --profile <FILE>               Replace the built-in allow/block profile with a YAML profile
+          --min-severity <MIN_SEVERITY>  Lowest severity written to the findings table [default: info] [possible values: info, low, medium, high]
+          --no-timeline                  Skip dating changes from event logs
+          --no-wmi-query                 Do not query the running WMI service for event subscriptions
+      -T, --threads <THREADS>            Worker threads [default: 4]
+
+    Output:
+      -o, --output <DIR>              New result directory (its parent must exist)
+      -t, --format <FORMAT>           Findings table format [default: csv] [possible values: csv, jsonl]
+          --allow-same-volume-output  Permit writing the results on a live volume being hunted
+    ```
+
+[Windows 版のヘルプ](help/hunt-persistence.txt) · [Linux 版（オフライン収集）のヘルプ](help/hunt-persistence-linux.txt)。

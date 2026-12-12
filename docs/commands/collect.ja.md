@@ -17,6 +17,8 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
 
 取得のワーカー数は、既定で利用可能な論理 CPU の数（最大 4）です。`-T` には 1～128 を指定できますが、作業項目の数を超えることはありません。`--reserve-mib` の既定値は 2048 です。ディスクやネットワークの速度に制約がある場合、ワーカーを増やしても速くなるとは限りません。
 
+既定では、`collect` は選択したアーティファクトを保存した後に[永続化を調査](hunt-persistence.md)し、評価が `LOW` 以上の永続化エントリについて、エントリそのもののファイルやエントリが起動するファイルを収集します。基準は `--persistence-min-severity` で変更でき、`--no-persistence-files` を指定するとこの処理を行いません。収集結果のルートには `Persistence.csv`、`PersistenceCoverage.csv`、`PersistenceSummary.json` を保存し、WMI による永続化が見つかった場合は `WmiSubscriptions.txt` も保存します。
+
 [`--scan-files`](scan-files.md) を追加すると、カタログの収集後に選択した収集元をスキャンし、YARA ルールに一致したファイルを保全します。ローカルのルールファイル、ディレクトリ、または Forge の ZIP は `--yara-rules` で指定します。ファイルスキャンは既定で無効です。収集対象に選択したアーティファクト以外のファイルも調べます。
 
 ## 削減量の読み方 { #reading-the-reduction-figure }
@@ -119,6 +121,11 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
           --yara-ruleset <YARA_RULESET>  YARA Forge package for file or process scans (bundled selection by default, otherwise core) [possible values: core, extended, full]
           --yara-rules <PATH>            Use a local Forge ZIP, YARA file or directory for file or process scans
           --yara-release <YARA_RELEASE>  YARA Forge release tag for file or process scans (default: latest)
+
+    Persistence:
+          --no-persistence-files                 Do not hunt persistence or collect the files that persistence entries are or start
+          --persistence-min-severity <SEVERITY>  Collect the files of persistence entries at or above this severity (default: low) [possible values: info, low, medium, high]
+          --persistence-profile <FILE>           Replace the built-in persistence allow/block profile with a YAML profile
 
     High-Entropy File Scanning:
       -e, --high-entropy                                       Scan selected source drives for high-entropy PE candidates and collect them

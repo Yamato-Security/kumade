@@ -21,6 +21,7 @@ verification. Splitting the stable modules into workspace crates remains possibl
 | `live-info` | Capture structured current host state without ordinary artifact acquisition |
 | `scan-processes` | Scan readable live process memory with YARA Forge or local rules |
 | `scan-files` | Report YARA matches on live Windows volumes, a directory or a single file |
+| `hunt-persistence` | Rate persistence entries on a live host, a mounted volume or a disk image and save them as CSV |
 | `receive-sftp` | Run a temporary upload-only SFTP receiver with automatic trusted readback |
 | `update-rules` | Download and validate a compressed YARA Forge ruleset |
 | `resume-s3` | Resume uploads from a retained hybrid or fully staged S3 workspace |

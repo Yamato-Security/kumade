@@ -103,6 +103,8 @@ for Kumade's measurements.
 
 19.  **[YARA file scanning](docs/commands/scan-files.md)**. Use `scan-files` for a report on live volumes, a directory or a file. Add `--scan-files` to `collect` to preserve matching files and compare their SHA-256 hashes with the scanned bytes.
 
+20.  **[Persistence hunting](docs/commands/hunt-persistence.md)**: `hunt-persistence` checks 131 persistence locations, including Run keys, services, scheduled tasks, startup folders and WMI event subscriptions in every namespace, and rates each entry as an alert or an allow-listed default in a CSV file. By default, `collect` runs the same hunt and collects the programs and scripts that the entries start. The checks are Juntei's `persistence-hunter`, adapted from Hexastrike's PyrsistenceSniper.
+
 ## Acknowledgements
 
 This tool was inspired from [Washizukami-Collector](https://github.com/tadmaddad/Washizukami-Collector) by [@tadmaddad](https://x.com/tadmaddad)

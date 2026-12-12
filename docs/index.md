@@ -70,7 +70,8 @@ for investigation with Hayabusa, Takajo and Juntei.</p>
     ---
 
     Scan [files](commands/scan-files.md) and live process memory with YARA.
-    Collect matching files or investigate high-entropy PE binaries.
+    Collect matching files or investigate high-entropy PE binaries. Collections
+    also [hunt persistence](commands/hunt-persistence.md) and collect the files it starts.
 
     [Compare the scans](getting-started/choose-options.md)
 

@@ -51,6 +51,8 @@ unless `--no-wizard` or `--background` is given. Read [the wizard](../collection
 [hibernation](../hibernation-acquisition.md), [S3 delivery and recovery](../S3.md)
 and [output guide](../output/index.md).
 
+By default, `collect` also [hunts persistence](hunt-persistence.md) after the selected artifacts are saved and collects the files that persistence entries are or start, at `LOW` severity and above. Use `--persistence-min-severity` to change the threshold or `--no-persistence-files` to turn the step off. The collection root then holds `Persistence.csv`, `PersistenceCoverage.csv`, `PersistenceSummary.json` and, when WMI persistence is found, `WmiSubscriptions.txt`.
+
 Add [`--scan-files`](scan-files.md) to scan the selected sources after catalog acquisition and collect YARA matches. Use `--yara-rules` for a local rule file, directory or Forge ZIP. The file scan is off by default. It can find files outside the selected artifact families.
 
 Acquisition defaults to available logical CPUs capped at four. `-T` accepts
@@ -87,6 +89,55 @@ Local output defaults to a single copy pass and checks the saved image length.
 For a read-only source, add `--verify-sha256` to compare the acquired stream's SHA-256
 with an independent readback of the saved image. A live volume can change
 during either mode. See [partition imaging](../forensic-copy.md).
+'''),
+    'hunt-persistence': ('Find persistence entries, rate how suspicious they are and save them as CSV', r'''`hunt-persistence` checks the places where Windows starts programs automatically: Run keys, services, scheduled tasks, startup folders, WMI event subscriptions, COM hijacks, Winlogon, Image File Execution Options, LSA packages, Office add-ins and more, 131 checks in all. It rates each entry with the checks and allow list of Juntei's `persistence-hunter`, which are adapted from Hexastrike's PyrsistenceSniper. [`collect`](collect.md) runs the same hunt by default and also collects the files that the entries are or start.
+
+## Choose the input
+
+Run an elevated, native Windows build to hunt the running system, and save the results on a separate drive. Kumade reads locked registry hives, event logs and the WMI repository through raw NTFS. It also queries the running WMI service for event subscriptions in every namespace. Repeat `--volume` to select specific volumes.
+
+```powershell
+.\kumade.exe hunt-persistence -o E:\IR\Persistence
+.\kumade.exe hunt-persistence --volume C: --min-severity medium -o E:\IR\Alerts
+```
+
+For offline evidence, pass a mounted Windows volume with `-d` or a disk image with `--image`, and name the computer with `--computer`. Offline inputs have no live WMI query; the WMI repository is still checked.
+
+```bash
+./kumade hunt-persistence -d /mnt/windows/C --computer HOST01 -o ./persistence
+./kumade hunt-persistence --image HOST01.vhdx --computer HOST01 -o ./persistence
+```
+
+## How entries are rated
+
+- `MEDIUM` and `HIGH` are alerts. An entry is `MEDIUM` when no allow rule covers it. `HIGH` comes from block rules in your own profile. The built-in profile has none.
+- `LOW` means that an allow rule matched the entry but its required signer was not found. `INFO` means that the entry and its signer match an allow rule, for example a Microsoft-signed built-in service.
+- Kumade hashes each program or script that an entry starts where it is, and reads the signer from its embedded signature. For built-in programs without one, the Windows catalogs supply the signer. Certificate chains are not validated, and nothing is executed or loaded.
+- `--profile` replaces the built-in allow/block profile with your own YAML profile. `--min-severity` leaves lower entries out of the findings table, and the summary still counts them.
+- Change times come from the System, Security, Task Scheduler and Sysmon event logs. Logs larger than 512 MiB are skipped, and `--no-timeline` skips this step. The 32-bit build cannot read event logs and refuses to hunt a 64-bit system live.
+
+## Read the results
+
+| Output | What to check |
+|---|---|
+| `Persistence.csv` | One row per entry: the check and its ATT&CK ID, the registry value or file, the configured command, the severity and its reason, the program it starts with its SHA-256, signer and LOLBin flag, and the change time with its evidence. `-t jsonl` writes `Persistence.jsonl` instead. |
+| `PersistenceCoverage.csv` | Whether each check ran completely, partly or found nothing to read. Check it before treating a missing entry as absent. |
+| `WmiSubscriptions.txt` | Every WMI event filter, consumer, binding and timer with all of their properties, by namespace. It is saved when the live query finds a subscription other than the SCM Event Log subscription that Windows creates. |
+| `Summary.json` | Counts by severity and check status, the WMI query result and the number of inputs read. `RunStarted.json` lists the sources. A missing summary means that the run did not finish. |
+
+Exit code `0` means that every input was read, `3` means a partial hunt (an input could not be read, a check failed or the WMI query failed), and `2` means a setup or command error. Alerts alone do not change the exit code. An entry shows configuration, not proof that a program is malicious or has run.
+
+## Collect the files
+
+`collect` hunts persistence after the selected artifacts are saved, reading their verified copies where it can. It then collects every file at `LOW` or above that an entry is or starts, such as programs, scripts, task definitions, startup items and PowerShell profiles. A file that is already part of the collection is not copied twice. The collection root also holds `Persistence.csv`, `PersistenceCoverage.csv`, `PersistenceSummary.json` and, when WMI persistence is found, `WmiSubscriptions.txt`. All of them are sealed with the collection.
+
+```powershell
+.\kumade.exe collect -w -o E:\Evidence
+.\kumade.exe collect -w --persistence-min-severity medium -o E:\Evidence
+.\kumade.exe collect -w --no-persistence-files -o E:\Evidence
+```
+
+`--persistence-min-severity` changes which files are collected, `--persistence-profile` uses your own profile and `--no-persistence-files` turns the step off. `collect-test` lists the step but does not run it, because the hunt copies registry hives. Run `hunt-persistence` to preview the entries.
 '''),
     'list-artifacts': ('List supported DFIR artifacts', r'''Inspect the embedded catalogue before narrowing a collection. This lists
 acquisition definitions, not every matching file on the computer.
@@ -156,6 +207,7 @@ The CSV preview writes five UTF-8 tables directly in the output directory:
 Rerunning a preview refreshes the reports for the selected format. Switching formats leaves the earlier format in place. `collect` always writes JSON for evidence verification.
 [`--scan-files`](scan-files.md) performs real file reads and YARA evaluation during preview. It writes `YaraFileSummary.json` and `YaraFileDetections.csv` alongside either plan format. Acquisition fields stay empty until a real collection.
 With `--high-entropy`, the run also refreshes its entropy reports.
+The files that persistence entries start are listed as found during collection. `collect-test` does not copy registry hives to hunt them; run [`hunt-persistence`](hunt-persistence.md) to preview the entries.
 Use a separate plan directory when working alongside an existing evidence collection.
 The plan describes the files present at discovery time. `collect-test` does not create VSS snapshots.
 
@@ -374,7 +426,7 @@ def main():
     (help_dir/('kumade'+suffix+'.txt')).write_text(root_help, encoding='utf-8')
     for name, (title, explanation) in PAGES.items():
         help_text = run(name, '--help')
-        platform_options = name in ('collect', 'collect-test', 'forensic-copy', 'scan-files')
+        platform_options = name in ('collect', 'collect-test', 'forensic-copy', 'scan-files', 'hunt-persistence')
         canonical_help = help_dir/(name+'.txt')
         if platform_options and offline_menu:
             (help_dir/(name+'-linux.txt')).write_text(help_text, encoding='utf-8')

@@ -31,6 +31,7 @@ The CSV preview writes five UTF-8 tables directly in the output directory:
 Rerunning a preview refreshes the reports for the selected format. Switching formats leaves the earlier format in place. `collect` always writes JSON for evidence verification.
 [`--scan-files`](scan-files.md) performs real file reads and YARA evaluation during preview. It writes `YaraFileSummary.json` and `YaraFileDetections.csv` alongside either plan format. Acquisition fields stay empty until a real collection.
 With `--high-entropy`, the run also refreshes its entropy reports.
+The files that persistence entries start are listed as found during collection. `collect-test` does not copy registry hives to hunt them; run [`hunt-persistence`](hunt-persistence.md) to preview the entries.
 Use a separate plan directory when working alongside an existing evidence collection.
 The plan describes the files present at discovery time. `collect-test` does not create VSS snapshots.
 
@@ -130,6 +131,11 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
           --yara-ruleset <YARA_RULESET>  YARA Forge package for file or process scans (bundled selection by default, otherwise core) [possible values: core, extended, full]
           --yara-rules <PATH>            Use a local Forge ZIP, YARA file or directory for file or process scans
           --yara-release <YARA_RELEASE>  YARA Forge release tag for file or process scans (default: latest)
+
+    Persistence:
+          --no-persistence-files                 Do not hunt persistence or collect the files that persistence entries are or start
+          --persistence-min-severity <SEVERITY>  Collect the files of persistence entries at or above this severity (default: low) [possible values: info, low, medium, high]
+          --persistence-profile <FILE>           Replace the built-in persistence allow/block profile with a YAML profile
 
     High-Entropy File Scanning:
       -e, --high-entropy                                       Scan selected source drives for high-entropy PE candidates and collect them

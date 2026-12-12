@@ -84,6 +84,11 @@ YARA Rules:
       --yara-rules <PATH>            Use a local Forge ZIP, YARA file or directory for file or process scans
       --yara-release <YARA_RELEASE>  YARA Forge release tag for file or process scans (default: latest)
 
+Persistence:
+      --no-persistence-files                 Do not hunt persistence or collect the files that persistence entries are or start
+      --persistence-min-severity <SEVERITY>  Collect the files of persistence entries at or above this severity (default: low) [possible values: info, low, medium, high]
+      --persistence-profile <FILE>           Replace the built-in persistence allow/block profile with a YAML profile
+
 High-Entropy File Scanning:
   -e, --high-entropy                                       Scan selected source drives for high-entropy PE candidates and collect them
       --entropy-threshold <ENTROPY_THRESHOLD>              Entropy threshold in bits/byte (default: 7.2; range >0 through 8)

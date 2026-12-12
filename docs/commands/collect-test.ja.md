@@ -18,7 +18,7 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
 | `DiscoveryIssues.csv` | 問題ごとに 1 行です。収集元、パス、状態、理由を記録します。ヘッダー行だけの場合は、探索で問題が記録されなかったことを示します。 |
 | `Plan-Summary.csv` | 計画の作成時刻、カタログのハッシュ、ファイル数とバイト数の合計、要求されたライブ取得やスキャンを記録します。 |
 
-事前確認を再実行すると、選択した形式のレポートが更新されます。形式を切り替えても、以前の形式のファイルはそのまま残ります。`collect` は、証拠の検証用に常に JSON を書き出します。`--high-entropy` を指定した場合は、エントロピーのレポートも更新されます。既存の証拠の収集結果と並行して作業する場合は、計画用に別のディレクトリを使ってください。計画は、探索した時点に存在したファイルを表します。`collect-test` は VSS スナップショットを作成しません。
+事前確認を再実行すると、選択した形式のレポートが更新されます。形式を切り替えても、以前の形式のファイルはそのまま残ります。`collect` は、証拠の検証用に常に JSON を書き出します。`--high-entropy` を指定した場合は、エントロピーのレポートも更新されます。永続化のエントリが起動するファイルは、収集時に見つかるものとして一覧に表示されます。`collect-test` はレジストリハイブをコピーしないため、これらは調査しません。エントリを事前に確認するには [`hunt-persistence`](hunt-persistence.md) を実行します。既存の証拠の収集結果と並行して作業する場合は、計画用に別のディレクトリを使ってください。計画は、探索した時点に存在したファイルを表します。`collect-test` は VSS スナップショットを作成しません。
 
 ```powershell
 .\kumade.exe collect-test --volume C: --artifact windows.prefetch -o E:\Plans\Prefetch
@@ -116,6 +116,11 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
           --yara-ruleset <YARA_RULESET>  YARA Forge package for file or process scans (bundled selection by default, otherwise core) [possible values: core, extended, full]
           --yara-rules <PATH>            Use a local Forge ZIP, YARA file or directory for file or process scans
           --yara-release <YARA_RELEASE>  YARA Forge release tag for file or process scans (default: latest)
+
+    Persistence:
+          --no-persistence-files                 Do not hunt persistence or collect the files that persistence entries are or start
+          --persistence-min-severity <SEVERITY>  Collect the files of persistence entries at or above this severity (default: low) [possible values: info, low, medium, high]
+          --persistence-profile <FILE>           Replace the built-in persistence allow/block profile with a YAML profile
 
     High-Entropy File Scanning:
       -e, --high-entropy                                       Scan selected source drives for high-entropy PE candidates and collect them

@@ -74,6 +74,8 @@ Windows の DFIR トリアージで使う収集ツールを、収集対象と機
 
 19. **[YARA ファイルスキャン](docs/commands/scan-files.ja.md)**　`scan-files` で稼働中のボリューム、ディレクトリ、またはファイルを調べます。`collect` に `--scan-files` を追加すると、一致したファイルを保全してスキャン時と収集時の SHA-256 を照合します。
 
+20. **[永続化の調査](docs/commands/hunt-persistence.ja.md)**　`hunt-persistence` は、Run キー、サービス、スケジュールされたタスク、スタートアップフォルダー、すべての名前空間の WMI イベントサブスクリプションなど 131 か所の永続化を調べ、各エントリをアラートか許可リストに載った既定のものかに評価して CSV に保存します。`collect` も既定で同じ調査を行い、エントリが起動するプログラムやスクリプトを収集します。チェックは Hexastrike の PyrsistenceSniper を基にした Juntei の `persistence-hunter` と同じものです。
+
 ## 謝辞
 
 本ツールは、[@tadmaddad](https://x.com/tadmaddad) 氏が開発した

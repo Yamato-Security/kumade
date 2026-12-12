@@ -1,0 +1,34 @@
+┏┓┏━┳┓ ┏┳━┓┏━┳━━━┳━━━┳━━━┓
+┃┃┃┏┛┃ ┃┃ ┗┛ ┃┏━┓┃┓┏┓┃┏━━┛
+┃┗┛┛┃┃ ┃┃┏┓┏┓┃┃ ┃┃┃┃┃┃┗━━┓
+┃┏┓┃┃┃ ┃┃┃┃┃┃┃┗━┛┃┃┃┃┃┏━━┛
+┃┃┃┗┓┗━┛┃┃┃┃┃┃┏━┓┃┛┗┛┃┗━━┓
+┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
+    by Yamato Security
+
+Version: 1.0.0
+
+Find persistence entries, rate how suspicious they are and save them as CSV
+
+Usage: kumade hunt-persistence [OPTIONS]
+
+Options:
+  -b, --background   Run without stdout and wait for completion
+  -q, --quiet        Suppress progress and routine messages
+      --list-checks  List the persistence checks and exit
+  -h, --help         Print help
+
+Input:
+  -d, --source <DIR>         Mounted Windows volume directory; repeat for additional volumes
+      --image <FILE>         Read a VHDX, E01 or raw disk image without mounting it
+      --computer <COMPUTER>  Computer name for offline evidence
+
+Analysis:
+      --profile <FILE>               Replace the built-in allow/block profile with a YAML profile
+      --min-severity <MIN_SEVERITY>  Lowest severity written to the findings table [default: info] [possible values: info, low, medium, high]
+      --no-timeline                  Skip dating changes from event logs
+  -T, --threads <THREADS>            Worker threads [default: 4]
+
+Output:
+  -o, --output <DIR>     New result directory (its parent must exist)
+  -t, --format <FORMAT>  Findings table format [default: csv] [possible values: csv, jsonl]
