@@ -65,12 +65,14 @@ scan memory and files with YARA, and preserve evidence for further investigation
 
     [Choose an output](output/index.md)
 
--   :material-radar:{ .lg .middle } __Optional hunting__
+-   :material-radar:{ .lg .middle } __Persistence and YARA scans__
 
     ---
 
-    Scan [files](commands/scan-files.md) and [process memory](commands/scan-processes.md)
-    with YARA. Run either scan independently or collect matching files with `collect --scan-files`.
+    By default, `collect` [hunts for persistence](commands/hunt-persistence.md) and
+    saves files referenced by suspicious entries. Run YARA scans on
+    [files](commands/scan-files.md) or [process memory](commands/scan-processes.md)
+    independently, or use `collect --scan-files` to preserve matching files.
 
     [Compare the scans](getting-started/choose-options.md)
 

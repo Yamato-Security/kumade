@@ -67,6 +67,7 @@ fn options() -> Options {
         process_scan: None,
         early: None,
         file_scan: None,
+        persistence: None,
         entropy: None,
     }
 }

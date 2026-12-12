@@ -1,0 +1,37 @@
+┏┓┏━┳┓ ┏┳━┓┏━┳━━━┳━━━┳━━━┓
+┃┃┃┏┛┃ ┃┃ ┗┛ ┃┏━┓┃┓┏┓┃┏━━┛
+┃┗┛┛┃┃ ┃┃┏┓┏┓┃┃ ┃┃┃┃┃┃┗━━┓
+┃┏┓┃┃┃ ┃┃┃┃┃┃┃┗━┛┃┃┃┃┃┏━━┛
+┃┃┃┗┓┗━┛┃┃┃┃┃┃┏━┓┃┛┗┛┃┗━━┓
+┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
+    by Yamato Security
+
+Version: 1.0.0
+
+Find persistence entries, rate how suspicious they are and save them as CSV
+
+Usage: kumade.exe hunt-persistence [OPTIONS]
+
+Options:
+  -b, --background   Run without stdout and wait for completion
+  -q, --quiet        Suppress progress and routine messages
+      --list-checks  List the persistence checks and exit
+  -h, --help         Print help
+
+Input:
+  -d, --source <DIR>         Mounted Windows volume directory; repeat for additional volumes
+      --image <FILE>         Read a raw .dd image or the first .E01 segment without mounting it
+      --volume <VOLUME>      Select a live Windows volume such as C: (repeatable, default: local fixed volumes)
+      --computer <COMPUTER>  Computer name for offline evidence
+
+Analysis:
+      --profile <FILE>               Replace the built-in allow/block profile with a YAML profile
+      --min-severity <MIN_SEVERITY>  Lowest severity written to the findings table [default: info] [possible values: info, low, medium, high]
+      --no-timeline                  Skip dating changes from event logs
+      --no-wmi-query                 Do not query the running WMI service for event subscriptions
+  -T, --threads <THREADS>            Worker threads [default: 4]
+
+Output:
+  -o, --output <DIR>              New result directory (its parent must exist)
+  -t, --format <FORMAT>           Findings table format [default: csv] [possible values: csv, jsonl]
+      --allow-same-volume-output  Permit writing the results on a live volume being hunted

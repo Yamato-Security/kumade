@@ -344,6 +344,7 @@ fn live_output_siblings_stay_visible_in_both_preview_and_collection() {
         host_reserve: None,
         live_info: None,
         process_scan: None,
+        persistence: None,
         file_scan: Some(settings.clone()),
         early: None,
         entropy: None,

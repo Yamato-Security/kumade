@@ -5,6 +5,7 @@
     "collect",
     "collect-test",
     "forensic-copy",
+    "hunt-persistence",
     "list-artifacts",
     "list-vss",
     "live-info",

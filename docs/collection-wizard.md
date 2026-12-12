@@ -42,7 +42,7 @@ These are plan estimates. The results summary reports acquisition outcomes. Use
 
 ### Running from a script
 
-Use `-b` (`--background`) with `collect`, `collect-test`, `forensic-copy`, `live-info`, `scan-files` or `scan-processes` to skip prompts and leave stdout empty. The command waits for collection
+Use `-b` (`--background`) with `collect`, `collect-test`, `forensic-copy`, `hunt-persistence`, `live-info`, `scan-files` or `scan-processes` to skip prompts and leave stdout empty. The command waits for collection
 to finish. Errors and remote verification receipts go to stderr. For SFTP, pipe the
 temporary password with `--sftp-password-stdin`.
 
@@ -87,6 +87,7 @@ See [acquisition order](acquisition-order.md) for every step.
 | Existing minidumps (`Windows/Minidump`) | On. Disable with `--no-minidumps`. |
 | Full-drive PE entropy discovery | Off. Enable with `-e` or `--high-entropy`. |
 | File YARA scan | Off. [`--scan-files`](commands/scan-files.md) adds matching files after catalog acquisition. |
+| Persistence hunt | On. [Collects the files](commands/hunt-persistence.md#collect-the-files) that persistence entries at `LOW` or above are or start. Disable with `--no-persistence-files`. |
 | SHA-256 and destination readback | Local copies are checked by the collector. Remote readback uses the SFTP receiver or `verify-s3` on the analyst workstation. |
 | Destination | Defaults to directory output. Windows also offers ZIP, VHDX and E01. Select SFTP or S3 with explicit connection options. |
 
@@ -131,6 +132,7 @@ Hibernation file only (hiberfil.sys) (4.0 GiB; 1 files/streams)? (Y/n):
 Disk swapfile (swapfile.sys) (256.0 MiB; 1 files/streams)? (Y/n):
 High-entropy PE scan? (y/N):
 Scan files with YARA and collect matches? (y/N):
+Hunt persistence and collect the files it starts? (Y/n):
 VHDX output? (y/N):
 E01 output? (y/N):
 ZIP output? (y/N):
@@ -182,7 +184,7 @@ remain separate observations, consistent with normal acquisition.
 These are logical input lengths, not a guarantee of physical I/O, network bytes
 or output allocation. Sparse files can have very large logical sizes; VHDX/E01
 headers, added ADS, live inventory and report files add overhead. Compression
-and sparse allocation change physical output size. File YARA and entropy scans run after this estimate, so additional matches are unknown. Files may change
+and sparse allocation change physical output size. The persistence hunt and the file YARA and entropy scans run after this estimate, so the files they add are unknown. Files may change
 between preflight and acquisition. Native acquisition/container capacity and
 free-space checks remain authoritative.
 

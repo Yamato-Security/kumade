@@ -277,6 +277,7 @@ pub fn build_plan(
         source_volume_used_bytes: None,
         live_acquisition: None,
         file_scan: None,
+        persistence: None,
         entropy_scan: None,
     };
     let mut files: BTreeMap<(String, PathBuf, Option<String>), PlannedFile> = BTreeMap::new();

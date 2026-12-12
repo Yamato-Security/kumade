@@ -42,6 +42,13 @@ fn analysis_reserve(plan: &Plan) -> Result<u64> {
                 .as_ref()
                 .map_or(0, |scan| scan.metadata_reserve()),
         )
+        .and_then(|n| {
+            n.checked_add(
+                plan.persistence
+                    .as_ref()
+                    .map_or(0, |report| report.metadata_reserve()),
+            )
+        })
         .context("Analysis report size overflow")
 }
 
@@ -694,6 +701,7 @@ mod windows {
     #[cfg(test)]
     #[test]
     fn owned_dynamic_container_grows_without_changing_saved_payloads() {
+        let _volumes = crate::platform::lock_test_volumes();
         metadata::enable_privileges().unwrap();
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("owned-grow.vhdx");
@@ -805,6 +813,7 @@ mod windows {
             process_scan: options.process_scan.clone(),
             early: options.early.clone(),
             entropy: late_entropy,
+            persistence: options.persistence.clone(),
             file_scan: options.file_scan.clone().map(|mut settings| {
                 settings.outputs.push(path.clone());
                 settings

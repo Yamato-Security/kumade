@@ -60,11 +60,11 @@ hide:
 
     [出力形式を選ぶ](output/index.md)
 
--   :material-radar:{ .lg .middle } __オプションのハンティング__
+-   :material-radar:{ .lg .middle } __永続化の調査と YARA スキャン__
 
     ---
 
-    [ファイル](commands/scan-files.md)と[プロセスメモリ](commands/scan-processes.md)を YARA で個別にスキャンできます。`collect --scan-files` ではルールに一致したファイルも収集します。
+    `collect` は既定で[永続化を調査](commands/hunt-persistence.md)し、不審な項目が参照するファイルを収集します。[ファイル](commands/scan-files.md)と[プロセスメモリ](commands/scan-processes.md)は YARA で個別にスキャンできます。`collect --scan-files` を使うと、ルールに一致したファイルも収集します。
 
     [スキャンを比較する](getting-started/choose-options.md)
 

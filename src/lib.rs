@@ -27,6 +27,7 @@ pub mod live_info;
 pub mod metadata;
 pub mod model;
 pub mod paths;
+pub mod persistence;
 mod plan_csv;
 pub mod platform;
 pub mod raw;

@@ -288,6 +288,7 @@ fn live_inventory_is_inside_a_normal_collection_seal() {
         process_scan: None,
         early: None,
         file_scan: None,
+        persistence: None,
         entropy: None,
         live_info: Some(Options {
             selected: vec!["HostInfo".into()],

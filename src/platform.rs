@@ -1301,6 +1301,17 @@ mod windows {
     }
 }
 
+// The live discovery test enumerates fixed volumes several times. Hold this
+// guard for the entire lifetime of any test disk, including its dismount, so
+// the runner's set of volumes cannot change between those enumerations.
+#[cfg(all(windows, test))]
+pub(crate) fn lock_test_volumes() -> std::sync::MutexGuard<'static, ()> {
+    static VOLUMES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    VOLUMES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1382,6 +1393,7 @@ mod tests {
                     .eq_ignore_ascii_case(system.trim_end_matches('\\'))
             })
         }
+        let _volumes = lock_test_volumes();
         let system = windows::windows_volume_name().unwrap();
         let sources = live_sources(None).unwrap().sources;
         assert_eq!(sources.iter().filter(|s| is_system(&system, s)).count(), 1);

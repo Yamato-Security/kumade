@@ -8,6 +8,7 @@ Run `kumade.exe` or `kumade.exe -h` for the command list. Run `kumade.exe check-
 | [`collect`](collect.md) | Collect DFIR artifacts |
 | [`collect-test`](collect-test.md) | Discover files and write a plan without copying evidence |
 | [`forensic-copy`](forensic-copy.md) | Create a bit-for-bit image of a partition on Windows or Linux |
+| [`hunt-persistence`](hunt-persistence.md) | Find persistence entries, rate how suspicious they are and save them as CSV |
 | [`list-artifacts`](list-artifacts.md) | List supported DFIR artifacts |
 | [`list-vss`](list-vss.md) | List local Volume Shadow Copies |
 | [`live-info`](live-info.md) | Capture live Windows response data |

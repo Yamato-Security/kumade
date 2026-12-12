@@ -454,6 +454,7 @@ pub fn collect(
                 live_info: options.live_info.clone(),
                 process_scan: options.process_scan.clone(),
                 file_scan: options.file_scan.clone(),
+                persistence: options.persistence.clone(),
                 early: options.early.clone(),
                 entropy: options.entropy.clone(),
             };
@@ -540,6 +541,7 @@ mod tests {
             process_scan: None,
             early: None,
             file_scan: None,
+            persistence: None,
             entropy: None,
         }
     }

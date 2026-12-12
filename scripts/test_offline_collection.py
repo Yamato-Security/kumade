@@ -26,12 +26,14 @@ import subprocess
 import tempfile
 import zipfile
 
-# Paths that the built-in catalog collects from an offline volume.
+# The default persistence hunt parses these inputs. Use the same small valid
+# hives and event log as the Rust tests so a malformed input still fails CI.
+FIXTURES = pathlib.Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "persistence"
 FILES = {
     "Windows/Prefetch/APP.EXE-12345678.pf": b"synthetic prefetch",
-    "Windows/System32/config/SYSTEM": b"synthetic system hive",
-    "Windows/System32/winevt/Logs/Security.evtx": b"synthetic event log",
-    "Users/test/NTUSER.DAT": b"synthetic user hive",
+    "Windows/System32/config/SYSTEM": (FIXTURES / "synthetic" / "SYSTEM").read_bytes(),
+    "Windows/System32/winevt/Logs/Security.evtx": (FIXTURES / "task-creation.evtx").read_bytes(),
+    "Users/test/NTUSER.DAT": (FIXTURES / "synthetic" / "NTUSER.DAT").read_bytes(),
     "Users/test/AppData/Roaming/Microsoft/Windows/Recent/日本語.lnk": b"synthetic shortcut",
 }
 
@@ -47,6 +49,9 @@ def run(binary, *args):
 
 def check_collection(binary, root, label):
     """Every planned file is acquired byte for byte, and `verify` accepts the run."""
+    hunt = json.loads((root / "PersistenceSummary.json").read_text(encoding="utf-8"))
+    if hunt["Status"] != "Complete" or not hunt["Findings"]:
+        raise SystemExit(f"{label}: the persistence hunt did not read the test hives")
     rows = [json.loads(line) for line in (root / "Manifest.jsonl").read_text(encoding="utf-8").splitlines()]
     acquired = {}
     for row in rows:

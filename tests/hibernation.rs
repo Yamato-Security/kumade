@@ -344,6 +344,7 @@ fn wizard_can_choose_hibernation_without_the_broad_paging_group() {
         restrict_artifacts: false,
         excluded_artifacts: vec![],
         file_yara: false,
+        persistence: true,
         local_yara: false,
         memory_unavailable: None,
         vss_unavailable: None,
@@ -358,8 +359,9 @@ fn wizard_can_choose_hibernation_without_the_broad_paging_group() {
         output_explicit: true,
         threads: 2,
     };
-    // Hibernation yes, broad paging no, entropy no, file YARA no, workers default, start yes.
-    let mut io = Prompt::new(Cursor::new(b"y\nn\nn\nn\n\n\n"), Vec::new());
+    // Hibernation yes, broad paging no, entropy no, file YARA no, persistence no,
+    // workers default, start yes.
+    let mut io = Prompt::new(Cursor::new(b"y\nn\nn\nn\nn\n\n\n"), Vec::new());
     let selected =
         wizard::run(&mut io, |_| Ok(plan.clone()), &rules, choices, false, false).unwrap();
     assert_eq!(selected.artifacts, ["windows.hibernation"]);
@@ -400,6 +402,7 @@ fn raw_ntfs_hibernation_fallback_preserves_nonresident_bytes_without_native_acce
         process_scan: None,
         early: None,
         file_scan: None,
+        persistence: None,
         entropy: None,
     };
     let (output, summary) =

@@ -58,16 +58,23 @@ def check_gate(args, work):
     shutil.copyfile(args.juntei_fixtures / "prefetch/CMD.EXE-087B4001.pf", prefetch)
     catalog = work / "catalog.yaml"
 
-    def validate(case, expected, *required):
+    def validate(case, expected, *required, partial_hunt=False):
         files = [p.relative_to(volume).as_posix() for p in volume.rglob("*") if p.is_file()]
         catalog.write_text(json.dumps({"SchemaVersion": 1, "Artifacts": [{
             "Id": "test.evidence", "Name": "Validation fixtures", "Category": "Test",
             "Patterns": files}]}), encoding="utf-8")
         collected = work / (case + "-collection")
-        run(0, args.kumade, "collect", "--allow-same-volume-output", "-w", "-q", "-d", volume, "-o", collected,
+        collection_exit = 3 if partial_hunt else 0
+        run(collection_exit, args.kumade, "collect", "--allow-same-volume-output", "-w", "-q", "-d", volume, "-o", collected,
             "--catalog", catalog, "--computer", "TEST")
         (root,) = collected.iterdir()
-        run(0, args.kumade, "verify", root)
+        run(collection_exit, args.kumade, "verify", root)
+        if partial_hunt:
+            hunt = json.loads((root / "PersistenceSummary.json").read_text(encoding="utf-8"))
+            assert hunt["Status"] == "Partial" and hunt["Checks"].get("failed", 0) > 0, hunt
+            with (root / "PersistenceCoverage.csv").open(encoding="utf-8-sig", newline="") as coverage:
+                assert any(row["CheckID"] == "context" and row["Status"] == "failed"
+                           and "SYSTEM" in row["Detail"] for row in csv.DictReader(coverage))
         output = work / (case + "-report")
         run(expected, sys.executable, Path(__file__).with_name("validate_collection.py"),
             root, "--juntei", args.juntei, "--hayabusa", args.hayabusa,
@@ -90,7 +97,9 @@ def check_gate(args, work):
     # A zero-event parser result cannot excuse a damaged header.
     channel[4096 + 124] ^= 1
     (logs / "Invalid.evtx").write_bytes(channel)
-    rows = validate("needs-review", 1, "Prefetch")
+    # An empty primary SYSTEM hive fails the persistence hunt. The acquired
+    # bytes must still verify and remain available for per-file validation.
+    rows = validate("needs-review", 1, "Prefetch", partial_hunt=True)
     for path in ("C/Windows/System32/config/SYSTEM", "C/Windows/System32/winevt/Logs/Security.evtx"):
         assert rows[path]["Result"] == "Failed" and rows[path]["Records"] == "0", rows[path]
     row = rows["C/Amcache.hve"]

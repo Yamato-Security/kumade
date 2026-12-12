@@ -8,6 +8,7 @@
 | [`collect`](collect.md) | DFIR アーティファクトを収集する |
 | [`collect-test`](collect-test.md) | 証拠をコピーせずにファイルを探索し、収集計画を書き出す |
 | [`forensic-copy`](forensic-copy.md) | Windows または Linux で、パーティションのビット単位のイメージを作成する |
+| [`hunt-persistence`](hunt-persistence.md) | 永続化のエントリを洗い出し、疑わしさを評価して CSV に保存する |
 | [`list-artifacts`](list-artifacts.md) | 対応している DFIR アーティファクトを一覧表示する |
 | [`list-vss`](list-vss.md) | ローカルのボリュームシャドウコピーを一覧表示する |
 | [`live-info`](live-info.md) | 稼働中の Windows からライブレスポンス情報を取得する |

@@ -108,6 +108,8 @@ enum Command {
     },
     /// Scan IIS web logs with Sigma rules, live or from offline evidence
     SigmaScan(kumade::sigma_scan::Options),
+    /// Find persistence entries, rate how suspicious they are and save them as CSV
+    HuntPersistence(kumade::persistence::Options),
     /// Verify the integrity of a local Kumade collection
     Verify {
         /// Collection directory containing the manifest
@@ -386,6 +388,27 @@ struct CollectionArgs {
         value_parser = kumade::yara_rules::parse_release
     )]
     yara_release: Option<String>,
+
+    /// Do not hunt persistence or collect the files that persistence entries are or start
+    #[arg(help_heading = "Persistence", long)]
+    no_persistence_files: bool,
+    /// Collect the files of persistence entries at or above this severity (default: low)
+    #[arg(
+        help_heading = "Persistence",
+        long,
+        value_enum,
+        value_name = "SEVERITY",
+        conflicts_with = "no_persistence_files"
+    )]
+    persistence_min_severity: Option<kumade::persistence::Severity>,
+    /// Replace the built-in persistence allow/block profile with a YAML profile
+    #[arg(
+        help_heading = "Persistence",
+        long,
+        value_name = "FILE",
+        conflicts_with = "no_persistence_files"
+    )]
+    persistence_profile: Option<PathBuf>,
 
     #[command(flatten, next_help_heading = "High-Entropy File Scanning")]
     entropy: kumade::entropy::EntropyArgs,
@@ -846,6 +869,7 @@ fn run() -> Result<u8> {
         Some(Command::VerifyDelivery(args)) => return kumade::sftp_verify::run(&args),
         Some(Command::ScanFiles(options)) => return file_yara::run(&options),
         Some(Command::SigmaScan(options)) => return kumade::sigma_scan::run(&options),
+        Some(Command::HuntPersistence(options)) => return kumade::persistence::run(&options),
         Some(Command::ScanProcesses {
             mut options,
             background,
@@ -1067,6 +1091,14 @@ fn run() -> Result<u8> {
     if options.scan_processes {
         kumade::yara_scan::check_host()?;
     }
+    // A bad persistence profile would otherwise only fail after acquisition.
+    if let Some(profile) = &options.persistence_profile {
+        kumade::persistence::engine::profile::Profile::load(
+            Some(profile),
+            kumade::persistence::engine::checks::catalogue(),
+        )
+        .map_err(anyhow::Error::msg)?;
+    }
     let mut defaults = kumade::wizard::default_artifacts(&rules, &options.artifacts);
     let disk_choices = [
         (
@@ -1139,6 +1171,7 @@ fn run() -> Result<u8> {
             entropy: options.entropy.high_entropy,
             yara: options.scan_processes,
             file_yara: options.scan_files,
+            persistence: !options.no_persistence_files,
             local_yara: options.yara_rules.is_some(),
             // Only live Windows collections ask about RAM, VSS and process scans.
             memory_unavailable: live_windows
@@ -1267,6 +1300,7 @@ fn run() -> Result<u8> {
         options.entropy.high_entropy = choices.entropy;
         options.scan_processes = choices.yara;
         options.scan_files = choices.file_yara;
+        options.no_persistence_files = !choices.persistence;
         options.yara_ruleset = Some(choices.yara_ruleset);
         options.threads = choices.threads;
         if !options.remote() && options.archive_extension().is_none() {
@@ -1564,7 +1598,12 @@ fn run() -> Result<u8> {
     }
     if !options.quiet {
         if plan_only {
-            plan_summary::print_lists(&plan, &rules.catalog, &excluded_artifacts)?;
+            plan_summary::print_lists(
+                &plan,
+                &rules.catalog,
+                &excluded_artifacts,
+                !options.no_persistence_files,
+            )?;
         } else {
             if !interactive {
                 plan_summary::print_collection_settings(
@@ -1618,6 +1657,16 @@ fn run() -> Result<u8> {
         ntfs_metadata: false,
         host_reserve: None,
         file_scan,
+        // A plan preview does not stage hives; persistence runs during collection.
+        persistence: (!plan_only && !options.no_persistence_files).then(|| {
+            kumade::persistence::CollectSettings {
+                min_severity: options
+                    .persistence_min_severity
+                    .unwrap_or(kumade::persistence::Severity::Low),
+                profile: options.persistence_profile.clone(),
+                wmi_query: true,
+            }
+        }),
         process_scan: if options.scan_processes {
             Some(kumade::yara_scan::Options {
                 output: PathBuf::new(),
@@ -1742,6 +1791,19 @@ fn run() -> Result<u8> {
 }
 
 fn main() -> ExitCode {
+    #[cfg(windows)]
+    if std::env::args_os()
+        .skip(1)
+        .eq([kumade::persistence::WORKER_ARG])
+    {
+        return match kumade::persistence::run_worker() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("{e:#}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     match run() {
         Ok(code) => {
             ui::finish();

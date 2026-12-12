@@ -42,6 +42,19 @@ def sigma_notices(source):
     return sections
 
 
+def persistence_notices(source):
+    # As for the Sigma rules, follow the checked-out source revision.
+    notice = source / "THIRD_PARTY_NOTICES/PyrsistenceSniper-LICENSE.txt"
+    if not (source / "src/persistence").is_dir() or not notice.is_file():
+        return []
+    text = notice.read_text(encoding="utf-8").strip()
+    return [
+        "Persistence checks for `kumade hunt-persistence` and `collect`, ported from Juntei's\n"
+        "persistence-hunter and adapted from Hexastrike's PyrsistenceSniper (its check catalogue,\n"
+        f"default profile and LOLBAS name snapshot):\n\n{text}"
+    ]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", required=True)
@@ -87,6 +100,7 @@ def main():
         pathlib.Path("LICENSE").read_text(encoding="utf-8").strip(),
         pathlib.Path("THIRD_PARTY_NOTICES/crates.txt").read_text(encoding="utf-8").strip(),
         *sigma_notices(pathlib.Path.cwd()),
+        *persistence_notices(pathlib.Path.cwd()),
     ]
     notices = ("\n\n".join(sections) + "\n").encode("utf-8")
     output = pathlib.Path(args.output)

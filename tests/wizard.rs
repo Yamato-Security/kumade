@@ -49,6 +49,7 @@ fn choices() -> Choices {
         restrict_artifacts: false,
         excluded_artifacts: vec![],
         file_yara: false,
+        persistence: true,
         local_yara: false,
         memory_unavailable: None,
         vss_unavailable: None,
@@ -247,20 +248,22 @@ fn final_estimate_includes_selected_live_ram_and_marks_unknown_ram_size() {
 #[test]
 fn accepting_defaults_keeps_heavy_work_off() {
     let (_t, p, r) = fixture();
-    let mut io = Prompt::new(Cursor::new(b"\n\n\n\n\n\n"), Vec::new());
+    let mut io = Prompt::new(Cursor::new(b"\n\n\n\n\n\n\n"), Vec::new());
     let c = wizard::run(&mut io, |_| Ok(p.clone()), &r, choices(), false, false).unwrap();
     assert_eq!(c.artifacts, vec!["windows.prefetch"]);
     assert!(!c.vss && !c.entropy && !c.yara && !c.file_yara && !c.live_info);
+    // The persistence hunt and its files are on by default.
+    assert!(c.persistence);
     assert_eq!(c.output, Output::Directory);
 }
 
 #[test]
 fn wizard_can_select_only_yara_hits_and_a_forge_tier() {
     let (_t, p, r) = fixture();
-    let mut input = Prompt::new(Cursor::new(b"n\nn\nn\ny\n2\n\n\n"), Vec::new());
+    let mut input = Prompt::new(Cursor::new(b"n\nn\nn\ny\n2\nn\n\n\n"), Vec::new());
     let chosen = wizard::run(&mut input, |_| Ok(p.clone()), &r, choices(), false, false).unwrap();
     assert!(chosen.artifacts.is_empty());
-    assert!(chosen.file_yara && !chosen.entropy && !chosen.yara);
+    assert!(chosen.file_yara && !chosen.entropy && !chosen.yara && !chosen.persistence);
     assert_eq!(chosen.yara_ruleset, kumade::yara_scan::RuleSet::Extended);
 }
 #[test]
@@ -277,7 +280,7 @@ fn explicit_artifact_scope_is_not_expanded_to_other_category_members() {
     let (_t, p, r) = fixture();
     let mut c = choices();
     c.restrict_artifacts = true;
-    let mut io = Prompt::new(Cursor::new(b"\n\n\n\n\n"), Vec::new());
+    let mut io = Prompt::new(Cursor::new(b"\n\n\n\n\n\n"), Vec::new());
     let c = wizard::run(&mut io, |_| Ok(p.clone()), &r, c, false, false).unwrap();
     assert_eq!(c.artifacts, vec!["windows.prefetch"]);
 }
@@ -384,7 +387,7 @@ fn cli_wizard_can_include_paging() {
     let (t, _p, _r) = fixture();
     // Windows also asks about VHDX, E01 and ZIP output.
     let answers = format!(
-        "\ny\n\n\n{}2\n\n",
+        "\ny\n\n\n\n{}2\n\n",
         if cfg!(windows) { "\n\n\n" } else { "" }
     );
     let o = cli(t.path(), &[], &answers);
@@ -397,7 +400,10 @@ fn cli_eof_and_cancellation_create_no_collection() {
         "".to_string(),
         "q\n".to_string(),
         "QUIT\n".to_string(),
-        format!("\n\n\n\n{}\nn\n", if cfg!(windows) { "\n\n\n" } else { "" }),
+        format!(
+            "\n\n\n\n\n{}\nn\n",
+            if cfg!(windows) { "\n\n\n" } else { "" }
+        ),
     ] {
         let (t, _p, _r) = fixture();
         let o = cli(t.path(), &[], &input);
@@ -507,6 +513,7 @@ fn failed_embedded_process_scan_remains_sealed_and_partial() {
         live_info: None,
         early: None,
         file_scan: None,
+        persistence: None,
         entropy: None,
         process_scan: Some(kumade::yara_scan::Options {
             output: PathBuf::new(),
@@ -584,6 +591,7 @@ fn successful_embedded_process_scan_is_sealed_and_verified() {
         live_info: None,
         early: None,
         file_scan: None,
+        persistence: None,
         entropy: None,
         process_scan: Some(kumade::yara_scan::Options {
             output: PathBuf::new(),
@@ -625,7 +633,7 @@ fn custom_category_cannot_accidentally_enable_paging_by_default() {
     let (_t, mut p, _r) = fixture();
     let r=Rules::load("SchemaVersion: 1\nArtifacts:\n - {Id: windows.prefetch, Name: Prefetch, Category: Memory, Patterns: ['Windows/Prefetch/*']}\n - {Id: windows.paging, Name: Paging, Category: Memory, Patterns: ['swapfile.sys']}\n").unwrap();
     p = discovery::build_plan(p.sources, &r, &[], false).unwrap();
-    let mut io = Prompt::new(Cursor::new(b"\n\n\n\n\n\n"), Vec::new());
+    let mut io = Prompt::new(Cursor::new(b"\n\n\n\n\n\n\n"), Vec::new());
     let c = wizard::run(&mut io, |_| Ok(p.clone()), &r, choices(), false, false).unwrap();
     assert_eq!(c.artifacts, vec!["windows.prefetch"]);
 }
@@ -872,9 +880,9 @@ fn unavailable_vss_and_yara_are_reported_without_consuming_answers() {
     c.vss_unavailable = Some("Kumade is not running as Administrator".into());
     c.yara_unavailable = Some("this Kumade build does not match the Windows architecture".into());
     let mut output = Vec::new();
-    // RAM, inventory, Core, paging, entropy, file YARA, workers, start.
+    // RAM, inventory, Core, paging, entropy, file YARA, persistence, workers, start.
     let c = wizard::run(
-        &mut Prompt::new(Cursor::new("n\nn\n\n\n\n\n\n\n"), &mut output),
+        &mut Prompt::new(Cursor::new("n\nn\n\n\n\n\n\n\n\n"), &mut output),
         |_| Ok(p.clone()),
         &r,
         c,

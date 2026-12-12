@@ -195,6 +195,8 @@ pub struct Plan {
     pub entropy_scan: Option<crate::entropy::Report>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file_scan: Option<crate::yara_scan::files::Report>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub persistence: Option<crate::persistence::Report>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

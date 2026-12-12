@@ -39,7 +39,7 @@ Compare Windows DFIR triage collectors by the evidence they select and the workf
 | YARA process memory scans | ◎ | × | △ | × | × |
 | YARA file scans | ◎ | ○ | △ | × | × |
 | Automatic YARA Forge Core / Extended / Full rules | ○ | × | × | × | × |
-| Persistence hunting | △‡ | ○ | △ | × | × |
+| Persistence hunting | ◎ | ○ | △ | × | × |
 | High-entropy PE discovery and collection | ○ | × | × | × | × |
 | Remote evidence delivery over SFTP | ◎ | × | ○ | × | ○ |
 | Stream SFTP payloads without a local collection archive | ○ | × | × | × | × |
@@ -52,8 +52,6 @@ Compare Windows DFIR triage collectors by the evidence they select and the workf
 | Documentation | ◎ | ○ | ○ | △ | △ |
 
 † Tool B requires a target. Its estimate uses the compound triage profile (v4.2). All five counts use the same 64 on-disk artifact families. Each family counts once, regardless of the number of files or products covered. [Download the artifact checklist (CSV)](docs/collector-artifact-coverage.csv)
-
-‡ Kumade currently lists startup entries, services, scheduled tasks and WMI subscriptions for manual review. The dedicated hunter in development aims to flag suspicious entries automatically (target rating ◎).
 
 See the **[comparison guide](https://yamato-security.github.io/kumade/tool-comparison/)**
 for what each rating covers and how it was reviewed, and the **[collection benchmarks](https://yamato-security.github.io/kumade/benchmarks/)**
@@ -105,6 +103,8 @@ for Kumade's measurements.
 18.  **[Sigma scanning of IIS logs](docs/commands/sigma-scan.md)**: `sigma-scan` checks IIS web logs on a live server, a mounted volume, a disk image or a log folder against built-in NemesIIS, IIS2Bleed and SigmaHQ webserver rules, including correlation rules, without copying the logs first.
 
 19.  **[YARA file scanning](docs/commands/scan-files.md)**. Use `scan-files` for a report on live volumes, a directory or a file. Add `--scan-files` to `collect` to preserve matching files and compare their SHA-256 hashes with the scanned bytes.
+
+20.  **[Persistence hunting](docs/commands/hunt-persistence.md)** runs 131 checks on a live Windows machine, covering Run keys, services, scheduled tasks, startup folders and WMI event subscriptions. `hunt-persistence` rates each entry and flags `MEDIUM` and `HIGH` findings. By default, `collect` runs the same checks and preserves related files rated `LOW` or higher.
 
 ## Acknowledgements
 

@@ -167,7 +167,31 @@ pub(crate) fn verify_with(
             "Incomplete file scan must make collection partial"
         );
     }
-    if run["EntropyDeferred"] == true || run["FileYaraDeferred"] == true {
+    if run["PersistenceDeferred"] == true {
+        ensure!(
+            plan.persistence.is_some(),
+            "Missing persistence hunt in the final plan"
+        );
+    }
+    if let Some(report) = &plan.persistence {
+        let wmi = report
+            .has_wmi_text()
+            .then_some(crate::persistence::WMI_FILE);
+        for name in crate::persistence::REPORT_FILES.into_iter().chain(wmi) {
+            ensure!(
+                digests.contains_key(name),
+                "Missing sealed persistence report: {name}"
+            );
+        }
+        ensure!(
+            report.status == "Complete" || summary.completeness == "Partial",
+            "Incomplete persistence hunt must make collection partial"
+        );
+    }
+    if run["EntropyDeferred"] == true
+        || run["FileYaraDeferred"] == true
+        || run["PersistenceDeferred"] == true
+    {
         ensure!(
             digests.contains_key("InitialPlan.json"),
             "Missing initial acquisition plan"

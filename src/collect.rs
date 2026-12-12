@@ -51,6 +51,7 @@ pub struct Options {
     pub live_info: Option<crate::live_info::Options>,
     pub process_scan: Option<crate::yara_scan::Options>,
     pub file_scan: Option<crate::yara_scan::files::Settings>,
+    pub persistence: Option<crate::persistence::CollectSettings>,
     pub early: Option<Arc<crate::early::Capture>>,
     pub entropy: Option<crate::entropy::Settings>,
 }
@@ -986,7 +987,8 @@ fn collect_inner(
         !options.ntfs_metadata || initial.sources.iter().all(|source| source.image.is_none()),
         "Native Windows metadata capture requires mounted or live volume sources"
     );
-    let deferred = options.entropy.is_some() || options.file_scan.is_some();
+    let deferred =
+        options.entropy.is_some() || options.file_scan.is_some() || options.persistence.is_some();
     let mut owned_plan = initial.clone();
     let plan = &mut owned_plan;
 
@@ -1126,7 +1128,7 @@ fn collect_inner(
         || (cfg!(windows)
             && plan.sources.iter().all(|src| src.image.is_none())
             && (options.remote.is_some() || phases.is_some() || zip.is_some()));
-    let mut run_metadata = serde_json::json!({"SchemaVersion":1,"RunId":run_id,"Version":env!("CARGO_PKG_VERSION"),"StartedUTC":plan.created_utc,"DirectoryTimestampTimezone":"UTC","FinalStateFile":"Summary.json","DestinationAccessControl":destination_acl,"DestinationOnLiveSource":plan.sources.iter().any(|s|s.live && (parent.starts_with(s.live_root()) || options.host_reserve.as_ref().is_some_and(|h| h.path.starts_with(s.live_root())))),"PhysicalHostDestination":options.host_reserve.as_ref().map(|h|h.path.display().to_string()),"EvidenceLayout":"DriveRoots","NativeNTFSStreams":options.ntfs_metadata,"LiveInfoEnabled":options.live_info.is_some(),"ProcessScanEnabled":options.process_scan.is_some(),"VolatilityOrdered":true,"CollectionOrder":["RAM request","Volatile process and network state","USN journal","NTFS transaction log","MFT","Event logs","Registry and active databases","Optional process YARA and remaining inventory","Other artifacts","Optional entropy and file YARA scans and additional files","Final metadata, seals and container encoding"],"RemoteDelivery":options.remote.as_ref().map(|r|r.id()),"FileYaraDeferred":options.file_scan.is_some(),"EntropyDeferred":options.entropy.is_some(),"EntropyPreplanned":plan.entropy_scan.is_some() && options.entropy.is_none(),"VssEnabled":plan.sources.iter().any(|s|s.snapshot.is_some()),"ExistingVssEnabled":plan.sources.iter().any(|s|s.snapshot.as_ref().is_some_and(|v|v.owned_by_collector==Some(false))),"NTFSMetadataInventory":if capture_metadata {Some(metadata::FILES)}else{None},"Limitations":["New VSS snapshots are crash-consistent without application writers; historical writer consistency is unknown; live-response inventory is not snapshotted","Structural artifact validation is not implemented; Verified refers to stored-byte hashing","Acquisition is not an atomic machine snapshot"]});
+    let mut run_metadata = serde_json::json!({"SchemaVersion":1,"RunId":run_id,"Version":env!("CARGO_PKG_VERSION"),"StartedUTC":plan.created_utc,"DirectoryTimestampTimezone":"UTC","FinalStateFile":"Summary.json","DestinationAccessControl":destination_acl,"DestinationOnLiveSource":plan.sources.iter().any(|s|s.live && (parent.starts_with(s.live_root()) || options.host_reserve.as_ref().is_some_and(|h| h.path.starts_with(s.live_root())))),"PhysicalHostDestination":options.host_reserve.as_ref().map(|h|h.path.display().to_string()),"EvidenceLayout":"DriveRoots","NativeNTFSStreams":options.ntfs_metadata,"LiveInfoEnabled":options.live_info.is_some(),"ProcessScanEnabled":options.process_scan.is_some(),"VolatilityOrdered":true,"CollectionOrder":["RAM request","Volatile process and network state","USN journal","NTFS transaction log","MFT","Event logs","Registry and active databases","Optional process YARA and remaining inventory","Other artifacts","Persistence hunt, optional entropy and file YARA scans, and additional files","Final metadata, seals and container encoding"],"RemoteDelivery":options.remote.as_ref().map(|r|r.id()),"PersistenceDeferred":options.persistence.is_some(),"FileYaraDeferred":options.file_scan.is_some(),"EntropyDeferred":options.entropy.is_some(),"EntropyPreplanned":plan.entropy_scan.is_some() && options.entropy.is_none(),"VssEnabled":plan.sources.iter().any(|s|s.snapshot.is_some()),"ExistingVssEnabled":plan.sources.iter().any(|s|s.snapshot.as_ref().is_some_and(|v|v.owned_by_collector==Some(false))),"NTFSMetadataInventory":if capture_metadata {Some(metadata::FILES)}else{None},"Limitations":["New VSS snapshots are crash-consistent without application writers; historical writer consistency is unknown; live-response inventory is not snapshotted","Structural artifact validation is not implemented; Verified refers to stored-byte hashing","Acquisition is not an atomic machine snapshot"]});
     if zip.is_some() {
         run_metadata["ArchiveFormat"] = "ZIP".into();
     }
@@ -1287,6 +1289,21 @@ fn collect_inner(
             // Both filters run after the standard catalog, before preparing
             // metadata or allocating space for the extra files.
             progress.suspend(|| -> Result<()> {
+                if let Some(settings) = &options.persistence {
+                    // Stage hives beside a VHDX or E01 stage, not inside the container.
+                    let work = options
+                        .host_reserve
+                        .as_ref()
+                        .map_or(root.as_path(), |host| host.path.as_path());
+                    crate::persistence::augment_with_copies(
+                        plan,
+                        settings,
+                        &copies,
+                        work,
+                        options.threads,
+                        options.quiet,
+                    )?;
+                }
                 if let Some(mut settings) = options.entropy.clone() {
                     let mut entropy_outputs = outputs.clone();
                     entropy_outputs.push(parent.clone());
@@ -1376,9 +1393,10 @@ fn collect_inner(
                         "Acquisition stage",
                         if section == 2 {
                             match (options.entropy.is_some(), options.file_scan.is_some()) {
-                                (true, true) => "Additional entropy and YARA candidates",
-                                (_, true) => "Additional YARA matches",
-                                _ => "Additional entropy candidates",
+                                (true, true) => "Additional persistence, entropy and YARA files",
+                                (false, true) => "Additional persistence and YARA files",
+                                (true, false) => "Additional persistence and entropy files",
+                                (false, false) => "Files started by persistence entries",
                             }
                         } else {
                             crate::ordering::LABELS[priority]
@@ -1598,6 +1616,10 @@ fn collect_inner(
         ));
     }
     if analysis_version_mismatches > 0
+        || plan
+            .persistence
+            .as_ref()
+            .is_some_and(|report| report.status != "Complete")
         || summary.failed > 0
         || summary.partial > 0
         || summary.discovery_errors > 0
@@ -1731,6 +1753,9 @@ fn collect_inner(
     if let Some(report) = &plan.file_scan {
         report.write_reports(&records, new_file)?;
     }
+    if let Some(report) = &plan.persistence {
+        report.write_reports(new_file)?;
+    }
     if deferred {
         write_json_new(&root.join("Plan.json"), plan)?;
     }
@@ -1780,6 +1805,14 @@ fn collect_inner(
     }
     if plan.file_scan.is_some() {
         for name in crate::yara_scan::files::REPORT_FILES {
+            metadata.insert(name.to_owned(), hash_file(&root.join(name))?.1);
+        }
+    }
+    if let Some(report) = &plan.persistence {
+        let wmi = report
+            .has_wmi_text()
+            .then_some(crate::persistence::WMI_FILE);
+        for name in crate::persistence::REPORT_FILES.into_iter().chain(wmi) {
             metadata.insert(name.to_owned(), hash_file(&root.join(name))?.1);
         }
     }
@@ -1887,6 +1920,15 @@ fn collect_inner(
                 ),
             );
             crate::reduction::print(plan.source_volume_used_bytes, output_bytes);
+        }
+        if let Some(report) = &plan.persistence {
+            ui::field(
+                "Persistence hunt",
+                format!(
+                    "{} ({} alerts, {} files added, see Persistence.csv)",
+                    report.status, report.alerts, report.selected_new
+                ),
+            );
         }
         if let Some(scan) = &plan.file_scan {
             ui::field(

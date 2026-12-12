@@ -193,6 +193,7 @@ nav:
       - collect: commands/collect.md
       - collect-test: commands/collect-test.md
       - forensic-copy: commands/forensic-copy.md
+      - hunt-persistence: commands/hunt-persistence.md
       - list-artifacts: commands/list-artifacts.md
       - list-vss: commands/list-vss.md
       - live-info: commands/live-info.md
