@@ -316,6 +316,20 @@ Select `-t jsonl` for JSON Lines tables. Exit code `0` means the selected scope 
 
 The file hunt is off by default. It searches the selected volumes or directories independently of the catalog filters. A narrow `--artifact` selection does not limit this scan. `--image` is unsupported. Mount the image read-only and use a directory input. A preview performs the scan without copying files.
 
+## Check the setup before collecting
+
+Both `collect` and `collect-test` check `--yara-rules`, `--yara-release` and `--yara-exclude` before discovery. An inaccessible local input, a directory without `.yar` or `.yara` files, an invalid release date or a malformed glob stops the command with exit code `2` before it creates output. Use `latest` or a calendar date such as `20261122`. The standalone commands call this option `--rules-release`.
+
+Kumade checks release availability and compiles rules at scan time. A network failure, missing release or compilation error at that stage leaves earlier evidence sealed in a partial collection (exit code `3`). Check `YaraFileSummary.json` for the file scan error. A local rule pack or a matching bundled pack allows offline use.
+
+## Avoid scanning earlier collections
+
+Save evidence on a separate drive. If you allow output on a scanned volume, both preview and collection keep existing files under `-o` in scope. For example, using the Desktop as the output parent leaves the rest of the Desktop visible. Kumade skips the current run and warns if it finds earlier collection metadata in a sibling directory. A folder with those filenames could also contain unrelated evidence.
+
+After confirming which run to skip, add a source-relative exclusion such as `--yara-exclude "Users/Analyst/Desktop/HOST01_2026-12-10_09-30-00/**"`. Repeat the option for each earlier run. The exclusion applies to the YARA file scan only. Catalog collection is independent.
+
+## Verify the collection
+
 In a collection, hot evidence and ordinary catalog files come first. A combined process and file scan reuses the same compiled rules with separate evaluation settings. Kumade scans available preserved copies and reads other files from the selected source. Each new matching path enters the normal copy, hashing and delivery workflow once, regardless of the number of hits.
 
 Review `YaraFileSummary.json` and `YaraFileDetections.csv` at the collection root. Use `ObservationId` to join the detections to the manifest. Compare `SHA256` with `AcquiredSHA256`. A false `HashMatchesAnalysis` means the bytes differ, for example because the source changed after upload. The collection is partial. A blank comparison means no captured hash was available. Check `DiscoveryIssues.csv` for failures and oversized files. Protect the output and avoid executing recovered files.
