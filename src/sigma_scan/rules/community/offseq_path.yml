@@ -1,0 +1,17 @@
+title: NemesIIS Noncanonical Directory and Unicode Quote in IIS Path
+id: 2b0d956d-f6bc-423b-a77e-94757709a78a
+status: experimental
+description: Ports OffSeq's Corelight Suspicious_Path check to the decoded IIS URI stem.
+author: OffSeq (original hunter), Yamato Security (Sigma adaptation)
+references:
+  - https://github.com/offseq/nemesiis-check/blob/bffb494ed23cdb03e9acdf19071d47d9f28be6c2/hunt_iis_logs.py
+logsource:
+  category: webserver
+  service: iis
+detection:
+  directory:
+    IISDecodedPath|re: '[/\\](?:\.\. +|\.{3,} *)[/\\]'
+  quote:
+    IISDecodedPath|re: '[“”＂]'
+  condition: directory and quote
+level: medium

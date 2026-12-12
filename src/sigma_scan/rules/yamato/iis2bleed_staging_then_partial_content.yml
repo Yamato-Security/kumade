@@ -1,0 +1,79 @@
+title: IIS2Bleed CVE-2026-145705 Short-Name Staging Followed by a Partial-Content Reply
+id: fdac4a89-1a1d-4875-ac74-fdb3b7a126ed
+status: experimental
+description: |
+  A short-name request returns 404 with Win32 status 0, followed by a 206
+  (Partial Content) reply to the same client on the same IIS server and site.
+  The scanner derives IISLogScope from the available server, site and log directory
+  information. The sequence warrants investigation. A 206 alone cannot prove
+  a multi-range read or disclosure of configuration data.
+references:
+  - https://iis2bleed.com/
+  - https://equixly.com/blog/2026/12/08/iis2bleed-cve-2026-145705-how-an-http-sys-crash-became-rce-on-iis/
+  - https://www.elastic.co/security-labs/threat-command/nemesiis-iis2bleed-detection
+  - https://github.com/elastic/detection-rules/blob/main/rules/windows/initial_access_iis_http_sys_iis2bleed_memory_disclosure.toml
+author: Yamato Security, from the detection logic of Equixly (iis2bleed.com) and Elastic Security Labs
+date: 2026-12-12
+tags:
+  - attack.initial-access
+  - attack.t1190
+  - attack.collection
+correlation:
+  type: temporal_ordered
+  rules:
+    - iis2bleed_short_name_staging
+    - iis2bleed_partial_content_reply
+  group-by:
+    - c-ip
+    - IISLogScope
+  timespan: 5m
+falsepositives:
+  - Authorized testing for CVE-2026-145705
+  - A client that runs an 8.3 short-name scan and requests a byte range less than five minutes later, for example when resuming a download
+level: high
+---
+title: IIS2Bleed CVE-2026-145705 Short-Name Staging Request
+id: cb8e3866-cae4-4232-9197-ce7c4e954c8f
+name: iis2bleed_short_name_staging
+status: experimental
+description: |
+  A 404 for the 8.3 short name of a config file with Win32 status 0, which means the short
+  name exists and IIS read the file before refusing it. Guessed names log Win32 status 2, and
+  requests blocked by a request-filtering rule for "~" log substatus 5. Used by the IIS2Bleed
+  correlation and not reported on its own.
+references:
+  - https://iis2bleed.com/
+  - https://www.elastic.co/security-labs/threat-command/nemesiis-iis2bleed-detection
+author: Yamato Security, from the detection logic of Equixly (iis2bleed.com) and Elastic Security Labs
+date: 2026-12-12
+logsource:
+  category: webserver
+detection:
+  selection:
+    cs-uri-stem|re|i: '~\d+\.con(fig)?($|[^a-zA-Z])'
+    sc-status: 404
+    sc-win32-status: 0
+  filter_request_filtering:
+    sc-substatus: 5
+  condition: selection and not filter_request_filtering
+level: informational
+---
+title: IIS Partial-Content Reply
+id: 23414eb8-11ba-440f-939c-a54d7fa471b6
+name: iis2bleed_partial_content_reply
+status: experimental
+description: |
+  Any 206 (Partial Content) reply. Ordinary range requests produce these, so the rule is used
+  by the IIS2Bleed correlation and not reported on its own.
+references:
+  - https://iis2bleed.com/
+  - https://equixly.com/blog/2026/12/08/iis2bleed-cve-2026-145705-how-an-http-sys-crash-became-rce-on-iis/
+author: Yamato Security, from the detection logic of Equixly (iis2bleed.com) and Elastic Security Labs
+date: 2026-12-12
+logsource:
+  category: webserver
+detection:
+  selection:
+    sc-status: 206
+  condition: selection
+level: informational

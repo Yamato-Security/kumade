@@ -1,0 +1,52 @@
+title: NemesIIS Path Traversal To Compilable Component - CVE-2026-142748
+id: 5d1a1745-8f60-4f6a-863a-411af2c15374
+name: winsxs_traversal_142748
+status: experimental
+description: |
+    Detects the path traversal that delivers the CVE-2026-142748 payload to a compilable ASP.NET
+    component. Public proofs of concept abuse legacy path handling, where .NET Framework treats a
+    triple dot as a parent traversal, together with a cookieless session token of the form (X(...))
+    that moves the traversal past path validation, to reach a WinSxS or aspnet_client directory
+    whose page is then compiled. The rule fires on traversal combined with either the cookieless
+    token or a framework component directory in the request path. It is a heuristic companion to
+    the compiler directive breakout rule and is best deployed alongside it.
+references:
+    - https://www.vulncheck.com/blog/cve-2026-142748-nemesiis
+    - https://techcommunity.microsoft.com/blog/azurenetworksecurityblog/addressing-cve-2026-142748-upgrade-guidance-and-azure-waf-mitigations/4580359
+    - https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748
+    - https://defusedcyber.com/
+author: Lars Ostmann
+date: 2026-12-09
+tags:
+    - attack.initial-access
+    - attack.t1190
+    - cve.2026-142748
+    - detection.emerging-threats
+logsource:
+    category: webserver
+detection:
+    # legacy path handling, including triple dot .NET Framework treats as parent traversal
+    selection_traversal:
+        c-uri|contains:
+            - '...'
+            - '../'
+            - '..\\'
+            - '..%2f'
+            - '..%5c'
+            - '..%252f'
+            - '..%255c'
+    # cookieless session token used to smuggle traversal past path validation
+    selection_token:
+        c-uri|contains:
+            - '/(x('
+            - '/(X('
+    # traversal aimed at a compilable framework component directory
+    selection_target:
+        c-uri|contains:
+            - 'winsxs'
+            - 'aspnet_client'
+    condition: selection_traversal and (selection_token or selection_target)
+falsepositives:
+    - Legitimate cookieless session URLs that also contain encoded dot sequences
+    - Archive or documentation paths that reference winsxs or aspnet_client alongside dot segments
+level: high

@@ -1,0 +1,21 @@
+title: NemesIIS Code Injection Indicators in IIS Path
+id: 909e6939-c402-44fe-a22d-9aa41143ddda
+status: experimental
+description: Ports OffSeq's Corelight Code_Injection_Path check to the decoded IIS URI stem.
+author: OffSeq (original hunter), Yamato Security (Sigma adaptation)
+references:
+  - https://github.com/offseq/nemesiis-check/blob/bffb494ed23cdb03e9acdf19071d47d9f28be6c2/hunt_iis_logs.py
+logsource:
+  category: webserver
+  service: iis
+detection:
+  directory:
+    IISDecodedPath|re: '[/\\](?:\.\. +|\.{3,} *)[/\\]'
+  quote:
+    IISDecodedPath|re: '[“”＂]'
+  separator:
+    IISDecodedPath|re: '\x{2028}'
+  marker:
+    IISDecodedPath|re: '(?i)shared[ \t]+sub[ \t]+new|#end[ \t]+externalsource'
+  condition: directory and quote and separator and marker
+level: high

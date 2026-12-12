@@ -22,6 +22,26 @@ import subprocess
 import zipfile
 
 
+def sigma_notices(source):
+    # release.yml can use today's packager with an older source_ref. Inspect
+    # the checked-out source, not the packager's directory or the licenses.
+    if not (source / "src/sigma_scan").is_dir():
+        return []
+    sections = [
+        "Built-in Sigma rules for `kumade sigma-scan`. Each alert names its rule's author and\n"
+        "source, and `kumade sigma-scan --rule-notices` lists the adaptations.",
+    ]
+    for author, notice in [
+        ("SigmaHQ (https://github.com/SigmaHQ/sigma)", "sigmahq.txt"),
+        ("IIS2Bleed-Nemesiis-detection-kit by BLuef0x27", "bluefox.txt"),
+        ("Detections by Lars Ostmann (uniqu3-us3r)", "uniqu3.txt"),
+        ("nemesiis-check by OffSeq", "offseq.txt"),
+    ]:
+        text = (source / "THIRD_PARTY_NOTICES/sigma" / notice).read_text(encoding="utf-8").strip()
+        sections.append(f"Sigma rules from {author}:\n\n{text}")
+    return sections
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", required=True)
@@ -66,6 +86,7 @@ def main():
         pathlib.Path("COPYRIGHT").read_text(encoding="utf-8").strip(),
         pathlib.Path("LICENSE").read_text(encoding="utf-8").strip(),
         pathlib.Path("THIRD_PARTY_NOTICES/crates.txt").read_text(encoding="utf-8").strip(),
+        *sigma_notices(pathlib.Path.cwd()),
     ]
     notices = ("\n\n".join(sections) + "\n").encode("utf-8")
     output = pathlib.Path(args.output)

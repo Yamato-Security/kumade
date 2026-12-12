@@ -1,0 +1,33 @@
+┏┓┏━┳┓ ┏┳━┓┏━┳━━━┳━━━┳━━━┓
+┃┃┃┏┛┃ ┃┃ ┗┛ ┃┏━┓┃┓┏┓┃┏━━┛
+┃┗┛┛┃┃ ┃┃┏┓┏┓┃┃ ┃┃┃┃┃┃┗━━┓
+┃┏┓┃┃┃ ┃┃┃┃┃┃┃┗━┛┃┃┃┃┃┏━━┛
+┃┃┃┗┓┗━┛┃┃┃┃┃┃┏━┓┃┛┗┛┃┗━━┓
+┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
+    by Yamato Security
+
+Version: 1.0.0
+
+Scan IIS web logs with Sigma rules, live or from offline evidence
+
+Usage: kumade sigma-scan [OPTIONS]
+
+Options:
+  -q, --quiet  Suppress progress and routine console messages
+  -h, --help   Print help
+
+Input:
+  -d, --source <DIR>           Offline Windows volume or directory tree to scan (repeatable)
+      --image <FILE>           Scan a raw DD file or physical E01 segment set
+      --volume <VOLUME>        Live volume to scan, such as C: (repeatable; default: all fixed volumes)
+      --logs <PATH>            IIS W3C log file, or a folder searched for IIS logs in any layout
+      --computer <COMPUTER>    Computer name for offline evidence, used when a log does not record one
+      --code-page <CODE_PAGE>  Windows ANSI code page for log lines that are not UTF-8 [default: 1252]
+
+Sigma Rules:
+      --rules <PATH>  Also load webserver Sigma rules from a YAML file or directory
+      --rule-notices  Print the sources and licenses of the built-in rules
+
+Output:
+  -o, --output <DIR>     New result directory (existing directories are refused)
+      --format <FORMAT>  Result table format [default: csv] [possible values: csv, jsonl]

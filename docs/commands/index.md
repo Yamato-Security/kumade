@@ -14,6 +14,7 @@ Run `kumade.exe` or `kumade.exe -h` for the command list. Run `kumade.exe check-
 | [`receive-sftp`](receive-sftp.md) | Receive evidence through a temporary upload-only SFTP account |
 | [`resume-s3`](resume-s3.md) | Resume phased S3 uploads from a protected workspace without reading original sources |
 | [`scan-processes`](scan-processes.md) | Scan running Windows processes with YARA Forge or local YARA rules |
+| [`sigma-scan`](sigma-scan.md) | Scan IIS web logs with Sigma rules, live or from offline evidence |
 | [`update-rules`](update-rules.md) | Download or update a compressed YARA Forge rule package |
 | [`verify`](verify.md) | Verify the integrity of a local Kumade collection |
 | [`verify-delivery`](verify-delivery.md) | Verify an SFTP delivery locally and optionally reconstruct files |

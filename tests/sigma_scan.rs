@@ -1,0 +1,830 @@
+// Copyright (C) 2026 Shirofune Security Co., Ltd.
+// SPDX-License-Identifier: RPL-1.5
+
+use serde_json::Value;
+use std::{
+    collections::BTreeSet,
+    fs,
+    path::Path,
+    process::{Command, Output},
+};
+use tempfile::tempdir;
+
+const SHORT_NAME_RULE: &str = "460d1c7a-c03f-453d-a63d-14299ab913ae";
+const NOACCESS_RULE: &str = "400eee67-cd0f-490c-bcc3-7fd1aadd0cad";
+const IIS2BLEED_CORRELATION: &str = "fdac4a89-1a1d-4875-ac74-fdb3b7a126ed";
+
+/// IIS2Bleed (CVE-2026-145705) as documented by iis2bleed.com and Elastic, from Juntei's tests:
+/// client A requests `web.config` by its 8.3 short name (404, Win32 status 0) and then gets a
+/// 206 range reply with Win32 status 998. B only makes ordinary range requests, C guesses a
+/// short name that doesn't exist (Win32 status 2), D's address is not logged, and A's last
+/// reply arrives more than five minutes after staging.
+const IIS2BLEED_LOG: &str = concat!(
+    "#Software: Microsoft Internet Information Services 10.0\n",
+    "#Fields: date time s-ip cs-method cs-uri-stem cs-uri-query s-port c-ip cs-version sc-status sc-substatus sc-win32-status\n",
+    "2026-12-10 16:21:38 192.0.2.10 GET /assets/logo.png - 443 198.51.100.10 HTTP/2 200 0 0\n",
+    "2026-12-10 16:21:39 192.0.2.10 GET /WEB~1.CON - 443 198.51.100.10 HTTP/2 404 0 0\n",
+    "2026-12-10 16:21:39 192.0.2.10 GET /WEB~1.CON - 443 198.51.100.10 HTTP/2 404 0 0\n",
+    "2026-12-10 16:21:44 192.0.2.10 GET /assets/logo.png - 443 198.51.100.10 HTTP/2 206 0 998\n",
+    "2026-12-10 16:21:50 192.0.2.10 GET /media/intro.mp4 - 443 198.51.100.20 HTTP/2 206 0 0\n",
+    "2026-12-10 16:22:00 192.0.2.10 GET /WEB~2.CON - 443 198.51.100.30 HTTP/2 404 0 2\n",
+    "2026-12-10 16:22:05 192.0.2.10 GET /media/intro.mp4 - 443 198.51.100.30 HTTP/2 206 0 0\n",
+    "2026-12-10 16:22:10 192.0.2.10 GET /web~1.con - 443 - HTTP/2 404 0 0\n",
+    "2026-12-10 16:22:11 192.0.2.10 GET /media/intro.mp4 - 443 - HTTP/2 206 0 0\n",
+    "2026-12-10 16:31:00 192.0.2.10 GET /assets/logo.png - 443 198.51.100.10 HTTP/2 206 0 0\n",
+);
+
+/// Line 2 requests a source-code folder (a SigmaHQ keyword rule). Line 3 is clean.
+const KEYWORD_LOG: &str = concat!(
+    "#Fields: date time c-ip cs-method cs-uri-stem cs-uri-query cs(User-Agent) sc-status\n",
+    "2026-01-01 01:02:03 192.0.2.1 GET /docs/.git/ - reader 200\n",
+    "2026-01-01 01:02:04 192.0.2.1 GET /index.aspx - reader 200\n",
+);
+
+fn kumade(args: &[&str], cwd: &Path) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_kumade"))
+        .args(args)
+        .current_dir(cwd)
+        .env("NO_COLOR", "1")
+        .output()
+        .unwrap()
+}
+
+fn assert_exit(result: &Output, code: i32) {
+    assert_eq!(
+        result.status.code(),
+        Some(code),
+        "stdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&result.stdout),
+        String::from_utf8_lossy(&result.stderr)
+    );
+}
+
+fn put(root: &Path, path: &str, content: impl AsRef<[u8]>) {
+    let file = root.join(path);
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(file, content).unwrap();
+}
+
+fn jsonl(path: &Path) -> Vec<Value> {
+    fs::read_to_string(path)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+fn alert_lines(rows: &[Value], file_suffix: &str) -> BTreeSet<(String, u64)> {
+    rows.iter()
+        .filter(|r| r["SourceFile"].as_str().unwrap().ends_with(file_suffix))
+        .map(|r| {
+            (
+                r["RuleID"].as_str().unwrap().to_owned(),
+                r["SourceLine"].as_u64().unwrap(),
+            )
+        })
+        .collect()
+}
+
+fn expected(alerts: &[(&str, &[u64])]) -> BTreeSet<(String, u64)> {
+    alerts
+        .iter()
+        .flat_map(|(id, lines)| lines.iter().map(|l| (id.to_string(), *l)))
+        .collect()
+}
+
+/// Statuses by file name, for the logs the result table lists.
+fn statuses(rows: &[Value]) -> Vec<(String, String, u64)> {
+    let mut found: Vec<_> = rows
+        .iter()
+        .map(|r| {
+            let file = r["SourceFile"].as_str().unwrap().replace('\\', "/");
+            (
+                file.rsplit('/').next().unwrap().to_owned(),
+                r["Status"].as_str().unwrap().to_owned(),
+                r["Requests"].as_u64().unwrap_or(0),
+            )
+        })
+        .collect();
+    found.sort();
+    found
+}
+
+#[test]
+fn offline_volume_scans_site_and_relocated_logs_and_reports_iis2bleed() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    let volume = root.join("C");
+    put(
+        &volume,
+        "inetpub/logs/LogFiles/W3SVC1/u_ex261210.log",
+        IIS2BLEED_LOG,
+    );
+    // applicationHost.config moves the second site's logs out of inetpub.
+    put(
+        &volume,
+        "Windows/System32/inetsrv/config/applicationHost.config",
+        r#"<configuration><system.applicationHost><sites>
+            <site name="Default" id="1"/>
+            <site name="Shop" id="2"><logFile directory="C:\WebLogs"/></site>
+        </sites></system.applicationHost></configuration>"#,
+    );
+    put(&volume, "WebLogs/W3SVC2/u_ex260101.log", KEYWORD_LOG);
+    // FTP and HTTP.sys error logs share the format but are not web requests.
+    put(
+        &volume,
+        "inetpub/logs/LogFiles/FTPSVC2/u_ex261210.log",
+        "#Fields: date time c-ip cs-method cs-uri-stem sc-status\n2026-12-10 01:00:00 192.0.2.9 RETR /docs/.git/ 226\n",
+    );
+    put(
+        &volume,
+        "Windows/System32/LogFiles/HTTPERR/httperr1.log",
+        "#Fields: date time c-ip cs-uri s-reason\n2026-12-10 01:00:00 192.0.2.9 /docs/.git/ BadRequest\n",
+    );
+    // Web content that happens to end in .log is neither scanned nor listed.
+    put(&volume, "inetpub/wwwroot/app/debug.log", "x".repeat(5000));
+
+    let result = kumade(
+        &[
+            "sigma-scan",
+            "-d",
+            "C",
+            "--computer",
+            "WEB01",
+            "-o",
+            "out",
+            "--format",
+            "jsonl",
+        ],
+        root,
+    );
+    assert_exit(&result, 0);
+    let stdout = String::from_utf8_lossy(&result.stdout);
+    assert!(stdout.contains("IIS web logs: 2"), "{stdout}");
+    assert!(stdout.contains("FTP/SMTP/NNTP logs skipped: 1"), "{stdout}");
+
+    let alerts = jsonl(&root.join("out/SigmaAlerts.jsonl"));
+    assert_eq!(
+        alert_lines(&alerts, "u_ex261210.log"),
+        expected(&[
+            (SHORT_NAME_RULE, &[4, 5, 8, 10]),
+            (NOACCESS_RULE, &[6]),
+            (IIS2BLEED_CORRELATION, &[4, 5, 6]),
+        ])
+    );
+    let relocated = alert_lines(&alerts, "u_ex260101.log");
+    assert_eq!(relocated.len(), 1);
+    assert_eq!(relocated.iter().next().unwrap().1, 2);
+    let correlation = alerts
+        .iter()
+        .find(|r| r["RuleID"] == IIS2BLEED_CORRELATION)
+        .unwrap();
+    assert_eq!(correlation["Level"], "high");
+    assert_eq!(correlation["Comp"], "WEB01");
+    assert_eq!(correlation["Site"], "W3SVC1");
+    assert_eq!(correlation["Win32Status"], "0");
+    assert!(
+        correlation["RuleSource"]
+            .as_str()
+            .unwrap()
+            .ends_with("rules/yamato/iis2bleed_staging_then_partial_content.yml")
+    );
+    // The correlation's base rules are not alerts on their own.
+    assert!(
+        alerts
+            .iter()
+            .all(|r| r["Level"] != "informational" && r["RuleAuthor"].is_string())
+    );
+
+    let logs = jsonl(&root.join("out/ScannedLogs.jsonl"));
+    assert_eq!(
+        statuses(&logs),
+        [
+            ("u_ex260101.log".into(), "Scanned".into(), 2),
+            ("u_ex261210.log".into(), "NotWeb".into(), 0),
+            ("u_ex261210.log".into(), "Scanned".into(), 10),
+        ]
+    );
+
+    // Results are never overwritten.
+    let again = kumade(&["sigma-scan", "-q", "-d", "C", "-o", "out"], root);
+    assert_exit(&again, 2);
+}
+
+#[test]
+fn logs_folder_finds_any_layout_and_writes_csv() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    put(root, "copied/server1/u_ex260101.log", KEYWORD_LOG);
+    // A custom name is read when it declares W3C fields near the start.
+    put(root, "copied/server1/frontend-access.log", KEYWORD_LOG);
+    // Other files are skipped after the first 4 KiB, even if a later line would match.
+    let mut application = "x".repeat(5000);
+    application.push('\n');
+    application.push_str(KEYWORD_LOG);
+    put(root, "copied/server1/application.log", &application);
+    // An unterminated final line goes through the same classification as
+    // an ordinary line, including on either side of the sniff boundary.
+    for size in [4095, 4096, 5000] {
+        put(
+            root,
+            &format!("copied/server1/a{size}.log"),
+            "x".repeat(size),
+        );
+    }
+
+    let result = kumade(
+        &[
+            "sigma-scan",
+            "-q",
+            "--logs",
+            "copied",
+            "--computer",
+            "SRV1",
+            "-o",
+            "out",
+        ],
+        root,
+    );
+    assert_exit(&result, 0);
+    assert!(result.stdout.is_empty());
+    let mut alerts = csv::Reader::from_path(root.join("out/SigmaAlerts.csv")).unwrap();
+    assert_eq!(
+        alerts.headers().unwrap().iter().collect::<Vec<_>>(),
+        [
+            "Comp",
+            "Timestamp",
+            "SourceFile",
+            "SourceLine",
+            "Site",
+            "ClientIP",
+            "ServerIP",
+            "Method",
+            "URIStem",
+            "URIQuery",
+            "Status",
+            "Substatus",
+            "Win32Status",
+            "UserAgent",
+            "RuleTitle",
+            "RuleID",
+            "Level",
+            "RuleAuthor",
+            "RuleSource",
+        ]
+    );
+    let rows: Vec<csv::StringRecord> = alerts.records().map(Result::unwrap).collect();
+    let files: BTreeSet<_> = rows
+        .iter()
+        .map(|r| {
+            r[2].replace('\\', "/")
+                .rsplit('/')
+                .next()
+                .unwrap()
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(
+        files,
+        BTreeSet::from(["frontend-access.log".into(), "u_ex260101.log".into()])
+    );
+    assert!(
+        rows.iter()
+            .all(|r| &r[0] == "SRV1" && &r[3] == "2" && &r[13] == "reader")
+    );
+    let logs: Vec<csv::StringRecord> = csv::Reader::from_path(root.join("out/ScannedLogs.csv"))
+        .unwrap()
+        .records()
+        .map(Result::unwrap)
+        .collect();
+    let mut listed: Vec<_> = logs
+        .iter()
+        .map(|r| {
+            (
+                r[0].replace('\\', "/")
+                    .rsplit('/')
+                    .next()
+                    .unwrap()
+                    .to_owned(),
+                r[1].to_owned(),
+            )
+        })
+        .collect();
+    listed.sort();
+    assert_eq!(
+        listed,
+        [
+            ("a4095.log".into(), "NotW3C".into()),
+            ("a4096.log".into(), "NotW3C".into()),
+            ("a5000.log".into(), "NotW3C".into()),
+            ("application.log".into(), "NotW3C".into()),
+            ("frontend-access.log".into(), "Scanned".into()),
+            ("u_ex260101.log".into(), "Scanned".into()),
+        ]
+    );
+}
+
+fn scan_jsonl(root: &Path, args: &[&str], output: &str) -> Output {
+    let mut command = vec!["sigma-scan", "--format", "jsonl", "-o", output];
+    command.extend_from_slice(args);
+    kumade(&command, root)
+}
+
+#[test]
+fn custom_log_needs_a_complete_uri_field_in_the_first_four_kib() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    let prefix = "#Fields: date time c-ip cs-method cs-uri-stem";
+    assert!(KEYWORD_LOG.starts_with(prefix));
+    for (name, extra) in [("inside.log", 0), ("outside.log", 1)] {
+        let padding = "#".repeat(4096 - prefix.len() - 1 + extra);
+        put(
+            root,
+            &format!("logs/{name}"),
+            format!("{padding}\n{KEYWORD_LOG}"),
+        );
+    }
+    assert_exit(&scan_jsonl(root, &["--logs", "logs"], "out"), 0);
+    let logs = jsonl(&root.join("out/ScannedLogs.jsonl"));
+    assert_eq!(
+        statuses(&logs),
+        [
+            ("inside.log".into(), "Scanned".into(), 2),
+            ("outside.log".into(), "NotW3C".into(), 0),
+        ]
+    );
+}
+
+#[test]
+fn explicit_log_inputs_keep_the_site_and_service_of_their_parent_folder() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    // The site folder makes this a standard web log, even with a long preamble.
+    put(
+        root,
+        "logs/W3SVC17/access.log",
+        format!("#{}\n{KEYWORD_LOG}", "x".repeat(5000)),
+    );
+    for (input, output) in [
+        ("logs", "parent"),
+        ("logs/W3SVC17", "site"),
+        ("logs/W3SVC17/access.log", "file"),
+    ] {
+        assert_exit(&scan_jsonl(root, &["--logs", input], output), 0);
+        let alerts = jsonl(&root.join(output).join("SigmaAlerts.jsonl"));
+        assert_eq!(alerts.len(), 1);
+        assert_eq!(alerts[0]["Site"], "W3SVC17");
+    }
+    // No method or protocol was logged. Only the folder identifies this as FTP.
+    put(
+        root,
+        "logs/FTPSVC7/u_ex261210.log",
+        "#Fields: date time c-ip cs-uri-stem sc-status\n2026-12-10 09:30:00 192.0.2.1 /docs/.git/ 226\n",
+    );
+    for (input, output) in [
+        ("logs/FTPSVC7", "ftp-site"),
+        ("logs/FTPSVC7/u_ex261210.log", "ftp-file"),
+    ] {
+        assert_exit(&scan_jsonl(root, &["--logs", input], output), 2);
+        let logs = jsonl(&root.join(output).join("ScannedLogs.jsonl"));
+        assert_eq!(logs[0]["Status"], "NotWeb");
+        assert!(jsonl(&root.join(output).join("SigmaAlerts.jsonl")).is_empty());
+    }
+}
+
+#[test]
+fn anonymous_offline_hosts_stay_separate_but_rotations_correlate() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    let header = "#Fields: date time c-ip cs-method cs-uri-stem sc-status sc-win32-status\n";
+    let a = format!("{header}2026-12-10 09:30:00 192.0.2.1 GET /WEB~1.CON 404 0\n");
+    let b = format!("{header}2026-12-10 09:30:02 192.0.2.1 GET /movie 206 0");
+    let log_a = "ServerA/C/inetpub/logs/LogFiles/W3SVC1/a.log";
+    let log_b = "ServerB/C/inetpub/logs/LogFiles/W3SVC1/b.log";
+    put(root, log_a, &a);
+    put(root, log_b, &b);
+    let count = |args: &[&str], output: &str| {
+        assert_exit(&scan_jsonl(root, args, output), 0);
+        let alerts = jsonl(&root.join(output).join("SigmaAlerts.jsonl"));
+        assert!(alerts.iter().any(|r| r["RuleID"] == SHORT_NAME_RULE));
+        alerts
+            .iter()
+            .filter(|r| r["RuleID"] == IIS2BLEED_CORRELATION)
+            .count()
+    };
+    let both = ["-d", "ServerA/C", "-d", "ServerB/C"];
+    assert_eq!(count(&both, "separate"), 0);
+    // An explicit label lets an examiner group the two volumes as one server.
+    assert_eq!(
+        count(&[&both[..], &["--computer", "WEB01"]].concat(), "labelled"),
+        2
+    );
+    put(root, "ServerA/C/inetpub/logs/LogFiles/W3SVC1/b.log", b);
+    assert_eq!(count(&["-d", "ServerA/C"], "rotated"), 2);
+}
+
+// Linux permits non-UTF-8 filenames. Two different byte sequences can
+// otherwise collapse to the same displayed path and the same site scope.
+#[cfg(target_os = "linux")]
+#[test]
+fn distinct_non_utf8_log_paths_never_share_a_correlation() {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    let logs = root.join("logs");
+    let header = "#Fields: date time c-ip cs-method cs-uri-stem sc-status sc-win32-status\n";
+    for (name, data) in [
+        (b"server-\xfe", "09:30:00 192.0.2.1 GET /WEB~1.CON 404 0"),
+        (b"server-\xff", "09:30:01 192.0.2.1 GET /asset 206 0"),
+    ] {
+        let folder = logs.join(OsStr::from_bytes(name)).join("W3SVC1");
+        put(
+            &folder,
+            "requests.log",
+            format!("{header}2026-12-10 {data}\n"),
+        );
+    }
+    // Even a non-UTF-8 filename has a recognizable extension.
+    fs::write(
+        logs.join(OsStr::from_bytes(b"custom-\xff.LOG")),
+        KEYWORD_LOG,
+    )
+    .unwrap();
+    assert_exit(&scan_jsonl(root, &["--logs", "logs"], "out"), 0);
+    let alerts = jsonl(&root.join("out/SigmaAlerts.jsonl"));
+    assert!(alerts.iter().all(|r| r["RuleID"] != IIS2BLEED_CORRELATION));
+    let rows = jsonl(&root.join("out/ScannedLogs.jsonl"));
+    let paths: BTreeSet<_> = rows
+        .iter()
+        .map(|r| r["SourceFile"].as_str().unwrap())
+        .collect();
+    assert_eq!(paths.len(), 3);
+    assert!(rows.iter().all(|r| r["Status"] == "Scanned"));
+}
+
+#[cfg(unix)]
+#[test]
+fn nested_discovery_failure_preserves_readable_logs_and_takes_priority_over_no_logs() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    let denied = root.join("logs/denied");
+    put(root, "logs/denied/a.log", KEYWORD_LOG);
+    fs::set_permissions(&denied, fs::Permissions::from_mode(0o000)).unwrap();
+    let readable = fs::read_dir(&denied).is_ok();
+    let none = scan_jsonl(root, &["--logs", "logs"], "none");
+    put(root, "logs/readable/b.log", KEYWORD_LOG);
+    let some = scan_jsonl(root, &["--logs", "logs"], "some");
+    fs::set_permissions(&denied, fs::Permissions::from_mode(0o700)).unwrap();
+    if readable {
+        // Privileged users may bypass the mode bits.
+        return;
+    }
+    assert_exit(&none, 3);
+    assert_exit(&some, 3);
+    assert_eq!(jsonl(&root.join("some/SigmaAlerts.jsonl")).len(), 1);
+    let logs = jsonl(&root.join("some/ScannedLogs.jsonl"));
+    assert!(logs.iter().any(|r| r["Status"] == "Failed"
+        && r["SourceFile"] == "logs/denied"
+        && !r["Reason"].as_str().unwrap().is_empty()));
+    assert_exit(&scan_jsonl(root, &["--logs", "missing"], "invalid"), 2);
+    assert!(!root.join("invalid").exists());
+}
+
+#[test]
+fn closed_stdout_does_not_stop_scanning_or_panic_when_printing_rule_notices() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    put(root, "u_ex261210.log", KEYWORD_LOG);
+    for args in [
+        &["--logs", "u_ex261210.log", "-o", "out", "--format", "jsonl"][..],
+        &["--rule-notices"],
+    ] {
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        let result = Command::new(env!("CARGO_BIN_EXE_kumade"))
+            .arg("sigma-scan")
+            .args(args)
+            .current_dir(root)
+            .stdout(writer)
+            .output()
+            .unwrap();
+        assert_exit(&result, 0);
+        assert!(result.stderr.is_empty());
+    }
+    assert_eq!(jsonl(&root.join("out/SigmaAlerts.jsonl")).len(), 1);
+}
+
+#[test]
+fn local_rules_are_added_and_checked_before_any_output() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    put(root, "u_ex260101.log", KEYWORD_LOG);
+    put(
+        root,
+        "rules/index.yml",
+        "title: Index page\nid: 5f9c1f57-2f43-4a5e-9d55-1b7d1d4b0b5e\nlogsource:\n  category: webserver\ndetection:\n  selection:\n    cs-uri-stem: /index.aspx\n  condition: selection\nlevel: low\n",
+    );
+    // Rules for other log sources are skipped.
+    put(
+        root,
+        "rules/process.yml",
+        "title: Process\nlogsource:\n  category: process_creation\n  product: windows\ndetection:\n  selection:\n    Image|endswith: '\\cmd.exe'\n  condition: selection\nlevel: low\n",
+    );
+    let result = kumade(
+        &[
+            "sigma-scan",
+            "-q",
+            "--logs",
+            "u_ex260101.log",
+            "--rules",
+            "rules",
+            "-o",
+            "out",
+            "--format",
+            "jsonl",
+        ],
+        root,
+    );
+    assert_exit(&result, 0);
+    let alerts = jsonl(&root.join("out/SigmaAlerts.jsonl"));
+    let local: Vec<_> = alerts
+        .iter()
+        .filter(|r| r["RuleTitle"] == "Index page")
+        .collect();
+    assert_eq!(local.len(), 1);
+    assert_eq!(local[0]["SourceLine"], 3);
+    assert_eq!(local[0]["RuleSource"], "index.yml");
+
+    put(
+        root,
+        "bad/broken.yml",
+        "title: Broken\nlogsource:\n  category: webserver\ndetection:\n  condition: missing\n",
+    );
+    let result = kumade(
+        &[
+            "sigma-scan",
+            "-q",
+            "--logs",
+            "u_ex260101.log",
+            "--rules",
+            "bad",
+            "-o",
+            "out2",
+        ],
+        root,
+    );
+    assert_exit(&result, 2);
+    assert!(!root.join("out2").exists());
+}
+
+#[test]
+fn reports_no_logs_unreadable_logs_and_rule_notices() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    fs::create_dir_all(root.join("empty/Windows")).unwrap();
+    let result = kumade(&["sigma-scan", "-q", "-d", "empty", "-o", "out"], root);
+    assert_exit(&result, 2);
+    assert!(String::from_utf8_lossy(&result.stderr).contains("No IIS web logs were found"));
+
+    let notices = kumade(&["sigma-scan", "--rule-notices"], root);
+    assert_exit(&notices, 0);
+    let text = String::from_utf8_lossy(&notices.stdout);
+    for expected in ["Detection Rule License", "Apache License", "MIT License"] {
+        assert!(text.contains(expected), "{expected}");
+    }
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        put(root, "logs/u_ex260101.log", KEYWORD_LOG);
+        put(root, "logs/u_ex260102.log", KEYWORD_LOG);
+        let locked = root.join("logs/u_ex260102.log");
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        // Root can still read the file, so only check the partial result where it is denied.
+        if fs::File::open(&locked).is_err() {
+            let result = kumade(
+                &["sigma-scan", "-q", "--logs", "logs", "-o", "partial"],
+                root,
+            );
+            assert_exit(&result, 3);
+            let logs = fs::read_to_string(root.join("partial/ScannedLogs.csv")).unwrap();
+            assert!(logs.contains("u_ex260102.log,ReadError,0,0,"), "{logs}");
+            assert!(logs.contains("u_ex260101.log,Scanned,2,0,"), "{logs}");
+        }
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o644)).unwrap();
+    }
+}
+
+#[cfg(target_pointer_width = "64")]
+#[test]
+fn image_scan_reads_logs_inside_ntfs() {
+    use fstool::{
+        block::{BlockDevice, FileBackend},
+        fs::{FileMeta, ntfs::Ntfs},
+        part::{Gpt, Partition, PartitionKind, PartitionTable, slice_partition},
+    };
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    {
+        let mut disk = FileBackend::create(root.join("web.dd"), 66 << 20).unwrap();
+        let table = Gpt::build(vec![Partition::new(
+            2048,
+            131072,
+            PartitionKind::MicrosoftBasicData,
+        )])
+        .unwrap();
+        table.write(&mut disk).unwrap();
+        {
+            let mut volume = slice_partition(&table, &mut disk, 0).unwrap();
+            let mut ntfs = Ntfs::format(&mut volume, &Default::default()).unwrap();
+            let meta = FileMeta::default();
+            for path in [
+                "/inetpub",
+                "/inetpub/logs",
+                "/inetpub/logs/LogFiles",
+                "/inetpub/logs/LogFiles/W3SVC1",
+            ] {
+                ntfs.create_dir(&mut volume, path, meta).unwrap();
+            }
+            ntfs.create_file_from_reader(
+                &mut volume,
+                "/inetpub/logs/LogFiles/W3SVC1/u_ex261210.log",
+                &mut IIS2BLEED_LOG.as_bytes(),
+                IIS2BLEED_LOG.len() as u64,
+                meta,
+            )
+            .unwrap();
+            ntfs.flush(&mut volume).unwrap();
+        }
+        disk.sync().unwrap();
+    }
+    let result = kumade(
+        &[
+            "sigma-scan",
+            "-q",
+            "--image",
+            "web.dd",
+            "--computer",
+            "WEB",
+            "-o",
+            "out",
+            "--format",
+            "jsonl",
+        ],
+        root,
+    );
+    assert_exit(&result, 0);
+    let alerts = jsonl(&root.join("out/SigmaAlerts.jsonl"));
+    assert_eq!(
+        alert_lines(&alerts, "u_ex261210.log"),
+        expected(&[
+            (SHORT_NAME_RULE, &[4, 5, 8, 10]),
+            (NOACCESS_RULE, &[6]),
+            (IIS2BLEED_CORRELATION, &[4, 5, 6]),
+        ])
+    );
+    assert!(alerts.iter().all(|r| r["Comp"] == "WEB"));
+
+    // Add an encrypted partition after the readable one. The IIS results
+    // survive in both image formats, but the scan must report partial coverage.
+    let dd = root.join("web.dd");
+    {
+        let mut disk = FileBackend::open(&dd).unwrap();
+        let start = 2048 + 131072;
+        let table = Gpt::build(vec![
+            Partition::new(2048, 131072, PartitionKind::MicrosoftBasicData),
+            Partition::new(start, 1024, PartitionKind::MicrosoftBasicData),
+        ])
+        .unwrap();
+        table.write(&mut disk).unwrap();
+        let mut boot = [0u8; 512];
+        boot[3..11].copy_from_slice(b"-FVE-FS-");
+        boot[510..].copy_from_slice(&[0x55, 0xaa]);
+        disk.write_at(start * 512, &boot).unwrap();
+        disk.sync().unwrap();
+    }
+    let mut file = fs::File::open(dd).unwrap();
+    let mut options = ewf_image::SequentialOptions::new(file.metadata().unwrap().len());
+    options.write.format = ewf_image::WriteFormat::Ewf1Physical;
+    options.write.compression = ewf_image::WriteCompression::Zlib;
+    let mut writer = ewf_image::SequentialWriter::create(root.join("web.E01"), options).unwrap();
+    std::io::copy(&mut file, &mut writer).unwrap();
+    writer.finish().unwrap();
+    for (input, output) in [("web.dd", "partial-dd"), ("web.E01", "partial-ewf")] {
+        assert_exit(&scan_jsonl(root, &["--image", input], output), 3);
+        let logs = jsonl(&root.join(output).join("ScannedLogs.jsonl"));
+        assert!(
+            logs.iter()
+                .any(|r| r["Status"] == "Scanned" && r["Requests"] == 10)
+        );
+        assert!(
+            logs.iter()
+                .any(|r| r["Status"] == "Failed"
+                    && r["Reason"].as_str().unwrap().contains("BitLocker")),
+            "{logs:?}"
+        );
+        let partial = jsonl(&root.join(output).join("SigmaAlerts.jsonl"));
+        assert_eq!(
+            alert_lines(&partial, "u_ex261210.log"),
+            alert_lines(&alerts, "u_ex261210.log")
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires the public W3C logs; see THIRD_PARTY_NOTICES/sigma/README.md"]
+fn independently_labelled_public_logs() {
+    use sha2::{Digest, Sha256};
+    let temp = tempdir().unwrap();
+    let src = std::path::PathBuf::from(
+        std::env::var_os("KUMADE_IIS_FIXTURES").expect("set KUMADE_IIS_FIXTURES"),
+    );
+    for (name, sha, n) in [
+        (
+            "w3c_lab.log",
+            "a4e1c162bc299716f98f829b1b890adab133812f27581569a96294d7c8424f0f",
+            31,
+        ),
+        (
+            "benign.log",
+            "18cca6032c0479034bb549a1cc3a35de5022f6c49bd5f373e5beb125c7850407",
+            16,
+        ),
+        (
+            "ansi_cp1252.log",
+            "c6143674393f2c0c78d3758c2cd1967b316b42b4f289a0286716c25662595a70",
+            2,
+        ),
+        (
+            "w3svc.log",
+            "4459170de49e248b62c439f60ae2c2aef78bf6de4af87a90c0416815aebb2866",
+            55,
+        ),
+        (
+            "splunk_iis2bleed.log",
+            "e3a340dd631d1e3deec826bddb7e1f783a474f62120e1cc647924e4e2d42dbe0",
+            18,
+        ),
+    ] {
+        let file = src.join(name);
+        assert_eq!(
+            Sha256::digest(fs::read(&file).unwrap())
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>(),
+            sha,
+            "{name}"
+        );
+        let out = temp.path().join(name);
+        let result = kumade(
+            &[
+                "sigma-scan",
+                "-q",
+                "--logs",
+                file.to_str().unwrap(),
+                "-o",
+                out.to_str().unwrap(),
+                "--format",
+                "jsonl",
+            ],
+            temp.path(),
+        );
+        assert_exit(&result, 0);
+        let logs = jsonl(&out.join("ScannedLogs.jsonl"));
+        assert_eq!(logs[0]["Requests"], n, "{name}");
+        let alerts = jsonl(&out.join("SigmaAlerts.jsonl"));
+        match name {
+            "benign.log" => assert!(alerts.is_empty()),
+            "ansi_cp1252.log" => {
+                assert_eq!(alerts.len(), 1);
+                assert_eq!(alerts[0]["SourceLine"], 2);
+            }
+            // Two runs of the exploit, each requesting WEB~1.CON twice. IIS logged the range
+            // reads as 200, not 206, so the correlation has nothing to pair them with.
+            "splunk_iis2bleed.log" => assert_eq!(
+                alert_lines(&alerts, name),
+                expected(&[(SHORT_NAME_RULE, &[9, 10, 17, 18])])
+            ),
+            "w3c_lab.log" => {
+                let high: BTreeSet<_> = alerts
+                    .iter()
+                    .filter(|r| matches!(r["Level"].as_str(), Some("high" | "critical")))
+                    .map(|r| r["SourceLine"].as_u64().unwrap())
+                    .collect();
+                assert_eq!(high, BTreeSet::from([21, 22, 23, 29, 30, 31, 32, 33]));
+                assert!(alerts.iter().any(|r| r["SourceLine"] == 29
+                    && r["RuleID"] == "909e6939-c402-44fe-a22d-9aa41143ddda"));
+            }
+            _ => assert_eq!(
+                alerts
+                    .iter()
+                    .map(|r| r["RuleID"].as_str().unwrap())
+                    .collect::<BTreeSet<_>>()
+                    .len(),
+                5
+            ),
+        }
+    }
+}

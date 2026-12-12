@@ -199,6 +199,7 @@ nav:
       - receive-sftp: commands/receive-sftp.md
       - resume-s3: commands/resume-s3.md
       - scan-processes: commands/scan-processes.md
+      - sigma-scan: commands/sigma-scan.md
       - update-rules: commands/update-rules.md
       - verify: commands/verify.md
       - verify-delivery: commands/verify-delivery.md

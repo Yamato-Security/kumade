@@ -16,6 +16,25 @@ import prepare_yara_bundle as bundle
 import package_release
 
 
+class ReleaseNotices(unittest.TestCase):
+    def test_sigma_notices_follow_selected_source_and_are_mandatory_when_bundled(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp)
+            self.assertEqual(package_release.sigma_notices(source), [])
+            (source / 'src/sigma_scan').mkdir(parents=True)
+            licenses = source / 'THIRD_PARTY_NOTICES/sigma'
+            licenses.mkdir(parents=True)
+            names = ['sigmahq.txt', 'bluefox.txt', 'uniqu3.txt', 'offseq.txt']
+            for name in names:
+                with self.assertRaises(FileNotFoundError):
+                    package_release.sigma_notices(source)
+                (licenses / name).write_text('License for ' + name, encoding='utf-8')
+            notices = '\n'.join(package_release.sigma_notices(source))
+            self.assertIn('sigma-scan', notices)
+            for name in names:
+                self.assertIn('License for ' + name, notices)
+
+
 class Bundles(unittest.TestCase):
     def fixture(self):
         stream = io.BytesIO()
@@ -88,6 +107,7 @@ class Bundles(unittest.TestCase):
                 package_release.main()
             executable = output / 'kumade-0.1.0-linux-x64-musl'
             self.assertEqual(executable.read_bytes(), b'fixture-elf')
+            self.assertIn('sigma-scan', (output / 'LICENSES.txt').read_text(encoding='utf-8'))
             self.assertEqual(executable.stat().st_mode & 0o777, 0o755)
             with zipfile.ZipFile(output / 'kumade-0.1.0-linux-x64-musl.zip') as archive:
                 self.assertEqual(archive.namelist(), [executable.name])
