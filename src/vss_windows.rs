@@ -213,9 +213,9 @@ impl Session {
 impl Drop for Session {
     fn drop(&mut self) {
         if let Err(e) = self.close() {
-            eprintln!(
+            crate::ui::diagnostic(format_args!(
                 "VSS cleanup failed: {e:#}. Only the current run's set was targeted; consult the snapshot IDs in Plan.json or ForensicCopy.json."
-            );
+            ));
         }
     }
 }

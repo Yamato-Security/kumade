@@ -329,7 +329,10 @@ fn verify_to_receipt(
         collect::write_json_new(&receipt_path, &receipt)?;
     }
     crate::ui::field("Readback integrity", "Verified");
-    crate::ui::field("Acquisition state", &receipt.acquisition_state);
+    crate::ui::field(
+        "Acquisition state",
+        crate::ui::state_label(&receipt.acquisition_state),
+    );
     crate::ui::field("Receipt", receipt_path.display());
     Ok(if receipt.acquisition_state == "Partial" {
         3
@@ -578,7 +581,7 @@ fn verify_objects(
     }
     let acquisition_state = match collector_state.as_str() {
         "Transferred" => "VerifiedPartitionImage",
-        "PendingServerReadbackVerification" => "CompleteWithinSelectedPrototypeScope",
+        "PendingServerReadbackVerification" => crate::model::COMPLETE_STATE,
         _ => "Partial",
     };
     Ok(Receipt {

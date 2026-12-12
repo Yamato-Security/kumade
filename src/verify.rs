@@ -316,6 +316,6 @@ pub(crate) fn verify_with(
     }
     Ok((
         checked,
-        summary.completeness == "CompleteWithinSelectedPrototypeScope",
+        summary.completeness == crate::model::COMPLETE_STATE,
     ))
 }

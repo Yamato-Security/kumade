@@ -488,10 +488,10 @@ pub fn collect(
 
                 let path = work.keep();
                 if let Err(e) = fs::remove_dir_all(&path) {
-                    eprintln!(
+                    crate::ui::diagnostic(format_args!(
                         "Verified E01 saved; NTFS staging cleanup failed at {}: {e}",
                         path.display()
-                    );
+                    ));
                 }
                 Ok(summary)
             }

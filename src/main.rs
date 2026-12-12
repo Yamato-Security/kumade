@@ -39,7 +39,7 @@ use std::{
     args_conflicts_with_subcommands = true,
     subcommand_negates_reqs = true,
     help_template = "{about}\n\n{usage-heading} {usage}\n\nCommands:\n{subcommands}\n\nRun `kumade <COMMAND> -h` for its options.",
-    about = "Windows DFIR Triage Collector — development prototype"
+    about = "Windows DFIR Triage Collector"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -633,7 +633,7 @@ fn report_source_space(options: &CollectionArgs, discovered: &SourceDiscovery) -
                 |s| s.to_string(),
             ),
         );
-        println!();
+        ui::blank_line();
         ui::status("Discovering artifacts…");
     }
     space.map(|s| s.used())
@@ -794,7 +794,12 @@ fn run() -> Result<u8> {
         Ok(cli) => cli,
         Err(error) if error.kind() == clap::error::ErrorKind::DisplayHelp => {
             ui::banner();
-            error.print()?;
+            // Pagers and filters may exit as soon as they find the desired line.
+            if let Err(err) = error.print()
+                && err.kind() != std::io::ErrorKind::BrokenPipe
+            {
+                return Err(err.into());
+            }
             return Ok(0);
         }
         Err(error) => error.exit(),
@@ -1175,9 +1180,9 @@ fn run() -> Result<u8> {
         )?;
         // With redirected I/O, Enter isn't echoed to the output after the prompt.
         if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
-            println!();
+            ui::blank_line();
         }
-        println!();
+        ui::blank_line();
         // An uncompressed destination (including E01's NTFS staging disk) needs
         // room for the selected files. A ZIP or streaming transfer may fit in less.
         if matches!(
@@ -1304,7 +1309,7 @@ fn run() -> Result<u8> {
             .map(|s| s.computer.as_str())
             .unwrap_or("UnknownComputer");
         let (target, uri) = kumade::s3::connect(&options.s3, computer, &started_utc)?;
-        ui::receipt_field("S3 delivery URI", &uri);
+        ui::receipt_field("S3 delivery URI", &uri)?;
         s3_delivery = Some(uri);
         Some(target)
     } else if options.sftp.sftp.is_some() {
@@ -1465,7 +1470,7 @@ fn run() -> Result<u8> {
             if issue.status == "Excluded" {
                 ui::diagnostic_field("Source excluded", &detail);
             } else {
-                eprintln!("Source unavailable: {detail}");
+                ui::diagnostic(format_args!("Source unavailable: {detail}"));
             }
         }
     }
@@ -1622,6 +1627,7 @@ fn run() -> Result<u8> {
             0
         });
     }
+    let mut receipt = Ok(());
     if let Some(target) = &remote {
         let (name, digest, bytes) = target.publish_with_size(
             remote_root.as_deref().context("Missing metadata root")?,
@@ -1629,27 +1635,32 @@ fn run() -> Result<u8> {
         )?;
         // Print the receipt even in quiet mode: it is the operator's trust anchor.
         let destination = s3_delivery.as_deref().unwrap_or(&name);
-        ui::receipt_field("Remote delivery", destination);
-        ui::receipt_field("Delivery SHA256", digest);
-        if !options.quiet {
-            kumade::reduction::report_delivery(destination, bytes, source_volume_used_bytes);
-        }
-        ui::receipt_field(
-            "Integrity",
-            if s3_delivery.is_some() {
-                "PENDING — run verify-s3 with separate read credentials and the printed SHA-256"
-            } else {
-                "PENDING — revoke the account, then run the trusted server verifier"
-            },
-        );
+        receipt = (|| {
+            ui::receipt_field("Remote delivery", destination)?;
+            ui::receipt_field("Delivery SHA256", &digest)?;
+            if !options.quiet {
+                kumade::reduction::report_delivery(destination, bytes, source_volume_used_bytes);
+            }
+            ui::receipt_field(
+                "Integrity",
+                if s3_delivery.is_some() {
+                    "PENDING — run verify-s3 with separate read credentials and the printed SHA-256"
+                } else {
+                    "PENDING — revoke the account, then run the trusted server verifier"
+                },
+            )
+        })();
     }
     // A remote publication failure retains the original RAM stage, not just metadata.
+    // Once delivery is confirmed, a receipt that no stream accepts doesn't keep local copies.
     if let Some(capture) = early {
         capture.cleanup()?;
     }
     if let Some(staging) = staging.as_mut() {
         staging.cleanup()?;
     }
+    receipt
+        .context("Delivery completed, but its receipt could not be written to stdout or stderr")?;
     Ok(if summary.completeness == "Partial" {
         3
     } else {

@@ -16,6 +16,8 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 pub const SCHEMA_VERSION: u32 = 1;
+// Schema 1 readers compare this exact value in summaries and readback receipts.
+pub(crate) const COMPLETE_STATE: &str = "CompleteWithinSelectedPrototypeScope";
 
 pub fn utc_now() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Nanos, true)

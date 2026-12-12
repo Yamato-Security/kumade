@@ -268,7 +268,9 @@ pub(super) fn recover(workspace: &Path, case: &Path, id: Uuid) -> Result<()> {
             let input: model::Plan = match json(&paths::safe_join(case, name)?) {
                 Ok(plan) => plan,
                 Err(error) => {
-                    eprintln!("Interrupted plan {name} is unreadable: {error:#}");
+                    crate::ui::diagnostic(format_args!(
+                        "Interrupted plan {name} is unreadable: {error:#}"
+                    ));
                     continue;
                 }
             };

@@ -229,10 +229,10 @@ mod windows {
                 if self.attached {
                     let error = DetachVirtualDisk(self.handle, DETACH_VIRTUAL_DISK_FLAG_NONE, 0);
                     if error != 0 {
-                        eprintln!(
+                        crate::ui::diagnostic(format_args!(
                             "VHDX cleanup: could not detach {} (Windows error {error}); inspect the image before reuse",
                             self.path.display()
-                        );
+                        ));
                     }
                 }
                 CloseHandle(self.handle);
@@ -646,10 +646,10 @@ mod windows {
                 // the volume is flushed, so a forced dismount loses nothing of
                 // ours; failing the whole acquisition here would discard a
                 // complete, sealed result.
-                eprintln!(
+                crate::ui::diagnostic(format_args!(
                     "Notice: the evidence volume could not be locked ({}); dismounting it anyway because all evidence files are closed and flushed",
                     std::io::Error::last_os_error()
-                );
+                ));
             }
             // SAFETY: destination volume was flushed (and locked when possible); this dismount never targets a source.
             ensure!(
