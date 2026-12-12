@@ -1,17 +1,18 @@
 <p align="center">
-  <img src="art/Kumade-Logo.png" alt="Kumade（熊手） Windowsフォレンジック証拠収集ツール" width="480">
+  <img src="art/Kumade-Logo.png" alt="Kumade（熊手） Windows 向けライブレスポンス・トリアージ・証拠収集ツール" width="480">
 </p>
 
 # Kumade（熊手）
 
 <p align="center"><a href="README.md" lang="en">English</a> | <b>日本語</b></p>
 
-**Yamato Security が開発する Windows 向け DFIR 証拠収集ツール**
+**Yamato Security が開発する Windows 向けライブレスポンス・トリアージ・証拠収集ツール**
 
-Kumadeは、Windows のデジタルフォレンジックとインシデント対応（DFIR）に使う、無償のオープンソースツールです。
-[神社などで授与される縁起物の熊手](https://www.kanpai-japan.com/japan-lifestyle/kumade)が福をかき集めるように、Kumade は調査に必要な証拠をかき集めます。
+Windows 端末への侵害が疑われるときは、Kumade で[実行中のプロセスとネットワーク接続](docs/commands/live-info.ja.md)を確認し、[プロセスメモリ](docs/commands/scan-processes.ja.md)や[ディスク上のファイル](docs/commands/scan-files.ja.md)を YARA でスキャンできます。必要な調査だけを個別に実行し、その結果をもとに収集する証拠を選べます。
 
-収集した証拠は、Yamato Security の [Juntei](https://yamato-security.github.io/juntei/) や [Hayabusa](https://yamato-security.github.io/hayabusa/) で解析できます。
+さらに詳しく調べるには、[アーティファクトを収集](docs/commands/collect.ja.md)し、[Juntei](https://yamato-security.github.io/juntei/) や [Hayabusa](https://yamato-security.github.io/hayabusa/) で解析します。
+
+Kumade は無償のオープンソースツールです。[神社などで授与される縁起物の熊手](https://www.kanpai-japan.com/japan-lifestyle/kumade)が福をかき集めるように、Kumade は調査に必要な証拠をかき集めます。
 
 **[Kumade の詳細ドキュメント](https://yamato-security.github.io/kumade/ja/)** では、インストール方法、コマンド、収集手順、出力形式、ベンチマークを解説しています。
 
@@ -34,8 +35,10 @@ Windows の DFIR トリアージで使う収集ツールを、収集対象と機
 | RAM とページファイルの同時取得 | ◎ | △ | △ | × | × |
 | `hiberfil.sys` の取得 | ○ | ○ | ○ | × | △ |
 | 稼働中のシステム情報を構造化して出力 | ◎ | × | △ | × | × |
-| YARA スキャンとの連携 | ◎ | ◎ | △ | × | × |
+| プロセスメモリの YARA スキャン | ◎ | × | △ | × | × |
+| ファイルの YARA スキャン | ◎ | ○ | △ | × | × |
 | YARA Forge の Core／Extended／Full ルールの自動取得 | ○ | × | × | × | × |
+| 永続化のハンティング | △‡ | ○ | △ | × | × |
 | エントロピーの高い PE ファイルの検出と収集 | ○ | × | × | × | × |
 | SFTP によるリモート転送 | ◎ | × | ○ | × | ○ |
 | ローカルにアーカイブを作らず SFTP でストリーミング転送 | ○ | × | × | × | × |
@@ -48,6 +51,8 @@ Windows の DFIR トリアージで使う収集ツールを、収集対象と機
 | ドキュメント | ◎ | ○ | ○ | △ | △ |
 
 † ツール B は収集対象の指定が必要なため、トリアージ用の複合プロファイル（v4.2）を選んだ場合の概算です。5 製品ともディスク上の証拠を共通の 64 種類に分類し、ファイル数や対応製品数にかかわらず、各種類を 1 回だけ数えています。 [アーティファクト一覧をダウンロード（CSV）](docs/collector-artifact-coverage.csv)
+
+‡ 現在の Kumade では、自動起動項目、サービス、スケジュールタスク、WMI イベントサブスクリプションの一覧を調査担当者が確認します。不審な設定を自動で検出する専用のハンティング機能を開発中です（目標評価 ◎）。
 
 各評価の内容と根拠は[比較ガイド](https://yamato-security.github.io/kumade/ja/tool-comparison/)、Kumade の実測値は[収集ベンチマーク](https://yamato-security.github.io/kumade/ja/benchmarks/)を参照してください。
 

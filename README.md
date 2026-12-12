@@ -1,19 +1,18 @@
 <p align="center">
-  <img src="art/Kumade-Logo.png" alt="Kumade — Windows Triage Collector" width="480">
+  <img src="art/Kumade-Logo.png" alt="Kumade — Windows live response triage and evidence collection tool" width="480">
 </p>
 
 # Kumade（熊手）
 
 <p align="center"><b>English</b> | <a href="README-Japanese.md" lang="ja">日本語</a></p>
 
-**Windows DFIR evidence collector by Yamato Security.**
+**Windows live response triage and evidence collection tool by Yamato Security.**
 
-Kumade (pronounced "Koo-Mah-Day" with slight emphasis on "Koo", not "Mah") is a free and open source Windows DFIR evidence collector.
-"Kumade" directly translates to "Bear Hands" and means "Rake" in Japanese.
-[Kumade are often sold at Shinto shrines for good fortune](https://www.kanpai-japan.com/japan-lifestyle/kumade) as they are believed to "rake in" good things for you.
-In this case, Kumade is meant to rake in all of the evidence you need for analysis.
+If you suspect a Windows machine may be compromised, use Kumade to [review running processes and network connections](docs/commands/live-info.md), then scan [process memory](docs/commands/scan-processes.md) and [files on disk](docs/commands/scan-files.md) with YARA. You can run these checks independently before deciding what evidence to collect.
 
-After collecting your evidence, you can then analyze it with other Yamato Security tools such as [Juntei](https://yamato-security.github.io/juntei/) and [Hayabusa](https://yamato-security.github.io/hayabusa/).
+For a deeper investigation, [collect forensic artifacts](docs/commands/collect.md) and analyze them with [Juntei](https://yamato-security.github.io/juntei/) and [Hayabusa](https://yamato-security.github.io/hayabusa/).
+
+Kumade is free and open source. Its name (pronounced **Koo**-mah-day) means “rake” in Japanese. The characters 熊手 literally mean “bear’s paw.” Just as [kumade sold at Shinto shrines](https://www.kanpai-japan.com/japan-lifestyle/kumade) are said to rake in good fortune, Kumade gathers evidence for your investigation.
 
 **[Read the detailed Kumade documentation here!](https://yamato-security.github.io/kumade/)** —
 installation, command reference, collection guides, output formats and benchmarks.
@@ -37,8 +36,10 @@ Compare Windows DFIR triage collectors by the evidence they select and the workf
 | Paired RAM + pagefile workflow | ◎ | △ | △ | × | × |
 | `hiberfil.sys` acquisition | ○ | ○ | ○ | × | △ |
 | Structured live-system inventory | ◎ | × | △ | × | × |
-| YARA scan integration | ◎ | ◎ | △ | × | × |
+| YARA process memory scans | ◎ | × | △ | × | × |
+| YARA file scans | ◎ | ○ | △ | × | × |
 | Automatic YARA Forge Core / Extended / Full rules | ○ | × | × | × | × |
+| Persistence hunting | △‡ | ○ | △ | × | × |
 | High-entropy PE discovery and collection | ○ | × | × | × | × |
 | Remote evidence delivery over SFTP | ◎ | × | ○ | × | ○ |
 | Stream SFTP payloads without a local collection archive | ○ | × | × | × | × |
@@ -51,6 +52,8 @@ Compare Windows DFIR triage collectors by the evidence they select and the workf
 | Documentation | ◎ | ○ | ○ | △ | △ |
 
 † Tool B requires a target. Its estimate uses the compound triage profile (v4.2). All five counts use the same 64 on-disk artifact families. Each family counts once, regardless of the number of files or products covered. [Download the artifact checklist (CSV)](docs/collector-artifact-coverage.csv)
+
+‡ Kumade currently lists startup entries, services, scheduled tasks and WMI subscriptions for manual review. The dedicated hunter in development aims to flag suspicious entries automatically (target rating ◎).
 
 See the **[comparison guide](https://yamato-security.github.io/kumade/tool-comparison/)**
 for what each rating covers and how it was reviewed, and the **[collection benchmarks](https://yamato-security.github.io/kumade/benchmarks/)**

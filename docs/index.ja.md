@@ -9,10 +9,10 @@ hide:
 
 <div class="km-hero" markdown>
 
-![Kumade — Windows トリアージ収集ツール](assets/kumade-golden-waves.png){ .km-hero-art width="1254" height="1254" }
+![Kumade — Windows 向けライブレスポンス・トリアージ・証拠収集ツール](assets/kumade-golden-waves.png){ .km-hero-art width="1254" height="1254" }
 
-<p class="tagline"><strong>Yamato Security が開発する Windows 向け証拠収集ツール</strong><br>
-Windows のフォレンジックアーティファクトを収集し、ライブレスポンスの情報を保全して、Hayabusa、Takajo、Juntei での調査に使える形で証拠を届けます。</p>
+<p class="tagline"><strong>Yamato Security が開発する Windows 向けライブレスポンス・トリアージ・証拠収集ツール</strong><br>
+稼働中の Windows 端末に侵害の兆候があるかを調べます。プロセスや通信先を確認し、メモリやファイルを YARA でスキャンして、詳細な調査に必要な証拠を保全できます。</p>
 
 <div class="km-cta" markdown>
 [はじめに](getting-started/index.md){ .md-button .md-button--primary }
@@ -36,13 +36,13 @@ Windows のフォレンジックアーティファクトを収集し、ライブ
 
     [カタログを見る](collection/catalogue.md)
 
--   :material-access-point-network:{ .lg .middle } __ライブレスポンス__
+-   :material-access-point-network:{ .lg .middle } __ライブレスポンスとトリアージ__
 
     ---
 
-    実行中のプロセス、ネットワーク接続、DNS キャッシュ、アカウント、サービス、セキュリティ設定、地域設定を保全します。
+    [`live-info`](commands/live-info.md) で不審な通信を行っているプロセスを特定し、コマンドラインや親プロセス、自動起動の設定を確認します。
 
-    [稼働中のシステム情報を見る](live-info.md)
+    [不審な通信を調べる](overview/index.md#investigate-a-suspicious-connection) ・ [取得できる情報を見る](live-info.md)
 
 -   :material-memory:{ .lg .middle } __RAM とページファイル__
 
@@ -60,11 +60,11 @@ Windows のフォレンジックアーティファクトを収集し、ライブ
 
     [出力形式を選ぶ](output/index.md)
 
--   :material-radar:{ .lg .middle } __オプションのハンティング__
+-   :material-radar:{ .lg .middle } __永続化の調査と YARA スキャン__
 
     ---
 
-    [ファイル](commands/scan-files.md)とプロセスメモリを YARA で調べ、一致したファイルやエントロピーの高い PE バイナリを収集できます。収集時には[永続化も調査](commands/hunt-persistence.md)し、そのエントリが起動するファイルを収集します。
+    `collect` は既定で[永続化を調査](commands/hunt-persistence.md)し、不審な項目が参照するファイルを収集します。[ファイル](commands/scan-files.md)と[プロセスメモリ](commands/scan-processes.md)は YARA で個別にスキャンできます。`collect --scan-files` を使うと、ルールに一致したファイルも収集します。
 
     [スキャンを比較する](getting-started/choose-options.md)
 
@@ -72,7 +72,7 @@ Windows のフォレンジックアーティファクトを収集し、ライブ
 
     ---
 
-    保存したハッシュとメタデータのシールを検証し、一部のみ取得した証拠、失敗した証拠、存在しなかった証拠、除外した証拠を明示的に確認します。
+    ハッシュを検証し、収集できなかった証拠を確認してから、Hayabusa、Takajo、Juntei で解析します。
 
     [検証の仕組みを理解する](output/verification.md)
 

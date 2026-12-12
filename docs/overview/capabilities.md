@@ -9,7 +9,8 @@
 | Live inventory | Windows providers for current host state | Observations can change during collection; unavailable providers are recorded |
 | Physical RAM | Separately supplied, hash-checked DumpIt | Requires native architecture, privileges, compatible driver/security policy and staging |
 | VSS | New crash-consistent snapshots plus opt-in existing-copy collection/listing | No application-writer coordination; historical consistency is unknown; only selected artifact paths are copied |
-| YARA | Readable live Windows process memory | Protected pages, exits, timeouts and rule semantics limit coverage |
+| [YARA process memory scans](../commands/scan-processes.md) | Readable memory in running Windows processes | Protected pages, exits, timeouts and rule semantics limit coverage |
+| [YARA file scans](../commands/scan-files.md) | Scan a file, directory or live Windows volume. Add `--scan-files` to `collect` to preserve matches | The default file size limit is 256 MiB. Review skipped and unreadable files before interpreting results |
 | Entropy | Readable on-disk PE content | A high-entropy binary is a candidate, not a malware verdict |
 | VHDX / E01 | Windows NTFS evidence containers | Additional space/finalization work; fidelity has explicit limits |
 | Amazon S3 | Hybrid delivery by default, full staging or direct streaming, with independent readback via `verify-s3` | Hybrid and full recovery need a protected workspace on a separate volume for live Windows collection. Direct mode has no restartable workspace. |
