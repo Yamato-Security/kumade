@@ -1627,6 +1627,7 @@ fn run() -> Result<u8> {
             0
         });
     }
+    let mut receipt = Ok(());
     if let Some(target) = &remote {
         let (name, digest, bytes) = target.publish_with_size(
             remote_root.as_deref().context("Missing metadata root")?,
@@ -1634,27 +1635,32 @@ fn run() -> Result<u8> {
         )?;
         // Print the receipt even in quiet mode: it is the operator's trust anchor.
         let destination = s3_delivery.as_deref().unwrap_or(&name);
-        ui::receipt_field("Remote delivery", destination)?;
-        ui::receipt_field("Delivery SHA256", digest)?;
-        if !options.quiet {
-            kumade::reduction::report_delivery(destination, bytes, source_volume_used_bytes);
-        }
-        ui::receipt_field(
-            "Integrity",
-            if s3_delivery.is_some() {
-                "PENDING — run verify-s3 with separate read credentials and the printed SHA-256"
-            } else {
-                "PENDING — revoke the account, then run the trusted server verifier"
-            },
-        )?;
+        receipt = (|| {
+            ui::receipt_field("Remote delivery", destination)?;
+            ui::receipt_field("Delivery SHA256", &digest)?;
+            if !options.quiet {
+                kumade::reduction::report_delivery(destination, bytes, source_volume_used_bytes);
+            }
+            ui::receipt_field(
+                "Integrity",
+                if s3_delivery.is_some() {
+                    "PENDING — run verify-s3 with separate read credentials and the printed SHA-256"
+                } else {
+                    "PENDING — revoke the account, then run the trusted server verifier"
+                },
+            )
+        })();
     }
     // A remote publication failure retains the original RAM stage, not just metadata.
+    // Once delivery is confirmed, a receipt that no stream accepts doesn't keep local copies.
     if let Some(capture) = early {
         capture.cleanup()?;
     }
     if let Some(staging) = staging.as_mut() {
         staging.cleanup()?;
     }
+    receipt
+        .context("Delivery completed, but its receipt could not be written to stdout or stderr")?;
     Ok(if summary.completeness == "Partial" {
         3
     } else {
