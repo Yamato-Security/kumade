@@ -30,6 +30,8 @@
 
 `collect`、`collect-test`、`forensic-copy`、`live-info`、`scan-processes` に `-b`（`--background`）を指定すると、質問を表示せず、標準出力には何も書き込みません。コマンドは収集が終わるまで待ちます。エラーとリモートでの検証の受領記録は、標準エラー出力に書き込まれます。SFTP では、一時的なパスワードを `--sftp-password-stdin` でパイプから渡してください。
 
+収集中に進捗表示用のプログラムが終了しても、Kumade は証拠のコピーと整合性情報の記録を続けます。標準出力に書き込めなくなると、リモート検証用の受領記録は標準エラー出力に書き込まれます。両方の出力を保存してください。SFTP 受信側のコンソールは、一時認証情報を控えるまで開いたままにしてください。
+
 ```powershell
 .\kumade.exe collect -b -o E:\Evidence 2> collection-stderr.txt
 $LASTEXITCODE

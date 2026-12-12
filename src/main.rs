@@ -633,7 +633,7 @@ fn report_source_space(options: &CollectionArgs, discovered: &SourceDiscovery) -
                 |s| s.to_string(),
             ),
         );
-        println!();
+        ui::blank_line();
         ui::status("Discovering artifacts…");
     }
     space.map(|s| s.used())
@@ -1175,9 +1175,9 @@ fn run() -> Result<u8> {
         )?;
         // With redirected I/O, Enter isn't echoed to the output after the prompt.
         if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
-            println!();
+            ui::blank_line();
         }
-        println!();
+        ui::blank_line();
         // An uncompressed destination (including E01's NTFS staging disk) needs
         // room for the selected files. A ZIP or streaming transfer may fit in less.
         if matches!(
@@ -1304,7 +1304,7 @@ fn run() -> Result<u8> {
             .map(|s| s.computer.as_str())
             .unwrap_or("UnknownComputer");
         let (target, uri) = kumade::s3::connect(&options.s3, computer, &started_utc)?;
-        ui::receipt_field("S3 delivery URI", &uri);
+        ui::receipt_field("S3 delivery URI", &uri)?;
         s3_delivery = Some(uri);
         Some(target)
     } else if options.sftp.sftp.is_some() {
@@ -1465,7 +1465,7 @@ fn run() -> Result<u8> {
             if issue.status == "Excluded" {
                 ui::diagnostic_field("Source excluded", &detail);
             } else {
-                eprintln!("Source unavailable: {detail}");
+                ui::diagnostic(format_args!("Source unavailable: {detail}"));
             }
         }
     }
@@ -1629,8 +1629,8 @@ fn run() -> Result<u8> {
         )?;
         // Print the receipt even in quiet mode: it is the operator's trust anchor.
         let destination = s3_delivery.as_deref().unwrap_or(&name);
-        ui::receipt_field("Remote delivery", destination);
-        ui::receipt_field("Delivery SHA256", digest);
+        ui::receipt_field("Remote delivery", destination)?;
+        ui::receipt_field("Delivery SHA256", digest)?;
         if !options.quiet {
             kumade::reduction::report_delivery(destination, bytes, source_volume_used_bytes);
         }
@@ -1641,7 +1641,7 @@ fn run() -> Result<u8> {
             } else {
                 "PENDING — revoke the account, then run the trusted server verifier"
             },
-        );
+        )?;
     }
     // A remote publication failure retains the original RAM stage, not just metadata.
     if let Some(capture) = early {

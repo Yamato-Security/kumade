@@ -343,9 +343,9 @@ fn run_with(
         crate::ui::banner();
         crate::ui::field("Start time", crate::model::utc_now());
         crate::ui::field("Processes", processes.len());
-        println!();
+        crate::ui::blank_line();
         crate::ui::status("Loading and compiling YARA rules…");
-        println!();
+        crate::ui::blank_line();
     }
     // A failure before Summary.json remains an incomplete run, never a clean result.
     write_new(
@@ -484,7 +484,7 @@ fn run_with(
     )?;
     // Summary.json is the completion marker; retain the start journal for interrupted-run diagnosis.
     if !options.quiet {
-        println!();
+        crate::ui::blank_line();
         crate::ui::heading("Results Summary:");
         crate::ui::field("Scanned", succeeded);
         crate::ui::field("Incomplete", incomplete);

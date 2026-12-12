@@ -751,23 +751,24 @@ async fn serve(options: &Options) -> Result<u8> {
     }
     let accounts = Arc::new(accounts);
     ui::banner();
-    ui::field("SFTP receiver", addr);
-    ui::field("Evidence directory", root.display());
-    ui::field("SSH fingerprint", &pin);
-    ui::field("Expires UTC", expires_utc.to_rfc3339());
-    ui::field(
+    ui::try_field("SFTP receiver", addr)
+        .context("Cannot display SFTP receiver connection details")?;
+    ui::try_field("Evidence directory", root.display())?;
+    ui::try_field("SSH fingerprint", &pin)?;
+    ui::try_field("Expires UTC", expires_utc.to_rfc3339())?;
+    ui::try_field(
         "Stored quota per source",
         format!(
             "{} GiB / {} objects",
             options.max_stored_gib, options.max_upload_objects
         ),
-    );
+    )?;
     for (label, username, password) in credentials {
         if options.collectors > 1 {
-            ui::field("Source", label);
+            ui::try_field("Source", label)?;
         }
-        ui::field("Temporary username", username);
-        ui::field("Temporary password", password.as_str());
+        ui::try_field("Temporary username", username)?;
+        ui::try_field("Temporary password", password.as_str())?;
     }
     ui::status(
         "Upload-only access. Each credential is revoked after its final delivery, expiry or Ctrl+C.",
@@ -859,7 +860,7 @@ async fn serve(options: &Options) -> Result<u8> {
         {
             Ok(source_code) => code = code.max(source_code),
             Err(error) => {
-                eprintln!("{error:#}");
+                ui::diagnostic(format_args!("{error:#}"));
                 first_error.get_or_insert(error);
             }
         }

@@ -29,6 +29,31 @@ fn arg(path: &Path) -> &str {
 }
 
 #[test]
+fn receiver_requires_stdout_and_never_redirects_credentials_to_stderr() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let result = Command::new(env!("CARGO_BIN_EXE_kumade"))
+        .args([
+            "receive-sftp",
+            "--listen",
+            "127.0.0.1:0",
+            "--expires",
+            "1s",
+            "-o",
+        ])
+        .arg(tmp.path())
+        .stdout(writer)
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(2));
+    let error = String::from_utf8_lossy(&result.stderr);
+    assert!(error.contains("Cannot display SFTP receiver connection details"));
+    assert!(!error.contains("Temporary username"));
+    assert!(!error.contains("Temporary password"));
+}
+
+#[test]
 fn root_lists_commands_and_bare_commands_with_options_print_help() {
     let root = run(&[]);
     assert!(root.status.success());

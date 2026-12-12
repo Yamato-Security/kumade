@@ -47,6 +47,11 @@ Use `-b` (`--background`) with `collect`, `collect-test`, `forensic-copy`, `live
 to finish. Errors and remote verification receipts go to stderr. For SFTP, pipe the
 temporary password with `--sftp-password-stdin`.
 
+If a progress viewer closes during collection, Kumade continues copying and
+sealing evidence. Save stderr as well as stdout. If stdout becomes unavailable,
+Kumade sends remote verification receipts to stderr. Keep the receiver console
+open until you have recorded its temporary credentials.
+
 ```powershell
 .\kumade.exe collect -b -o E:\Evidence 2> collection-stderr.txt
 $LASTEXITCODE

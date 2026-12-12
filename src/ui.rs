@@ -40,6 +40,7 @@ pub fn background_enabled() -> bool {
 }
 
 static PRINTED_HUMAN_OUTPUT: AtomicBool = AtomicBool::new(false);
+static STDOUT_CLOSED: AtomicBool = AtomicBool::new(false);
 
 /// Whether standard output gets terminal colors (off with `NO_COLOR` or when redirected).
 pub fn colors_enabled() -> bool {
@@ -69,12 +70,28 @@ fn field_line(label: &str, value: &str, color: Color, enabled: bool) -> String {
     )
 }
 
-fn print_line(line: String) {
-    if background_enabled() {
-        return;
+fn write_line(line: impl Display) -> io::Result<()> {
+    if STDOUT_CLOSED.load(Ordering::Relaxed) {
+        return Err(io::ErrorKind::BrokenPipe.into());
     }
-    println!("{line}");
+    writeln!(io::stdout().lock(), "{line}").inspect_err(|error| {
+        if error.kind() == io::ErrorKind::BrokenPipe {
+            STDOUT_CLOSED.store(true, Ordering::Relaxed);
+        }
+    })?;
     PRINTED_HUMAN_OUTPUT.store(true, Ordering::Relaxed);
+    Ok(())
+}
+
+// Losing a progress reader must never interrupt copying, sealing or cleanup.
+fn print_line(line: impl Display) {
+    if !background_enabled() {
+        let _ = write_line(line);
+    }
+}
+
+pub fn blank_line() {
+    print_line("");
 }
 
 /// Separate the final human-readable line from the next shell prompt.
@@ -83,7 +100,7 @@ pub fn finish() {
         && PRINTED_HUMAN_OUTPUT.load(Ordering::Relaxed)
         && io::stdout().is_terminal()
     {
-        println!();
+        blank_line();
     }
 }
 
@@ -95,11 +112,13 @@ pub fn green_diagnostic_label(text: &str) -> String {
     paint(text, GREEN, stderr_colors_enabled())
 }
 
+// Also used in Drop, where a second panic would abort the process.
+pub fn diagnostic(message: impl Display) {
+    let _ = writeln!(io::stderr().lock(), "{message}");
+}
+
 pub fn diagnostic_field(label: &str, value: &str) {
-    eprintln!(
-        "{}",
-        field_line(label, value, WHITE, stderr_colors_enabled())
-    );
+    diagnostic(field_line(label, value, WHITE, stderr_colors_enabled()));
 }
 
 pub fn runtime_error(message: impl Display) {
@@ -116,22 +135,31 @@ pub fn red_message(message: impl Display) {
     let _ = writeln!(io::stderr().lock(), "\n{line}\n");
 }
 
-/// Keep verification receipts available even when scripts reserve stdout.
-pub fn receipt_field(label: &str, value: impl Display) {
-    if background_enabled() {
-        diagnostic_field(label, &value.to_string());
-    } else {
-        field(label, value);
-    }
-}
-
-pub fn field(label: &str, value: impl Display) {
-    print_line(field_line(
+/// The SFTP receiver requires successful delivery of credentials on stdout only.
+pub(crate) fn try_field(label: &str, value: impl Display) -> io::Result<()> {
+    write_line(field_line(
         label,
         &value.to_string(),
         WHITE,
         colors_enabled(),
-    ));
+    ))
+}
+
+/// Preserve the verification receipt if a progress reader exits early. Report
+/// an error if neither stream can deliver it, even in quiet mode.
+pub fn receipt_field(label: &str, value: impl Display) -> io::Result<()> {
+    let value = value.to_string();
+    if !background_enabled() && try_field(label, &value).is_ok() {
+        return Ok(());
+    }
+    let line = field_line(label, &value, WHITE, stderr_colors_enabled());
+    writeln!(io::stderr().lock(), "{line}")
+}
+
+pub fn field(label: &str, value: impl Display) {
+    if !background_enabled() {
+        let _ = try_field(label, value);
+    }
 }
 
 pub(crate) fn error_field(label: &str, value: &str) {
@@ -154,10 +182,13 @@ pub fn banner() {
     if background_enabled() {
         return;
     }
-    println!("\n{}", paint(LOGO.trim_end(), GREEN, colors_enabled()));
-    println!();
+    print_line(format_args!(
+        "\n{}",
+        paint(LOGO.trim_end(), GREEN, colors_enabled())
+    ));
+    blank_line();
     field("Version", env!("CARGO_PKG_VERSION"));
-    println!();
+    blank_line();
 }
 
 pub fn count(value: u64) -> HumanCount {

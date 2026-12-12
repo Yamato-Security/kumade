@@ -171,9 +171,9 @@ fn stream_partition(
             .acquired_sha256
             .as_deref()
             .context("Missing acquisition hash")?,
-    );
-    crate::ui::receipt_field("Delivery", delivery);
-    crate::ui::receipt_field("Delivery SHA256", hash);
+    )?;
+    crate::ui::receipt_field("Delivery", delivery)?;
+    crate::ui::receipt_field("Delivery SHA256", hash)?;
     if !quiet {
         crate::ui::status(
             "Upload acknowledged. Compare Delivery SHA256 with the trusted receiver's readback receipt.",

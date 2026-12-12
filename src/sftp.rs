@@ -362,10 +362,10 @@ impl ConnectionPool {
         let mut delay = 1;
         while link.attempts < self.retries {
             link.attempts += 1;
-            eprintln!(
+            crate::ui::diagnostic(format_args!(
                 "SFTP connection lost. Reconnecting (attempt {}/{})...",
                 link.attempts, self.retries
-            );
+            ));
             std::thread::sleep(Duration::from_secs(delay));
             match Network::connect(&self.runtime, &self.args, password, self.timeout, true) {
                 Ok(network) => {
@@ -912,7 +912,9 @@ impl Target {
             0
         };
         if retries == 0 {
-            eprintln!("SFTP automatic resume is disabled or unavailable on this receiver.");
+            crate::ui::diagnostic(
+                "SFTP automatic resume is disabled or unavailable on this receiver.",
+            );
         }
         let pool = Arc::new(ConnectionPool {
             state: Mutex::new(Link {
@@ -1322,10 +1324,10 @@ impl Staging {
 impl Drop for Staging {
     fn drop(&mut self) {
         if let Some(directory) = self.directory.take() {
-            eprintln!(
+            crate::ui::diagnostic(format_args!(
                 "Remote metadata retained after incomplete delivery: {}",
                 directory.keep().display()
-            );
+            ));
         }
     }
 }

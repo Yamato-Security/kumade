@@ -40,7 +40,10 @@ pub struct Capture {
 impl Drop for Capture {
     fn drop(&mut self) {
         if !self.cleaned.load(Ordering::Relaxed) && self.root.exists() {
-            eprintln!("Early volatile evidence retained: {}", self.root.display());
+            crate::ui::diagnostic(format_args!(
+                "Early volatile evidence retained: {}",
+                self.root.display()
+            ));
         }
     }
 }
@@ -153,10 +156,10 @@ pub fn prepare_configured(
         }))
     })();
     if result.is_err() {
-        eprintln!(
+        crate::ui::diagnostic(format_args!(
             "Incomplete early volatile evidence retained: {}",
             root.display()
-        );
+        ));
     }
     result.map(Some)
 }
