@@ -11,7 +11,7 @@ mod w3c;
 
 use crate::{
     collect, discovery,
-    model::{PlannedFile, Source},
+    model::{Issue, PlannedFile, Source, SourceDiscovery},
     raw::RawVolume,
 };
 use anyhow::{Context, Result, bail, ensure};
@@ -27,7 +27,8 @@ use walkdir::WalkDir;
 
 const IIS_FAMILY: &str = "windows.iis";
 /// Logs with other names must declare their W3C fields within this many bytes.
-const SNIFF_BYTES: u64 = 4096;
+const SNIFF_BYTES: usize = 4096;
+const OFFLINE_COMPUTER: &str = "OfflineComputer";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
 pub enum Format {
@@ -189,11 +190,19 @@ struct Candidate {
     display: String,
     /// Path used for site folders and the IIS2Bleed log scope. Sources stay distinct.
     scope: PathBuf,
+    /// An actual host label, never the default offline display name.
     computer: Option<String>,
     location: Location,
 }
 
-fn plan_sources(options: &Options) -> Result<Vec<Source>> {
+#[derive(Default)]
+struct Inputs {
+    sources: Vec<Source>,
+    candidates: Vec<Candidate>,
+    issues: Vec<Issue>,
+}
+
+fn plan_sources(options: &Options) -> Result<SourceDiscovery> {
     if options.live_input() {
         ensure!(
             options.computer.is_none(),
@@ -205,15 +214,11 @@ fn plan_sources(options: &Options) -> Result<Vec<Source>> {
         let mut discovered =
             crate::platform::discover_live_sources(&[], !options.volumes.is_empty())?;
         crate::vss::select_sources(&mut discovered, &options.volumes)?;
-        return Ok(discovered.sources);
+        return Ok(discovered);
     }
-    let computer = options.computer.as_deref().unwrap_or("OfflineComputer");
-    ensure!(
-        !computer.is_empty() && !computer.chars().any(char::is_control),
-        "Invalid computer label"
-    );
+    let computer = options.computer.as_deref().unwrap_or(OFFLINE_COMPUTER);
     if let Some(image) = &options.image {
-        return Ok(crate::disk_image::sources(image, computer)?.sources);
+        return crate::disk_image::sources(image, computer);
     }
     let mut sources: Vec<Source> = Vec::new();
     for (i, input) in options.sources.iter().enumerate() {
@@ -239,23 +244,28 @@ fn plan_sources(options: &Options) -> Result<Vec<Source>> {
         } else {
             crate::paths::encode_component(basename)
         };
-        let id = if sources.iter().any(|s| s.id == label) {
-            format!("{label}-{}", i + 1)
-        } else {
-            label
-        };
+        let mut id = label.clone();
+        let mut suffix = i + 1;
+        while sources.iter().any(|s| s.id == id) {
+            id = format!("{label}-{suffix}");
+            suffix += 1;
+        }
         sources.push(discovery::directory_source(&root, &id, computer)?);
     }
-    Ok(sources)
+    Ok(SourceDiscovery {
+        sources,
+        issues: Vec::new(),
+    })
 }
 
 /// Every IIS log the catalog discovers, plus the discovery issues for the result table.
-fn planned_candidates(
-    options: &Options,
-) -> Result<(Vec<Source>, Vec<Candidate>, Vec<crate::model::Issue>)> {
-    let sources = plan_sources(options)?;
+fn planned_candidates(options: &Options) -> Result<Inputs> {
+    let discovered = plan_sources(options)?;
     let rules = crate::catalog::Rules::load(crate::catalog::DEFAULT_CATALOG)?;
-    let plan = discovery::build_plan(sources, &rules, &[IIS_FAMILY.to_owned()], false)?;
+    let mut plan =
+        discovery::build_plan(discovered.sources, &rules, &[IIS_FAMILY.to_owned()], false)?;
+    // Unreadable volumes and E01 acquisition gaps precede file discovery.
+    plan.issues.extend(discovered.issues);
     let mut candidates = Vec::new();
     for file in plan.files {
         let name = file
@@ -277,45 +287,65 @@ fn planned_candidates(
         candidates.push(Candidate {
             display: file.source_path.display().to_string(),
             scope: Path::new(&file.source_id).join(&file.relative_path),
-            computer: (!plan.sources[source].computer.is_empty())
-                .then(|| plan.sources[source].computer.clone()),
+            computer: if options.live_input() {
+                let host = &plan.sources[source].computer;
+                (!host.is_empty()).then(|| host.clone())
+            } else {
+                options.computer.clone()
+            },
             location: Location::Planned {
                 source,
                 file: Box::new(file),
             },
         });
     }
-    Ok((plan.sources, candidates, plan.issues))
+    Ok(Inputs {
+        sources: plan.sources,
+        candidates,
+        issues: plan.issues,
+    })
 }
 
 /// `--logs`: one named file, or every `.log` file under a folder.
-fn log_candidates(options: &Options, path: &Path) -> Result<Vec<Candidate>> {
-    let mut candidates = Vec::new();
-    let mut add = |file: PathBuf, relative: PathBuf| {
-        candidates.push(Candidate {
+fn log_candidates(options: &Options, path: &Path) -> Result<Inputs> {
+    let mut inputs = Inputs::default();
+    // Include the supplied directory itself (or the parent of a named file) when
+    // identifying W3SVC/FTPSVC sites. Keep the user-supplied path in SourceFile.
+    let root = crate::platform::canonicalize(path)
+        .with_context(|| format!("Cannot open {}", path.display()))?;
+    let mut add = |file: PathBuf, scope: PathBuf| {
+        inputs.candidates.push(Candidate {
             display: file.display().to_string(),
-            scope: relative,
+            scope,
             computer: options.computer.clone(),
             location: Location::File(file),
         });
     };
-    if fs::metadata(path)
-        .with_context(|| format!("Cannot open {}", path.display()))?
-        .is_file()
-    {
-        let name = path.file_name().map(PathBuf::from).unwrap_or_default();
-        add(path.to_owned(), name);
+    if fs::metadata(&root)?.is_file() {
+        add(path.to_owned(), root);
     } else {
         for item in WalkDir::new(path).sort_by_file_name() {
-            let item = item.with_context(|| format!("Searching {}", path.display()))?;
+            let item = match item {
+                Ok(item) => item,
+                Err(e) if e.depth() > 0 => {
+                    inputs.issues.push(Issue {
+                        source_id: String::new(),
+                        path: e.path().unwrap_or(path).display().to_string(),
+                        status: "Failed".into(),
+                        reason: e.to_string(),
+                    });
+                    continue;
+                }
+                Err(e) => return Err(e).with_context(|| format!("Searching {}", path.display())),
+            };
             let name = item.file_name().to_str().unwrap_or("");
             if item.file_type().is_file() && has_log_suffix(name) {
-                let relative = item.path().strip_prefix(path)?.to_owned();
-                add(item.into_path(), relative);
+                let scope = root.join(item.path().strip_prefix(path)?);
+                add(item.into_path(), scope);
             }
         }
     }
-    Ok(candidates)
+    Ok(inputs)
 }
 
 const ALERT_COLUMNS: &[&str] = &[
@@ -481,7 +511,12 @@ impl<'a> Scan<'a> {
             .get("s-computername")
             .and_then(Value::as_str)
             .or(log.computer.as_deref());
-        row.insert("Comp".into(), json!(comp));
+        // An anonymous offline volume still has a display label. Do not use
+        // that placeholder as evidence that two logs came from the same host.
+        let display_comp = comp.or_else(|| {
+            matches!(log.location, Location::Planned { .. }).then_some(OFFLINE_COMPUTER)
+        });
+        row.insert("Comp".into(), json!(display_comp));
         row.insert("Timestamp".into(), json!(r.timestamp()));
         row.insert("SourceFile".into(), json!(log.display));
         row.insert("SourceLine".into(), json!(r.line));
@@ -595,14 +630,20 @@ fn scan_log(
     }
     let standard = is_log_path(&log.scope);
     let mut parser = w3c::Parser::new(encoding, site(&log.scope).is_some());
-    let mut seen: u64 = 0;
+    let mut line_start = 0;
     let mut lines = w3c::Lines::new(|line, valid| {
-        seen += line.len() as u64 + 1;
-        parser.line(line, valid, &mut stats, &mut |r| scan.request(r, log))?;
-        if !standard && seen >= SNIFF_BYTES && !parser.declared_fields() {
-            return Err(NotW3c.into());
+        if !standard && !parser.declared_fields() {
+            // A header may straddle the limit. Only the prefix in the first
+            // 4 KiB counts for discovery, but parse the entire accepted line.
+            if let Some(prefix) = line.get(..SNIFF_BYTES.saturating_sub(line_start))
+                && !w3c::declares_fields(prefix)
+            {
+                return Err(NotW3c.into());
+            }
+            // The separator counts only if we actually receive another line.
+            line_start += line.len() + 1;
         }
-        Ok(())
+        parser.line(line, valid, &mut stats, &mut |r| scan.request(r, log))
     });
     let read = match &log.location {
         Location::File(path) => File::open(path)
@@ -622,17 +663,12 @@ fn scan_log(
             .map(drop)
         }
     };
-    let read = match (read, lines.failed.take()) {
-        (_, Some(e)) if e.is::<NotW3c>() => None,
+    let read = match lines.finish(read.is_ok()) {
+        Ok(()) => Some(read),
+        Err(e) if e.is::<NotW3c>() => None,
         // Results could not be written: stop the scan.
-        (_, Some(e)) => return Err(e),
-        (Ok(()), None) => {
-            lines.finish()?;
-            Some(Ok(()))
-        }
-        (Err(e), None) => Some(Err(e)),
+        Err(e) => return Err(e),
     };
-    drop(lines);
     let (web, requests) = (parser.is_web_log(), parser.requests());
     Ok(match read {
         None => outcome("NotW3C", &stats, NotW3c.to_string()),
@@ -659,8 +695,21 @@ fn scan_log(
 /// Matches alone do not change the exit code.
 pub fn run(options: &Options) -> Result<u8> {
     if options.rule_notices {
-        print!("{}", rule_notices());
+        let mut stdout = io::stdout().lock();
+        if let Err(err) = stdout
+            .write_all(rule_notices().as_bytes())
+            .and_then(|_| stdout.flush())
+            && err.kind() != io::ErrorKind::BrokenPipe
+        {
+            return Err(err.into());
+        }
         return Ok(0);
+    }
+    if let Some(computer) = &options.computer {
+        ensure!(
+            !computer.trim().is_empty() && !computer.chars().any(char::is_control),
+            "Invalid computer label"
+        );
     }
     let output = options
         .output
@@ -673,12 +722,16 @@ pub fn run(options: &Options) -> Result<u8> {
         crate::ui::banner();
         crate::ui::field("Start time", crate::model::utc_now());
         crate::ui::field("Sigma rules", rules.len());
-        println!();
+        crate::ui::blank_line();
         crate::ui::status("Finding IIS logs…");
-        println!();
+        crate::ui::blank_line();
     }
-    let (sources, candidates, mut issues) = match &options.logs {
-        Some(path) => (Vec::new(), log_candidates(options, path)?, Vec::new()),
+    let Inputs {
+        sources,
+        candidates,
+        mut issues,
+    } = match &options.logs {
+        Some(path) => log_candidates(options, path)?,
         None => planned_candidates(options)?,
     };
     // Skipped recovery partitions and similar exclusions are not gaps in coverage.
@@ -734,7 +787,11 @@ pub fn run(options: &Options) -> Result<u8> {
         logs.row(&Map::from_iter([
             (
                 "SourceFile".into(),
-                json!(format!("{}: {}", issue.source_id, issue.path)),
+                if issue.source_id.is_empty() {
+                    json!(issue.path)
+                } else {
+                    json!(format!("{}: {}", issue.source_id, issue.path))
+                },
             ),
             ("Status".into(), json!(issue.status)),
             ("Reason".into(), json!(issue.reason)),
@@ -746,7 +803,7 @@ pub fn run(options: &Options) -> Result<u8> {
     logs.finish()?;
     let matches: u64 = hits.values().sum();
     if !options.quiet {
-        println!();
+        crate::ui::blank_line();
         crate::ui::heading("Results Summary:");
         crate::ui::field("IIS web logs", crate::ui::count(totals.web_logs));
         crate::ui::field("Requests", crate::ui::count(totals.requests));
@@ -773,11 +830,6 @@ pub fn run(options: &Options) -> Result<u8> {
         }
         crate::ui::field("Results saved", output.display());
     }
-    ensure!(
-        totals.web_logs > 0 || totals.read_errors > 0,
-        "No IIS web logs were found. FTP, SMTP and NNTP logs are not supported. Results: {}",
-        output.display()
-    );
     if totals.read_errors > 0 || !issues.is_empty() {
         crate::ui::red_message(format_args!(
             "Incomplete scan: {} unreadable IIS log(s) and {} discovery issue(s). See ScannedLogs.{}.",
@@ -787,6 +839,11 @@ pub fn run(options: &Options) -> Result<u8> {
         ));
         return Ok(3);
     }
+    ensure!(
+        totals.web_logs > 0,
+        "No IIS web logs were found. FTP, SMTP and NNTP logs are not supported. Results: {}",
+        output.display()
+    );
     Ok(0)
 }
 

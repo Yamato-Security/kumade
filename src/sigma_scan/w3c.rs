@@ -58,6 +58,16 @@ pub(super) fn columns(fields: &str) -> Vec<String> {
     }
 }
 
+/// Like Juntei's IIS discovery, accept a header that already declares
+/// cs-uri-stem at the end of the sniff buffer, even if more fields follow.
+pub(super) fn declares_fields(prefix: &[u8]) -> bool {
+    let prefix = prefix.strip_prefix(b"\xef\xbb\xbf").unwrap_or(prefix);
+    prefix.strip_prefix(b"#Fields:").is_some_and(|fields| {
+        let (fields, _) = encoding_rs::WINDOWS_1252.decode_without_bom_handling(fields);
+        !columns(&fields).is_empty()
+    })
+}
+
 fn non_web_protocol(name: &str) -> bool {
     ["FTP", "FTPS", "SMTP", "ESMTP", "SMTPS", "NNTP", "NNTPS"]
         .iter()
@@ -457,7 +467,7 @@ pub(super) struct Lines<F: FnMut(&[u8], bool) -> Result<()>> {
     oversized: bool,
     on_line: F,
     /// The first error from `on_line`. The reader only sees a generic I/O error.
-    pub failed: Option<anyhow::Error>,
+    failed: Option<anyhow::Error>,
 }
 
 impl<F: FnMut(&[u8], bool) -> Result<()>> Lines<F> {
@@ -480,13 +490,14 @@ impl<F: FnMut(&[u8], bool) -> Result<()>> Lines<F> {
         })
     }
 
-    /// Pass a final line without a newline.
-    pub fn finish(&mut self) -> Result<()> {
-        if (!self.pending.is_empty() || self.oversized)
-            && self.failed.is_none()
-            && self.emit().is_err()
-        {
-            return Err(self.failed.take().expect("emit stores its error"));
+    /// Return the original callback error from any line. A buffered final line
+    /// is complete only at a clean EOF, never after a failed read.
+    pub fn finish(mut self, at_eof: bool) -> Result<()> {
+        if let Some(error) = self.failed {
+            return Err(error);
+        }
+        if at_eof && (!self.pending.is_empty() || self.oversized) {
+            (self.on_line)(&self.pending, !self.oversized)?;
         }
         Ok(())
     }
@@ -559,10 +570,30 @@ mod tests {
         for piece in text.chunks(chunk) {
             lines.write_all(piece).unwrap();
         }
-        lines.finish().unwrap();
-        drop(lines);
+        lines.finish(true).unwrap();
         let web = parser.is_web_log();
         (rows, stats, web)
+    }
+
+    #[test]
+    fn finish_propagates_callback_errors_and_discards_truncated_reads() {
+        for data in [&b"before newline\n"[..], b"at eof"] {
+            let mut lines = Lines::new(|_, _| anyhow::bail!("output failed"));
+            let read = lines.write_all(data);
+            assert_eq!(read.is_err(), data.ends_with(b"\n"));
+            assert_eq!(
+                lines.finish(read.is_ok()).unwrap_err().to_string(),
+                "output failed"
+            );
+        }
+        let mut seen = Vec::new();
+        let mut lines = Lines::new(|line, _| {
+            seen.push(line.to_vec());
+            Ok(())
+        });
+        lines.write_all(b"complete\ntruncated").unwrap();
+        lines.finish(false).unwrap();
+        assert_eq!(seen, [b"complete"]);
     }
 
     #[test]

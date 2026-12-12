@@ -14,6 +14,8 @@ Kumade finds IIS logs in the same way as `collect`, including the log folders th
 
 Use `-d` for a mounted Windows volume or a collected drive folder, `--image` for a raw DD file or physical E01 segment set, and `--logs` for a log file or a folder of logs in any layout. `--logs` always reads files with standard IIS names (`u_ex*.log`) or in a `W3SVC<n>` folder. It reads other `.log` files only if they declare W3C fields in their first 4 KiB. FTP, SMTP and NNTP logs are skipped.
 
+For IIS2Bleed correlation, Kumade uses the server name from `s-computername`, the live computer name or the offline label supplied with `--computer`. If the name is unknown, Kumade groups rotated logs in the same folder and keeps separate source directories apart. Use `--computer` only when all inputs belong to one computer.
+
 The built-in rules detect CVE-2026-142748 (NemesIIS) and CVE-2026-145705 (IIS2Bleed) requests, plus 13 generic SigmaHQ webserver rules. A correlation rule reports an IIS2Bleed short-name request followed by a partial-content reply to the same client within five minutes. Add your own webserver rules, including correlation rules, with `--rules`. Rules for other log sources are skipped. Run `kumade sigma-scan --rule-notices` for the source and license of each built-in rule.
 
 The result directory holds two tables:
@@ -21,9 +23,15 @@ The result directory holds two tables:
 | File | Contents |
 |---|---|
 | `SigmaAlerts.csv` | One row per rule match, with the request, the rule title, ID, level, author and source. Several rules can match one request. Correlation alerts follow the single-request alerts. |
-| `ScannedLogs.csv` | Each log read, with its status (`Scanned`, `Partial`, `ReadError`, `NotWeb` or `NotW3C`) and its request and malformed row counts. Discovery errors are listed too. |
+| `ScannedLogs.csv` | Each log read, with its status (`Scanned`, `Partial`, `ReadError`, `NotWeb` or `NotW3C`) and its request and malformed row counts. Discovery failures include the affected path and reason (`Failed` or `Unsupported`). |
 
-`--format jsonl` writes the same tables as `.jsonl` files. Exit code `0` means that every log found was read, `3` means that some logs could not be read or discovery was incomplete, and `2` means an error, including when no IIS web logs were found. Matches alone do not change the exit code. A match is a lead to investigate, not proof of compromise. To keep the logs as evidence, collect them with `collect` (the `windows.iis` artifact family).
+`--format jsonl` writes the same tables as `.jsonl` files. Matches alone do not change the exit code.
+
+- `0` means the scan completed and read all discovered web logs.
+- `3` means coverage was incomplete, even if no web logs could be read. Kumade keeps the results from readable logs. Check `ScannedLogs` for inaccessible folders, unreadable partitions and other errors.
+- `2` indicates an error such as an invalid input path, or a completed search that found no IIS web logs.
+
+A match is a lead to investigate, not proof of compromise. To keep the logs as evidence, collect them with `collect` (the `windows.iis` artifact family).
 
 ## Full command help
 
