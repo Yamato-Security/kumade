@@ -320,9 +320,7 @@ fn write_findings(
             let mut writer = csv::WriterBuilder::new()
                 .has_headers(false)
                 .from_writer(BufWriter::new(file));
-            let template = serde_json::to_value(Finding::default())?;
-            let fields = template.as_object().context("Finding is not an object")?;
-            writer.write_record(fields.keys())?;
+            writer.write_record(&finding_fields()?)?;
             for finding in rows {
                 writer.serialize(finding)?;
             }
@@ -346,6 +344,17 @@ fn write_findings(
         }
     }
     Ok(())
+}
+
+/// The findings table's header in field order, also when there are no findings. A
+/// serde_json map would sort the names unless its preserve_order feature is on.
+fn finding_fields() -> Result<csv::StringRecord> {
+    let mut writer = csv::Writer::from_writer(Vec::new());
+    writer.serialize(Finding::default())?;
+    let bytes = writer.into_inner().map_err(|e| e.into_error())?;
+    Ok(csv::Reader::from_reader(bytes.as_slice())
+        .headers()?
+        .clone())
 }
 
 fn write_coverage(file: File, coverage: &[Coverage]) -> Result<()> {

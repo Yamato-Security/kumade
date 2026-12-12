@@ -45,7 +45,9 @@ ntfs = "0.4"
 ys-vhdx-mount = { git = "https://github.com/Yamato-Security/ys-vhdx-parser", rev = "6b0a2bd41145bc8194c909ecac28536003c1f884" }
 rayon = "1.12"
 serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0.156"
+# evtx turns on preserve_order on 64-bit targets; set it everywhere so that every
+# build writes JSON objects with the same key order.
+serde_json = { version = "1.0.156", features = ["preserve_order"] }
 serde_yaml_ng = "0.10"
 # Sigma rules and correlations for `sigma-scan`, shared with Juntei.
 sigma-rust = { git = "https://github.com/Yamato-Security/sigma-rust", tag = "v0.7.4" }

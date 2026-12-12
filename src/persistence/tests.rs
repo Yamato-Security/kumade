@@ -231,6 +231,10 @@ fn command_writes_findings_coverage_and_summary_and_respects_min_severity() {
     let mut reader = csv::Reader::from_path(output.join("Persistence.csv")).unwrap();
     let headers = reader.headers().unwrap().clone();
     let severity = headers.iter().position(|h| h == "Severity").unwrap();
+    // Juntei's column order, which each row follows.
+    assert_eq!(&headers[0], "Comp");
+    assert_eq!(&headers[8], "Severity");
+    assert_eq!(&headers[26], "References");
     let rows: Vec<_> = reader.records().map(Result::unwrap).collect();
     assert!(!rows.is_empty());
     assert!(
