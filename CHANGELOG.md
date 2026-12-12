@@ -1,15 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 — Official Release — 2026-12-12
 
 - Collect staged files and potential ransomware impact evidence, AD CS database and enrollment files, and SQL Server master and msdb files in standard locations. The SQL Server and AD CS database files are acquired with the other active databases.
-- Rename CLI options to say what they do. Update scripts that use the previous names. `forensic-copy --hash` is now `--verify-sha256` (rereads the saved image). On `receive-sftp`, `--sources` is now `--collectors` (counts collectors), `--max-files` is now `--max-upload-objects` (includes metadata and probes) and `--max-gib` is now `--max-stored-gib`. `--max-decoded-gib` is now `--max-uncompressed-gib` on `receive-sftp`, `verify-delivery` and `verify-s3`. `verify-delivery --sha256` is now `--delivery-sha256` (checks the delivery digest), and `collect --e01-size-gib` is now `--e01-volume-size-gib` (sets the virtual volume capacity).
-- Remove `--paging`. Use `--swapfile`, `--hibernation`, `--crash-dump` or `--minidumps` to add individual disk artifacts. Active pagefiles are acquired with RAM (`-m`). `collect-test` help now shows a local plan destination and omits unavailable outputs and new snapshot creation. Clarify `--artifact` and `--background` in command help.
+- Disk collection includes `swapfile.sys`, `hiberfil.sys`, `Windows/MEMORY.DMP` and minidumps by default. Exclude each with `--no-swapfile`, `--no-hibernation`, `--no-crash-dump` or `--no-minidumps`. Active pagefiles are acquired with RAM (`-m`).
 - `collect` and `collect-test` can read selected NTFS artifacts directly from raw DD files and physical E01 segment sets with `--image FILE`. A BitLocker-encrypted or ReFS volume in the image can't be read. It is listed as a discovery error, and the collection is marked partial. Native 4 KiB-sector NTFS is supported. Missing or truncated partitions are reported, and the artifacts that can still be read are collected. A selected reparse-point file is reported as unsupported.
 - Add `--memory-compress` to save RAM as DumpIt's compressed `Memory.zdmp`, which is usually much smaller than RAM. Kumade checks the CRC-32 of every block, decompresses the blocks with Windows and applies the usual full-dump checks. It records the decompressed SHA-256, so a dump converted with Comae Z2Dmp can be checked against it. When RAM capture is enabled, the wizard asks whether to compress the dump. If you pipe answers to the wizard, add an answer for that question.
 - Collect the files needed to investigate ASP.NET exploitation through IIS, such as CVE-2026-142748 (NemesIIS). `windows.iis` now includes the HTTP.sys `HTTPERR` logs and the older `LogFiles/W3SVC*` and `LogFiles/FTPSVC*` folders, and it follows the active IIS configuration for relocated logs. Per-site, FTP, central and failed-request logs are matched on their configured volume. Missing configurations, network paths and unmapped drive letters are reported in `DiscoveryIssues.csv`. The new `windows.aspnet` family collects the .NET Framework `Config` files (`machine.config` and the root `web.config`), `Temporary ASP.NET Files` and the `System.Web.dll` copies that show the patch level.
-
-## 1.0.0 — Initial Release — 2026-12-07
 
 - Stop before writing collection output or staging on a volume selected for acquisition, because the writes can overwrite recoverable evidence. This covers directory, ZIP, VHDX, E01 and `collect-test` output, SFTP/S3 staging and RAM staging. Automatic live discovery leaves out a secondary drive used for any of them. Pass `--allow-same-volume-output` to accept the risk.
 - Check the free space on the output volume, or on the local upload workspace, before RAM and live capture start. The wizard also counts the selected files and RAM for directory, VHDX, E01 and fully staged S3 output. Directory collections include files that can only be read through raw NTFS, such as `$MFT`, in their space check, and ZIP output is checked before its workspace is created. An insufficient-space error shows the destination, the space needed, the space available and the shortfall.
@@ -32,7 +29,7 @@
 
 - Stream a raw Windows or Linux partition directly to an upload-only receiver with `forensic-copy --sftp`. The receiver verifies the partition length and SHA-256 and can restore the `.dd` image. The collector needs no local image space.
 
-- On Linux, `forensic-copy` images an unmounted partition to a separate external disk. Add `--hash` to verify the saved image by SHA-256 readback. Linux help shows the commands and collection options available for offline investigations.
+- On Linux, `forensic-copy` images an unmounted partition to a separate external disk. Add `--verify-sha256` to verify the saved image by SHA-256 readback. Linux help shows the commands and collection options available for offline investigations.
 
 - Release packages include static Linux binaries for x64 and ARM64
   (`linux-x64-musl`, `linux-aarch64-musl`) for offline collection from mounted
@@ -51,12 +48,11 @@
 
 - A collection needs an output (`-o DIR`, or `--vhdx`, `--e01`, `--sftp` or
   `--s3`) and then runs the wizard, also when stdin is redirected.
-  `--no-wizard` collects the defaults without it; `--yes` remains an alias.
-  `--wizard` is removed. `--quiet` and `--sftp-password-stdin` need
-  `--no-wizard`.
+  `--no-wizard` collects the defaults without it. `--quiet` and
+  `--sftp-password-stdin` need `--no-wizard`.
 
 - Reject options that belong to an option that is not used, instead of ignoring
-  them: `--vhdx-size-gib`, `--e01-size-gib`, the `--s3-*` and `--sftp-*` options
+  them: `--vhdx-size-gib`, `--e01-volume-size-gib`, the `--s3-*` and `--sftp-*` options
   next to another output, and `--vss-timeout` and the `--yara-*` options with
   `-d`.
 
@@ -75,7 +71,7 @@
   for independent SHA-256 readback and restoration. Unconfirmed writes retain
   staging and return an error. Restored evidence is published after verification.
 
-- Accept concurrent SFTP collections on one listener with `receive-sftp --sources N`.
+- Accept concurrent SFTP collections on one listener with `receive-sftp --collectors N`.
   Each computer gets its own expiring credentials, inbox and readback receipt.
   A running collector can reconnect to a running Kumade receiver and continue
   at the receiver's accepted byte offset. Set the reconnect budget with
@@ -107,8 +103,8 @@
   budget a duplicate RAM allocation when hard-linking; copy fallback checks the full
   extra size while preserving pending evidence and destination/host reserves.
   Active paging files are copied concurrently with the RAM dump by default
-  (`--no-memory-pagefile` skips them), recorded in `Memory/Pagefiles.json`, not
-  copied again by `--paging`, and verified like the RAM dump. No vendor tools bundled.
+  (`--no-memory-pagefile` skips them), recorded in `Memory/Pagefiles.json` and
+  verified like the RAM dump. No vendor tools bundled.
 
 - Add a built-in `receive-sftp` command with ephemeral SFTP credentials, append-only
   uploads, expiry/session revocation, quotas and optional source-IP restrictions.
@@ -145,10 +141,8 @@
 - Add an interactive collection wizard with per-category and deduplicated total
   logical transfer estimates, explicit unknown sizes, optional VSS, entropy and
   live process YARA scanning, and output choices. Use `forensic-copy` for partition imaging.
-  Confirm before snapshots/scans/output; support `--yes`/`--no-wizard` for scripts
-  and `--wizard` for explicit guided input. Default paging/hibernation/existing
-  dumps off (`--paging` or explicit artifact selection enables them); default
-  acquisition to at most four logical CPU workers. Keep hashing, readback
+  Confirm before snapshots/scans/output and support `--no-wizard` for scripts.
+  Default acquisition to at most four logical CPU workers. Keep hashing, readback
   verification and locked-file fallback enabled. Seal embedded YARA results
   and report incomplete/failed scans as partial, including container output.
 
@@ -191,7 +185,7 @@
   raw `.dd` file on a different external physical disk. Check actual volume and
   disk identities, available space and filesystem limits before output creation;
   use read-only sector-aligned reads and bounded memory. By default, flush the image
-  and check its length in one copy pass. Add `--hash` for SHA-256 readback verification
+  and check its length in one copy pass. Add `--verify-sha256` for SHA-256 readback verification
   with the file cache bypassed where sector geometry permits. Recheck the reopened
   image's true length before bounded verification; preserve no-clobber finalization,
   PascalCase JSON receipts and failed output as `.dd.partial`. Hardware-RAID sources
@@ -206,7 +200,7 @@
   with the VHDX backend's NTFS metadata and native ADS preservation. Reopen the
   staging disk read-only, encode with bounded segment scratch, verify the full
   media and publish a receipt last. Retain staging on failure and refuse existing
-  segment sets. Add `--e01-size-gib` for automatic/explicit NTFS capacity.
+  segment sets. Add `--e01-volume-size-gib` for automatic/explicit NTFS capacity.
   Source builds now require Rust 1.99 or later for the native EWF library.
 - Read the metadata of a file Windows refuses to open, such as the in-use
   `pagefile.sys`, from the raw `$STANDARD_INFORMATION` as for NTFS system

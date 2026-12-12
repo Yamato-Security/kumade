@@ -2,7 +2,7 @@
 
 ## Download a release package
 
-These instructions are for **Kumade v1.0.0 — Initial Release**.
+These instructions are for **Kumade v1.0.0 — Official Release**.
 Look for the matching version on the [GitHub Releases page](https://github.com/Yamato-Security/kumade/releases). For builds awaiting publication, download the artifact for your platform from a successful [Release packages run](https://github.com/Yamato-Security/kumade/actions/workflows/release.yml) and check the version with `kumade --version`.
 
 | Computer | Package name |
