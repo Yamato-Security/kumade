@@ -163,7 +163,10 @@ fn zero_length_file_stays_in_scope_for_metadata_and_named_streams() {
     }
 }
 
-#[cfg(unix)]
+// macOS file systems reject filenames that are not valid UTF-8 (EILSEQ), so the fixture
+// below can't be created there. The wizard and discovery code under test is the same on
+// every Unix platform.
+#[cfg(all(unix, not(target_os = "macos")))]
 #[test]
 fn incomplete_discovery_survives_wizard_selection_and_reports_partial() {
     use std::{ffi::OsStr, os::unix::ffi::OsStrExt};

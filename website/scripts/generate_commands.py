@@ -25,7 +25,9 @@ If the binary has no embedded YARA Forge rules, the value appears in red. You ca
 Use the native package for the host architecture. See
 [capabilities](../overview/capabilities.md) and [installation](../getting-started/index.md).
 '''),
-    'collect': ('Collect DFIR artifacts', r'''Use an elevated, native Windows build for live/raw evidence. With no source,
+    'collect': ('Collect DFIR artifacts', r'''Pass `--image FILE` to open an E01 or DD file directly. See [collecting from disk images](../collection/offline.md#disk-images).
+
+Use an elevated, native Windows build for live/raw evidence. With no source,
 Kumade discovers fixed volumes and uses its artifact catalog to select evidence. Add `--include-recovery-partitions` to include Windows recovery partitions (WinRE), or name one explicitly with `--volume`.
 Use `--artifact` to narrow the disk artifacts or `-d` to specify an offline source. On a live host, inventory still runs unless you add `--no-live-info`.
 On live Windows, the wizard starts with RAM capture. To image an entire partition, use [`forensic-copy`](forensic-copy.md).
@@ -40,7 +42,7 @@ On live Windows, the wizard starts with RAM capture. To image an entire partitio
 `-w` (`--no-wizard`) skips the questions and uses your explicit flags alongside the defaults.
 `-b` (`--background`) also skips them and leaves stdout empty, for [scripts](../collection-wizard.md#running-from-a-script).
 Default disk collection includes the swapfile, hibernation file, existing crash dump and minidumps. The [wizard defaults](../collection-wizard.md#defaults) list the independent switches.
-Use `-m` to acquire live RAM, active pagefiles and the system swapfile together. The two companions have independent opt-outs: `--no-memory-pagefile` and `--no-memory-swapfile`.
+Use `-m` to acquire live RAM, active pagefiles and the system swapfile together. The two companions have independent opt-outs: `--no-memory-pagefile` and `--no-memory-swapfile`. Add `--memory-compress` to save RAM as a smaller [compressed dump](../memory-acquisition.md#compressed-ram-dumps) (`Memory.zdmp`).
 Use `--create-vss-snapshot` for a new snapshot, `--vss-snapshots` for historical snapshots,
 `-p` or `--scan-processes` for YARA, and `-e` or `--high-entropy` for PE entropy scanning. Directory (`-o`), [ZIP](../output/zip.md), VHDX, E01, SFTP and S3 are
 alternative outputs, and one of them is required. With an output, `collect` runs the wizard
@@ -52,6 +54,14 @@ and [output guide](../output/index.md).
 Acquisition defaults to available logical CPUs capped at four. `-T` accepts
 1–128 workers, bounded by work items. `--reserve-mib` defaults to 2048.
 More workers need not improve a constrained disk or network path.
+
+## Reading the reduction figure
+
+The startup header shows the hostname and the used, unused, and total capacity of the selected source volumes. For an offline folder, use `--computer` to supply the hostname.
+
+`Results saved` gives the final size. The next line, `Reduction`, shows how much smaller the collection is than the space in use on the selected source volumes when discovery started. For example, saving 6 GiB from 60 GiB used gives a reduction of 54 GiB (90%). Each volume counts once, including when several VSS snapshots are collected. A larger output is reported as an increase.
+
+Directory output uses the sum of saved file lengths. ZIP and VHDX use the finished container length, E01 includes every segment, and remote deliveries count the stored objects referenced by the acknowledged delivery. An extracted offline folder has no original drive usage to measure, so its reduction is shown as unavailable. The percentage describes collection size and does not measure evidence completeness.
 '''),
     'forensic-copy': ('Create a bit-for-bit image of a partition on Windows or Linux', r'''This is separate from artifact collection. It writes a logical partition image
 and a receipt, not the physical whole disk and not only catalogue files.
@@ -115,7 +125,9 @@ workers; the collection integration also uses at most two. Provider failures
 are explicit rather than empty success. See [live inventory](../live-info.md)
 and its [generated field reference](../collection/live-datasets.md).
 '''),
-    'collect-test': ('Discover files and write a plan without copying evidence', r'''Write the discovery plan to a local directory with `-o DIR`. Preview selected files and streams without copying their contents. The default format is JSON. Use `--plan-format csv` for spreadsheet output.
+    'collect-test': ('Discover files and write a plan without copying evidence', r'''Pass `--image FILE` to open an E01 or DD file directly. See [collecting from disk images](../collection/offline.md#disk-images).
+
+Write the discovery plan to a local directory with `-o DIR`. Preview selected files and streams without copying their contents. The default format is JSON. Use `--plan-format csv` for spreadsheet output.
 Each source line gives its ID, computer, root, acquisition mode, and planned file/stream counts and sizes.
 Each artifact line gives its name, ID, and matches. Both lists show size first, followed by the file/stream count.
 Green rows appear first, largest known byte count first. For a partial estimate, the line shows the known subtotal and the number of unknown sizes.
@@ -134,7 +146,7 @@ The CSV preview writes five UTF-8 tables directly in the output directory:
 | File | Contents |
 |---|---|
 | `Plan-Files.csv` | One row per file or named stream, with source and relative paths, artifact IDs, size in bytes, UTC timestamps and the expected SHA-256 when available. A blank size means unknown. A zero means an empty file or stream. |
-| `Sources.csv` | One row per source, with the host, root, scope and available snapshot details. Profile path lists are JSON arrays within a cell. |
+| `Sources.csv` | One row per source, with the host, root, scope and available snapshot details. Image sources include the volume offset and length in bytes. Profile path lists are JSON arrays within a cell. |
 | `Coverage.csv` | One row per source and artifact family with the number discovered, status and reason. |
 | `DiscoveryIssues.csv` | One row per issue with the source, path, status and reason. A header-only file means discovery recorded no issues. |
 | `Plan-Summary.csv` | Plan creation time, catalog hash, file and byte totals, and which live acquisitions or scans were requested. |

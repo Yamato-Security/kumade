@@ -47,7 +47,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
           toolchain: 1.100.0
-      - run: cargo test --locked --lib partition_delivery_requires_exact_report_length_and_hash_before_restore
+      # The release packages run the full suite on macOS, so run it here before release.
+      - run: cargo test --locked --all-targets --no-fail-fast
       - run: cargo build --locked
       - run: python3 scripts/test_sftp_receiver.py --binary target/debug/kumade
 
