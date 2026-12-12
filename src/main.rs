@@ -103,6 +103,8 @@ enum Command {
         #[command(flatten)]
         options: kumade::yara_scan::Options,
     },
+    /// Scan IIS web logs with Sigma rules, live or from offline evidence
+    SigmaScan(kumade::sigma_scan::Options),
     /// Verify the integrity of a local Kumade collection
     Verify {
         /// Collection directory containing the manifest
@@ -804,6 +806,7 @@ fn run() -> Result<u8> {
         Some(Command::ResumeS3(args)) => return kumade::s3_phases::resume(&args),
         Some(Command::VerifyS3(args)) => return kumade::s3::verify(&args),
         Some(Command::VerifyDelivery(args)) => return kumade::sftp_verify::run(&args),
+        Some(Command::SigmaScan(options)) => return kumade::sigma_scan::run(&options),
         Some(Command::ScanProcesses {
             mut options,
             background,

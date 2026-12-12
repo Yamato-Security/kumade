@@ -25,6 +25,7 @@ Commands:
   receive-sftp     Receive evidence through a temporary upload-only SFTP account
   resume-s3        Resume phased S3 uploads from a protected workspace without reading original sources
   scan-processes   Scan running Windows processes with YARA Forge or local YARA rules
+  sigma-scan       Scan IIS web logs with Sigma rules, live or from offline evidence
   update-rules     Download or update a compressed YARA Forge rule package
   verify           Verify the integrity of a local Kumade collection
   verify-delivery  Verify an SFTP delivery locally and optionally reconstruct files

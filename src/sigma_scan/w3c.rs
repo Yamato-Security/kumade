@@ -1,0 +1,635 @@
+// Copyright (C) 2026 Shirofune Security Co., Ltd.
+// SPDX-License-Identifier: RPL-1.5
+//! IIS W3C access-log records, ported from Juntei's IIS parser. Lines arrive in
+//! pieces from any Kumade reader (native, raw NTFS or disk image), so the parser
+//! keeps its header state between calls instead of owning a reader.
+
+use anyhow::Result;
+use chrono::{DateTime, NaiveDateTime, SecondsFormat, Utc};
+use serde_json::{Map, Value};
+use sigma_rust::Event;
+use std::{collections::HashSet, io};
+
+pub(super) const MAX_LINE: usize = 1024 * 1024;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Service {
+    Web,
+    /// FTP, SMTP and NNTP sites write the same W3C format.
+    Other,
+}
+
+pub(super) fn site_service(name: &str) -> Option<Service> {
+    for (prefix, service) in [
+        ("W3SVC", Service::Web),
+        ("FTPSVC", Service::Other),
+        ("MSFTPSVC", Service::Other),
+        ("SMTPSVC", Service::Other),
+        ("NNTPSVC", Service::Other),
+    ] {
+        if let Some((kind, id)) = name.split_at_checked(prefix.len())
+            && kind.eq_ignore_ascii_case(prefix)
+            && id.bytes().all(|b| b.is_ascii_digit())
+        {
+            return Some(service);
+        }
+    }
+    None
+}
+
+#[derive(Default)]
+pub(super) struct Stats {
+    pub requests: u64,
+    pub rejected: u64,
+    /// FTP, SMTP and NNTP indicators seen in headers or individual records.
+    pub non_web: u64,
+}
+
+/// Normalize a W3C declaration before using it for discovery or row parsing.
+pub(super) fn columns(fields: &str) -> Vec<String> {
+    let header: Vec<_> = fields.split_ascii_whitespace().map(field_name).collect();
+    if header.iter().any(|s| s == "cs-uri-stem")
+        && !header.iter().any(|s| s == "s-reason")
+        && header.iter().collect::<HashSet<_>>().len() == header.len()
+    {
+        header
+    } else {
+        Vec::new()
+    }
+}
+
+fn non_web_protocol(name: &str) -> bool {
+    ["FTP", "FTPS", "SMTP", "ESMTP", "SMTPS", "NNTP", "NNTPS"]
+        .iter()
+        .any(|p| name.eq_ignore_ascii_case(p))
+}
+
+fn is_non_web_request(record: &Record<'_>, web_folder: bool, ftp_columns: bool) -> bool {
+    if let Some(service) = site_service(record.get("s-sitename")) {
+        return service != Service::Web;
+    }
+    let version = record.get("cs-version");
+    let protocol = version.split('/').next().unwrap_or_default();
+    if non_web_protocol(protocol) {
+        return true;
+    }
+    if web_folder || protocol.eq_ignore_ascii_case("HTTP") {
+        return false;
+    }
+    let method = record.get("cs-method");
+    if ftp_columns {
+        // IIS web sites can use x-session and x-fullpath as custom fields. Where the
+        // service and protocol are absent, retain registered HTTP methods (case-sensitive).
+        // Other verbs under the paired FTP columns still include vendor FTP extensions.
+        // https://www.iana.org/assignments/http-methods/
+        const HTTP_METHODS: &[&str] = &[
+            "ACL",
+            "BASELINE-CONTROL",
+            "BIND",
+            "CHECKIN",
+            "CHECKOUT",
+            "CONNECT",
+            "COPY",
+            "DELETE",
+            "GET",
+            "HEAD",
+            "LABEL",
+            "LINK",
+            "LOCK",
+            "MERGE",
+            "MKACTIVITY",
+            "MKCALENDAR",
+            "MKCOL",
+            "MKREDIRECTREF",
+            "MKWORKSPACE",
+            "MOVE",
+            "OPTIONS",
+            "ORDERPATCH",
+            "PATCH",
+            "POST",
+            "PRI",
+            "PROPFIND",
+            "PROPPATCH",
+            "PUT",
+            "QUERY",
+            "REBIND",
+            "REPORT",
+            "SEARCH",
+            "TRACE",
+            "UNBIND",
+            "UNCHECKOUT",
+            "UNLINK",
+            "UNLOCK",
+            "UPDATE",
+            "UPDATEREDIRECTREF",
+            "VERSION-CONTROL",
+        ];
+        return !HTTP_METHODS.contains(&method);
+    }
+    // IIS 6 FTP puts the connection ID before each method, as in `[2]sent` for a download and
+    // `[2]created` for an upload. HTTP methods never start with a bracket.
+    if method
+        .strip_prefix('[')
+        .and_then(|s| s.split_once(']'))
+        .is_some_and(|(id, _)| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return true;
+    }
+    // HTTP allows extension methods, so a method missing from these lists stays a web request.
+    const FTP_COMMANDS: &[&str] = &[
+        "ABOR", "ACCT", "ALLO", "APPE", "AUTH", "CCC", "CDUP", "CLNT", "CWD", "DELE", "EPRT",
+        "EPSV", "FEAT", "HELP", "HOST", "LANG", "LIST", "MDTM", "MFMT", "MKD", "MLSD", "MLST",
+        "MODE", "NLST", "NOOP", "OPTS", "PASS", "PASV", "PBSZ", "PORT", "PROT", "PWD", "QUIT",
+        "REIN", "REST", "RETR", "RMD", "RNFR", "RNTO", "SITE", "SIZE", "SMNT", "STAT", "STOR",
+        "STOU", "STRU", "SYST", "TYPE", "USER", "XCUP", "XCWD", "XMKD", "XPWD", "XRMD",
+    ];
+    const IIS_FTP_EVENTS: &[&str] = &[
+        "ControlChannelOpened",
+        "ControlChannelClosed",
+        "DataChannelOpened",
+        "DataChannelClosed",
+    ];
+    // Recognizable commands also occur in relocated logs without service or protocol fields.
+    const SMTP_COMMANDS: &[&str] = &[
+        "ATRN", "BDAT", "DATA", "EHLO", "ETRN", "EXPN", "HELO", "MAIL", "RCPT", "RSET", "STARTTLS",
+        "TURN", "VRFY", "XEXCH50",
+    ];
+    // HEAD and POST also belong to HTTP, so neither identifies NNTP by itself.
+    const NNTP_COMMANDS: &[&str] = &[
+        "ARTICLE",
+        "AUTHINFO",
+        "BODY",
+        "CAPABILITIES",
+        "CHECK",
+        "DATE",
+        "GROUP",
+        "HDR",
+        "IHAVE",
+        "LAST",
+        "LISTGROUP",
+        "NEWGROUPS",
+        "NEWNEWS",
+        "NEXT",
+        "OVER",
+        "TAKETHIS",
+        "XHDR",
+        "XOVER",
+    ];
+    FTP_COMMANDS
+        .iter()
+        .chain(IIS_FTP_EVENTS)
+        .chain(SMTP_COMMANDS)
+        .chain(NNTP_COMMANDS)
+        .any(|cmd| method.eq_ignore_ascii_case(cmd))
+}
+
+fn hex(bytes: &[u8]) -> Option<u32> {
+    bytes
+        .iter()
+        .try_fold(0, |v, b| char::from(*b).to_digit(16).map(|n| v * 16 + n))
+}
+
+fn decoded_path(path: &str) -> String {
+    let mut current = path.replace('+', " ").into_bytes();
+    for _ in 0..4 {
+        if !current.contains(&b'%') {
+            break;
+        }
+        let mut next = Vec::with_capacity(current.len());
+        let mut i = 0;
+        while i < current.len() {
+            if current[i] == b'%' {
+                if current
+                    .get(i + 1)
+                    .is_some_and(|c| c.eq_ignore_ascii_case(&b'u'))
+                    && let Some(c) = current
+                        .get(i + 2..i + 6)
+                        .and_then(hex)
+                        .and_then(char::from_u32)
+                {
+                    next.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
+                    i += 6;
+                    continue;
+                }
+                if let Some(b) = current.get(i + 1..i + 3).and_then(hex) {
+                    next.push(b as u8);
+                    i += 3;
+                    continue;
+                }
+            }
+            next.push(current[i]);
+            i += 1;
+        }
+        if next == current {
+            break;
+        }
+        current = next;
+    }
+    String::from_utf8_lossy(&current).into_owned()
+}
+
+fn field_name(s: &str) -> String {
+    let name = s.to_ascii_lowercase();
+    match name.as_str() {
+        "cs(user-agent)" => "cs-user-agent".into(),
+        "cs(referer)" | "cs(referrer)" | "cs-referrer" => "cs-referer".into(),
+        _ => name,
+    }
+}
+
+pub(super) struct Record<'a> {
+    pub fields: Map<String, Value>,
+    pub raw: &'a str,
+    pub line: u64,
+    ansi_c1: bool,
+}
+impl Record<'_> {
+    pub fn get(&self, s: &str) -> &str {
+        self.fields.get(s).and_then(Value::as_str).unwrap_or("")
+    }
+    pub fn datetime(&self) -> Option<DateTime<Utc>> {
+        NaiveDateTime::parse_from_str(
+            &format!("{} {}", self.get("date"), self.get("time")),
+            "%Y-%m-%d %H:%M:%S%.f",
+        )
+        .ok()
+        .map(|v| v.and_utc())
+    }
+    pub fn timestamp(&self) -> Option<String> {
+        self.datetime()
+            .map(|v| v.to_rfc3339_opts(SecondsFormat::AutoSi, true))
+    }
+    pub fn event(&self) -> Event {
+        let mut event = Event::new();
+        for (key, v) in &self.fields {
+            if let Some(s) = v.as_str() {
+                if matches!(
+                    key.as_str(),
+                    "sc-status"
+                        | "sc-substatus"
+                        | "sc-win32-status"
+                        | "s-port"
+                        | "c-port"
+                        | "time-taken"
+                ) && let Ok(n) = s.parse::<i64>()
+                {
+                    event.insert(key, n);
+                } else {
+                    event.insert(key, s);
+                }
+            }
+        }
+        let stem = self.get("cs-uri-stem");
+        let query = self.get("cs-uri-query");
+        let uri = if query.is_empty() {
+            stem.into()
+        } else {
+            format!("{stem}?{query}")
+        };
+        event.insert("c-uri", uri);
+        event.insert("IISDecodedPath", decoded_path(stem));
+        // In legacy IIS text the byte 0x85 may represent either a typographic
+        // ellipsis in Windows ANSI or a C1 next-line marker. Offer the latter
+        // interpretation to the structural signature; keep the logged text intact.
+        if self.ansi_c1 && stem.contains('…') {
+            event.insert(
+                "IISAnsiControlPath",
+                decoded_path(&stem.replace('…', "\u{0085}")),
+            );
+        }
+        // Some IIS collectors transcode UTF-8 bytes as Windows-1252 and then save UTF-8.
+        // Make a second view only when the inverse conversion succeeds losslessly.
+        if !stem.is_ascii() {
+            let (bytes, _, had_errors) = encoding_rs::WINDOWS_1252.encode(stem);
+            if !had_errors
+                && let Ok(recovered) = std::str::from_utf8(&bytes)
+                && recovered != stem
+            {
+                event.insert("IISRecoveredPath", decoded_path(recovered));
+            }
+        }
+        event.insert("IISRawRequest", self.raw);
+        event
+    }
+}
+
+/// Header state of one log file.
+pub(super) struct Parser {
+    encoding: &'static encoding_rs::Encoding,
+    web_folder: bool,
+    header: Vec<String>,
+    line: u64,
+    web_header: bool,
+    non_web_software: bool,
+    ftp_columns: bool,
+    saw_record: bool,
+    declared: bool,
+    requests: u64,
+}
+
+impl Parser {
+    pub fn new(encoding: &'static encoding_rs::Encoding, web_folder: bool) -> Self {
+        Self {
+            encoding,
+            web_folder,
+            header: Vec::new(),
+            line: 0,
+            web_header: false,
+            non_web_software: false,
+            ftp_columns: false,
+            saw_record: false,
+            declared: false,
+            requests: 0,
+        }
+    }
+
+    /// Whether a `#Fields` line declared an access-log layout, web or not.
+    pub fn declared_fields(&self) -> bool {
+        self.declared
+    }
+
+    /// Web requests read from this file.
+    pub fn requests(&self) -> u64 {
+        self.requests
+    }
+
+    /// Whether the file is an IIS web log: it held a web request, or declared web fields
+    /// and has no records yet.
+    pub fn is_web_log(&self) -> bool {
+        self.requests > 0 || self.web_header && !self.saw_record
+    }
+
+    /// One line without its `\n`. `valid` is false for a line longer than [`MAX_LINE`].
+    pub fn line(
+        &mut self,
+        buf: &[u8],
+        valid: bool,
+        stats: &mut Stats,
+        consume: &mut dyn FnMut(Record<'_>) -> Result<()>,
+    ) -> Result<()> {
+        self.line += 1;
+        if !valid {
+            stats.rejected += 1;
+            if buf.starts_with(b"#") {
+                self.header.clear();
+            }
+            return Ok(());
+        }
+        let bytes = buf.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(buf);
+        let (raw, ansi_c1) = match std::str::from_utf8(bytes) {
+            Ok(s) => (std::borrow::Cow::Borrowed(s), false),
+            Err(_) => (
+                self.encoding.decode_without_bom_handling(bytes).0,
+                self.encoding == encoding_rs::WINDOWS_1252
+                    || self.encoding == encoding_rs::WINDOWS_1257,
+            ),
+        };
+        let raw = raw.trim_end_matches('\r');
+        if let Some(software) = raw.strip_prefix("#Software:") {
+            self.non_web_software = software
+                .split(|c: char| !c.is_ascii_alphanumeric())
+                .any(|word| non_web_protocol(word) || site_service(word) == Some(Service::Other));
+            self.header.clear();
+            return Ok(());
+        }
+        if let Some(fields) = raw.strip_prefix("#Fields:") {
+            self.header = columns(fields);
+            self.declared |= !self.header.is_empty();
+            self.ftp_columns = self.header.iter().any(|s| s == "x-session")
+                && self.header.iter().any(|s| s == "x-fullpath");
+            if self.non_web_software {
+                self.header.clear();
+            }
+            if self.non_web_software || self.ftp_columns && !self.web_folder {
+                stats.non_web += 1;
+            }
+            self.web_header |= !self.header.is_empty() && (self.web_folder || !self.ftp_columns);
+            return Ok(());
+        }
+        if raw.is_empty() || raw.starts_with('#') {
+            return Ok(());
+        }
+        if self.header.is_empty() {
+            if self.web_header && !self.non_web_software {
+                stats.rejected += 1;
+            }
+            return Ok(());
+        }
+        let mut parts = raw.split_ascii_whitespace();
+        let mut fields = Map::new();
+        for key in &self.header {
+            let Some(value) = parts.next() else { break };
+            fields.insert(
+                key.clone(),
+                if value == "-" {
+                    Value::Null
+                } else {
+                    Value::String(value.into())
+                },
+            );
+        }
+        if fields.len() != self.header.len() || parts.next().is_some() {
+            stats.rejected += 1;
+            return Ok(());
+        }
+        let record = Record {
+            fields,
+            raw,
+            line: self.line,
+            ansi_c1,
+        };
+        self.saw_record = true;
+        if is_non_web_request(&record, self.web_folder, self.ftp_columns) {
+            stats.non_web += 1;
+            return Ok(());
+        }
+        stats.requests += 1;
+        self.requests += 1;
+        consume(record)
+    }
+}
+
+/// Splits written bytes into lines for `on_line(line, valid)`. A corrupt file without
+/// newlines must not cause an unbounded allocation, so a longer line is passed truncated
+/// and marked invalid.
+pub(super) struct Lines<F: FnMut(&[u8], bool) -> Result<()>> {
+    pending: Vec<u8>,
+    oversized: bool,
+    on_line: F,
+    /// The first error from `on_line`. The reader only sees a generic I/O error.
+    pub failed: Option<anyhow::Error>,
+}
+
+impl<F: FnMut(&[u8], bool) -> Result<()>> Lines<F> {
+    pub fn new(on_line: F) -> Self {
+        Self {
+            pending: Vec::new(),
+            oversized: false,
+            on_line,
+            failed: None,
+        }
+    }
+
+    fn emit(&mut self) -> io::Result<()> {
+        let result = (self.on_line)(&self.pending, !self.oversized);
+        self.pending.clear();
+        self.oversized = false;
+        result.map_err(|e| {
+            self.failed = Some(e);
+            io::Error::other("Could not record the scan results")
+        })
+    }
+
+    /// Pass a final line without a newline.
+    pub fn finish(&mut self) -> Result<()> {
+        if (!self.pending.is_empty() || self.oversized)
+            && self.failed.is_none()
+            && self.emit().is_err()
+        {
+            return Err(self.failed.take().expect("emit stores its error"));
+        }
+        Ok(())
+    }
+}
+
+impl<F: FnMut(&[u8], bool) -> Result<()>> io::Write for Lines<F> {
+    fn write(&mut self, mut bytes: &[u8]) -> io::Result<usize> {
+        if self.failed.is_some() {
+            return Err(io::Error::other("Could not record the scan results"));
+        }
+        let written = bytes.len();
+        while !bytes.is_empty() {
+            let end = bytes.iter().position(|c| *c == b'\n');
+            let n = end.unwrap_or(bytes.len());
+            if !self.oversized {
+                // Keep the start of an oversized line, which shows whether it was a header.
+                let room = MAX_LINE - self.pending.len();
+                self.pending.extend_from_slice(&bytes[..n.min(room)]);
+                self.oversized = n > room;
+            }
+            bytes = &bytes[(n + usize::from(end.is_some())).min(bytes.len())..];
+            if end.is_some() {
+                self.emit()?;
+            }
+        }
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn parse(text: &[u8], web_folder: bool) -> (Vec<(u64, String)>, Stats, bool) {
+        let whole = parse_in_chunks(text, web_folder, text.len().max(1));
+        // Split writes at every byte to exercise lines that span calls.
+        let bytewise = parse_in_chunks(text, web_folder, 1);
+        assert_eq!(whole.0, bytewise.0);
+        assert_eq!(
+            (whole.1.requests, whole.1.rejected, whole.1.non_web, whole.2),
+            (
+                bytewise.1.requests,
+                bytewise.1.rejected,
+                bytewise.1.non_web,
+                bytewise.2
+            )
+        );
+        whole
+    }
+
+    fn parse_in_chunks(
+        text: &[u8],
+        web_folder: bool,
+        chunk: usize,
+    ) -> (Vec<(u64, String)>, Stats, bool) {
+        let mut parser = Parser::new(encoding_rs::WINDOWS_1252, web_folder);
+        let mut stats = Stats::default();
+        let mut rows = Vec::new();
+        let mut lines = Lines::new(|line, valid| {
+            parser.line(line, valid, &mut stats, &mut |r| {
+                rows.push((r.line, r.get("cs-uri-stem").to_owned()));
+                Ok(())
+            })
+        });
+        for piece in text.chunks(chunk) {
+            lines.write_all(piece).unwrap();
+        }
+        lines.finish().unwrap();
+        drop(lines);
+        let web = parser.is_web_log();
+        (rows, stats, web)
+    }
+
+    #[test]
+    fn follows_field_declarations_rotation_and_a_final_line_without_newline() {
+        let log = b"\xef\xbb\xbf#Software: Microsoft Internet Information Services 10.0\r\n\
+#Fields: date time cs-method cs-uri-stem cs-uri-query sc-status\r\n\
+2026-12-10 01:02:03 GET /a.aspx - 200\r\n\
+#Fields: date time cs-uri-stem cs-method sc-status\r\n\
+2026-12-10 01:02:04 /b.aspx POST 500\r\n\
+2026-12-10 01:02:05 /c.aspx GET";
+        let (rows, stats, web) = parse(log, true);
+        assert_eq!(rows, [(3, "/a.aspx".into()), (5, "/b.aspx".into())]);
+        assert_eq!((stats.requests, stats.rejected), (2, 1));
+        assert!(web);
+    }
+
+    #[test]
+    fn oversized_lines_are_rejected_and_an_oversized_header_resets_the_layout() {
+        let mut log = b"#Fields: date time cs-method cs-uri-stem sc-status\n".to_vec();
+        log.extend(vec![b'x'; MAX_LINE + 1]);
+        log.extend(b"\n2026-12-10 01:02:03 GET /kept 200\n#");
+        log.extend(vec![b'F'; MAX_LINE + 1]);
+        log.extend(b"\n2026-12-10 01:02:03 GET /dropped 200\n");
+        let (rows, stats, _) = parse(&log, true);
+        assert_eq!(rows, [(3, "/kept".into())]);
+        // Both oversized lines, and the row that no longer has a layout.
+        assert_eq!(stats.rejected, 3);
+    }
+
+    #[test]
+    fn ftp_and_httperr_layouts_are_not_web_logs() {
+        let ftp = b"#Software: Microsoft Internet Information Services 10.0\n\
+#Fields: date time c-ip cs-username s-ip s-port cs-method cs-uri-stem sc-status x-session x-fullpath\n\
+2026-12-10 01:02:03 10.0.0.5 - 10.0.0.1 21 USER bob 331 abc /\n";
+        let (rows, stats, web) = parse(ftp, false);
+        assert!(rows.is_empty() && !web);
+        assert_eq!(stats.non_web, 2);
+        let httperr = b"#Fields: date time c-ip c-port s-ip s-port cs-version cs-method cs-uri sc-status s-siteid s-reason s-queuename\n";
+        assert!(!parse(httperr, false).2);
+    }
+
+    #[test]
+    fn events_carry_typed_status_joined_uri_and_decoded_paths() {
+        let mut parser = Parser::new(encoding_rs::WINDOWS_1252, true);
+        let mut stats = Stats::default();
+        let mut events = Vec::new();
+        for line in [
+            &b"#Fields: date time cs-uri-stem cs-uri-query sc-status"[..],
+            b"2026-12-10 01:02:03 /a%252e%u0061spx q=1 404",
+        ] {
+            parser
+                .line(line, true, &mut stats, &mut |r| {
+                    events.push((r.event(), r.timestamp()));
+                    Ok(())
+                })
+                .unwrap();
+        }
+        let (event, timestamp) = &events[0];
+        assert_eq!(timestamp.as_deref(), Some("2026-12-10T01:02:03Z"));
+        assert_eq!(event.get("sc-status").unwrap().value_to_string(), "404");
+        assert_eq!(
+            event.get("c-uri").unwrap().value_to_string(),
+            "/a%252e%u0061spx?q=1"
+        );
+        assert_eq!(
+            event.get("IISDecodedPath").unwrap().value_to_string(),
+            "/a.aspx"
+        );
+    }
+}

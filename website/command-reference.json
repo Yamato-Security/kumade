@@ -11,6 +11,7 @@
     "receive-sftp",
     "resume-s3",
     "scan-processes",
+    "sigma-scan",
     "update-rules",
     "verify",
     "verify-delivery",

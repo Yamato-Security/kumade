@@ -184,6 +184,29 @@ The receiver can also be built from source on Linux. Follow the complete
 [receiver guide](../SFTP-Receiver.md) for quotas, expiry, receipts and recovery.
 Keep both the collector and receiver running for automatic reconnect after a network interruption.
 '''),
+    'sigma-scan': ('Scan IIS web logs with Sigma rules, live or from offline evidence', r'''Kumade finds IIS logs in the same way as `collect`, including the log folders that `applicationHost.config` moves elsewhere, and checks every web request against Sigma rules. It reads the logs in place without copying them. With no input option, a native Windows build scans the fixed volumes of the running system. Run it elevated so that the IIS log folders can be read.
+
+```powershell
+.\kumade.exe sigma-scan -o E:\SigmaScan
+.\kumade.exe sigma-scan --volume D: -o E:\SigmaScan
+.\kumade.exe sigma-scan -d F:\Mounted\C --computer WEB01 -o E:\SigmaScan
+.\kumade.exe sigma-scan --image E:\Case\WEB01.E01 --computer WEB01 -o E:\SigmaScan
+.\kumade.exe sigma-scan --logs E:\Case\IISLogs --format jsonl -o E:\SigmaScan
+```
+
+Use `-d` for a mounted Windows volume or a collected drive folder, `--image` for a raw DD file or physical E01 segment set, and `--logs` for a log file or a folder of logs in any layout. `--logs` always reads files with standard IIS names (`u_ex*.log`) or in a `W3SVC<n>` folder. It reads other `.log` files only if they declare W3C fields in their first 4 KiB. FTP, SMTP and NNTP logs are skipped.
+
+The built-in rules detect CVE-2026-142748 (NemesIIS) and CVE-2026-145705 (IIS2Bleed) requests, plus 13 generic SigmaHQ webserver rules. A correlation rule reports an IIS2Bleed short-name request followed by a partial-content reply to the same client within five minutes. Add your own webserver rules, including correlation rules, with `--rules`. Rules for other log sources are skipped. Run `kumade sigma-scan --rule-notices` for the source and license of each built-in rule.
+
+The result directory holds two tables:
+
+| File | Contents |
+|---|---|
+| `SigmaAlerts.csv` | One row per rule match, with the request, the rule title, ID, level, author and source. Several rules can match one request. Correlation alerts follow the single-request alerts. |
+| `ScannedLogs.csv` | Each log read, with its status (`Scanned`, `Partial`, `ReadError`, `NotWeb` or `NotW3C`) and its request and malformed row counts. Discovery errors are listed too. |
+
+`--format jsonl` writes the same tables as `.jsonl` files. Exit code `0` means that every log found was read, `3` means that some logs could not be read or discovery was incomplete, and `2` means an error, including when no IIS web logs were found. Matches alone do not change the exit code. A match is a lead to investigate, not proof of compromise. To keep the logs as evidence, collect them with `collect` (the `windows.iis` artifact family).
+'''),
     'scan-processes': ('Scan running Windows processes with YARA Forge or local YARA rules', r'''Run a native Windows build with suitable privileges. This is a live memory
 scan, not disk-file scanning or an offline RAM-image parser.
 

@@ -66,7 +66,17 @@ def main():
         pathlib.Path("COPYRIGHT").read_text(encoding="utf-8").strip(),
         pathlib.Path("LICENSE").read_text(encoding="utf-8").strip(),
         pathlib.Path("THIRD_PARTY_NOTICES/crates.txt").read_text(encoding="utf-8").strip(),
+        "Built-in Sigma rules for `kumade sigma-scan`. Each alert names its rule's author and\n"
+        "source, and `kumade sigma-scan --rule-notices` lists the adaptations.",
     ]
+    for source, notice in [
+        ("SigmaHQ (https://github.com/SigmaHQ/sigma)", "sigmahq.txt"),
+        ("IIS2Bleed-Nemesiis-detection-kit by BLuef0x27", "bluefox.txt"),
+        ("Detections by Lars Ostmann (uniqu3-us3r)", "uniqu3.txt"),
+        ("nemesiis-check by OffSeq", "offseq.txt"),
+    ]:
+        text = pathlib.Path("THIRD_PARTY_NOTICES/sigma", notice).read_text(encoding="utf-8").strip()
+        sections.append(f"Sigma rules from {source}:\n\n{text}")
     notices = ("\n\n".join(sections) + "\n").encode("utf-8")
     output = pathlib.Path(args.output)
     output.mkdir(parents=True, exist_ok=True)

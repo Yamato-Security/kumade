@@ -1,0 +1,49 @@
+title: ASP.NET Dynamic Compilation Path Code Injection - CVE-2026-142748
+id: 743a11fa-6b51-4205-83f3-29783b17fb49
+related:
+    - id: cb6d7cd2-1e0b-4948-bd94-9c9f5eae8787
+      type: derived
+name: aspnet_path_code_injection_142748
+status: experimental
+description: |
+    Detects exploitation attempts against the ASP.NET dynamic compilation code injection flaw
+    tracked as CVE-2026-142748. A request whose URL path carries crafted quote and line separator
+    characters can break out of a compiler directive, the VB.NET #ExternalSource directive in the
+    public proofs of concept, in the source ASP.NET generates, so attacker controlled text is
+    compiled and executed by an unauthenticated request. The pattern keys on the breakout sequence
+    of a quotation mark variant, a comma, digits, a closing parenthesis and a line terminator in
+    raw, typographic, fullwidth, percent and IIS percent u encodings, ported from the Azure WAF
+    rule Microsoft published for this vulnerability. Match target is the request URI, so deploy
+    against web server or proxy logs that record the full path. The companion rule
+    web_cve_2026_142748_winsxs_traversal covers the path traversal that delivers the payload to a
+    compilable component.
+references:
+    - https://techcommunity.microsoft.com/blog/azurenetworksecurityblog/addressing-cve-2026-142748-upgrade-guidance-and-azure-waf-mitigations/4580359
+    - https://www.vulncheck.com/blog/cve-2026-142748-nemesiis
+    - https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748
+    - https://nvd.nist.gov/vuln/detail/CVE-2026-142748
+    - https://defusedcyber.com/
+author: Lars Ostmann, Yamato Security (IIS encoding views)
+date: 2026-12-08
+modified: 2026-12-10
+tags:
+    - attack.initial-access
+    - attack.t1190
+    - cve.2026-142748
+    - detection.emerging-threats
+logsource:
+    category: webserver
+detection:
+    # compiler directive breakout sequence in the request path
+    selection:
+        c-uri|re: &signature '(?i)("|%22|%u0022|%u201c|%u201d|%uff02|%e2%80%9c|%e2%80%9d|%ef%bc%82|\x{201c}|\x{201d}|\x{ff02})\s*(,|%2c|%u002c|%uff0c|%ef%bc%8c|\x{ff0c})\s*([\d\x{ff10}-\x{ff19}]|%u003\d|%uff1\d|%ef%bc%9\d)+((u|%u0075|%u0055)?([sil]|%u0069|%u006c|%u0049|%u004c|%u0073|%u0053)|[%&]|%u0025|%u0026)?\s*(\)|%29|%u0029|%uff09|%ef%bc%89|\x{ff09})\s*([\x00\r\n]|\x{0085}|\x{2028}|\x{2029}|%00|%0a|%0d|%u0000|%u000a|%u000d|%u0085|%u2028|%u2029|%c2%85|%e2%80%a8|%e2%80%a9)'
+    decoded:
+        IISDecodedPath|re: *signature
+    repaired:
+        IISRecoveredPath|re: *signature
+    ansi:
+        IISAnsiControlPath|re: *signature
+    condition: selection or decoded or repaired or ansi
+falsepositives:
+    - Request URIs that legitimately carry an encoded line terminator directly after a parenthesised number following a quoted token
+level: critical

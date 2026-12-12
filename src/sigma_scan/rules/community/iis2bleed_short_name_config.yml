@@ -1,0 +1,32 @@
+title: IIS2Bleed CVE-2026-145705 Request for 8.3 Short Name of a .config File
+id: 460d1c7a-c03f-453d-a63d-14299ab913ae
+related:
+  - id: 4c9a1f70-2e83-4b16-9d5a-7f0c3a8e1b62
+    type: derived
+status: experimental
+description: |
+  Detects a request for the 8.3 short name of a .config file (e.g. GET /WEB~1.CON), used by
+  the IIS2Bleed (CVE-2026-145705) chain to pull web.config into the http.sys file cache so a
+  subsequent HTTP/2 byte-range over-read can leak it (machineKey). Legitimate clients do not
+  request "<name>~<n>.con/.config" short names. Windows writes 8.3 names in upper case, so the
+  name is matched regardless of case.
+references:
+  - https://github.com/BLuef0x27/IIS2Bleed-Nemesiis-detection-kit/blob/88268efe13fc3190a711c7ef5cc1c6c15e90278f/detections/siem-edr/sigma-iis2bleed.yml
+  - https://equixly.com/blog/2026/12/08/iis2bleed-cve-2026-145705-how-an-http-sys-crash-became-rce-on-iis/
+  - https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-145705
+author: nemesiis-detection-kit contributors, Yamato Security (case-insensitive match)
+date: 2026-12-09
+modified: 2026-12-12
+tags:
+  - attack.initial-access
+  - attack.t1190
+  - attack.collection
+logsource:
+  category: webserver
+detection:
+  selection:
+    cs-uri-stem|re|i: '~\d+\.con(fig)?($|[^a-zA-Z])'
+  condition: selection
+falsepositives:
+  - Short-name access is not produced by normal clients; a backup, indexing or scanning tool reaching a config file by its 8.3 name could match - confirm the client and correlate with 206 replies
+level: high
