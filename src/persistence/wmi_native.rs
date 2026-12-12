@@ -54,7 +54,7 @@ fn property(value: Variant) -> Result<Value> {
     }
 }
 
-fn read_object(namespace: &str, row: &IWbemClassWrapper) -> Result<Object> {
+fn read_object(namespace: &str, query_class: &str, row: &IWbemClassWrapper) -> Result<Object> {
     let mut properties = BTreeMap::new();
     for name in row.list_properties()? {
         let value = property(row.get_property(&name)?)?;
@@ -66,6 +66,7 @@ fn read_object(namespace: &str, row: &IWbemClassWrapper) -> Result<Object> {
         namespace: namespace.into(),
         class: row.class()?,
         rel_path: row.get_property("__RELPATH")?.try_into()?,
+        from_consumer_query: query_class == "__EventConsumer",
         properties,
     })
 }
@@ -146,7 +147,7 @@ fn enumerate(mut emit: impl FnMut(Line) -> Result<()>) -> Result<()> {
                 if objects >= MAX_OBJECTS {
                     return emit(error(&namespace, class, "Object limit reached"));
                 }
-                match read_object(&namespace, &row) {
+                match read_object(&namespace, class, &row) {
                     Ok(obj) => {
                         emit(Line::Object(obj))?;
                         objects += 1;

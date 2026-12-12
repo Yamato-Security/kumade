@@ -27,6 +27,10 @@ pub(crate) struct Object {
     pub namespace: String,
     pub class: String,
     pub rel_path: String,
+    // A subclass of __EventConsumer can have any name. Keep the query
+    // origin separately from the object's actual class and properties.
+    #[serde(default)]
+    pub from_consumer_query: bool,
     #[serde(default)]
     pub properties: BTreeMap<String, Value>,
 }
@@ -45,16 +49,23 @@ impl Object {
         }
     }
     fn is_consumer(&self) -> bool {
-        self.class.ends_with("EventConsumer")
+        self.from_consumer_query || self.class.ends_with("EventConsumer")
     }
     fn is_stock(&self) -> bool {
-        self.namespace.eq_ignore_ascii_case(r"root\subscription")
-            && [STOCK_CONSUMER, STOCK_FILTER]
-                .iter()
-                .any(|stock| self.rel_path.eq_ignore_ascii_case(stock))
+        if !self.namespace.eq_ignore_ascii_case(r"root\subscription") {
+            return false;
+        }
+        let stock_ref = |key, expected| {
+            let path = self.text(key);
+            reference_namespace(&path, &self.namespace).eq_ignore_ascii_case(&self.namespace)
+                && reference(&path).eq_ignore_ascii_case(expected)
+        };
+        [STOCK_CONSUMER, STOCK_FILTER]
+            .iter()
+            .any(|stock| self.rel_path.eq_ignore_ascii_case(stock))
             || self.class == "__FilterToConsumerBinding"
-                && reference(&self.text("Consumer")).eq_ignore_ascii_case(STOCK_CONSUMER)
-                && reference(&self.text("Filter")).eq_ignore_ascii_case(STOCK_FILTER)
+                && stock_ref("Consumer", STOCK_CONSUMER)
+                && stock_ref("Filter", STOCK_FILTER)
     }
 }
 
@@ -173,30 +184,41 @@ pub(crate) fn parse(stdout: &[u8]) -> Result<Inventory> {
     Ok(inventory)
 }
 
-/// `\\HOST\root\subscription:Class.Name="x"` → `Class.Name="x"`.
+// A namespace can be local, server-qualified, or omitted. A colon inside
+// a key belongs to the value, even if it follows a path separator.
+fn qualified_reference(path: &str) -> Option<(&str, &str)> {
+    let (prefix, relative) = path.split_once(':')?;
+    if prefix.is_empty() || prefix.contains(['=', '"', '\'']) {
+        return None;
+    }
+    let namespace = match prefix
+        .strip_prefix(r"\\")
+        .or_else(|| prefix.strip_prefix("//"))
+    {
+        Some(server_and_namespace) => server_and_namespace.split_once(['\\', '/'])?.1,
+        None => prefix,
+    };
+    Some((namespace, relative))
+}
+
 fn reference(path: &str) -> &str {
-    path.rsplit_once(':')
-        .filter(|(prefix, _)| prefix.contains('\\'))
-        .map_or(path, |(_, relative)| relative)
+    qualified_reference(path).map_or(path, |(_, relative)| relative)
 }
 
 /// The namespace a binding reference names, or the binding's own.
-fn reference_namespace<'a>(path: &'a str, own: &'a str) -> String {
-    match path.rsplit_once(':') {
-        Some((prefix, _)) if prefix.contains('\\') => {
-            let prefix = prefix.trim_start_matches('\\');
-            // Drop the server name (`.` or a host) before the namespace.
-            prefix
-                .split_once('\\')
-                .map_or(prefix, |(_, namespace)| namespace)
-                .to_string()
-        }
-        _ => own.to_string(),
-    }
+fn reference_namespace(path: &str, own: &str) -> String {
+    qualified_reference(path)
+        .map_or(own, |(ns, _)| ns)
+        .replace('/', "\\")
 }
 
 /// `Name="SCM Event Log Consumer"` from a relative path.
-fn key_name(rel_path: &str) -> String {
+fn key_name(object: Option<&Object>, rel_path: &str) -> String {
+    // Prefer the decoded property. A quoted name may contain commas or
+    // escaped characters that would otherwise be treated as key separators.
+    if let Some(name) = object.and_then(|o| o.properties.get("Name")?.as_str()) {
+        return name.to_string();
+    }
     let Some((_, keys)) = rel_path.split_once('.') else {
         return String::new();
     };
@@ -347,8 +369,8 @@ impl Inventory {
             let class = consumer_ref.split('.').next().unwrap_or_default();
             let mut value = format!(
                 "{class} \"{}\" bound to filter \"{}\"",
-                key_name(consumer_ref),
-                key_name(reference(&filter_path))
+                key_name(consumer, consumer_ref),
+                key_name(filter, reference(&filter_path))
             );
             let mut target = String::new();
             if let Some(consumer) = consumer {
@@ -401,7 +423,7 @@ impl Inventory {
                 format!(
                     "{} instance: {} | {shown}",
                     consumer.class,
-                    key_name(&consumer.rel_path)
+                    key_name(Some(consumer), &consumer.rel_path)
                 ),
                 target,
                 format!(
@@ -424,7 +446,11 @@ impl Inventory {
         let _ = writeln!(
             out,
             "Complete: {}",
-            if self.complete { "yes" } else { "no" }
+            if self.complete && self.errors.is_empty() {
+                "yes"
+            } else {
+                "no"
+            }
         );
         let _ = writeln!(
             out,
@@ -545,6 +571,61 @@ mod tests {
         assert!(text.contains("[stock]"));
         assert!(text.contains(r"== root\subscription =="));
         assert!(text.contains("Access denied"));
+        assert!(text.contains("Complete: no"));
+        inventory.errors.clear();
+        assert!(inventory.text("HOST").contains("Complete: yes"));
+        inventory.objects[2].namespace = r"root\other".into();
+        assert!(inventory.has_persistence());
+    }
+
+    #[test]
+    fn namespace_qualified_bindings_and_quoted_key_values_stay_together() {
+        let mut inventory = sample();
+        let path = r#"CommandLineEventConsumer.Name="Reports, East: 1""#;
+        inventory.objects[4].rel_path = path.into();
+        inventory.objects[4]
+            .properties
+            .insert("Name".into(), "Reports, East: 1".into());
+        let binding = &mut inventory.objects[5];
+        binding.properties.insert(
+            "Consumer".into(),
+            format!(r"root\subscription:{path}").into(),
+        );
+        binding.properties.insert(
+            "Filter".into(),
+            r#"//./root/subscription:__EventFilter.Name="Updater""#.into(),
+        );
+        let rows = inventory.findings(&check(), "HOST");
+        assert_eq!(
+            rows.len(),
+            3,
+            "a bound consumer must not also appear as unbound"
+        );
+        let row = &rows[1];
+        assert_eq!(row.path, format!(r"root\subscription:{path}"));
+        assert!(
+            row.value
+                .contains(r#""Reports, East: 1" bound to filter "Updater""#)
+        );
+        assert_eq!(row.resolve_target, r"C:\Users\Public\run.bat");
+        assert!(row.description.contains("Win32_PerfFormattedData"));
+        let relative = r#"Example.Name="East\\Branch:1""#;
+        assert_eq!(reference(relative), relative);
+        assert_eq!(
+            reference_namespace(relative, r"root\default"),
+            r"root\default"
+        );
+    }
+
+    #[test]
+    fn custom_consumer_classes_do_not_need_an_eventconsumer_suffix() {
+        let data = br#"{"Kind":"Object","Class":"ReportSink","Namespace":"root\\default","FromConsumerQuery":true,"RelPath":"ReportSink.Name=\"Reports\"","Properties":{"Name":"Reports"}}
+{"Kind":"Complete","Namespaces":1,"Objects":1}"#;
+        let inventory = parse(data).unwrap();
+        let rows = inventory.findings(&check(), "HOST");
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].value.contains("ReportSink instance: Reports"));
+        assert!(rows[0].description.contains("no filter binding"));
     }
 
     #[test]
