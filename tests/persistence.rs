@@ -492,3 +492,42 @@ fn verify_requires_the_live_wmi_report_even_if_its_digest_was_omitted() {
     fs::write(root.join("Seal.json"), serde_json::to_vec(&seal).unwrap()).unwrap();
     assert!(verify::verify(&root).unwrap().1);
 }
+
+#[test]
+fn command_correlates_a_real_task_registration_on_every_architecture() {
+    let t = fixture();
+    let system = t.path().join("C/Windows/System32");
+    fs::rename(system.join("Tasks/Updater"), system.join("Tasks/eviltask")).unwrap();
+    let logs = system.join("winevt/Logs");
+    fs::create_dir_all(&logs).unwrap();
+    fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/persistence/task-creation.evtx"),
+        logs.join("Security.evtx"),
+    )
+    .unwrap();
+    let (code, text) = run(
+        &t,
+        &[
+            "hunt-persistence",
+            "-d",
+            "C",
+            "--computer",
+            "srvdefender01.offsec.lan",
+            "-o",
+            "hunt",
+        ],
+    );
+    assert_eq!(code, 0, "{text}");
+    let mut reader = csv::Reader::from_path(t.path().join("hunt/Persistence.csv")).unwrap();
+    let task = reader
+        .deserialize::<HashMap<String, String>>()
+        .map(Result::unwrap)
+        .find(|r| r["CheckID"] == "scheduled_task_files")
+        .unwrap();
+    assert_eq!(task["ChangeEvidence"], "RESOLVED");
+    assert!(task["ChangeSource"].contains("RecordID 2"));
+    assert!(task["ChangeSource"].contains("4698"));
+    assert!(task["LastChange"].starts_with("2021-04-21T13:30:00.589460"));
+    #[cfg(not(target_arch = "x86"))]
+    assert_eq!(task["LastChange"], "2021-04-21T13:30:00.589460900Z");
+}

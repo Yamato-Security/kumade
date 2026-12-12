@@ -465,3 +465,32 @@ fn interrupted_or_incomplete_wmi_queries_keep_evidence_and_mark_partial() {
     };
     assert!(!carved.has_wmi_text());
 }
+
+#[test]
+fn only_an_empty_system_profile_without_transaction_data_is_a_placeholder() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("C");
+    volume(&root);
+    let system = root.join("Windows/System32/config/systemprofile");
+    fs::create_dir_all(&system).unwrap();
+    for name in ["ntuser.dat", "ntuser.dat.LOG1", "ntuser.dat.LOG2"] {
+        fs::write(system.join(name), b"").unwrap();
+    }
+    let inspect = || Report::from_hunt(&run_hunt_on(&root), String::new());
+    let report = inspect();
+    assert_eq!(report.status, "Complete");
+    assert!(
+        report
+            .coverage_rows
+            .iter()
+            .any(|row| row.detail.contains("Empty LocalSystem profile"))
+    );
+    fs::write(system.join("ntuser.dat.LOG1"), b"transaction data").unwrap();
+    assert_eq!(inspect().status, "Partial");
+    fs::write(system.join("ntuser.dat.LOG1"), b"").unwrap();
+    fs::write(system.join("ntuser.dat"), b"broken").unwrap();
+    assert_eq!(inspect().status, "Partial");
+    fs::write(system.join("ntuser.dat"), b"").unwrap();
+    fs::write(root.join("Users/alice/NTUSER.DAT"), b"").unwrap();
+    assert_eq!(inspect().status, "Partial");
+}

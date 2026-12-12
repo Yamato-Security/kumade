@@ -348,6 +348,21 @@ impl Context {
                         }
                     }
                 }
+                // Windows can leave a zero-byte NTUSER.DAT and empty logs under
+                // LocalSystem. Only this exact, entirely empty set is a placeholder.
+                // Keep real profile hives and nonempty transaction logs in scope.
+                if cost == 0
+                    && !no_logs
+                    && file
+                        .logical
+                        .eq_ignore_ascii_case("Windows/System32/config/systemprofile/NTUSER.DAT")
+                {
+                    notices.push(format!(
+                        "Empty LocalSystem profile placeholder, no hive data: {}",
+                        file.physical.display()
+                    ));
+                    continue;
+                }
                 if let Err(e) = file.materialize() {
                     issues.push(format!(
                         "Cannot read {kind} hive {}: {e}",
