@@ -48,7 +48,7 @@ pub(super) fn log_scope(
     // A shared server address or a repeated W3SVC1 folder name is insufficient
     // to join different evidence trees. Keep rotated files in one folder together.
     let folder = (computer.is_none() || unknown_site)
-        .then(|| relative.parent().unwrap_or(Path::new("")).to_string_lossy());
+        .then(|| super::source_label(relative.parent().unwrap_or(Path::new(""))));
     Ok(serde_json::to_string(&(
         computer.map(str::to_ascii_lowercase),
         server_ip.to_ascii_lowercase(),

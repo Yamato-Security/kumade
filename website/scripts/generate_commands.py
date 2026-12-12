@@ -196,7 +196,7 @@ Keep both the collector and receiver running for automatic reconnect after a net
 
 Use `-d` for a mounted Windows volume or a collected drive folder, `--image` for a raw DD file or physical E01 segment set, and `--logs` for a log file or a folder of logs in any layout. `--logs` always reads files with standard IIS names (`u_ex*.log`) or in a `W3SVC<n>` folder. It reads other `.log` files only if they declare W3C fields in their first 4 KiB. FTP, SMTP and NNTP logs are skipped.
 
-For IIS2Bleed correlation, Kumade uses the server name from `s-computername`, the live computer name or the offline label supplied with `--computer`. If the name is unknown, Kumade groups rotated logs in the same folder and keeps separate source directories apart. Use `--computer` only when all inputs belong to one computer.
+For IIS2Bleed correlation, Kumade uses the server name from `s-computername`, the live computer name or the offline label supplied with `--computer`. If the name is unknown, Kumade groups rotated logs in the same folder and keeps separate source directories apart. Use `--computer` only when all inputs belong to one computer. If a path contains invalid UTF-8 bytes, `SourceFile` shows the escaped bytes with an `escaped:` prefix.
 
 The built-in rules detect CVE-2026-142748 (NemesIIS) and CVE-2026-145705 (IIS2Bleed) requests, plus 13 generic SigmaHQ webserver rules. A correlation rule reports an IIS2Bleed short-name request followed by a partial-content reply to the same client within five minutes. Add your own webserver rules, including correlation rules, with `--rules`. Rules for other log sources are skipped. Run `kumade sigma-scan --rule-notices` for the source and license of each built-in rule.
 

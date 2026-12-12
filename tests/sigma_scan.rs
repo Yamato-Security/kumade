@@ -423,6 +423,46 @@ fn anonymous_offline_hosts_stay_separate_but_rotations_correlate() {
     assert_eq!(count(&["-d", "ServerA/C"], "rotated"), 2);
 }
 
+// Linux permits non-UTF-8 filenames. Two different byte sequences can
+// otherwise collapse to the same displayed path and the same site scope.
+#[cfg(target_os = "linux")]
+#[test]
+fn distinct_non_utf8_log_paths_never_share_a_correlation() {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    let logs = root.join("logs");
+    let header = "#Fields: date time c-ip cs-method cs-uri-stem sc-status sc-win32-status\n";
+    for (name, data) in [
+        (b"server-\xfe", "09:30:00 192.0.2.1 GET /WEB~1.CON 404 0"),
+        (b"server-\xff", "09:30:01 192.0.2.1 GET /asset 206 0"),
+    ] {
+        let folder = logs.join(OsStr::from_bytes(name)).join("W3SVC1");
+        put(
+            &folder,
+            "requests.log",
+            format!("{header}2026-12-10 {data}\n"),
+        );
+    }
+    // Even a non-UTF-8 filename has a recognizable extension.
+    fs::write(
+        logs.join(OsStr::from_bytes(b"custom-\xff.LOG")),
+        KEYWORD_LOG,
+    )
+    .unwrap();
+    assert_exit(&scan_jsonl(root, &["--logs", "logs"], "out"), 0);
+    let alerts = jsonl(&root.join("out/SigmaAlerts.jsonl"));
+    assert!(alerts.iter().all(|r| r["RuleID"] != IIS2BLEED_CORRELATION));
+    let rows = jsonl(&root.join("out/ScannedLogs.jsonl"));
+    let paths: BTreeSet<_> = rows
+        .iter()
+        .map(|r| r["SourceFile"].as_str().unwrap())
+        .collect();
+    assert_eq!(paths.len(), 3);
+    assert!(rows.iter().all(|r| r["Status"] == "Scanned"));
+}
+
 #[cfg(unix)]
 #[test]
 fn nested_discovery_failure_preserves_readable_logs_and_takes_priority_over_no_logs() {

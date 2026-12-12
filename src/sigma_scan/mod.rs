@@ -18,6 +18,7 @@ use anyhow::{Context, Result, bail, ensure};
 use clap::{Args, ValueEnum};
 use serde_json::{Map, Value, json};
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, HashMap},
     fs::{self, File},
     io::{self, BufWriter, Write},
@@ -120,8 +121,21 @@ pub fn rule_notices() -> &'static str {
     )
 }
 
-fn has_log_suffix(name: &str) -> bool {
-    name.as_bytes()
+/// Preserve distinct source paths without replacing invalid bytes with U+FFFD.
+/// Escape a literal marker too, so it cannot collide with an encoded path.
+fn source_label(path: &Path) -> Cow<'_, str> {
+    const MARKER: &str = "escaped:";
+    match path.to_str() {
+        Some(text) if !text.starts_with(MARKER) => Cow::Borrowed(text),
+        _ => Cow::Owned(format!(
+            "{MARKER}{}",
+            path.as_os_str().as_encoded_bytes().escape_ascii()
+        )),
+    }
+}
+
+fn has_log_suffix(name: &std::ffi::OsStr) -> bool {
+    name.as_encoded_bytes()
         .last_chunk::<4>()
         .is_some_and(|s| s.eq_ignore_ascii_case(b".log"))
 }
@@ -147,7 +161,7 @@ fn in_non_web_folder(path: &Path) -> bool {
 /// A web site's log folder or a standard IIS log name. Other `.log` files are read
 /// only if they declare W3C fields near the start.
 fn is_log_path(path: &Path) -> bool {
-    let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+    let Some(name) = path.file_name() else {
         return false;
     };
     if !has_log_suffix(name) {
@@ -156,10 +170,11 @@ fn is_log_path(path: &Path) -> bool {
     match log_folder(path) {
         Some((_, service)) => service == w3c::Service::Web,
         None => {
+            let name = name.as_encoded_bytes();
             name.get(..4)
-                .is_some_and(|s| s.eq_ignore_ascii_case("u_ex"))
-                || name.get(..2).is_some_and(|s| s.eq_ignore_ascii_case("ex"))
-                    && name.as_bytes().get(2).is_some_and(u8::is_ascii_digit)
+                .is_some_and(|s| s.eq_ignore_ascii_case(b"u_ex"))
+                || name.get(..2).is_some_and(|s| s.eq_ignore_ascii_case(b"ex"))
+                    && name.get(2).is_some_and(u8::is_ascii_digit)
         }
     }
 }
@@ -268,14 +283,9 @@ fn planned_candidates(options: &Options) -> Result<Inputs> {
     plan.issues.extend(discovered.issues);
     let mut candidates = Vec::new();
     for file in plan.files {
-        let name = file
-            .relative_path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("");
         if file.stream.is_some()
             || !file.artifacts.iter().any(|a| a == IIS_FAMILY)
-            || !has_log_suffix(name)
+            || !file.relative_path.file_name().is_some_and(has_log_suffix)
         {
             continue;
         }
@@ -285,7 +295,7 @@ fn planned_candidates(options: &Options) -> Result<Inputs> {
             .position(|s| s.id == file.source_id)
             .context("Planned file has no source")?;
         candidates.push(Candidate {
-            display: file.source_path.display().to_string(),
+            display: source_label(&file.source_path).into_owned(),
             scope: Path::new(&file.source_id).join(&file.relative_path),
             computer: if options.live_input() {
                 let host = &plan.sources[source].computer;
@@ -315,7 +325,7 @@ fn log_candidates(options: &Options, path: &Path) -> Result<Inputs> {
         .with_context(|| format!("Cannot open {}", path.display()))?;
     let mut add = |file: PathBuf, scope: PathBuf| {
         inputs.candidates.push(Candidate {
-            display: file.display().to_string(),
+            display: source_label(&file).into_owned(),
             scope,
             computer: options.computer.clone(),
             location: Location::File(file),
@@ -330,7 +340,7 @@ fn log_candidates(options: &Options, path: &Path) -> Result<Inputs> {
                 Err(e) if e.depth() > 0 => {
                     inputs.issues.push(Issue {
                         source_id: String::new(),
-                        path: e.path().unwrap_or(path).display().to_string(),
+                        path: source_label(e.path().unwrap_or(path)).into_owned(),
                         status: "Failed".into(),
                         reason: e.to_string(),
                     });
@@ -338,8 +348,7 @@ fn log_candidates(options: &Options, path: &Path) -> Result<Inputs> {
                 }
                 Err(e) => return Err(e).with_context(|| format!("Searching {}", path.display())),
             };
-            let name = item.file_name().to_str().unwrap_or("");
-            if item.file_type().is_file() && has_log_suffix(name) {
+            if item.file_type().is_file() && has_log_suffix(item.file_name()) {
                 let scope = root.join(item.path().strip_prefix(path)?);
                 add(item.into_path(), scope);
             }
