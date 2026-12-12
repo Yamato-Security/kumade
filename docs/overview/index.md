@@ -1,20 +1,31 @@
 # About Kumade
 
-Kumade (pronounced "Koo-Mah-Day" with slight emphasis on "Koo", not "Mah") is a free and open source Windows DFIR evidence collector.
-"Kumade" directly translates to "Bear Hands" and means "Rake" in Japanese.
-[Kumade are often sold at Shinto shrines for good fortune](https://www.kanpai-japan.com/japan-lifestyle/kumade) as they are believed to "rake in" good things for you.
-In this case, Kumade is meant to rake in all of the evidence you need for analysis.
+Kumade is a free, open-source **Windows live response triage and evidence collection tool** by Yamato Security. You can investigate a suspected compromise on a running machine and decide which evidence to preserve.
 
-After collecting your evidence, you can then analyze it with other Yamato Security tools such as [Juntei](https://yamato-security.github.io/juntei/) and [Hayabusa](https://yamato-security.github.io/hayabusa/).
+Kumade (pronounced **Koo**-mah-day) means “rake” in Japanese. The characters 熊手 literally mean “bear’s paw.” Just as [kumade sold at Shinto shrines](https://www.kanpai-japan.com/japan-lifestyle/kumade) are said to rake in good fortune, Kumade gathers evidence for your investigation.
+
+## Investigate a suspicious connection
+
+Suppose a workstation is connecting to an unfamiliar IP address. From an elevated PowerShell window, save a small [live inventory](../commands/live-info.md) to an external drive before deciding whether to start a full collection.
+
+```powershell
+.\kumade.exe live-info --dataset TcpConnections --dataset Processes -t csv -o E:\Evidence\HOST01-Live
+```
+
+1. Open `LiveInfo\TcpConnections.csv` under the output directory. Find the IP in `RemoteAddress` and check `RemotePort`, `OwningProcess` and `ExecutablePath`.
+2. Match `OwningProcess` to `ProcessId` in `LiveInfo\Processes.csv`. Check that `ProcessCreationTimeUtc` and `CreationTimeUtc` agree because Windows can reuse process IDs. Review `ParentProcessId` and `CommandLine`.
+3. If the process is still running, [scan its memory](../commands/scan-processes.md) with YARA. You can also [scan the executable on disk](../commands/scan-files.md) even after the process exits.
+
+Check the scan coverage and the surrounding activity. A match warrants investigation, and a scan with no matches cannot rule out compromise. If you need more context, [collect evidence](../commands/collect.md) for analysis in [Juntei](https://yamato-security.github.io/juntei/) and [Hayabusa](https://yamato-security.github.io/hayabusa/).
 
 ## What a collection does
 
-Kumade discovers the selected volumes, 
+Kumade discovers the selected volumes,
 plans the work, acquires supported files or raw NTFS streams and records
 source observations, outcomes and hashes. The output includes payloads plus
 manifests and coverage reports. Live Windows collections include live inventory
-by default. Optional features add RAM capture with pagefiles and swapfile, VSS, YARA process scanning
-and entropy-based PE collection.
+by default. Optional features add RAM capture with pagefiles and swapfile, VSS,
+YARA scans of process memory and files, and entropy-based PE collection.
 
 Default live collection checks the selected catalogue families on all discovered
 local fixed volumes. It is not a recursive backup of every file. Application

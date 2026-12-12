@@ -1,5 +1,5 @@
 site_name: Kumade
-site_description: Windows evidence collection, live response, RAM acquisition and verified SFTP and Amazon S3 delivery by Yamato Security.
+site_description: Kumade is a Windows live response triage and evidence collection tool by Yamato Security. Check for signs of compromise and preserve forensic evidence.
 site_author: Yamato Security
 site_url: https://yamato-security.github.io/kumade/
 repo_url: https://github.com/Yamato-Security/kumade
@@ -99,7 +99,7 @@ plugins:
           name: 日本語
           build: true
           site_name: Kumade ドキュメント
-          site_description: Yamato Security による Windows の証拠収集、ライブレスポンス、RAM 取得、検証付きの SFTP・Amazon S3 転送ツールです。
+          site_description: Kumade は Yamato Security が開発する Windows 向けライブレスポンス・トリアージ・証拠収集ツールです。稼働中の端末で侵害の兆候を調べ、調査に必要な証拠を保全できます。
           nav_translations:
             Home: ホーム
             Overview: 概要

@@ -9,11 +9,11 @@ hide:
 
 <div class="km-hero" markdown>
 
-![Kumade — Windows triage collector](assets/kumade-golden-waves.png){ .km-hero-art width="1254" height="1254" }
+![Kumade — Windows live response triage and evidence collection tool](assets/kumade-golden-waves.png){ .km-hero-art width="1254" height="1254" }
 
-<p class="tagline"><strong>Windows evidence collection by Yamato Security.</strong><br>
-Collect Windows forensic artifacts, preserve live-response context, and deliver evidence
-for investigation with Hayabusa, Takajo and Juntei.</p>
+<p class="tagline"><strong>Windows live response triage and evidence collection tool by Yamato Security.</strong><br>
+Check a running Windows machine for signs of compromise. Review processes and connections,
+scan memory and files with YARA, and preserve evidence for further investigation.</p>
 
 <div class="km-cta" markdown>
 [Get started](getting-started/index.md){ .md-button .md-button--primary }
@@ -38,14 +38,14 @@ for investigation with Hayabusa, Takajo and Juntei.</p>
 
     [Browse the catalogue](collection/catalogue.md)
 
--   :material-access-point-network:{ .lg .middle } __Live response__
+-   :material-access-point-network:{ .lg .middle } __Live response triage__
 
     ---
 
-    Preserve running processes, network connections, DNS cache, accounts,
-    services, security settings and regional configuration.
+    Use [`live-info`](commands/live-info.md) to see which process owns a suspicious
+    connection. Check its command line, parent process and startup entries.
 
-    [Explore live inventory](live-info.md)
+    [Investigate a suspicious connection](overview/index.md#investigate-a-suspicious-connection) · [View live datasets](live-info.md)
 
 -   :material-memory:{ .lg .middle } __RAM and pagefiles__
 
@@ -69,8 +69,8 @@ for investigation with Hayabusa, Takajo and Juntei.</p>
 
     ---
 
-    Scan [files](commands/scan-files.md) and live process memory with YARA.
-    Collect matching files or investigate high-entropy PE binaries.
+    Scan [files](commands/scan-files.md) and [process memory](commands/scan-processes.md)
+    with YARA. Run either scan independently or collect matching files with `collect --scan-files`.
 
     [Compare the scans](getting-started/choose-options.md)
 
@@ -78,8 +78,7 @@ for investigation with Hayabusa, Takajo and Juntei.</p>
 
     ---
 
-    Check stored hashes and metadata seals, then review partial, failed,
-    absent and excluded evidence explicitly.
+    Verify hashes and check for missing evidence before analyzing the results with Hayabusa, Takajo and Juntei.
 
     [Understand verification](output/verification.md)
 
