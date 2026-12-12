@@ -25,7 +25,7 @@ Compare Windows DFIR triage collectors by the evidence they select and the workf
 
 | Capability | Kumade | Tool A | Tool B | Tool C | Tool D |
 |---|:---:|:---:|:---:|:---:|:---:|
-| Default collected artifacts | ≈54 | ≈20 | ≈37† | ≈13 | ≈23 |
+| Default collected artifacts | ≈54 | ≈20 | ≈37 | ≈13 | ≈23 |
 | Automatic collection in order of volatility across RAM, live system state, and disk artifacts | ◎ | △ | △ | △ | × |
 | Single-file Windows collector | ○ | ○ | △ | × | △ |
 | Native Linux binary for collecting evidence to a Linux machine | ◎ | × | × | × | ○ |
@@ -50,8 +50,6 @@ Compare Windows DFIR triage collectors by the evidence they select and the workf
 | Open-source collector | ○ | ○ | × | ○ | ○ |
 | Recent public development of the collector | ○ | △ | × | × | × |
 | Documentation | ◎ | ○ | ○ | △ | △ |
-
-† Tool B requires a target. Its estimate uses the compound triage profile (v4.2). All five counts use the same 64 on-disk artifact families. Each family counts once, regardless of the number of files or products covered. [Download the artifact checklist (CSV)](docs/collector-artifact-coverage.csv)
 
 See the **[comparison guide](https://yamato-security.github.io/kumade/tool-comparison/)**
 for what each rating covers and how it was reviewed, and the **[collection benchmarks](https://yamato-security.github.io/kumade/benchmarks/)**
