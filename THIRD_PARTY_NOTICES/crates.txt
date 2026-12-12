@@ -5,7 +5,7 @@ Kumade is built with the Rust crates below. Each license text is given once,
 followed by the crates under it. Generated from Cargo.lock by cargo-about.
 Kumade's own license is in LICENSE.
 
-MIT License: 402
+MIT License: 418
 Apache License 2.0: 48
 ISC License: 23
 Unicode License v3: 19
@@ -4430,9 +4430,12 @@ DEALINGS IN THE SOFTWARE.
 MIT License (MIT)
 
 Used by:
+- bitflags 1.3.2 (https://github.com/bitflags/bitflags)
 - bitflags 2.13.2 (https://github.com/bitflags/bitflags)
+- glob 0.3.4 (https://github.com/rust-lang/glob)
 - log 0.4.35 (https://github.com/rust-lang/log)
 - num-bigint 0.5.1 (https://github.com/rust-num/num-bigint)
+- num-derive 0.3.3 (https://github.com/rust-num/num-derive)
 - num-derive 0.5.1 (https://github.com/rust-num/num-derive)
 - num-integer 0.1.47 (https://github.com/rust-num/num-integer)
 - num-traits 0.2.19 (https://github.com/rust-num/num-traits)
@@ -4621,6 +4624,34 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+
+================================================================================
+MIT License (MIT)
+
+Used by:
+- unicase 2.10.0 (https://github.com/seanmonstar/unicase)
+
+Copyright (c) 2014-2026 Sean McArthur
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
 
 
 ================================================================================
@@ -5401,6 +5432,33 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+================================================================================
+MIT License (MIT)
+
+Used by:
+- bytecount 0.6.9 (https://github.com/llogiq/bytecount)
+
+Copyright (c) 2017 The bytecount Developers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 
 ================================================================================
 MIT License (MIT)
@@ -8450,6 +8508,7 @@ Used by:
 - windows_x86_64_gnu 0.52.6 (https://github.com/microsoft/windows-rs)
 - windows_x86_64_gnullvm 0.52.6 (https://github.com/microsoft/windows-rs)
 - windows_x86_64_msvc 0.52.6 (https://github.com/microsoft/windows-rs)
+- winstructs 0.3.2 (https://github.com/omerbenamram/winstructs/tree/master)
 
 MIT License
 
@@ -8657,6 +8716,9 @@ Used by:
 - atomic-waker 1.1.2 (https://github.com/smol-rs/atomic-waker)
 - boreal-parser 1.2.0 (https://github.com/vthib/boreal)
 - boreal 1.4.0 (https://github.com/vthib/boreal)
+- camino 1.2.6 (https://github.com/camino-rs/camino)
+- cargo-platform 0.1.9 (https://github.com/rust-lang/cargo)
+- cargo_metadata 0.15.4 (https://github.com/oli-obk/cargo_metadata)
 - ctrlc 3.5.4 (https://github.com/Detegr/rust-ctrlc.git)
 - curve25519-dalek-derive 0.1.1 (https://github.com/dalek-cryptography/curve25519-dalek)
 - displaydoc 0.2.7 (https://github.com/yaahc/displaydoc)
@@ -8688,7 +8750,9 @@ Used by:
 - syn 1.0.109 (https://github.com/dtolnay/syn)
 - syn 2.0.119 (https://github.com/dtolnay/syn)
 - syn 3.0.10 (https://github.com/dtolnay/syn)
+- thiserror-impl 1.0.69 (https://github.com/dtolnay/thiserror)
 - thiserror-impl 2.0.21 (https://github.com/dtolnay/thiserror)
+- thiserror 1.0.69 (https://github.com/dtolnay/thiserror)
 - thiserror 2.0.21 (https://github.com/dtolnay/thiserror)
 - typed-path 0.13.0 (https://github.com/chipsenkbeil/typed-path)
 - unicode-ident 1.0.27 (https://github.com/dtolnay/unicode-ident)
@@ -8697,6 +8761,38 @@ Used by:
 - wasi 0.11.1+wasi-snapshot-preview1 (https://github.com/bytecodealliance/wasi)
 - yaml_serde 0.10.7 (https://github.com/yaml/yaml-serde)
 - zmij 1.0.23 (https://github.com/dtolnay/zmij)
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+
+================================================================================
+MIT License (MIT)
+
+Used by:
+- allocator-api2 0.2.22 (https://github.com/zakarumych/allocator-api2)
+- wmi 0.18.4 (https://github.com/ohadravid/wmi-rs)
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -8753,6 +8849,32 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 MIT License (MIT)
 
 Used by:
+- skeptic 0.14.2 (https://github.com/budziq/rust-skeptic)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+
+
+================================================================================
+MIT License (MIT)
+
+Used by:
 - encode_unicode 1.0.0 (https://github.com/tormol/encode_unicode)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -8783,6 +8905,35 @@ Used by:
 The MIT License
 
 Copyright (c) 2021 Stefan Bühler
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+
+================================================================================
+MIT License (MIT)
+
+Used by:
+- pulldown-cmark 0.9.6 (https://github.com/raphlinus/pulldown-cmark)
+
+The MIT License
+
+Copyright 2015 Google Inc. All rights reserved.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -9496,6 +9647,7 @@ SOFTWARE.
 MIT License (MIT)
 
 Used by:
+- evtx 0.10.1 (https://github.com/Yamato-Security/hayabusa-evtx)
 - ys-ntfs-parser 1.0.0 (https://github.com/Yamato-Security/ys-ntfs-parser)
 - ys-ntfs-parser 1.0.0 (https://github.com/Yamato-Security/ys-ntfs-parser)
 - ys-ntfs-parser-mft 1.0.0 (https://github.com/Yamato-Security/ys-ntfs-parser)

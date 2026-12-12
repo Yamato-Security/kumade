@@ -5,20 +5,23 @@
 //! adds the complete filter, consumer, binding and timer objects of every namespace.
 
 use super::engine::{Finding, checks::CheckDefinition, resolver::command_target};
-use anyhow::{Context, Result, ensure};
+use anyhow::Result;
+#[cfg(any(windows, test))]
+use anyhow::{Context, ensure};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-const SCRIPT: &str = include_str!("wmi.ps1");
+#[cfg(windows)]
+pub const WORKER_ARG: &str = "--internal-wmi-subscriptions";
 /// The stock subscription Windows creates so that the Service Control Manager can log
 /// service events. It is classified by the default profile like its carved copy.
 const STOCK_CONSUMER: &str = r#"NTEventLogEventConsumer.Name="SCM Event Log Consumer""#;
 const STOCK_FILTER: &str = r#"__EventFilter.Name="SCM Event Log Filter""#;
 const MAX_TEXT_VALUE: usize = 64 * 1024;
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, serde::Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub(crate) struct Object {
     pub namespace: String,
@@ -65,9 +68,10 @@ pub(crate) struct Inventory {
     pub complete: bool,
 }
 
-#[derive(Deserialize)]
+#[cfg(any(windows, test))]
+#[derive(Deserialize, serde::Serialize)]
 #[serde(tag = "Kind")]
-enum Line {
+pub(super) enum Line {
     Object(Object),
     Error {
         #[serde(rename = "Namespace", default)]
@@ -80,46 +84,62 @@ enum Line {
     Complete {
         #[serde(rename = "Namespaces", default)]
         namespaces: u64,
+        #[serde(rename = "Objects")]
+        objects: usize,
     },
 }
 
-/// Query every namespace of the running WMI service.
+/// Isolate native COM enumeration in a copy of this executable. A faulty provider
+/// can block inside a COM call indefinitely. The parent owns the job and deadline.
+#[cfg(windows)]
 pub(crate) fn query(timeout: std::time::Duration) -> Result<Inventory> {
-    let exe = crate::live_info::powershell()?;
-    let mut command = std::process::Command::new(exe);
-    command.args([
-        "-NoLogo",
-        "-NoProfile",
-        "-NonInteractive",
-        "-EncodedCommand",
-        &crate::live_info::encoded_script(SCRIPT),
-    ]);
+    let mut command = std::process::Command::new(std::env::current_exe()?);
+    command.arg(WORKER_ARG);
     let collected_utc = crate::model::utc_now();
     let capture = crate::live_info::execute(command, timeout)?;
-    let mut inventory = parse(&capture.stdout)?;
+    let stop = capture
+        .stop
+        .map(|why| format!("WMI query stopped: {why}"))
+        .or_else(|| {
+            (!capture.success).then(|| {
+                format!(
+                    "WMI worker failed: {}",
+                    String::from_utf8_lossy(&capture.stderr).trim()
+                )
+            })
+        });
+    let mut inventory = decode_capture(&capture.stdout, stop)?;
     inventory.collected_utc = collected_utc;
-    if let Some(stop) = capture.stop {
+    Ok(inventory)
+}
+
+#[cfg(not(windows))]
+pub(crate) fn query(_: std::time::Duration) -> Result<Inventory> {
+    anyhow::bail!("Live WMI requires Windows")
+}
+
+#[cfg(any(windows, test))]
+fn decode_capture(stdout: &[u8], stop: Option<String>) -> Result<Inventory> {
+    // A timeout or output limit may cut a UTF-8 character or a JSON line in two.
+    let complete_lines = if stop.is_some() {
+        &stdout[..stdout
+            .iter()
+            .rposition(|&b| b == b'\n')
+            .map_or(0, |i| i + 1)]
+    } else {
+        stdout
+    };
+    let mut inventory = parse(complete_lines)?;
+    if let Some(reason) = stop {
         inventory.complete = false;
-        inventory.errors.push((
-            String::new(),
-            String::new(),
-            format!("WMI query stopped: {stop}"),
-        ));
-    }
-    if !capture.success && inventory.complete {
-        inventory.complete = false;
-        inventory.errors.push((
-            String::new(),
-            String::new(),
-            format!(
-                "PowerShell exited with an error: {}",
-                String::from_utf8_lossy(&capture.stderr).trim()
-            ),
-        ));
+        inventory
+            .errors
+            .push((String::new(), String::new(), reason));
     }
     Ok(inventory)
 }
 
+#[cfg(any(windows, test))]
 pub(crate) fn parse(stdout: &[u8]) -> Result<Inventory> {
     let text = std::str::from_utf8(stdout).context("WMI query output is not UTF-8")?;
     let mut inventory = Inventory::default();
@@ -137,7 +157,14 @@ pub(crate) fn parse(stdout: &[u8]) -> Result<Inventory> {
                 class,
                 message,
             } => inventory.errors.push((namespace, class, message)),
-            Line::Complete { namespaces } => {
+            Line::Complete {
+                namespaces,
+                objects,
+            } => {
+                ensure!(
+                    objects == inventory.objects.len(),
+                    "WMI object count mismatch"
+                );
                 inventory.namespaces = namespaces;
                 inventory.complete = true;
             }
@@ -518,6 +545,21 @@ mod tests {
         assert!(text.contains("[stock]"));
         assert!(text.contains(r"== root\subscription =="));
         assert!(text.contains("Access denied"));
+    }
+
+    #[test]
+    fn timeout_retains_complete_rows_before_a_truncated_utf8_character() {
+        let mut data =
+            br#"{"Kind":"Object","Namespace":"root","Class":"__EventFilter","RelPath":"a"}
+{"Kind":"Object","Namespace":""#
+                .to_vec();
+        data.push(0xe3);
+        let inv = decode_capture(&data, Some("Timeout".into())).unwrap();
+        assert_eq!(inv.objects.len(), 1);
+        assert!(!inv.complete);
+        assert_eq!(inv.errors[0].2, "Timeout");
+        assert!(decode_capture(&data, None).is_err());
+        assert!(parse(br#"{"Kind":"Complete","Namespaces":1,"Objects":1}"#).is_err());
     }
 
     #[test]

@@ -264,7 +264,7 @@ pub(crate) fn execute(mut command: Command, timeout: Duration) -> Result<Capture
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .context("Cannot start the built-in PowerShell provider")?;
+        .context("Cannot start the live response provider")?;
     #[cfg(windows)]
     if let Err(error) = job.as_ref().expect("owned job").assign(&child) {
         let _ = child.kill();

@@ -38,6 +38,9 @@ pub struct EvidenceFile {
     pub physical: PathBuf,
     pub len: u64,
     pub(super) volume: char,
+    /// Large or unknown-size targets may only be accessible as a raw stream.
+    /// Their source identifier must never be reopened as a local path.
+    pub(super) streamed_sha256: Option<String>,
 }
 
 impl EvidenceFile {
@@ -70,6 +73,8 @@ pub struct Context {
     /// Kept separate so file-backed parsers never read a directory as a file.
     pub(super) directories: Vec<EvidenceFile>,
     pub issues: Vec<String>,
+    /// A usable hive can still have competing copies or unreplayed changes.
+    pub(crate) notices: Vec<String>,
     index: HashMap<String, Vec<usize>>,
     drive_index: HashMap<(char, String), Vec<usize>>,
     source_drives: HashMap<PathBuf, char>,
@@ -79,8 +84,8 @@ pub struct Context {
     pub(super) metadata_cache: Mutex<HashMap<String, Arc<OnceLock<super::resolver::Metadata>>>>,
     /// Kumade: files outside `root` that the collector vouches for (see [`Context::add_external`]).
     externals: std::collections::HashSet<PathBuf>,
-    /// Kumade: catalog member hashes, read once per computer on first use.
-    pub(super) catalogs: OnceLock<super::resolver::CatalogIndex>,
+    /// Kumade: catalog member hashes, indexed once per computer.
+    pub(crate) catalogs: OnceLock<super::resolver::CatalogIndex>,
 }
 
 #[derive(Default)]
@@ -183,6 +188,7 @@ impl Context {
             input.clone()
         };
         let mut issues = Vec::new();
+        let mut notices = Vec::new();
         let mut paths = Vec::new();
         let mut directory_paths = Vec::new();
         if standalone {
@@ -246,6 +252,7 @@ impl Context {
             };
             fs::metadata(physical)
                 .map(|metadata| EvidenceFile {
+                    streamed_sha256: None,
                     logical,
                     physical: physical.clone(),
                     len: metadata.len(),
@@ -305,7 +312,7 @@ impl Context {
             for &i in candidates.iter() {
                 let file = &files[i];
                 if let Some(previous) = chosen {
-                    issues.push(format!(
+                    notices.push(format!(
                         "Multiple copies of {}; using {} instead of {}",
                         file.logical,
                         files[previous].physical.display(),
@@ -357,7 +364,7 @@ impl Context {
                             continue;
                         }
                         if opened.recovery.dirty && !opened.recovery.recovered {
-                            issues.push(format!(
+                            notices.push(format!(
                                 "Dirty hive without applicable transaction-log replay: {}",
                                 file.physical.display()
                             ));
@@ -414,6 +421,7 @@ impl Context {
             files,
             directories,
             issues,
+            notices,
             index,
             drive_index,
             source_drives,
@@ -436,15 +444,21 @@ impl Context {
         logical: &str,
         physical: &Path,
         volume: char,
-    ) -> Result<(), String> {
-        // Kumade's canonical form, which also covers VSS snapshot paths.
-        let canonical = crate::platform::canonicalize(physical)
-            .map_err(|e| format!("{}: {e}", physical.display()))?;
-        let metadata =
-            fs::metadata(&canonical).map_err(|e| format!("{}: {e}", physical.display()))?;
-        if !metadata.is_file() {
-            return Err(format!("Not a regular file: {}", physical.display()));
-        }
+        streamed: Option<(u64, String)>,
+    ) -> Result<PathBuf, String> {
+        let (canonical, len, streamed_sha256) = if let Some((len, digest)) = streamed {
+            (physical.to_owned(), len, Some(digest))
+        } else {
+            // Kumade's canonical form, which also covers VSS snapshot paths.
+            let canonical = crate::platform::canonicalize(physical)
+                .map_err(|e| format!("{}: {e}", physical.display()))?;
+            let metadata =
+                fs::metadata(&canonical).map_err(|e| format!("{}: {e}", physical.display()))?;
+            if !metadata.is_file() {
+                return Err(format!("Not a regular file: {}", physical.display()));
+            }
+            (canonical, metadata.len(), None)
+        };
         let logical = logical.trim_matches('/').replace('\\', "/");
         let key = logical.to_lowercase();
         let volume = volume.to_ascii_uppercase();
@@ -453,7 +467,7 @@ impl Context {
             .get(&(volume, key.clone()))
             .is_some_and(|ids| !ids.is_empty())
         {
-            return Ok(());
+            return Ok(canonical);
         }
         let id = self.files.len();
         self.index.entry(key.clone()).or_default().push(id);
@@ -462,11 +476,12 @@ impl Context {
         self.externals.insert(canonical.clone());
         self.files.push(EvidenceFile {
             logical,
-            physical: canonical,
-            len: metadata.len(),
+            physical: canonical.clone(),
+            len,
             volume,
+            streamed_sha256,
         });
-        Ok(())
+        Ok(canonical)
     }
 
     pub fn machine_hive(&self, kind: &str) -> Option<&HiveInput> {

@@ -26,7 +26,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
-const MAX_CERTIFICATE_BYTES: u64 = 16 * 1024 * 1024;
+pub(crate) const MAX_CERTIFICATE_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_COMMAND_BYTES: usize = 128 * 1024;
 const MAX_METADATA_CACHE: usize = 4096;
 const MAX_SIGNER_TEXT_BYTES: usize = 16 * 1024;
@@ -75,7 +75,15 @@ pub fn enrich(ctx: &Context, finding: &mut Finding) {
                 finding.exists = Some(true);
             }
             finding.resolved_path = file.logical;
-            let metadata = metadata(ctx, &file.physical);
+            let metadata = match file.streamed_sha256 {
+                Some(hash) => Metadata {
+                    sha256: Ok(hash),
+                    signer: String::new(),
+                    signer_status: "streamed_hash_only".into(),
+                    original_filename: None,
+                },
+                None => metadata(ctx, &file.physical),
+            };
             match metadata.sha256 {
                 Ok(hash) => {
                     finding.sha256 = hash;
@@ -264,6 +272,7 @@ fn safe_authenticode_bounds(pe: &goblin::pe::PE<'_>, bytes: &[u8]) -> bool {
 /// thousands of catalogs and a persistence scan references hundreds of binaries. The
 /// lookup gives the same answer: the first catalog in inventory order that lists one of
 /// the binary's hashes and has a readable signer.
+#[derive(Default)]
 pub(crate) struct CatalogIndex {
     /// SHA-1 and SHA-256 member identifiers, each with the catalogs that list it.
     members: std::collections::HashMap<Box<[u8]>, Vec<u32>>,
@@ -274,86 +283,74 @@ pub(crate) struct CatalogIndex {
 }
 
 impl CatalogIndex {
-    fn build(ctx: &Context) -> Option<Self> {
-        let catalogs: Vec<_> = ctx
-            .files
-            .iter()
-            .filter(|file| {
-                let lower = file.logical.to_lowercase();
-                lower.starts_with("windows/system32/catroot/") && lower.ends_with(".cat")
-            })
-            .collect();
-        if catalogs.is_empty() {
-            return None;
+    fn build(ctx: &Context) -> Self {
+        let mut index = Self::default();
+        for file in &ctx.files {
+            let lower = file.logical.to_lowercase();
+            if !lower.starts_with("windows/system32/catroot/") || !lower.ends_with(".cat") {
+                continue;
+            }
+            let bytes = file
+                .materialize()
+                .and_then(|()| Self::read_file(&file.physical));
+            index.add(bytes.as_deref().ok());
         }
-        // Each catalog's member hashes and signer, or None when it is unusable.
-        type Parsed = Option<(Vec<Box<[u8]>>, Option<String>)>;
-        let parsed: Vec<Parsed> = catalogs
-            .iter()
-            .map(|file| {
-                if file.size() > MAX_CERTIFICATE_BYTES {
-                    return None;
-                }
-                let bytes = file
-                    .materialize()
-                    .and_then(|()| File::open(&file.physical))
-                    .and_then(|file| {
-                        let mut bytes = Vec::new();
-                        file.take(MAX_CERTIFICATE_BYTES + 1)
-                            .read_to_end(&mut bytes)?;
-                        Ok(bytes)
-                    })
-                    .ok()
-                    .filter(|bytes| bytes.len() as u64 <= MAX_CERTIFICATE_BYTES)?;
-                let content = ContentInfo::from_der(der_document(&bytes).ok()?).ok()?;
-                if content.content_type.to_string() != "1.2.840.113549.1.7.2" {
-                    return None;
-                }
-                let signed: SignedData = content.content.decode_as().ok()?;
-                if signed.encap_content_info.econtent_type.to_string() != "1.3.6.1.4.1.311.10.1" {
-                    return None;
-                }
-                let data = signed.encap_content_info.econtent?;
-                let mut members = Vec::new();
-                ctl_hashes(data.value(), 0, &mut members);
-                Some((members, cms_signer(&bytes).ok()))
-            })
-            .collect();
-        let mut index = Self {
-            members: std::collections::HashMap::new(),
-            signers: Vec::with_capacity(parsed.len()),
-            damaged: 0,
+        index
+    }
+
+    pub(crate) fn read_file(path: &Path) -> std::io::Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        File::open(path)?
+            .take(MAX_CERTIFICATE_BYTES + 1)
+            .read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > MAX_CERTIFICATE_BYTES {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "Catalog exceeds 16 MiB",
+            ));
+        }
+        Ok(bytes)
+    }
+
+    // Preserve discovery order and retain only the index, never all catalog files.
+    pub(crate) fn add(&mut self, bytes: Option<&[u8]>) {
+        let Some(bytes) = bytes else {
+            self.damaged += 1;
+            return;
         };
-        for (position, catalog) in parsed.into_iter().enumerate() {
-            match catalog {
-                Some((members, signer)) => {
-                    for hash in members {
-                        let list = index.members.entry(hash).or_default();
-                        if list.last() != Some(&(position as u32)) {
-                            list.push(position as u32);
-                        }
-                    }
-                    index.signers.push(signer);
-                }
-                None => {
-                    index.damaged += 1;
-                    index.signers.push(None);
-                }
+        let Some(members) = Self::parse_members(bytes) else {
+            self.damaged += 1;
+            return;
+        };
+        let position = self.signers.len() as u32;
+        self.signers.push(cms_signer(bytes).ok());
+        for hash in members {
+            let list = self.members.entry(hash).or_default();
+            if list.last() != Some(&position) {
+                list.push(position);
             }
         }
-        Some(index)
+    }
+
+    fn parse_members(bytes: &[u8]) -> Option<Vec<Box<[u8]>>> {
+        let content = ContentInfo::from_der(der_document(bytes).ok()?).ok()?;
+        if content.content_type.to_string() != "1.2.840.113549.1.7.2" {
+            return None;
+        }
+        let signed: SignedData = content.content.decode_as().ok()?;
+        if signed.encap_content_info.econtent_type.to_string() != "1.3.6.1.4.1.311.10.1" {
+            return None;
+        }
+        let data = signed.encap_content_info.econtent?;
+        let mut members = Vec::new();
+        ctl_hashes(data.value(), 0, &mut members);
+        Some(members)
     }
 }
 
 fn catalog_signer(ctx: &Context, hashes: &[Vec<u8>]) -> (String, String) {
-    let index = ctx.catalogs.get_or_init(|| {
-        CatalogIndex::build(ctx).unwrap_or(CatalogIndex {
-            members: Default::default(),
-            signers: Vec::new(),
-            damaged: 0,
-        })
-    });
-    if index.signers.is_empty() {
+    let index = ctx.catalogs.get_or_init(|| CatalogIndex::build(ctx));
+    if index.signers.is_empty() && index.damaged == 0 {
         return (
             String::new(),
             "no_embedded_signature_catalog_not_collected".to_string(),

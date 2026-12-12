@@ -65,7 +65,13 @@ pub fn run(ctx: &Context, definitions: &[CheckDefinition]) -> Scan {
             "accessibility_tools" => accessibility::run(&mut check),
             _ => unreachable!(),
         }
-        let status = if check.sources == 0 {
+        // Absent optional evidence and interpretation caveats are normal. Losing
+        // an input we actually found must reach the hunt and collection summaries.
+        let input_error = check
+            .issues
+            .iter()
+            .any(|(kind, _)| matches!(kind.as_str(), "malformed" | "unreadable" | "limit_reached"));
+        let status = if check.sources == 0 && !input_error {
             "not_collected"
         } else if check.issues.iter().any(|(status, _)| status != "carving") {
             "partial"
@@ -92,6 +98,7 @@ pub fn run(ctx: &Context, definitions: &[CheckDefinition]) -> Scan {
             }
         }
         let mut coverage = Coverage::new(&check.definition.id, status, detail);
+        coverage.input_error = input_error;
         coverage.computer.clone_from(&ctx.computer);
         check.scan.coverage.push(coverage);
     }

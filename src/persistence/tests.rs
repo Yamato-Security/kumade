@@ -383,3 +383,85 @@ fn missing_inputs_leave_checks_not_collected_rather_than_failing() {
     assert!(hunt.coverage.iter().any(|c| c.status == "not_collected"));
     assert!(hunt.coverage.iter().all(|c| c.status != "failed"));
 }
+
+#[test]
+fn csv_values_match_every_header_even_when_all_rows_are_filtered() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut values = serde_json::to_value(Finding::default()).unwrap();
+    let object = values.as_object_mut().unwrap();
+    for (name, column) in object.iter_mut() {
+        *column = match name.as_str() {
+            "Severity" => serde_json::json!("MEDIUM"),
+            "Exists" | "IsLOLBIN" => serde_json::json!(true),
+            "IsBuiltin" | "IsInOS-Directory" => serde_json::json!(false),
+            _ => serde_json::json!(format!("sentinel for {name}")),
+        }
+    }
+    let finding: Finding = serde_json::from_value(values.clone()).unwrap();
+    for min in [Severity::Info, Severity::High] {
+        let path = dir.path().join(format!("{}.csv", min.label()));
+        write_findings(
+            File::create(&path).unwrap(),
+            crate::yara_scan::Format::Csv,
+            std::slice::from_ref(&finding),
+            min,
+        )
+        .unwrap();
+        let mut reader = csv::Reader::from_path(path).unwrap();
+        let header = reader.headers().unwrap().clone();
+        assert_eq!(header, finding_fields().unwrap());
+        assert_eq!(header.len(), values.as_object().unwrap().len());
+        let rows = reader.records().map(Result::unwrap).collect::<Vec<_>>();
+        assert_eq!(rows.len(), usize::from(min == Severity::Info));
+        for row in rows {
+            for (key, actual) in header.iter().zip(row.iter()) {
+                let expected = &values[key];
+                assert_eq!(
+                    actual,
+                    expected
+                        .as_str()
+                        .map_or_else(|| expected.to_string(), str::to_owned),
+                    "{key}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn interrupted_or_incomplete_wmi_queries_keep_evidence_and_mark_partial() {
+    let line = r#"{"Kind":"Object","Namespace":"root\\subscription","Class":"__EventFilter","RelPath":"__EventFilter.Name=\"確認\"","Properties":{"Name":"確認"}}"#;
+    let completed = format!(
+        "{line}\n{}\n",
+        r#"{"Kind":"Complete","Namespaces":1,"Objects":1}"#
+    );
+    for (input, expected) in [
+        (completed.clone(), "Complete"),
+        (line.into(), "Partial"),
+        (
+            format!(
+                "{}\n{completed}",
+                r#"{"Kind":"Error","Message":"Access denied"}"#
+            ),
+            "Partial",
+        ),
+    ] {
+        let hunt = hunt::Hunt {
+            wmi: Some(wmi::parse(input.as_bytes()).unwrap()),
+            ..Default::default()
+        };
+        let report = Report::from_hunt(&hunt, String::new());
+        assert_eq!(report.wmi_query, expected);
+        assert_eq!(report.status, expected);
+        assert!(report.wmi_text.as_ref().unwrap().contains("確認"));
+        let roundtrip: Report =
+            serde_json::from_slice(&serde_json::to_vec(&report).unwrap()).unwrap();
+        assert!(roundtrip.has_wmi_text());
+    }
+    let carved = Report {
+        wmi_query: "NotRun".into(),
+        wmi_persistence: true,
+        ..Default::default()
+    };
+    assert!(!carved.has_wmi_text());
+}

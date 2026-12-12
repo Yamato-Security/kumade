@@ -260,6 +260,35 @@ mod tests {
     }
 
     #[test]
+    fn scheduled_task_rules_distinguish_windows_defaults_from_arbitrary_programs() {
+        let profile = Profile::load(None, super::super::checks::catalogue()).unwrap();
+        let classify = |path: &str, value: &str, signer: &str| {
+            let mut finding = Finding::new("scheduled_task_files", "", "", path, value, "");
+            finding.signer = signer.into();
+            profile.classify(&mut finding);
+            finding.severity
+        };
+        let task = r"\Microsoft\Windows\Bluetooth\UninstallDeviceTask";
+        assert_eq!(
+            classify(task, "BthUdTask.exe $(Arg0)", "Microsoft Windows"),
+            "INFO"
+        );
+        assert_eq!(
+            classify(task, r"%windir%\System32\BthUdTask.exe", "Microsoft"),
+            "INFO"
+        );
+        assert_eq!(classify(r"\Other", "BthUdTask.exe $(Arg0)", ""), "MEDIUM");
+        for value in [
+            r"C:\Windows\Temp\test.exe",
+            r"%windir%\Temp\test.exe",
+            r"C:\Windows\helper.exe",
+        ] {
+            assert_eq!(classify(task, value, ""), "MEDIUM");
+            assert_eq!(classify(r"\Other", value, ""), "MEDIUM");
+        }
+    }
+
+    #[test]
     fn block_wins_and_partial_allow_is_low() {
         let defs = super::super::checks::catalogue();
         let profile = Profile::parse("allow:\n  - value_matches: '^example\\.exe$'\n    signer: Microsoft\n    reason: expected\nblock:\n  - hash: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    reason: blocked\n", defs).unwrap();

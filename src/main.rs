@@ -1791,6 +1791,19 @@ fn run() -> Result<u8> {
 }
 
 fn main() -> ExitCode {
+    #[cfg(windows)]
+    if std::env::args_os()
+        .skip(1)
+        .eq([kumade::persistence::WORKER_ARG])
+    {
+        return match kumade::persistence::run_worker() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("{e:#}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     match run() {
         Ok(code) => {
             ui::finish();

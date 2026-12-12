@@ -22,6 +22,7 @@ use crate::{
 };
 use anyhow::{Context as _, Result};
 use rayon::prelude::*;
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
@@ -31,7 +32,7 @@ const CATALOGS: &str = "persistence.catalogs";
 const EVENT_LOGS: &str = "persistence.eventlogs";
 const TARGETS: &str = "persistence.targets";
 const MIB: u64 = 1024 * 1024;
-/// A started program that cannot be read in place is copied for hashing up to this size.
+/// Larger or unknown-size targets are streamed into SHA-256 without staging.
 const MAX_TARGET_COPY: u64 = 512 * MIB;
 const WMI_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
 /// Event logs only date changes; a larger log is left out of the stage.
@@ -212,6 +213,54 @@ fn read_into(
     Ok(())
 }
 
+#[derive(Default)]
+struct HashSink {
+    hash: Sha256,
+    bytes: u64,
+}
+
+impl std::io::Write for HashSink {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.hash.update(buf);
+        self.bytes += buf.len() as u64;
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn stream_hash(
+    source: &Source,
+    item: &PlannedFile,
+    cache: &mut HashMap<PathBuf, RawVolume>,
+) -> Result<(u64, String)> {
+    let mut out = HashSink::default();
+    let mut record = crate::pagefile::failure(&source.computer, String::new());
+    collect::copy_source(source, item, cache, false, &mut record, &mut out, |_, _| {
+        Ok(())
+    })?;
+    Ok((out.bytes, crate::model::hex(&out.hash.finalize())))
+}
+
+fn read_catalog(source: &Source, item: &PlannedFile, copy: Option<&CopyInput>) -> Result<Vec<u8>> {
+    if let Some(copy) = copy {
+        return Ok(resolver::CatalogIndex::read_file(&copy.path)?);
+    }
+    if let Some(image) = &source.image {
+        let size = item.before.as_ref().context("Missing catalog size")?.size;
+        anyhow::ensure!(
+            size <= resolver::MAX_CERTIFICATE_BYTES,
+            "Catalog exceeds 16 MiB"
+        );
+        // ImageVolume::copy verifies the recorded stream length before and after reading.
+        let mut bytes = Vec::with_capacity(size as usize);
+        image.copy(item, &mut bytes)?;
+        return Ok(bytes);
+    }
+    Ok(resolver::CatalogIndex::read_file(&item.source_path)?)
+}
+
 fn issue(source_id: &str, relative: &Path, reason: String) -> Issue {
     Issue {
         source_id: source_id.into(),
@@ -230,18 +279,7 @@ fn literal_pattern(relative: &str) -> Option<String> {
     {
         return None;
     }
-    let mut out = String::with_capacity(relative.len());
-    for c in relative.chars() {
-        match c {
-            '*' | '?' | '[' | ']' | '{' | '}' | '!' => {
-                out.push('[');
-                out.push(c);
-                out.push(']');
-            }
-            _ => out.push(c),
-        }
-    }
-    Some(out)
+    Some(globset::escape(relative))
 }
 
 fn catalog_rules(id: &str, name: &str, patterns: Vec<String>) -> Result<Rules> {
@@ -348,7 +386,7 @@ pub(crate) fn hunt(
     };
     let mut hunt = Hunt::default();
     let rules = Rules::load(INPUTS)?;
-    let timeline = settings.timeline && cfg!(not(target_arch = "x86"));
+    let timeline = settings.timeline;
     let families: Vec<String> = rules
         .catalog
         .artifacts
@@ -444,24 +482,40 @@ pub(crate) fn hunt(
         .collect();
     hunt.computer.clone_from(&ctx.computer);
 
-    // Built-in programs are signed by catalogs, read in place.
+    // Stream the signing catalog inventory into one index. Image paths are logical
+    // and cannot be opened as files on the examiner's machine.
     let catalog_plan = discovery::build_plan(sources.clone(), &rules, &[CATALOGS.into()], false)?;
-    for item in &catalog_plan.files {
-        let Some(letter) = letter_of(&item.source_id) else {
-            continue;
-        };
-        let index = sources.iter().position(|s| s.id == item.source_id);
-        let physical = match copies.get(&(item.source_id.clone(), item.relative_path.clone())) {
-            Some(copy) => copy.path.clone(),
-            None if index.is_some_and(|i| sources[i].image.is_none()) => item.source_path.clone(),
-            None => continue,
-        };
-        if let Ok(logical) = paths::relative_text(&item.relative_path)
-            && ctx.add_external(&logical, &physical, letter).is_ok()
-        {
-            hunt.catalogs += 1;
+    let mut catalogs = resolver::CatalogIndex::default();
+    hunt.issues.extend(
+        catalog_plan
+            .issues
+            .into_iter()
+            .filter(|i| i.status != "Excluded"),
+    );
+    for item in catalog_plan.files.iter().filter(|f| f.stream.is_none()) {
+        let source = sources
+            .iter()
+            .find(|s| s.id == item.source_id)
+            .context("Unknown catalog source")?;
+        let copy = copies.get(&(item.source_id.clone(), item.relative_path.clone()));
+        match read_catalog(source, item, copy) {
+            Ok(bytes) => {
+                catalogs.add(Some(&bytes));
+                hunt.catalogs += 1;
+            }
+            Err(e) => {
+                catalogs.add(None);
+                hunt.issues.push(issue(
+                    &item.source_id,
+                    &item.relative_path,
+                    format!("Cannot read signing catalog: {e:#}"),
+                ));
+            }
         }
     }
+    ctx.catalogs
+        .set(catalogs)
+        .map_err(|_| anyhow::anyhow!("Catalog index already initialized"))?;
 
     let definitions = checks::catalogue();
     let profile =
@@ -485,28 +539,38 @@ pub(crate) fn hunt(
 
     // The running WMI service holds the complete subscriptions.
     let live_findings = raw.len();
-    if settings.wmi_query && cfg!(windows) && sources.iter().any(|s| s.live) {
+    if settings.wmi_query
+        && cfg!(windows)
+        && sources.iter().any(|s| s.live)
+        && let Some(check) = enabled.iter().find(|d| d.id == "wmi_event_subscription")
+    {
         match wmi::query(WMI_TIMEOUT) {
             Ok(inventory) => {
-                let check = definitions
-                    .iter()
-                    .find(|d| d.id == "wmi_event_subscription")
-                    .context("Missing WMI check definition")?;
                 raw.extend(inventory.findings(check, &ctx.computer));
+                let mut detail = format!(
+                    "{} WMI objects in {} namespaces, {} query error(s)",
+                    inventory.objects.len(),
+                    inventory.namespaces,
+                    inventory.errors.len()
+                );
+                if !inventory.complete {
+                    detail.push_str(". Query ended before completion");
+                }
+                if let Some((namespace, class, message)) = inventory.errors.first() {
+                    detail.push_str(&format!(". {namespace} {class} {message}"));
+                }
                 let mut row = Coverage::new(
                     "wmi_live_query",
-                    if inventory.complete && inventory.errors.is_empty() {
+                    if !inventory.complete {
+                        "failed"
+                    } else if inventory.errors.is_empty() {
                         "complete"
                     } else {
                         "partial"
                     },
-                    format!(
-                        "{} WMI objects in {} namespaces; {} query error(s)",
-                        inventory.objects.len(),
-                        inventory.namespaces,
-                        inventory.errors.len()
-                    ),
+                    detail,
                 );
+                row.input_error = !inventory.errors.is_empty();
                 row.computer.clone_from(&ctx.computer);
                 host_coverage.push(row);
                 hunt.wmi = Some(inventory);
@@ -541,6 +605,12 @@ pub(crate) fn hunt(
             patterns.into_iter().collect(),
         )?;
         let targets = discovery::build_plan(sources.clone(), &target_rules, &[], false)?;
+        hunt.issues.extend(
+            targets
+                .issues
+                .into_iter()
+                .filter(|i| i.status != "Excluded"),
+        );
         let copied = work.join("targets");
         let mut cache = HashMap::new();
         for item in targets.files.iter().filter(|f| f.stream.is_none()) {
@@ -559,6 +629,7 @@ pub(crate) fn hunt(
                 .expect("planned source");
             let source = &sources[index];
             let copy = copies.get(&(item.source_id.clone(), item.relative_path.clone()));
+            let mut streamed = None;
             let physical = if let Some(copy) = copy {
                 copy.path.clone()
             } else if source.image.is_none() && File::open(&item.source_path).is_ok() {
@@ -582,19 +653,37 @@ pub(crate) fn hunt(
                     }
                 }
             } else {
-                continue;
+                match stream_hash(source, item, &mut cache) {
+                    Ok(result) => {
+                        streamed = Some(result);
+                        item.source_path.clone()
+                    }
+                    Err(e) => {
+                        hunt.issues.push(issue(
+                            &item.source_id,
+                            &item.relative_path,
+                            format!("Cannot stream persistence target: {e:#}"),
+                        ));
+                        continue;
+                    }
+                }
             };
-            if ctx.add_external(&logical, &physical, letter).is_ok()
-                && let Ok(canonical) = crate::platform::canonicalize(&physical)
-            {
-                externals.insert(
-                    canonical,
-                    (
-                        item.source_id.clone(),
-                        item.relative_path.clone(),
-                        item.before.clone(),
-                    ),
-                );
+            match ctx.add_external(&logical, &physical, letter, streamed) {
+                Ok(canonical) => {
+                    externals.insert(
+                        canonical,
+                        (
+                            item.source_id.clone(),
+                            item.relative_path.clone(),
+                            item.before.clone(),
+                        ),
+                    );
+                }
+                Err(e) => hunt.issues.push(issue(
+                    &item.source_id,
+                    &item.relative_path,
+                    format!("Cannot register persistence target: {e}"),
+                )),
             }
         }
     }
@@ -617,8 +706,13 @@ pub(crate) fn hunt(
     for row in &mut host_coverage {
         row.computer.clone_from(&ctx.computer);
     }
-    for detail in &ctx.issues {
-        let mut row = Coverage::new("context", "partial", detail);
+    for (status, detail) in ctx
+        .issues
+        .iter()
+        .map(|d| ("failed", d))
+        .chain(ctx.notices.iter().map(|d| ("partial", d)))
+    {
+        let mut row = Coverage::new("context", status, detail);
         row.computer.clone_from(&ctx.computer);
         host_coverage.push(row);
     }
@@ -727,6 +821,38 @@ mod tests {
             catalog_rules(TARGETS, "t", vec![literal_pattern("x/{y}.exe").unwrap()]).unwrap();
         assert!(rules.files[0][0].matches("x/{y}.exe"));
         assert!(!rules.files[0][0].matches("x/y.exe"));
+    }
+
+    #[test]
+    fn a_streamed_target_supplies_its_hash_without_opening_a_staged_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("C");
+        let relative = "ProgramData/sample.exe";
+        fs::create_dir_all(root.join("ProgramData")).unwrap();
+        fs::write(root.join(relative), b"test program").unwrap();
+        let source = discovery::directory_source(
+            &crate::platform::canonicalize(&root).unwrap(),
+            "C",
+            "TEST",
+        )
+        .unwrap();
+        let rules = catalog_rules(TARGETS, "t", vec![relative.into()]).unwrap();
+        let mut plan = discovery::build_plan(vec![source.clone()], &rules, &[], false).unwrap();
+        let target = &mut plan.files[0];
+        target.before = None;
+        let streamed = stream_hash(&source, target, &mut HashMap::new()).unwrap();
+        assert_eq!(streamed, (12, crate::model::sha256(b"test program")));
+        let stage = dir.path().join("stage");
+        fs::create_dir(&stage).unwrap();
+        let mut ctx = Context::open(&stage, true).unwrap();
+        ctx.add_external(relative, &stage.join("virtual"), 'C', Some(streamed))
+            .unwrap();
+        let mut finding = Finding::new("run_keys", "", "", "", r"C:\ProgramData\sample.exe", "");
+        resolver::enrich(&ctx, &mut finding);
+        assert_eq!(finding.resolution_status, "collected");
+        assert_eq!(finding.signer_status, "streamed_hash_only");
+        assert_eq!(finding.sha256, crate::model::sha256(b"test program"));
+        assert!(!stage.join("virtual").exists());
     }
 
     #[test]

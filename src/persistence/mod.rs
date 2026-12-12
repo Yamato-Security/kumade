@@ -9,6 +9,11 @@
 pub mod engine;
 pub(crate) mod hunt;
 pub(crate) mod wmi;
+#[cfg(windows)]
+mod wmi_native;
+#[cfg(windows)]
+#[doc(hidden)]
+pub use {wmi::WORKER_ARG, wmi_native::run_worker};
 
 use crate::{
     collect,
@@ -53,7 +58,7 @@ pub struct Options {
     /// Mounted Windows volume directory; repeat for additional volumes
     #[arg(help_heading = "Input", short = 'd', long = "source", value_name = "DIR", conflicts_with_all = ["image", "volumes"])]
     pub sources: Vec<PathBuf>,
-    /// Read a VHDX, E01 or raw disk image without mounting it
+    /// Read a raw .dd image or the first .E01 segment without mounting it
     #[arg(
         help_heading = "Input",
         long,
@@ -188,8 +193,8 @@ impl Report {
             None => "NotRun",
         };
         let failed = hunt.issues.iter().any(|i| i.status != "Excluded")
-            || hunt.coverage.iter().any(|c| c.status == "failed")
-            || wmi_query == "Failed";
+            || hunt.coverage.iter().any(Coverage::incomplete)
+            || matches!(wmi_query, "Failed" | "Partial");
         let wmi_persistence = hunt.wmi_persistence();
         Self {
             status: if failed { "Partial" } else { "Complete" }.into(),
@@ -227,9 +232,10 @@ impl Report {
         }
     }
 
-    /// Whether a WMI query text belongs with the reports.
+    /// Verification reads the serialized plan, which deliberately omits the text.
+    /// An offline carved finding alone never produces a live WMI report.
     pub fn has_wmi_text(&self) -> bool {
-        self.wmi_text.is_some()
+        self.wmi_persistence && matches!(self.wmi_query.as_str(), "Complete" | "Partial")
     }
 
     /// The report files of a collection, created through `create`.
@@ -548,6 +554,11 @@ pub fn run(options: &Options) -> Result<u8> {
         options.threads as usize,
     )?;
     work.close()?;
+    if hunt.inputs == 0 && hunt.wmi.is_none() && hunt.issues.is_empty() {
+        hunt.coverage.push(Coverage::new(
+            "input", "failed", "No persistence inputs were read. Check that the source points to the root of a Windows volume.",
+        ));
+    }
     hunt.issues.extend(
         discovered
             .issues
@@ -677,7 +688,7 @@ pub(crate) fn augment_with_copies(
                     .filter(|i| i.status != "Excluded")
                     .cloned(),
             );
-            for row in hunt.coverage.iter().filter(|c| c.status == "failed") {
+            for row in hunt.coverage.iter().filter(|c| c.incomplete()) {
                 plan.issues.push(Issue {
                     source_id: "Persistence".into(),
                     path: row.check_id.clone(),

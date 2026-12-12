@@ -124,6 +124,10 @@ pub struct Coverage {
     pub check_id: String,
     pub status: String,
     pub detail: String,
+    /// A partial check can mean an expected evidence gap or an actual read/parse
+    /// error. Only the latter should make an otherwise good collection partial.
+    #[serde(skip)]
+    pub(crate) input_error: bool,
 }
 
 impl Coverage {
@@ -137,7 +141,12 @@ impl Coverage {
             check_id: check_id.into(),
             status: status.into(),
             detail: detail.into(),
+            input_error: false,
         }
+    }
+
+    pub(crate) fn incomplete(&self) -> bool {
+        self.status == "failed" || self.input_error
     }
 }
 

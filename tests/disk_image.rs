@@ -343,6 +343,7 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
     let temp = tempdir().unwrap();
     let root = temp.path();
     let payload = b"selected evidence";
+    let hive = include_bytes!("fixtures/persistence/synthetic/NTUSER.DAT");
     {
         let mut disk = FileBackend::create(root.join("case.dd"), 66 << 20).unwrap();
         let table = Gpt::build(vec![Partition::new(
@@ -361,20 +362,29 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
                 "/Users/Alice",
                 "/Windows",
                 "/Windows/System32",
+                "/Windows/System32/CatRoot",
+                "/Windows/System32/CatRoot/Example",
                 "/Windows/System32/winevt",
                 "/Windows/System32/winevt/Logs",
             ] {
                 ntfs.create_dir(&mut volume, path, meta).unwrap();
             }
-            for path in [
-                "/Windows/System32/winevt/Logs/Security.evtx",
-                "/Users/Alice/NTUSER.DAT",
-                "/Users/Alice/unrelated.txt",
+            for (path, payload) in [
+                (
+                    "/Windows/System32/winevt/Logs/Security.evtx",
+                    payload.as_slice(),
+                ),
+                (
+                    "/Windows/System32/CatRoot/Example/fixture.cat",
+                    b"damaged catalog".as_slice(),
+                ),
+                ("/Users/Alice/NTUSER.DAT", hive.as_slice()),
+                ("/Users/Alice/unrelated.txt", payload.as_slice()),
             ] {
                 ntfs.create_file_from_reader(
                     &mut volume,
                     path,
-                    &mut payload.as_slice(),
+                    &mut &payload[..],
                     payload.len() as u64,
                     meta,
                 )
@@ -406,14 +416,25 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
     let mut zip = zip::ZipArchive::new(fs::File::open(root.join("triage.zip")).unwrap()).unwrap();
     let names: Vec<_> = zip.file_names().map(|n| n.unwrap().into_owned()).collect();
     assert!(!names.iter().any(|n| n.ends_with("/unrelated.txt")));
-    for path in [
-        "/Volume-1/Users/Alice/NTUSER.DAT",
-        "/Volume-1/Windows/System32/winevt/Logs/Security.evtx",
+    // Signing catalogs must be read from the image even if collection does not include them.
+    assert!(!names.iter().any(|n| n.ends_with("fixture.cat")));
+    let summary = names
+        .iter()
+        .find(|n| n.ends_with("/PersistenceSummary.json"))
+        .unwrap();
+    let report: serde_json::Value = serde_json::from_reader(zip.by_name(summary).unwrap()).unwrap();
+    assert_eq!(report["Catalogs"], 1);
+    for (path, expected) in [
+        ("/Volume-1/Users/Alice/NTUSER.DAT", hive.as_slice()),
+        (
+            "/Volume-1/Windows/System32/winevt/Logs/Security.evtx",
+            payload.as_slice(),
+        ),
     ] {
         let name = names.iter().find(|n| n.ends_with(path)).unwrap();
         let mut bytes = vec![];
         zip.by_name(name).unwrap().read_to_end(&mut bytes).unwrap();
-        assert_eq!(bytes, payload);
+        assert_eq!(bytes, expected);
     }
 }
 

@@ -1616,6 +1616,10 @@ fn collect_inner(
         ));
     }
     if analysis_version_mismatches > 0
+        || plan
+            .persistence
+            .as_ref()
+            .is_some_and(|report| report.status != "Complete")
         || summary.failed > 0
         || summary.partial > 0
         || summary.discovery_errors > 0

@@ -45,8 +45,7 @@ ntfs = "0.4"
 ys-vhdx-mount = { git = "https://github.com/Yamato-Security/ys-vhdx-parser", rev = "6b0a2bd41145bc8194c909ecac28536003c1f884" }
 rayon = "1.12"
 serde = { version = "1.0", features = ["derive"] }
-# evtx turns on preserve_order on 64-bit targets; set it everywhere so that every
-# build writes JSON objects with the same key order.
+# Keep the same JSON field order regardless of the selected EVTX reader.
 serde_json = { version = "1.0.156", features = ["preserve_order"] }
 serde_yaml_ng = "0.10"
 # Sigma rules and correlations for `sigma-scan`, shared with Juntei.
@@ -106,10 +105,15 @@ same-file = "1"
 [target.'cfg(not(target_arch = "x86"))'.dependencies]
 evtx = { version = "0.16.1", default-features = false }
 
+# Hayabusa's parser uses serde_json and works on i686 without x86_64 intrinsics.
+[target.'cfg(target_arch = "x86")'.dependencies]
+hayabusa-evtx = { package = "evtx", version = "0.10.1", git = "https://github.com/Yamato-Security/hayabusa-evtx.git", rev = "e51a90a0dcc70c787ef84a745406e27b08ede438", default-features = false }
+
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
+wmi = { version = "0.18.4", default-features = false }
 windows-sys = { version = "0.101.0", features = [
   "Win32_NetworkManagement_WNet", "Win32_Globalization", "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Cryptography",
   "Win32_Security_WinTrust", "Win32_Storage_FileSystem", "Win32_Storage_Vhd",

@@ -158,6 +158,7 @@ pub(crate) struct CheckRun<'a> {
     pub check: &'a CheckDefinition,
     pub findings: Vec<Finding>,
     pub issues: Vec<String>,
+    input_error: bool,
     pub inputs: BTreeSet<String>,
 }
 impl<'a> CheckRun<'a> {
@@ -167,6 +168,7 @@ impl<'a> CheckRun<'a> {
             check,
             findings: vec![],
             issues: vec![],
+            input_error: false,
             inputs: BTreeSet::new(),
         }
     }
@@ -205,10 +207,16 @@ impl<'a> CheckRun<'a> {
             self.issues.push(p);
         }
     }
+    // A missing optional view or a dirty but readable hive is a coverage caveat.
+    // An actual registry read/decode error means a supplied input was incomplete.
+    fn input_error(&mut self, problem: impl Into<String>) {
+        self.input_error = true;
+        self.issue(problem);
+    }
     pub fn children(&mut self, key: Key<'a>) -> Vec<Key<'a>> {
         let (v, issues) = key.subkeys();
         for p in issues {
-            self.issue(p);
+            self.input_error(p);
         }
         v
     }
@@ -219,7 +227,7 @@ impl<'a> CheckRun<'a> {
     }
     pub fn key(&mut self, h: &'a HiveInput, path: &str) -> Option<Key<'a>> {
         let Some(mut key) = h.opened.hive.root() else {
-            self.issue(format!("{} has no readable root key", h.path.display()));
+            self.input_error(format!("{} has no readable root key", h.path.display()));
             return None;
         };
         for part in path.split('\\').filter(|p| !p.is_empty()) {
@@ -230,7 +238,7 @@ impl<'a> CheckRun<'a> {
     pub fn values(&mut self, key: Key<'a>) -> Vec<(String, RegData)> {
         let (values, issues) = key.values();
         for p in issues {
-            self.issue(p);
+            self.input_error(p);
         }
         values
             .into_iter()
@@ -260,7 +268,7 @@ impl<'a> CheckRun<'a> {
     fn decode(&mut self, value: Value<'a>) -> Option<RegData> {
         let (bytes, problem) = value.read_data();
         if let Some(p) = problem {
-            self.issue(p);
+            self.input_error(p);
         }
         match registry::decode(value.data_type(), &bytes) {
             Data::Text { value, lossy } => {
@@ -278,7 +286,7 @@ impl<'a> CheckRun<'a> {
             Data::Number(n) => Some(RegData::Number(n)),
             Data::Bytes | Data::Undecoded => Some(RegData::Bytes(bytes)),
             Data::Malformed(problem) => {
-                self.issue(problem);
+                self.input_error(problem);
                 None
             }
         }
@@ -463,6 +471,7 @@ impl<'a> CheckRun<'a> {
             ("partial", self.issues.join("; "))
         };
         let mut c = Coverage::new(&self.check.id, status, detail);
+        c.input_error = self.input_error;
         c.computer = self.ctx.computer.clone();
         (self.findings, c)
     }
@@ -515,7 +524,7 @@ mod tests {
         let c = catalogue();
         assert_eq!(c.len(), 131);
         assert_eq!(c.iter().map(|c| &c.id).collect::<BTreeSet<_>>().len(), 131);
-        assert_eq!(c.iter().map(|c| c.builtin_allow.len()).sum::<usize>(), 115);
+        assert_eq!(c.iter().map(|c| c.builtin_allow.len()).sum::<usize>(), 119);
         assert!(
             c.iter()
                 .all(|c| !c.technique.is_empty() && !c.mitre_id.is_empty())

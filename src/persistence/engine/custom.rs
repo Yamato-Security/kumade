@@ -1384,7 +1384,7 @@ fn dword(b: &[u8], p: usize) -> Option<u32> {
     let v = b.get(p..p.checked_add(4)?)?;
     Some(u32::from_le_bytes(v.try_into().ok()?))
 }
-fn sid(b: &[u8], p: usize) -> Option<(String, usize)> {
+pub(crate) fn sid(b: &[u8], p: usize) -> Option<(String, usize)> {
     let hdr = b.get(p..p.checked_add(8)?)?;
     let n = usize::from(hdr[1]);
     if hdr[0] != 1 || !(1..=15).contains(&n) {

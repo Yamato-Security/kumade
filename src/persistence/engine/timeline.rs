@@ -13,18 +13,36 @@
 
 //! Native, artifact-backed change-time correlation.
 
-use super::support::evtx::{EvtxParser, ParserSettings};
 use super::{
     Finding, TimeEvidence,
     context::{Context, EvidenceFile, explicit_drive, normalize_windows},
 };
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
+use evtx::{EvtxParser, ParserSettings, SerializedEvtxRecord};
+#[cfg(target_arch = "x86")]
+use hayabusa_evtx as evtx;
 use mft::{MftParser, attribute::MftAttributeType, csv::FlatMftEntryWithName};
 use rayon::prelude::*;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use ys_ntfs_parser::mft;
+
+/// The i686 reader returns chrono timestamps directly. For other builds the
+/// EVTX record header uses jiff. Prefer the event's own SystemTime when present.
+fn record_time(record: &SerializedEvtxRecord<Value>) -> Option<DateTime<Utc>> {
+    #[cfg(target_arch = "x86")]
+    {
+        Some(record.timestamp)
+    }
+    #[cfg(not(target_arch = "x86"))]
+    {
+        DateTime::from_timestamp(
+            record.timestamp.as_second(),
+            record.timestamp.subsec_nanosecond() as u32,
+        )
+    }
+}
 
 #[derive(Clone, Debug)]
 struct Candidate {
@@ -284,10 +302,7 @@ fn historical_hosts(ctx: &Context, now: DateTime<Utc>, issues: &mut Vec<String>)
                 }
             };
             let event = record.data.get("Event").unwrap_or(&record.data);
-            let Some(when) = DateTime::from_timestamp(
-                record.timestamp.as_second(),
-                record.timestamp.subsec_nanosecond() as u32,
-            ) else {
+            let Some(when) = record_time(&record) else {
                 continue;
             };
             if let Some(proof) = rename_event(
@@ -916,12 +931,7 @@ fn scan_event_source(
         let when = event_time
             .and_then(|text| DateTime::parse_from_rfc3339(text).ok())
             .map(|time| time.with_timezone(&Utc))
-            .or_else(|| {
-                DateTime::from_timestamp(
-                    record.timestamp.as_second(),
-                    record.timestamp.subsec_nanosecond() as u32,
-                )
-            });
+            .or_else(|| record_time(&record));
         let Some(when) = when else { continue };
         for field in fields {
             let values = event
@@ -1296,8 +1306,7 @@ mod tests {
     }
 }
 
-// The fixture needs event log parsing, which the 32-bit build lacks.
-#[cfg(all(test, not(target_arch = "x86")))]
+#[cfg(test)]
 mod review_tests {
     use super::*;
 

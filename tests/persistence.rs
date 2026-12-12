@@ -378,3 +378,117 @@ fn live_hunt_reads_locked_hives_signers_and_wmi() {
             .any(|r| r["CheckID"] == "wmi_event_subscription" && r["RecordStatus"] == "live")
     );
 }
+
+#[test]
+fn literal_exclamation_in_a_task_target_does_not_abort_other_checks() {
+    let t = fixture();
+    let task = t.path().join("C/Windows/System32/Tasks/Updater");
+    let contents = fs::read_to_string(&task).unwrap();
+    fs::write(&task, contents.replace("task.cmd", "hello!.cmd")).unwrap();
+    let dir = t.path().join("C/ProgramData");
+    fs::rename(dir.join("task.cmd"), dir.join("hello!.cmd")).unwrap();
+    fs::write(dir.join("hello1.cmd"), b"unrelated").unwrap();
+    let (code, text) = collect(&t, &[]);
+    assert_eq!(code, 0, "{text}");
+    let collected = manifest(&case(&t, "out"));
+    for path in ["ProgramData/hello!.cmd", "ProgramData/svc.exe"] {
+        assert!(collected.keys().any(|p| p.ends_with(path)), "{collected:?}");
+    }
+    assert!(!collected.keys().any(|p| p.ends_with("hello1.cmd")));
+}
+
+#[test]
+fn a_damaged_input_preserves_other_findings_and_marks_both_commands_partial() {
+    for path in [
+        "C/Windows/System32/config/SYSTEM",
+        "C/Windows/System32/Tasks/Updater",
+    ] {
+        let t = fixture();
+        fs::write(t.path().join(path), b"not a valid input").unwrap();
+        let (code, text) = run(
+            &t,
+            &[
+                "hunt-persistence",
+                "-d",
+                "C",
+                "--computer",
+                "HOST01",
+                "-o",
+                "hunt",
+            ],
+        );
+        assert_eq!(code, 3, "{path}: {text}");
+        let summary = json(t.path().join("hunt/Summary.json"));
+        assert_eq!(summary["Status"], "Partial");
+        assert!(summary["Findings"].as_u64().unwrap() > 0);
+        let (code, text) = collect(&t, &[]);
+        assert_eq!(code, 3, "{path}: {text}");
+        let root = case(&t, "out");
+        assert_eq!(
+            json(root.join("PersistenceSummary.json"))["Status"],
+            "Partial"
+        );
+        assert!(!verify::verify(&root).unwrap().1);
+        assert!(
+            manifest(&root)
+                .keys()
+                .any(|p| p.ends_with("Users/Public/updater.exe"))
+        );
+    }
+}
+
+#[test]
+fn no_persistence_inputs_do_not_pass_as_a_successful_standalone_hunt() {
+    let t = TempDir::new().unwrap();
+    fs::create_dir(t.path().join("C")).unwrap();
+    let (code, text) = run(
+        &t,
+        &[
+            "hunt-persistence",
+            "-d",
+            "C",
+            "--computer",
+            "TEST",
+            "-o",
+            "hunt",
+        ],
+    );
+    assert_eq!(code, 3, "{text}");
+    assert_eq!(
+        json(t.path().join("hunt/Summary.json"))["Status"],
+        "Partial"
+    );
+}
+
+#[test]
+fn verify_requires_the_live_wmi_report_even_if_its_digest_was_omitted() {
+    let t = fixture();
+    let (code, text) = collect(&t, &[]);
+    assert_eq!(code, 0, "{text}");
+    let root = case(&t, "out");
+    let mut seal = json(root.join("Seal.json"));
+    for name in ["Plan.json", "PersistenceSummary.json"] {
+        let mut data = json(root.join(name));
+        let report = if name == "Plan.json" {
+            &mut data["Persistence"]
+        } else {
+            &mut data
+        };
+        report["WmiQuery"] = "Complete".into();
+        report["WmiPersistence"] = true.into();
+        let bytes = serde_json::to_vec(&data).unwrap();
+        fs::write(root.join(name), &bytes).unwrap();
+        seal["MetadataSHA256"][name] = kumade::model::sha256(&bytes).into();
+    }
+    fs::write(root.join("Seal.json"), serde_json::to_vec(&seal).unwrap()).unwrap();
+    let err = verify::verify(&root).unwrap_err().to_string();
+    assert!(
+        err.contains("Missing sealed persistence report: WmiSubscriptions.txt"),
+        "{err}"
+    );
+    let data = b"example subscription";
+    fs::write(root.join("WmiSubscriptions.txt"), data).unwrap();
+    seal["MetadataSHA256"]["WmiSubscriptions.txt"] = kumade::model::sha256(data).into();
+    fs::write(root.join("Seal.json"), serde_json::to_vec(&seal).unwrap()).unwrap();
+    assert!(verify::verify(&root).unwrap().1);
+}
