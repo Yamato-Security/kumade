@@ -2,22 +2,22 @@
 
 永続化のエントリを洗い出し、疑わしさを評価して CSV に保存します。
 
-`hunt-persistence` は、Windows がプログラムを自動的に起動する場所を調べます。Run キー、サービス、スケジュールされたタスク、スタートアップフォルダー、WMI イベントサブスクリプション、COM ハイジャック、Winlogon、Image File Execution Options、LSA パッケージ、Office アドインなど、合計 131 種類のチェックがあります。各エントリは Juntei の `persistence-hunter` と同じチェックと許可リストで評価します。これらは Hexastrike の PyrsistenceSniper を基にしています。[`collect`](collect.md) も既定で同じ調査を行い、エントリそのもののファイルやエントリが起動するファイルを収集します。
+`hunt-persistence` は、Windows がプログラムを自動的に起動する場所を調べます。Run キー、サービス、スケジュールされたタスク、スタートアップフォルダー、WMI イベントサブスクリプション、COM ハイジャック、Winlogon、Image File Execution Options、LSA パッケージ、Office アドインなど、合計 131 種類のチェックがあります。各エントリは Juntei の `persistence-hunter` を基にしたチェックと許可リストで評価します。これらは Hexastrike の PyrsistenceSniper を基にしています。[`collect`](collect.md) も既定で同じ調査を行い、エントリそのもののファイルやエントリが起動するファイルを収集します。
 
 ## 入力の選択 { #choose-the-input }
 
-稼働中のシステムを調べるには、ネイティブ版の Windows ビルドを管理者として実行し、結果は別のドライブに保存します。ロックされたレジストリハイブ、イベントログ、WMI リポジトリは NTFS から直接読み取ります。さらに、稼働中の WMI サービスに対し、すべての名前空間のイベントサブスクリプションを問い合わせます。対象のボリュームを限定するには `--volume` を指定します。複数指定も可能です。
+稼働中のシステムを調べるには、ネイティブ版の Windows ビルドを管理者として実行し、結果は別のドライブに保存します。ロックされたレジストリハイブ、イベントログ、WMI リポジトリは NTFS から直接読み取ります。Kumade の専用プロセスが COM を介してローカルの WMI サービスに直接問い合わせ、アクセス可能な各名前空間のイベントサブスクリプションを取得します。この問い合わせには PowerShell は不要です。`--no-wmi-query` を指定するか、プロファイルで `wmi_event_subscription` を無効にすると、稼働中の WMI への問い合わせを省略します。対象のボリュームを限定するには `--volume` を指定します。複数指定も可能です。
 
 ```powershell
 .\kumade.exe hunt-persistence -o E:\IR\Persistence
 .\kumade.exe hunt-persistence --volume C: --min-severity medium -o E:\IR\Alerts
 ```
 
-オフラインの証拠では、マウントした Windows ボリュームを `-d` で、ディスクイメージを `--image` で指定し、`--computer` でコンピューター名を指定します。オフラインの入力では稼働中の WMI への問い合わせは行いませんが、WMI リポジトリは調べます。
+オフラインの証拠では、マウントした Windows ボリュームを `-d` で、RAW イメージ（`.dd`）または先頭の `.E01` ファイルを `--image` で指定し、`--computer` でコンピューター名を指定します。オフラインの入力では稼働中の WMI への問い合わせは行いませんが、WMI リポジトリは調べます。
 
 ```bash
 ./kumade hunt-persistence -d /mnt/windows/C --computer HOST01 -o ./persistence
-./kumade hunt-persistence --image HOST01.vhdx --computer HOST01 -o ./persistence
+./kumade hunt-persistence --image HOST01.E01 --computer HOST01 -o ./persistence
 ```
 
 ## エントリの評価 { #how-entries-are-rated }
@@ -25,8 +25,9 @@
 - `MEDIUM` と `HIGH` がアラートです。どの許可ルールにも該当しないエントリは `MEDIUM` になります。`HIGH` は独自のプロファイルのブロックルールに一致した場合です。組み込みのプロファイルにはブロックルールはありません。
 - `LOW` は、許可ルールにエントリが一致したものの、ルールが求める署名者を確認できなかったことを示します。`INFO` は、エントリと署名者がともに許可ルールに一致したことを示します。たとえば、Microsoft が署名した組み込みのサービスです。
 - エントリが起動するプログラムやスクリプトは、その場所でハッシュを計算し、埋め込まれた署名から署名者を読み取ります。埋め込みの署名がない組み込みのプログラムは、Windows のカタログから署名者を特定します。証明書チェーンは検証しません。プログラムを実行したり読み込んだりすることはありません。
+- 対象ファイルを直接開けず、サイズが不明または 512 MiB を超える場合、一時コピーを作らずストリームからハッシュを計算します。この場合、`SignerStatus` は `streamed_hash_only` になります。
 - `--profile` は、組み込みの許可・ブロックプロファイルを独自の YAML プロファイルに置き換えます。`--min-severity` は、それより低いエントリを結果の表から除きます。サマリーにはすべてのエントリが集計されます。
-- 変更日時は System、Security、Task Scheduler、Sysmon のイベントログから特定します。512 MiB を超えるログは読み取りません。`--no-timeline` を指定すると、この処理を省略します。32 ビット版はイベントログを読み取れず、64 ビット版の稼働中のシステムは調査しません。
+- 変更日時は System、Security、Task Scheduler、Sysmon のイベントログから特定します。512 MiB を超えるログは読み取りません。`--no-timeline` を指定すると、この処理を省略します。Windows x86 版は `hayabusa-evtx` を使ってイベントログの時刻をマイクロ秒単位で読み取ります。64 ビット版は記録されていれば小数点以下 7 桁目まで保持します。稼働中の調査ではファイルシステムのリダイレクトを避けるため、Windows のアーキテクチャ（x86、x64、ARM64）に合ったバイナリを使ってください。
 
 ## 結果の読み方 { #read-the-results }
 
@@ -37,7 +38,7 @@
 | `WmiSubscriptions.txt` | WMI のイベントフィルター、コンシューマー、バインディング、タイマーを、すべてのプロパティとともに名前空間ごとに記録します。Windows が作成する SCM Event Log のサブスクリプション以外のサブスクリプションが稼働中の問い合わせで見つかった場合に保存します。 |
 | `Summary.json` | 評価ごとの件数、チェックの状態ごとの件数、WMI への問い合わせの結果、読み取った入力の数を確認します。入力元は `RunStarted.json` に記録されます。サマリーがない場合、処理は完了していません。 |
 
-終了コード `0` はすべての入力を読み取ったこと、`3` は調査が一部未完了であること（入力を読み取れなかった、チェックが失敗した、または WMI への問い合わせが失敗した）、`2` は設定またはコマンドのエラーを示します。アラートがあるだけでは終了コードは変わりません。エントリは設定を示すものであり、プログラムが悪性であることや実行されたことの証明にはなりません。
+終了コード `0` は対象範囲内での調査完了、`3` は一部未完了、`2` は設定またはコマンドのエラーを示します。一部未完了の場合は読み取り不能、入力の破損、有効な入力がない状態、WMI の問い合わせ中断、チェックの失敗などを確認してください。任意のアーティファクトが `not_collected` でも、それだけでは一部未完了になりません。アラートの有無は終了コードに影響しません。実行の有無や意図は他の証拠と照合してください。
 
 ## ファイルの収集 { #collect-the-files }
 
@@ -80,7 +81,7 @@
 
     Input:
       -d, --source <DIR>         Mounted Windows volume directory; repeat for additional volumes
-          --image <FILE>         Read a VHDX, E01 or raw disk image without mounting it
+          --image <FILE>         Read a raw .dd image or the first .E01 segment without mounting it
           --volume <VOLUME>      Select a live Windows volume such as C: (repeatable, default: local fixed volumes)
           --computer <COMPUTER>  Computer name for offline evidence
 

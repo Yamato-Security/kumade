@@ -20,7 +20,7 @@ Options:
 
 Input:
   -d, --source <DIR>         Mounted Windows volume directory; repeat for additional volumes
-      --image <FILE>         Read a VHDX, E01 or raw disk image without mounting it
+      --image <FILE>         Read a raw .dd image or the first .E01 segment without mounting it
       --volume <VOLUME>      Select a live Windows volume such as C: (repeatable, default: local fixed volumes)
       --computer <COMPUTER>  Computer name for offline evidence
 
