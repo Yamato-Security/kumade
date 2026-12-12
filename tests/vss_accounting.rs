@@ -58,6 +58,7 @@ fn collect(plan: &Plan, temp: &Path) -> (PathBuf, Summary, Vec<Record>) {
         process_scan: None,
         early: None,
         file_scan: None,
+        persistence: None,
         entropy: None,
     };
     let (root, summary) = collect::collect(plan, &temp.join("results"), &options).unwrap();

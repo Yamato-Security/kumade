@@ -1,0 +1,101 @@
+# Inputs of `hunt-persistence` and the persistence step of `collect`: the files
+# that the persistence engine (ported from Juntei's persistence-hunter) reads.
+# Matching is case-insensitive; ProfilePatterns are relative to each user or
+# service profile that discovery finds, including relocated profiles.
+SchemaVersion: 1
+Artifacts:
+  - Id: persistence.hives
+    Name: Registry hives and transaction logs
+    Category: Persistence
+    Patterns:
+      - Windows/System32/config/{SYSTEM,SOFTWARE,SAM,SECURITY,DEFAULT}
+      - Windows/System32/config/{SYSTEM,SOFTWARE,SAM,SECURITY,DEFAULT}.{LOG,LOG1,LOG2}
+    ProfilePatterns:
+      - NTUSER.DAT
+      - NTUSER.DAT.{LOG,LOG1,LOG2}
+      - AppData/Local/Microsoft/Windows/UsrClass.dat
+      - AppData/Local/Microsoft/Windows/UsrClass.dat.{LOG,LOG1,LOG2}
+  - Id: persistence.tasks
+    Name: Scheduled task definitions
+    Category: Persistence
+    Patterns:
+      - Windows/System32/Tasks/**
+  - Id: persistence.startup
+    Name: Startup folders
+    Category: Persistence
+    Patterns:
+      - ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/*
+    ProfilePatterns:
+      - AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/*
+  - Id: persistence.start_menu
+    Name: Start Menu folders and libraries
+    Category: Persistence
+    ProfilePatterns:
+      - AppData/Roaming/Microsoft/Windows/Start Menu/**
+  - Id: persistence.gpo_scripts
+    Name: Local Group Policy script settings
+    Category: Persistence
+    Patterns:
+      - Windows/System32/GroupPolicy/{Machine,User}/Scripts/{scripts.ini,psscripts.ini}
+      - Windows/System32/GroupPolicyUsers/*/User/Scripts/{scripts.ini,psscripts.ini}
+  - Id: persistence.wmi
+    Name: WMI repository objects
+    Category: Persistence
+    Patterns:
+      - Windows/System32/wbem/Repository/OBJECTS.DATA
+      - Windows/System32/wbem/Repository/FS/OBJECTS.DATA
+  - Id: persistence.bits
+    Name: BITS job queue
+    Category: Persistence
+    Patterns:
+      - ProgramData/Microsoft/Network/Downloader/{qmgr.db,qmgr0.dat,qmgr1.dat}
+  - Id: persistence.powershell
+    Name: PowerShell profile scripts
+    Category: Persistence
+    Patterns:
+      - Windows/{System32,SysWOW64}/WindowsPowerShell/v1.0/*profile.ps1
+      - Program Files/PowerShell/*/*profile.ps1
+    ProfilePatterns:
+      - Documents/{WindowsPowerShell,PowerShell}/*profile.ps1
+      - OneDrive*/Documents/{WindowsPowerShell,PowerShell}/*profile.ps1
+  - Id: persistence.terminal
+    Name: Windows Terminal settings
+    Category: Persistence
+    ProfilePatterns:
+      - AppData/Local/Packages/{Microsoft.WindowsTerminal_8wekyb3d8bbwe,Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe}/LocalState/settings.json
+      - AppData/Local/Microsoft/Windows Terminal/settings.json
+  - Id: persistence.office
+    Name: Office templates and startup folders
+    Category: Persistence
+    Patterns:
+      - "{Program Files,Program Files (x86)}/Microsoft Office/*/{STARTUP,XLSTART}/*"
+      - "{Program Files,Program Files (x86)}/Microsoft Office/root/*/{STARTUP,XLSTART}/*"
+    ProfilePatterns:
+      - AppData/Roaming/Microsoft/Templates/{Normal.dotm,NormalEmail.dotm}
+      - AppData/Roaming/Microsoft/Word/STARTUP/*
+      - AppData/Roaming/Microsoft/Excel/XLSTART/*
+  - Id: persistence.power_automate
+    Name: Power Automate Desktop flows and scripts
+    Category: Persistence
+    ProfilePatterns:
+      - AppData/Local/Microsoft/Power Automate Desktop/{Flows,Scripts}/**
+  - Id: persistence.error_handler
+    Name: Windows setup error handler script
+    Category: Persistence
+    Patterns:
+      - Windows/System32/ErrorHandler.cmd
+  - Id: persistence.accessibility
+    Name: Accessibility programs and the programs they are compared with
+    Category: Persistence
+    Patterns:
+      - Windows/System32/{sethc,osk,Narrator,Magnify,Utilman,AtBroker,DisplaySwitch,winlogon,cmd,notepad}.exe
+  - Id: persistence.eventlogs
+    Name: Event logs used to date persistence changes
+    Category: Persistence
+    Patterns:
+      - Windows/System32/winevt/Logs/{System,Security,Microsoft-Windows-TaskScheduler%4Operational,Microsoft-Windows-Sysmon%4Operational}.evtx
+  - Id: persistence.catalogs
+    Name: Windows catalog files that sign built-in programs
+    Category: Persistence
+    Patterns:
+      - Windows/System32/CatRoot/*/*.cat

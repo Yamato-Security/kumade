@@ -1,0 +1,380 @@
+// Copyright (C) 2026 Shirofune Security Co., Ltd.
+// SPDX-License-Identifier: RPL-1.5
+//! `hunt-persistence` and the persistence step of `collect` on a mounted volume made
+//! from the synthetic hives in `tests/fixtures/persistence/synthetic/`.
+use kumade::verify;
+use serde_json::Value;
+use std::{
+    collections::HashMap,
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+use tempfile::TempDir;
+
+fn fixture() -> TempDir {
+    let t = TempDir::new().unwrap();
+    let root = t.path().join("C");
+    let hives = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/persistence/synthetic");
+    let write = |relative: &str, data: &[u8]| {
+        let path = root.join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, data).unwrap();
+    };
+    for name in ["SOFTWARE", "SYSTEM"] {
+        write(
+            &format!("Windows/System32/config/{name}"),
+            &fs::read(hives.join(name)).unwrap(),
+        );
+    }
+    write(
+        "Users/alice/NTUSER.DAT",
+        &fs::read(hives.join("NTUSER.DAT")).unwrap(),
+    );
+    write("Users/Public/updater.exe", b"MZ updater payload");
+    write("Users/alice/AppData/Roaming/sync.bat", b"@echo sync");
+    write("ProgramData/svc.exe", b"MZ service payload");
+    write("Windows/System32/cmd.exe", b"MZ cmd");
+    write("Windows/System32/svchost.exe", b"MZ svchost");
+    write("ProgramData/task.cmd", b"@echo task");
+    write(
+        "Windows/System32/Tasks/Updater",
+        br#"<?xml version="1.0" encoding="UTF-8"?><Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task"><Principals><Principal id="Author"><UserId>S-1-5-18</UserId></Principal></Principals><Actions Context="Author"><Exec><Command>C:\ProgramData\task.cmd</Command></Exec></Actions></Task>"#,
+    );
+    write(
+        "ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/run.vbs",
+        b"WScript.Echo 1",
+    );
+    write("Windows/Prefetch/UPDATER.EXE-1234ABCD.pf", b"MAM prefetch");
+    t
+}
+
+fn run(t: &TempDir, args: &[&str]) -> (i32, String) {
+    let output = Command::new(env!("CARGO_BIN_EXE_kumade"))
+        .current_dir(t.path())
+        .args(args)
+        .output()
+        .unwrap();
+    (
+        output.status.code().unwrap_or(-1),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        ),
+    )
+}
+
+fn json(path: impl AsRef<Path>) -> Value {
+    serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+}
+
+fn case(t: &TempDir, dir: &str) -> PathBuf {
+    let mut runs: Vec<_> = fs::read_dir(t.path().join(dir))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.is_dir())
+        .collect();
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    runs.pop().unwrap()
+}
+
+/// The manifest's artifact IDs by collected path.
+fn manifest(root: &Path) -> HashMap<String, String> {
+    let mut reader = csv::Reader::from_path(root.join("Manifest.csv")).unwrap();
+    let headers = reader.headers().unwrap().clone();
+    let path = headers.iter().position(|h| h == "SourcePath").unwrap();
+    let artifacts = headers.iter().position(|h| h == "ArtifactIds").unwrap();
+    reader
+        .records()
+        .map(|r| {
+            let r = r.unwrap();
+            (r[path].replace('\\', "/"), r[artifacts].to_string())
+        })
+        .collect()
+}
+
+fn collect(t: &TempDir, extra: &[&str]) -> (i32, String) {
+    let mut args = vec![
+        "collect",
+        "-b",
+        "-d",
+        "C",
+        "--computer",
+        "HOST01",
+        "--artifact",
+        "windows.prefetch",
+        "--allow-same-volume-output",
+        "-o",
+        "out",
+    ];
+    args.extend(extra);
+    run(t, &args)
+}
+
+#[test]
+fn hunt_writes_findings_with_severity_and_hashes_of_started_files() {
+    let t = fixture();
+    let (code, text) = run(
+        &t,
+        &[
+            "hunt-persistence",
+            "-d",
+            "C",
+            "--computer",
+            "HOST01",
+            "-o",
+            "hunt",
+        ],
+    );
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("Alerts:"), "{text}");
+    let mut reader = csv::Reader::from_path(t.path().join("hunt/Persistence.csv")).unwrap();
+    let rows: Vec<HashMap<String, String>> = reader.deserialize().map(Result::unwrap).collect();
+    let updater = rows
+        .iter()
+        .find(|r| r["CheckID"] == "run_keys" && r["Value"].contains("updater.exe"))
+        .unwrap();
+    assert_eq!(updater["Severity"], "MEDIUM");
+    assert_eq!(updater["ResolutionStatus"], "collected");
+    assert_eq!(
+        updater["SHA256"],
+        kumade::model::sha256(b"MZ updater payload")
+    );
+    assert!(rows.iter().any(|r| r["Severity"] == "LOW"));
+    let summary = json(t.path().join("hunt/Summary.json"));
+    assert_eq!(summary["Status"], "Complete");
+    assert_eq!(summary["Alerts"], 6);
+    assert!(t.path().join("hunt/PersistenceCoverage.csv").is_file());
+    assert!(t.path().join("hunt/RunStarted.json").is_file());
+
+    let (code, text) = run(
+        &t,
+        &[
+            "hunt-persistence",
+            "-d",
+            "C",
+            "--min-severity",
+            "medium",
+            "-t",
+            "jsonl",
+            "-o",
+            "alerts",
+        ],
+    );
+    assert_eq!(code, 0, "{text}");
+    let lines = fs::read_to_string(t.path().join("alerts/Persistence.jsonl")).unwrap();
+    assert_eq!(lines.lines().count(), 6);
+    assert!(lines.lines().all(|l| l.contains("\"Severity\":\"MEDIUM\"")));
+}
+
+#[test]
+fn list_checks_and_rejected_inputs() {
+    let t = fixture();
+    let (code, text) = run(&t, &["hunt-persistence", "--list-checks"]);
+    assert_eq!(code, 0);
+    assert_eq!(text.lines().count(), 131);
+    assert!(text.contains("wmi_event_subscription\tT1546.003"));
+    for args in [
+        vec!["hunt-persistence", "-d", "C", "-o", "C/out"],
+        vec![
+            "hunt-persistence",
+            "-d",
+            "C",
+            "--image",
+            "x.vhdx",
+            "-o",
+            "o",
+        ],
+        vec![
+            "hunt-persistence",
+            "-d",
+            "C",
+            "--profile",
+            "missing.yaml",
+            "-o",
+            "o2",
+        ],
+        vec![
+            "collect",
+            "-b",
+            "-d",
+            "C",
+            "--no-persistence-files",
+            "--persistence-min-severity",
+            "high",
+            "-o",
+            "o3",
+        ],
+    ] {
+        let (code, text) = run(&t, &args);
+        assert_eq!(code, 2, "{args:?}: {text}");
+    }
+    assert!(!t.path().join("o2").exists());
+}
+
+#[test]
+fn collect_adds_started_files_once_and_seals_the_reports() {
+    let t = fixture();
+    let (code, text) = collect(&t, &[]);
+    assert_eq!(code, 0, "{text}");
+    let root = case(&t, "out");
+    for name in [
+        "Persistence.csv",
+        "PersistenceCoverage.csv",
+        "PersistenceSummary.json",
+        "InitialPlan.json",
+    ] {
+        assert!(root.join(name).is_file(), "{name}");
+    }
+    assert!(!root.join("WmiSubscriptions.txt").exists());
+    let seal = json(root.join("Seal.json"));
+    assert!(seal.to_string().contains("PersistenceSummary.json"));
+    let collected = manifest(&root);
+    let by_suffix = |suffix: &str| {
+        collected
+            .iter()
+            .find(|(path, _)| path.ends_with(suffix))
+            .map(|(_, artifacts)| artifacts.clone())
+            .unwrap_or_else(|| panic!("{suffix} not collected: {collected:?}"))
+    };
+    for file in [
+        "Users/Public/updater.exe",
+        "Users/alice/AppData/Roaming/sync.bat",
+        "ProgramData/svc.exe",
+        "Windows/System32/svchost.exe",
+        "ProgramData/task.cmd",
+        "Windows/System32/Tasks/Updater",
+        "Startup/run.vbs",
+    ] {
+        assert!(
+            by_suffix(file).contains("windows.persistence.files"),
+            "{file}"
+        );
+    }
+    let summary = json(root.join("PersistenceSummary.json"));
+    assert_eq!(summary["Status"], "Complete");
+    assert_eq!(summary["CollectMinSeverity"], "LOW");
+    let plan = json(root.join("Plan.json"));
+    assert_eq!(plan["Persistence"]["Computer"], "HOST01");
+    let run_json = json(root.join("Run.json"));
+    assert_eq!(run_json["PersistenceDeferred"], true);
+    let (verified, complete) = verify::verify(&root).unwrap();
+    assert!(complete);
+    assert!(verified >= 8, "{verified}");
+}
+
+#[test]
+fn collect_honors_the_severity_threshold_and_can_turn_the_step_off() {
+    let t = fixture();
+    let (code, text) = collect(&t, &["--persistence-min-severity", "medium"]);
+    assert_eq!(code, 0, "{text}");
+    let root = case(&t, "out");
+    let collected = manifest(&root);
+    assert!(
+        collected
+            .keys()
+            .any(|p| p.ends_with("Users/Public/updater.exe"))
+    );
+    // svchost.exe is only LOW (an allow rule without a verified signer).
+    assert!(!collected.keys().any(|p| p.ends_with("svchost.exe")));
+    fs::remove_dir_all(t.path().join("out")).unwrap();
+
+    let (code, text) = collect(&t, &["--no-persistence-files"]);
+    assert_eq!(code, 0, "{text}");
+    let root = case(&t, "out");
+    assert!(!root.join("Persistence.csv").exists());
+    assert!(!root.join("InitialPlan.json").exists());
+    assert_eq!(manifest(&root).len(), 1);
+    assert_eq!(json(root.join("Run.json"))["PersistenceDeferred"], false);
+    assert_eq!(verify::verify(&root).unwrap(), (1, true));
+}
+
+#[test]
+fn collect_test_lists_the_persistence_step_without_running_it() {
+    let t = fixture();
+    let (code, text) = run(
+        &t,
+        &[
+            "collect-test",
+            "-d",
+            "C",
+            "--artifact",
+            "windows.prefetch",
+            "--allow-same-volume-output",
+            "-o",
+            "plan",
+        ],
+    );
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains(
+        "Files that persistence entries start [windows.persistence.files] ( found during collection )"
+    ));
+    assert!(!t.path().join("plan/Persistence.csv").exists());
+    let (code, text) = run(
+        &t,
+        &[
+            "collect-test",
+            "-d",
+            "C",
+            "--artifact",
+            "windows.prefetch",
+            "--no-persistence-files",
+            "--allow-same-volume-output",
+            "-o",
+            "plan2",
+        ],
+    );
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("( excluded ) — remove --no-persistence-files"));
+}
+
+/// The real hunt on the CI runner: staged live hives, Windows catalogs and the WMI query.
+#[cfg(all(windows, target_pointer_width = "64"))]
+#[test]
+fn live_hunt_reads_locked_hives_signers_and_wmi() {
+    let t = TempDir::new().unwrap();
+    let output = t.path().join("live");
+    let o = Command::new(env!("CARGO_BIN_EXE_kumade"))
+        .args([
+            "hunt-persistence",
+            "-q",
+            "--volume",
+            "C:",
+            "--allow-same-volume-output",
+            "-o",
+        ])
+        .arg(&output)
+        .output()
+        .unwrap();
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(matches!(o.status.code(), Some(0 | 3)), "{text}");
+    let summary = json(output.join("Summary.json"));
+    eprintln!("{summary:#}");
+    assert!(summary["InputsRead"].as_u64().unwrap() > 10, "{summary}");
+    assert!(summary["Catalogs"].as_u64().unwrap() > 100, "{summary}");
+    assert!(summary["Findings"].as_u64().unwrap() > 50, "{summary}");
+    assert_ne!(summary["Computer"], "");
+    assert!(matches!(
+        summary["WmiQuery"].as_str(),
+        Some("Complete" | "Partial")
+    ));
+    let mut reader = csv::Reader::from_path(output.join("Persistence.csv")).unwrap();
+    let rows: Vec<HashMap<String, String>> = reader.deserialize().map(Result::unwrap).collect();
+    // Services read from the locked SYSTEM hive, with catalog-signed built-in programs.
+    assert!(
+        rows.iter()
+            .any(|r| r["CheckID"] == "windows_service_image_path"
+                && r["Signer"].contains("Microsoft")
+                && r["Severity"] == "INFO"),
+        "no catalog-verified built-in service"
+    );
+    assert!(
+        rows.iter()
+            .any(|r| r["CheckID"] == "wmi_event_subscription" && r["RecordStatus"] == "live")
+    );
+}

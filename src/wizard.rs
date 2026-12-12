@@ -72,6 +72,8 @@ pub struct Choices {
     pub entropy: bool,
     pub yara: bool,
     pub file_yara: bool,
+    /// Hunt persistence and collect the files its entries are or start.
+    pub persistence: bool,
     pub yara_ruleset: crate::yara_scan::RuleSet,
     pub output: Output,
     pub output_explicit: bool,
@@ -209,6 +211,7 @@ pub fn build_plan(
         source_volume_used_bytes: None,
         live_acquisition: None,
         file_scan: None,
+        persistence: None,
         entropy_scan: None,
     })
 }
@@ -555,6 +558,10 @@ pub fn finish_with_preview<R: BufRead, W: Write>(
             prompt.say("Additional YARA matches are unknown until scanning and excluded from the size estimate.", WHITE)?;
         }
     }
+    choices.persistence = prompt.yes(
+        "Hunt persistence and collect the files it starts",
+        choices.persistence,
+    )?;
     if windows && !choices.output_explicit {
         choices.output = if !image_input && prompt.yes("VHDX output", false)? {
             Output::Vhdx

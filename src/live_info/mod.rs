@@ -126,11 +126,11 @@ impl Outcome {
     }
 }
 
-struct Capture {
-    stdout: Vec<u8>,
-    stderr: Vec<u8>,
-    success: bool,
-    stop: Option<&'static str>,
+pub(crate) struct Capture {
+    pub(crate) stdout: Vec<u8>,
+    pub(crate) stderr: Vec<u8>,
+    pub(crate) success: bool,
+    pub(crate) stop: Option<&'static str>,
 }
 
 fn script(dataset: &Dataset) -> String {
@@ -182,7 +182,7 @@ try {{
         dataset.query, dataset.name
     )
 }
-fn encoded_script(script: &str) -> String {
+pub(crate) fn encoded_script(script: &str) -> String {
     STANDARD.encode(
         script
             .encode_utf16()
@@ -256,7 +256,7 @@ impl Drop for QueryJob {
     }
 }
 
-fn execute(mut command: Command, timeout: Duration) -> Result<Capture> {
+pub(crate) fn execute(mut command: Command, timeout: Duration) -> Result<Capture> {
     #[cfg(windows)]
     let mut job = Some(QueryJob::new()?);
     let mut child = command
@@ -457,7 +457,7 @@ fn write_rows(path: &Path, dataset: &Dataset, rows: &[Value], format: Format) ->
     Ok(())
 }
 #[cfg(windows)]
-fn powershell() -> Result<PathBuf> {
+pub(crate) fn powershell() -> Result<PathBuf> {
     let mut buffer = [0u16; 260];
     // SAFETY: a writable buffer of the specified number of UTF-16 code units.
     let n = unsafe {
@@ -482,7 +482,7 @@ fn powershell() -> Result<PathBuf> {
     anyhow::bail!("Windows PowerShell is unavailable")
 }
 #[cfg(not(windows))]
-fn powershell() -> Result<PathBuf> {
+pub(crate) fn powershell() -> Result<PathBuf> {
     anyhow::bail!("Live response inventory requires Windows")
 }
 
