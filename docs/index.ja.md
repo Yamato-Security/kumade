@@ -5,7 +5,7 @@ hide:
 
 # Kumade { #kumade }
 
-**v1.0.0 — 初回リリース**
+**v1.0.0 — 正式リリース**
 
 <div class="km-hero" markdown>
 

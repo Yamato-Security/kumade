@@ -2,7 +2,7 @@
 
 ## リリースパッケージのダウンロード { #download-a-release-package }
 
-この手順は **Kumade v1.0.0 — 初回リリース** を対象としています。[GitHub のリリースページ](https://github.com/Yamato-Security/kumade/releases)で、対応するバージョンを探してください。公開前のビルドを使う場合は、成功した [Release packages ワークフローの実行結果](https://github.com/Yamato-Security/kumade/actions/workflows/release.yml)から使用するプラットフォーム用のアーティファクトをダウンロードし、`kumade --version` でバージョンを確認してください。
+この手順は **Kumade v1.0.0 — 正式リリース** を対象としています。[GitHub のリリースページ](https://github.com/Yamato-Security/kumade/releases)で、対応するバージョンを探してください。公開前のビルドを使う場合は、成功した [Release packages ワークフローの実行結果](https://github.com/Yamato-Security/kumade/actions/workflows/release.yml)から使用するプラットフォーム用のアーティファクトをダウンロードし、`kumade --version` でバージョンを確認してください。
 
 | コンピューター | パッケージ名 |
 |---|---|

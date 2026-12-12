@@ -5,7 +5,7 @@ hide:
 
 # Kumade
 
-**v1.0.0 — Initial Release**
+**v1.0.0 — Official Release**
 
 <div class="km-hero" markdown>
 

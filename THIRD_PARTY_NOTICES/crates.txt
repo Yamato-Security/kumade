@@ -6,7 +6,7 @@ followed by the crates under it. Generated from Cargo.lock by cargo-about.
 Kumade's own license is in LICENSE.
 
 MIT License: 357
-Apache License 2.0: 39
+Apache License 2.0: 40
 ISC License: 23
 Unicode License v3: 19
 BSD 3-Clause "New" or "Revised" License: 5
@@ -1140,7 +1140,7 @@ Used by:
 Apache License 2.0 (Apache-2.0)
 
 Used by:
-- aws-sdk-s3 1.163.0 (https://github.com/awslabs/aws-sdk-rust)
+- aws-sdk-s3 1.165.0 (https://github.com/awslabs/aws-sdk-rust)
 
                                 Apache License
                            Version 2.0, January 2004
@@ -1850,23 +1850,23 @@ Apache License 2.0 (Apache-2.0)
 
 Used by:
 - ntfs-core 0.9.8 (https://github.com/SecurityRonin/ntfs-forensic)
-- aws-credential-types 1.3.1 (https://github.com/smithy-lang/smithy-rs)
-- aws-runtime 1.10.4 (https://github.com/smithy-lang/smithy-rs)
-- aws-sigv4 1.6.6 (https://github.com/smithy-lang/smithy-rs)
+- aws-credential-types 1.3.2 (https://github.com/smithy-lang/smithy-rs)
+- aws-runtime 1.11.0 (https://github.com/smithy-lang/smithy-rs)
+- aws-sigv4 1.7.0 (https://github.com/smithy-lang/smithy-rs)
 - aws-smithy-async 1.3.1 (https://github.com/smithy-lang/smithy-rs)
-- aws-smithy-checksums 0.65.1 (https://github.com/smithy-lang/smithy-rs)
+- aws-smithy-checksums 0.65.2 (https://github.com/smithy-lang/smithy-rs)
 - aws-smithy-eventstream 0.61.6 (https://github.com/smithy-lang/smithy-rs)
-- aws-smithy-http-client 1.5.3 (https://github.com/smithy-lang/smithy-rs)
+- aws-smithy-http-client 1.6.1 (https://github.com/smithy-lang/smithy-rs)
 - aws-smithy-http 0.64.3 (https://github.com/smithy-lang/smithy-rs)
-- aws-smithy-json 0.65.1 (https://github.com/smithy-lang/smithy-rs)
+- aws-smithy-json 0.65.2 (https://github.com/smithy-lang/smithy-rs)
 - aws-smithy-observability 0.3.1 (https://github.com/awslabs/smithy-rs)
 - aws-smithy-runtime-api-macros 1.2.0 (https://github.com/smithy-lang/smithy-rs)
-- aws-smithy-runtime-api 1.22.1 (https://github.com/smithy-lang/smithy-rs)
-- aws-smithy-runtime 1.16.4 (https://github.com/smithy-lang/smithy-rs)
-- aws-smithy-schema 1.2.0 (https://github.com/smithy-lang/smithy-rs)
-- aws-smithy-types 1.9.5 (https://github.com/smithy-lang/smithy-rs)
-- aws-smithy-xml 0.64.1 (https://github.com/smithy-lang/smithy-rs)
-- aws-types 1.7.0 (https://github.com/smithy-lang/smithy-rs)
+- aws-smithy-runtime-api 1.23.0 (https://github.com/smithy-lang/smithy-rs)
+- aws-smithy-runtime 1.17.1 (https://github.com/smithy-lang/smithy-rs)
+- aws-smithy-schema 1.3.1 (https://github.com/smithy-lang/smithy-rs)
+- aws-smithy-types 1.10.0 (https://github.com/smithy-lang/smithy-rs)
+- aws-smithy-xml 0.64.3 (https://github.com/smithy-lang/smithy-rs)
+- aws-types 1.8.0 (https://github.com/smithy-lang/smithy-rs)
 - constant_time_eq 0.6.2 (https://codeberg.org/cesarb/constant_time_eq)
 - pageant 0.2.5 (https://github.com/warp-tech/russh)
 - rpassword 7.5.5 (https://github.com/conradkleinespel/rpassword)
@@ -1875,6 +1875,7 @@ Used by:
 - russh-util 0.66.0 (https://github.com/warp-tech/russh)
 - russh 0.66.1 (https://github.com/warp-tech/russh)
 - ryu 1.0.23 (https://github.com/dtolnay/ryu)
+- sync_wrapper 1.0.3 (https://github.com/Actyx/sync_wrapper)
 
 Apache License
 Version 2.0, January 2004
@@ -3594,13 +3595,13 @@ DEALINGS IN THE SOFTWARE.
 MIT License (MIT)
 
 Used by:
-- cc 1.13.0 (https://github.com/rust-lang/cc-rs)
+- cc 1.14.0 (https://github.com/rust-lang/cc-rs)
 - cfg-if 1.0.5 (https://github.com/rust-lang/cfg-if)
-- find-msvc-tools 0.1.17 (https://github.com/rust-lang/cc-rs)
+- find-msvc-tools 0.1.18 (https://github.com/rust-lang/cc-rs)
 - js-sys 0.3.107 (https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/js-sys)
 - openssl-probe 0.2.2 (https://github.com/rustls/openssl-probe)
 - pkg-config 0.3.34 (https://github.com/rust-lang/pkg-config-rs)
-- socket2 0.6.5 (https://github.com/rust-lang/socket2)
+- socket2 0.6.7 (https://github.com/rust-lang/socket2)
 - wasm-bindgen-futures 0.4.80 (https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/futures)
 - wasm-bindgen-macro-support 0.2.130 (https://github.com/wasm-bindgen/wasm-bindgen/tree/main/crates/macro-support)
 - wasm-bindgen-macro 0.2.130 (https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/macro)
@@ -3638,7 +3639,7 @@ DEALINGS IN THE SOFTWARE.
 MIT License (MIT)
 
 Used by:
-- mio 1.2.5 (https://github.com/tokio-rs/mio)
+- mio 1.2.6 (https://github.com/tokio-rs/mio)
 
 Copyright (c) 2014 Carl Lerche and other MIO contributors
 
@@ -3966,7 +3967,7 @@ DEALINGS IN THE SOFTWARE.
 MIT License (MIT)
 
 Used by:
-- hyper 1.13.0 (https://github.com/hyperium/hyper)
+- hyper 1.13.1 (https://github.com/hyperium/hyper)
 
 Copyright (c) 2014-2026 Sean McArthur
 
@@ -4128,9 +4129,10 @@ DEALINGS IN THE SOFTWARE.
 MIT License (MIT)
 
 Used by:
-- schannel 0.1.30 (https://github.com/steffengy/schannel-rs)
+- schannel 0.1.31 (https://github.com/steffengy/schannel-rs)
 
 Copyright (c) 2015 steffengy
+Portions of `src/link.rs` copyright (c) Microsoft Corporation.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 
@@ -4343,7 +4345,7 @@ MIT License (MIT)
 Used by:
 - hyper-rustls 0.27.10 (https://github.com/rustls/hyper-rustls)
 - rustls-native-certs 0.8.5 (https://github.com/rustls/rustls-native-certs)
-- rustls 0.23.48 (https://github.com/rustls/rustls)
+- rustls 0.23.49 (https://github.com/rustls/rustls)
 
 Copyright (c) 2016 Joseph Birr-Pixton <jpixton@gmail.com>
 
@@ -4412,7 +4414,7 @@ DEALINGS IN THE SOFTWARE.
 MIT License (MIT)
 
 Used by:
-- indexmap 2.14.2 (https://github.com/indexmap-rs/indexmap)
+- indexmap 2.15.0 (https://github.com/indexmap-rs/indexmap)
 
 Copyright (c) 2016--2017
 
@@ -5294,7 +5296,7 @@ DEALINGS IN THE SOFTWARE.
 MIT License (MIT)
 
 Used by:
-- block-buffer 0.12.1 (https://github.com/RustCrypto/utils)
+- block-buffer 0.12.2 (https://github.com/RustCrypto/utils)
 
 Copyright (c) 2018-2025 The RustCrypto Project Developers
 
@@ -5361,7 +5363,7 @@ DEALINGS IN THE SOFTWARE.
 MIT License (MIT)
 
 Used by:
-- ecdsa 0.17.0 (https://github.com/RustCrypto/signatures)
+- ecdsa 0.17.1 (https://github.com/RustCrypto/signatures)
 - ed25519 3.0.0 (https://github.com/RustCrypto/signatures)
 - rfc6979 0.6.0 (https://github.com/RustCrypto/signatures)
 - signature 3.0.0 (https://github.com/RustCrypto/traits)
@@ -5430,7 +5432,7 @@ DEALINGS IN THE SOFTWARE.
 MIT License (MIT)
 
 Used by:
-- keccak 0.2.2 (https://github.com/RustCrypto/sponges)
+- keccak 0.2.3 (https://github.com/RustCrypto/sponges)
 - zeroize 1.9.2 (https://github.com/RustCrypto/utils)
 
 Copyright (c) 2018-2026 The RustCrypto Project Developers
@@ -5464,7 +5466,7 @@ DEALINGS IN THE SOFTWARE.
 MIT License (MIT)
 
 Used by:
-- getrandom 0.4.3 (https://github.com/rust-random/getrandom)
+- getrandom 0.4.4 (https://github.com/rust-random/getrandom)
 
 Copyright (c) 2018-2026 The rust-random Project Developers
 Copyright (c) 2014 The Rust Project Developers
@@ -5564,8 +5566,8 @@ DEALINGS IN THE SOFTWARE.
 MIT License (MIT)
 
 Used by:
-- tracing-attributes 0.1.31 (https://github.com/tokio-rs/tracing)
-- tracing-core 0.1.36 (https://github.com/tokio-rs/tracing)
+- tracing-attributes 0.1.32 (https://github.com/tokio-rs/tracing)
+- tracing-core 0.1.37 (https://github.com/tokio-rs/tracing)
 - tracing 0.1.44 (https://github.com/tokio-rs/tracing)
 
 Copyright (c) 2019 Tokio Contributors
@@ -5904,7 +5906,7 @@ MIT License (MIT)
 Used by:
 - elliptic-curve 0.14.3 (https://github.com/RustCrypto/traits)
 - p256 0.14.0 (https://github.com/RustCrypto/elliptic-curves)
-- p521 0.14.0 (https://github.com/RustCrypto/elliptic-curves)
+- p521 0.14.1 (https://github.com/RustCrypto/elliptic-curves)
 
 Copyright (c) 2020-2026 RustCrypto Developers
 
@@ -5938,7 +5940,7 @@ MIT License (MIT)
 
 Used by:
 - const-oid 0.10.3 (https://github.com/RustCrypto/formats)
-- cpufeatures 0.3.1 (https://github.com/RustCrypto/utils)
+- cpufeatures 0.3.2 (https://github.com/RustCrypto/utils)
 - der 0.8.3 (https://github.com/RustCrypto/formats)
 - pkcs8 0.11.0 (https://github.com/RustCrypto/formats)
 
@@ -6110,7 +6112,7 @@ DEALINGS IN THE SOFTWARE.
 MIT License (MIT)
 
 Used by:
-- crypto-bigint 0.7.11 (https://github.com/RustCrypto/crypto-bigint)
+- crypto-bigint 0.7.12 (https://github.com/RustCrypto/crypto-bigint)
 - sec1 0.8.1 (https://github.com/RustCrypto/formats)
 - spki 0.8.1 (https://github.com/RustCrypto/formats)
 - ssh-encoding 0.4.0-rc.2 (https://github.com/RustCrypto/SSH)
@@ -6182,7 +6184,7 @@ MIT License (MIT)
 
 Used by:
 - cmov 0.5.4 (https://github.com/RustCrypto/utils)
-- hybrid-array 0.4.15 (https://github.com/RustCrypto/hybrid-array)
+- hybrid-array 0.4.16 (https://github.com/RustCrypto/hybrid-array)
 
 Copyright (c) 2022-2026 The RustCrypto Project Developers
 
@@ -6275,7 +6277,7 @@ SOFTWARE.
 MIT License (MIT)
 
 Used by:
-- hyper-util 0.1.21 (https://github.com/hyperium/hyper-util)
+- hyper-util 0.1.22 (https://github.com/hyperium/hyper-util)
 
 Copyright (c) 2023-2025 Sean McArthur
 
@@ -6396,8 +6398,8 @@ DEALINGS IN THE SOFTWARE.
 MIT License (MIT)
 
 Used by:
-- ml-kem 0.3.4 (https://github.com/RustCrypto/KEMs)
-- module-lattice 0.2.4 (https://github.com/RustCrypto/KEMs)
+- ml-kem 0.3.7 (https://github.com/RustCrypto/KEMs)
+- module-lattice 0.2.6 (https://github.com/RustCrypto/KEMs)
 
 Copyright (c) 2024-2026 RustCrypto Developers
 
@@ -6750,7 +6752,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 MIT License (MIT)
 
 Used by:
-- rand 0.10.4 (https://github.com/rust-random/rand)
+- rand 0.10.5 (https://github.com/rust-random/rand)
 
 Copyright 2018 Developers of the Rand project
 Copyright (c) 2014 The Rust Project Developers
@@ -7418,7 +7420,7 @@ SOFTWARE.
 MIT License (MIT)
 
 Used by:
-- fstool 0.5.4 (https://github.com/KarpelesLab/fstool)
+- fstool 0.5.8 (https://github.com/KarpelesLab/fstool)
 
 MIT License
 
@@ -7451,7 +7453,7 @@ Used by:
 - binrw 0.11.3 (https://github.com/jam1garner/binrw)
 - binrw_derive 0.11.3 (https://github.com/jam1garner/binrw)
 - block2 0.6.2 (https://github.com/madsmtm/objc2)
-- chrono 0.4.45 (https://github.com/chronotope/chrono)
+- chrono 0.4.46 (https://github.com/chronotope/chrono)
 - convert_case 0.4.0 (https://github.com/rutrum/convert-case)
 - delegate 0.13.5 (https://github.com/kobzol/rust-delegate)
 - dispatch2 0.3.1 (https://github.com/madsmtm/objc2)
@@ -7459,7 +7461,7 @@ Used by:
 - lznt1 0.1.3 (https://github.com/xangelix/lznt1)
 - objc2-encode 4.1.0 (https://github.com/madsmtm/objc2)
 - objc2 0.6.5 (https://github.com/madsmtm/objc2)
-- r-efi 6.0.0 (https://github.com/r-efi/r-efi)
+- r-efi 7.2.0 (https://github.com/r-efi/r-efi)
 - vhdx-rs 0.2.0 (https://github.com/inschrift-spruch-raum/vhdx-rs)
 - vsimd 0.8.0 (https://github.com/Nugine/simd)
 - winapi-i686-pc-windows-gnu 0.4.0 (https://github.com/retep998/winapi-rs)
@@ -7514,7 +7516,7 @@ MIT License (MIT)
 
 Used by:
 - tokio-util 0.7.20 (https://github.com/tokio-rs/tokio)
-- tokio 1.54.1 (https://github.com/tokio-rs/tokio)
+- tokio 1.54.2 (https://github.com/tokio-rs/tokio)
 
 MIT License
 
@@ -7717,11 +7719,11 @@ Used by:
 - rustix 1.1.6 (https://github.com/bytecodealliance/rustix)
 - rustversion 1.0.23 (https://github.com/dtolnay/rustversion)
 - semver 1.0.28 (https://github.com/dtolnay/semver)
-- serde 1.0.229 (https://github.com/serde-rs/serde)
+- serde 1.0.230 (https://github.com/serde-rs/serde)
 - serde_bytes 0.11.19 (https://github.com/serde-rs/bytes)
-- serde_core 1.0.229 (https://github.com/serde-rs/serde)
-- serde_derive 1.0.229 (https://github.com/serde-rs/serde)
-- serde_json 1.0.156 (https://github.com/serde-rs/json)
+- serde_core 1.0.230 (https://github.com/serde-rs/serde)
+- serde_derive 1.0.230 (https://github.com/serde-rs/serde)
+- serde_json 1.0.157 (https://github.com/serde-rs/json)
 - syn 1.0.109 (https://github.com/dtolnay/syn)
 - syn 2.0.119 (https://github.com/dtolnay/syn)
 - syn 3.0.10 (https://github.com/dtolnay/syn)
@@ -7870,7 +7872,7 @@ SOFTWARE.
 MIT License (MIT)
 
 Used by:
-- tracing-core 0.1.36 (https://github.com/tokio-rs/tracing)
+- tracing-core 0.1.37 (https://github.com/tokio-rs/tracing)
 - zip 9.9.0 (https://github.com/zip-rs/zip2)
 
 The MIT License (MIT)
@@ -7934,8 +7936,8 @@ Used by:
 - csv-core 0.1.13 (https://github.com/BurntSushi/rust-csv)
 - csv 1.4.0 (https://github.com/BurntSushi/rust-csv)
 - globset 0.4.22 (https://github.com/BurntSushi/ripgrep/tree/master/crates/globset)
-- jiff-core 1.1.0 (https://github.com/BurntSushi/jiff)
-- jiff 1.1.0 (https://github.com/BurntSushi/jiff)
+- jiff-core 1.1.1 (https://github.com/BurntSushi/jiff)
+- jiff 1.1.1 (https://github.com/BurntSushi/jiff)
 - memchr 2.8.4 (https://github.com/BurntSushi/memchr)
 - termcolor 1.4.1 (https://github.com/BurntSushi/termcolor)
 - walkdir 2.5.1 (https://github.com/BurntSushi/walkdir)
@@ -8234,7 +8236,7 @@ MIT License (MIT)
 
 Used by:
 - indicatif 0.18.6 (https://github.com/console-rs/indicatif)
-- console 0.16.7 (https://github.com/console-rs/console)
+- console 0.16.8 (https://github.com/console-rs/console)
 
 The MIT License (MIT)
 
@@ -8351,7 +8353,7 @@ SOFTWARE.
 MIT License (MIT)
 
 Used by:
-- roxmltree 0.21.1 (https://github.com/RazrFalcon/roxmltree)
+- roxmltree 0.21.3 (https://github.com/RazrFalcon/roxmltree)
 
 The MIT License (MIT)
 
