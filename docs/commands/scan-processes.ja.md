@@ -14,6 +14,8 @@
 
 収集に組み込んで実行する場合は、単体実行時の `--ruleset` ではなく、`--scan-processes --yara-ruleset full` のように指定します。その結果ファイルは、収集結果と一緒にシールされます。
 
+ディスク上のファイルには [`scan-files`](scan-files.md) を使います。プロセスとファイルを 1 回の収集で調べるには `collect -w -p --scan-files -o E:\Evidence` を指定します。
+
 ## コマンドヘルプ全文 { #full-command-help }
 
 `kumade 1.0.0` 時点のスナップショットです。別のソースやリリースのリビジョンを使う場合は、お使いのバイナリの `--help` を確認してください。
@@ -49,7 +51,7 @@
     YARA Rules:
           --ruleset <RULESET>              YARA Forge package (bundled selection by default, otherwise core) [default: core] [possible values: core, extended, full]
           --rules-release <RULES_RELEASE>  Forge release tag YYYYMMDD, or latest [default: latest]
-          --rules <FILE>                   Local Forge ZIP or UTF-8 YARA source (offline; includes disabled)
+          --rules <PATH>                   Use a local Forge ZIP, YARA file or directory of .yar/.yara files offline
 
     Output:
       -o, --output <DIR>     New result directory (existing directories are refused)

@@ -14,6 +14,7 @@ scan, not disk-file scanning or an offline RAM-image parser.
 Matching bundled packs load offline; standard binaries download Core. Pin a release or provide local ZIP/source rules for
 repeatability. Protected/inaccessible processes, read gaps, exits and timeouts
 remain visible. A match is a lead; no match is not a clean bill of health.
+Use [`scan-files`](scan-files.md) to check files on disk. For both hunts in one collection, use `collect -w -p --scan-files -o E:\Evidence`.
 See [process-memory scanning](../yara-process-scan.md) for evaluator semantics,
 chunk boundaries and rule-selection limitations.
 
@@ -55,7 +56,7 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
     YARA Rules:
           --ruleset <RULESET>              YARA Forge package (bundled selection by default, otherwise core) [default: core] [possible values: core, extended, full]
           --rules-release <RULES_RELEASE>  Forge release tag YYYYMMDD, or latest [default: latest]
-          --rules <FILE>                   Local Forge ZIP or UTF-8 YARA source (offline; includes disabled)
+          --rules <PATH>                   Use a local Forge ZIP, YARA file or directory of .yar/.yara files offline
 
     Output:
       -o, --output <DIR>     New result directory (existing directories are refused)

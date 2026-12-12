@@ -45,8 +45,7 @@ provenance are still written to the requested results directory.
 .\kumade.exe collect --no-wizard --scan-processes --yara-rules E:\YaraRules\yara-forge-rules-full-20261122.zip -o E:\Evidence
 ```
 
-`--rules` / `--yara-rules` accepts either one official Forge ZIP or local UTF-8
-YARA source. The ZIP's ruleset is identified from its expected member path;
+`--rules` / `--yara-rules` accepts an official Forge ZIP, local UTF-8 YARA source or a directory of rule files. The same input works with [file scanning](commands/scan-files.md). The ZIP's ruleset is identified from its expected member path;
 archives with multiple/mismatching packs or duplicate rule members are refused.
 Includes stay disabled. Explicit local inputs take precedence over embedded rules.
 No rule directories beside the executable or in the working directory are

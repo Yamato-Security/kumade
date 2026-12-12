@@ -13,6 +13,7 @@
 | [`live-info`](live-info.md) | 稼働中の Windows からライブレスポンス情報を取得する |
 | [`receive-sftp`](receive-sftp.md) | アップロード専用の一時 SFTP アカウントで証拠を受信する |
 | [`resume-s3`](resume-s3.md) | 保護された作業領域から、元の収集元を読み直さずに S3 への段階的なアップロードを再開する |
+| [`scan-files`](scan-files.md) | 稼働中の Windows ボリューム、ディレクトリ、またはファイルを YARA でスキャンする |
 | [`scan-processes`](scan-processes.md) | 実行中の Windows プロセスを、YARA Forge またはローカルの YARA ルールでスキャンする |
 | [`sigma-scan`](sigma-scan.md) | ライブのシステムまたはオフラインの証拠にある IIS の Web ログを、Sigma ルールでスキャンする |
 | [`update-rules`](update-rules.md) | 圧縮された YARA Forge のルールパッケージをダウンロード・更新する |

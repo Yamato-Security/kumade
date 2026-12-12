@@ -26,7 +26,7 @@ Process Selection and Scan Limits:
 YARA Rules:
       --ruleset <RULESET>              YARA Forge package (bundled selection by default, otherwise core) [default: core] [possible values: core, extended, full]
       --rules-release <RULES_RELEASE>  Forge release tag YYYYMMDD, or latest [default: latest]
-      --rules <FILE>                   Local Forge ZIP or UTF-8 YARA source (offline; includes disabled)
+      --rules <PATH>                   Use a local Forge ZIP, YARA file or directory of .yar/.yara files offline
 
 Output:
   -o, --output <DIR>     New result directory (existing directories are refused)

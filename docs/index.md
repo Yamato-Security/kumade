@@ -69,8 +69,8 @@ for investigation with Hayabusa, Takajo and Juntei.</p>
 
     ---
 
-    Scan live process memory with YARA Forge, or discover and collect
-    high-entropy PE binaries for investigation.
+    Scan [files](commands/scan-files.md) and live process memory with YARA.
+    Collect matching files or investigate high-entropy PE binaries.
 
     [Compare the scans](getting-started/choose-options.md)
 

@@ -85,6 +85,13 @@ $rules = Read-Host 'Path to the downloaded rules ZIP on this host'
 
 一致したルールは `YaraDetections.csv`、部分的にしか読み取れなかったプロセスを含むスキャン範囲は `YaraProcesses.csv` で確認する。通常のアーティファクトも収集する場合は、`collect` に `-p --yara-rules` と ZIP のパスを追加する。[プロセススキャン](../yara-process-scan.md)
 
+[ファイルスキャン](../commands/scan-files.md)にも同じ ZIP を使えます。最初のコマンドは指定したディレクトリの一致を報告します。次のコマンドは選択したボリューム全体で一致したファイルを通常の証拠と一緒に収集します。
+
+```powershell
+.\kumade.exe scan-files -d C:\Users\Public --rules "$rules" -o E:\Evidence\HOST01-Files
+.\kumade.exe collect -w --scan-files --yara-rules "$rules" -o E:\Evidence
+```
+
 ## 5. 稼働中のシステム情報だけを取得する { #live-only }
 
 プロセス、ネットワーク接続、DNS キャッシュ、アカウントなど、稼働中の状態を記録するには専用コマンドを実行する。新しいディレクトリにデータセットごとの CSV が保存される。通常のライブ収集では `collect` が既定でこの情報も取得する。

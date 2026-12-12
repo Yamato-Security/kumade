@@ -10,8 +10,8 @@ Version: 1.0.0
 
 Windows DFIR Triage Collector
 
-Usage: kumade [OPTIONS]
-       kumade <COMMAND>
+Usage: kumade.exe [OPTIONS]
+       kumade.exe <COMMAND>
 
 Commands:
   check-support    Check platform support and acquisition prerequisites
@@ -24,6 +24,7 @@ Commands:
   live-info        Capture live Windows response data
   receive-sftp     Receive evidence through a temporary upload-only SFTP account
   resume-s3        Resume phased S3 uploads from a protected workspace without reading original sources
+  scan-files       Scan live Windows volumes, a directory or a file with YARA
   scan-processes   Scan running Windows processes with YARA Forge or local YARA rules
   sigma-scan       Scan IIS web logs with Sigma rules, live or from offline evidence
   update-rules     Download or update a compressed YARA Forge rule package

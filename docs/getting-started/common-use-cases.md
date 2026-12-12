@@ -85,6 +85,13 @@ $rules = Read-Host 'Path to the downloaded rules ZIP on this host'
 
 Review `YaraDetections.csv` for matches and `YaraProcesses.csv` for coverage, including processes that could only be partially scanned. If you also want the normal artifact collection, add `-p --yara-rules` and the ZIP path to `collect`. [Process scanning](../yara-process-scan.md)
 
+For a [file scan](../commands/scan-files.md), use the same ZIP. The first command reports hits from one directory. The second preserves hits across the selected volumes with the usual collection.
+
+```powershell
+.\kumade.exe scan-files -d C:\Users\Public --rules "$rules" -o E:\Evidence\HOST01-Files
+.\kumade.exe collect -w --scan-files --yara-rules "$rules" -o E:\Evidence
+```
+
 ## 5. Capture only live-response inventory { #live-only }
 
 For a snapshot of live state, including processes, network connections, DNS cache and accounts, run the standalone inventory command. It writes CSV tables into a new directory. Normal live `collect` runs already include this inventory by default.

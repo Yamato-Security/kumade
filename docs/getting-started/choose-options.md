@@ -17,6 +17,7 @@
 | Stream to a remote evidence server | `collect --sftp SERVER ...` | [SFTP](../SFTP.md) |
 | Deliver to an S3 bucket with a protected workspace on `E:` | `collect --no-wizard --s3 s3://example-ir-evidence/cases/IR-042/ --s3-hybrid-dir E:\Evidence` | [S3 credentials and recovery](../S3.md) |
 | Add a process-memory hunt | `collect --no-wizard --scan-processes -o E:\Evidence` | [YARA](../yara-process-scan.md) |
+| Collect files that match YARA | `collect -w --scan-files -o E:\Evidence` | [File scan](../commands/scan-files.md) |
 | Collect possible packed PE binaries | `collect --no-wizard --high-entropy -o E:\Evidence` | [Entropy](../high-entropy.md) |
 | Copy an entire logical partition | `forensic-copy -s C: -o E:\Evidence` | [Partition imaging](../forensic-copy.md) |
 
@@ -27,7 +28,7 @@ Live inventory still runs with a narrow disk-artifact selection unless disabled.
 ## Options that add substantial work
 
 RAM/pagefiles add source writes for staging and large payloads. Entropy discovery
-walks selected source drives. YARA scans live process memory. E01 adds compression
+walks selected source drives. YARA can scan process memory, files on disk or both. A file scan reads every eligible file on the selected sources. E01 adds compression
 and container readback. Remote delivery adds network transfer and independent readback. Full S3 recovery also needs local space for the entire collection. Combining
 features can cost more than adding their isolated timings.
 

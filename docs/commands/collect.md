@@ -21,12 +21,14 @@ On live Windows, the wizard starts with RAM capture. To image an entire partitio
 Default disk collection includes the swapfile, hibernation file, existing crash dump and minidumps. The [wizard defaults](../collection-wizard.md#defaults) list the independent switches.
 Use `-m` to acquire live RAM, active pagefiles and the system swapfile together. The two companions have independent opt-outs: `--no-memory-pagefile` and `--no-memory-swapfile`. Add `--memory-compress` to save RAM as a smaller [compressed dump](../memory-acquisition.md#compressed-ram-dumps) (`Memory.zdmp`).
 Use `--create-vss-snapshot` for a new snapshot, `--vss-snapshots` for historical snapshots,
-`-p` or `--scan-processes` for YARA, and `-e` or `--high-entropy` for PE entropy scanning. Directory (`-o`), [ZIP](../output/zip.md), VHDX, E01, SFTP and S3 are
+`-p` or `--scan-processes` for process memory, and `-e` or `--high-entropy` for PE entropy scanning. Directory (`-o`), [ZIP](../output/zip.md), VHDX, E01, SFTP and S3 are
 alternative outputs, and one of them is required. With an output, `collect` runs the wizard
 unless `--no-wizard` or `--background` is given. Read [the wizard](../collection-wizard.md),
 [collection guide](../collection/index.md), [RAM](../memory-acquisition.md),
 [hibernation](../hibernation-acquisition.md), [S3 delivery and recovery](../S3.md)
 and [output guide](../output/index.md).
+
+Add [`--scan-files`](scan-files.md) to scan the selected sources after catalog acquisition and collect YARA matches. Use `--yara-rules` for a local rule file, directory or Forge ZIP. The file scan is off by default. It can find files outside the selected artifact families.
 
 Acquisition defaults to available logical CPUs capped at four. `-T` accepts
 1–128 workers, bounded by work items. `--reserve-mib` defaults to 2048.
@@ -120,10 +122,18 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
           --vss-timeout <SECONDS>        VSS snapshot creation deadline in seconds
 
     YARA Process Scanning:
-      -p, --scan-processes               Scan live process memory after hot disk artifacts (default: off)
-          --yara-ruleset <YARA_RULESET>  YARA Forge package (bundled selection by default, otherwise core) [possible values: core, extended, full]
-          --yara-rules <YARA_RULES>      Use a local Forge ZIP or YARA source for the process scan
-          --yara-release <YARA_RELEASE>  YARA Forge release for the process scan (default: latest)
+      -p, --scan-processes  Scan live process memory after hot disk artifacts (default: off)
+
+    YARA File Scanning:
+          --scan-files                   Scan files after catalog acquisition and collect every matching file (default: off)
+          --yara-max-file-mib <MIB>      Skip and report larger files during file scanning (default: 256 MiB)
+          --yara-file-timeout <SECONDS>  YARA evaluation deadline per file (default: 60 seconds)
+          --yara-exclude <GLOB>          Skip a source-relative path glob during file scanning (repeatable)
+
+    YARA Rules:
+          --yara-ruleset <YARA_RULESET>  YARA Forge package for file or process scans (bundled selection by default, otherwise core) [possible values: core, extended, full]
+          --yara-rules <PATH>            Use a local Forge ZIP, YARA file or directory for file or process scans
+          --yara-release <YARA_RELEASE>  YARA Forge release tag for file or process scans (default: latest)
 
     High-Entropy File Scanning:
       -e, --high-entropy                                       Scan selected source drives for high-entropy PE candidates and collect them

@@ -38,13 +38,15 @@ After scope confirmation:
 6. **Remaining disk evidence.** Execution traces, other artifacts, then bulk
    mail/chat/cache/recycle data and default swapfile, hibernation file, existing crash dump and minidumps. Active pagefiles are acquired during the RAM phase.
    Existing dump files are disk artifacts, distinct from capturing current RAM.
-7. **Optional full-drive entropy discovery and additional binary acquisition.**
-   Core payloads are already preserved. Already acquired unnamed files are
-   analyzed from their verified collected copies, including ones deleted from
+7. **Optional entropy and [YARA file scans](commands/scan-files.md), then additional files.**
+   Core payloads are already preserved. When a local copy is available, the scans
+   analyze verified unnamed streams, including files deleted from
    the source since acquisition. Reports label this method `CollectedCopy`.
    This avoids rereading a newer live version and incorrectly changing the
    interpretation/hash of the version actually preserved. Other new candidates
    are collected with the usual analysis/copy hash comparison.
+   ZIP and streaming outputs can require rereading a source. Check `HashMatchesAnalysis`
+   to see whether the preserved and scanned file bytes agree.
 8. **Metadata restoration, final manifests/seals and container encoding.** E01
    compression and container verification occur after artifact acquisition.
 
@@ -95,6 +97,8 @@ A failed RAM request makes this scope partial; a successful request includes a s
 No pre-existing directory is accepted as an owned staging capture.
 
 ## Deferred entropy and container capacity
+
+`collect-test --scan-files` performs a real file scan during planning. A normal collection waits until the selected catalog payloads are saved before reading additional files.
 
 With deferred discovery, `InitialPlan.json` records the initial selection and
 `Plan.json` records the final plan. Both are sealed. `collect-test --high-entropy` remains
