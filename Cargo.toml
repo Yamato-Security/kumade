@@ -61,6 +61,26 @@ roxmltree = { version = "0.21.1", default-features = false, features = ["std"] }
 # Cargo.lock pins the reviewed parser revision.
 ewf-image = { package = "ys-e01-parser", git = "https://github.com/Yamato-Security/ys-e01-parser", branch = "main", features = ["writer", "parallel"] }
 tempfile = "3"
+# hunt-persistence: the persistence engine ported from Juntei's persistence-hunter
+# (adapted from Hexastrike's MIT-licensed PyrsistenceSniper) and its dependencies.
+# Registry hives: Yamato Security's ys-registry-parser (transaction log replay,
+# deleted keys and values, autostart locations).
+registry = { package = "ys-registry-parser", git = "https://github.com/Yamato-Security/ys-registry-parser" }
+# Startup and Start Menu shortcuts: Yamato Security's ys-lnk-parser, a fork of
+# sootmark-shell (MIT OR Apache-2.0), with code pages for non-Western systems.
+shell = { package = "ys-lnk-parser", git = "https://github.com/Yamato-Security/ys-lnk-parser", features = ["codepages"] }
+# Change times from a collected $MFT: the mft crate of Yamato Security's ys-ntfs-parser.
+ys-ntfs-parser = { git = "https://github.com/Yamato-Security/ys-ntfs-parser", branch = "main", default-features = false }
+# Scheduled task XML and Start Menu library files.
+quick-xml = "0.42"
+# Embedded PE certificates, version resources and Authenticode digests.
+goblin = "0.10"
+cms = "0.2"
+x509-cert = "0.2"
+der = { version = "0.7", features = ["alloc", "std"] }
+sha1 = "0.11"
+# Severity profile matching and WMI repository carving.
+regex = "1"
 # russh 0.66 makes the previously negotiated SSH algorithms opt-in.
 russh = { version = "0.66.1", default-features = false, features = [
   "ring", "cipher-aes-ctr", "cipher-aes-gcm", "kex-dh", "kex-mlkem", "key-ecdsa",
@@ -78,6 +98,11 @@ subtle = "2.6"
 fstool = { version = "0.5.4", default-features = false, features = ["ntfs"] }
 vhdx-rs = "0.2.0"
 same-file = "1"
+
+# Persistence change times from System, Security, Task Scheduler and Sysmon event logs.
+# evtx's sonic-rs dependency does not compile for 32-bit x86 (cloudwego/sonic-rs#228).
+[target.'cfg(not(target_arch = "x86"))'.dependencies]
+evtx = { version = "0.16.1", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
