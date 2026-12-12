@@ -308,6 +308,8 @@ def execute(binary):
                     timeout=60,
                 )
                 assert verified.returncode == expected_exit, verified.stderr
+                state = "Partial" if partial else "Complete"
+                assert f"Acquisition state: {state}" in verified.stdout.splitlines()
                 for name, data in contents.items():
                     assert (
                         hashlib.sha256(

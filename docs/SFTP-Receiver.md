@@ -140,10 +140,12 @@ bounded by declared lengths and the configured total decoded quota. Corruption,
 missing/unlisted objects, malformed paths and inconsistent records prevent a
 successful `ReadbackReceipt.json`.
 
-The receipt's `PayloadHashesVerified` describes server readback. `AcquisitionState`
-remains `Partial` for partial collections; a successful pending collection becomes
-`CompleteWithinSelectedPrototypeScope`. `CollectorAcquisitionState` retains the
-original sender state. Verification does not establish source authenticity,
+The receipt's `PayloadHashesVerified` describes server readback. After successful
+readback, the console shows `Complete` for a complete collection and `Partial`
+for a partial one. For compatibility, schema 1 receipts store `Complete` as
+`CompleteWithinSelectedPrototypeScope` in `AcquisitionState`.
+`CollectorAcquisitionState` retains the original sender state.
+Verification does not establish source authenticity,
 atomic acquisition or structural validity of each forensic artifact.
 
 Received objects remain in their original uploaded form. Automatic verification

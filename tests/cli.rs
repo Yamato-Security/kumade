@@ -29,6 +29,19 @@ fn arg(path: &Path) -> &str {
 }
 
 #[test]
+fn help_allows_a_pager_to_exit_early() {
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let result = Command::new(env!("CARGO_BIN_EXE_kumade"))
+        .arg("--help")
+        .stdout(writer)
+        .output()
+        .unwrap();
+    assert!(result.status.success());
+    assert!(result.stderr.is_empty());
+}
+
+#[test]
 fn receiver_requires_stdout_and_never_redirects_credentials_to_stderr() {
     let tmp = tempfile::tempdir().unwrap();
     let (reader, writer) = std::io::pipe().unwrap();
@@ -59,6 +72,10 @@ fn root_lists_commands_and_bare_commands_with_options_print_help() {
     assert!(root.status.success());
     assert!(root.stderr.is_empty());
     let menu = String::from_utf8(root.stdout).unwrap();
+    assert!(
+        menu.lines()
+            .any(|line| line == "Windows DFIR Triage Collector")
+    );
     let names: Vec<_> = menu
         .lines()
         .skip_while(|line| *line != "Commands:")

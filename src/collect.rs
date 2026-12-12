@@ -1475,7 +1475,7 @@ fn collect_inner(
         version: env!("CARGO_PKG_VERSION").into(),
         started_utc: started,
         finished_utc: utc_now(),
-        completeness: "CompleteWithinSelectedPrototypeScope".into(),
+        completeness: crate::model::COMPLETE_STATE.into(),
         collected: 0,
         partial: 0,
         failed: 0,
@@ -1822,13 +1822,7 @@ fn collect_inner(
         if let Some(status) = &summary.process_scan_status {
             ui::field("Process scan", format!("{status} (see YaraScan/)"));
         }
-        ui::field(
-            "Completeness",
-            match summary.completeness.as_str() {
-                "CompleteWithinSelectedPrototypeScope" => "Complete",
-                status => status,
-            },
-        );
+        ui::field("Completeness", ui::state_label(&summary.completeness));
         ui::field(
             "Elapsed",
             format_args!("{}s", timer.elapsed().as_secs_f64().round()),

@@ -73,7 +73,7 @@ After the fixes:
 
 - Metafiles (`windows.ntfs.*`, both volumes): 12 collected, 2 legitimately
   absent, 0 discovery errors, 0 metadata errors,
-  `CompleteWithinSelectedPrototypeScope`, exit 0. The 13 `RawBasic` rows had
+  collection complete (exit 0). The 13 `RawBasic` rows had
   their destination creation/write FILETIMEs and attributes confirmed
   independently with .NET; `kumade verify` checked 14 payloads. Raw sizing
   reported 4.7 GiB (allocated clusters of `$MFT` and `$UsnJrnl:$J`), the
@@ -154,7 +154,7 @@ recovery companions, multiple profiles and both directory and file outputs.
 | AZUCHI | 896 | 269 | 13,147,464 | 269 |
 | **Total** | **3,174** | **344** | **22,595,623** | **344** |
 
-Every focused run completed within its explicitly selected prototype scope.
+Each run completed the selected collection.
 `kumade verify` passed for all six runs. An independent Python standard-library
 SHA-256 calculation also matched each original source file to its stored copy
 and manifest hash. Private payloads, manifests, absolute evidence paths and

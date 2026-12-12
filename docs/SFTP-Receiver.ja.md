@@ -136,9 +136,10 @@ fsync、クローズです。書き込み中のオブジェクトに再接続す
 矛盾するレコードがある場合、成功を示す
 `ReadbackReceipt.json` は作成されません。
 
-受領記録の `PayloadHashesVerified` は、サーバーでの読み戻しの結果を示します。部分的な収集では、`AcquisitionState`
-は `Partial` のままです。保留中の収集が成功すると、
-`CompleteWithinSelectedPrototypeScope` になります。`CollectorAcquisitionState` には、
+受領記録の `PayloadHashesVerified` は、サーバーでの読み戻しの結果を示します。
+読み戻しによる検証に成功すると、コンソールには収集が完了した場合は `Complete`、
+部分的な収集の場合は `Partial` と表示されます。互換性を保つため、スキーマ 1 の受領記録では
+`Complete` を `AcquisitionState` に `CompleteWithinSelectedPrototypeScope` として記録します。`CollectorAcquisitionState` には、
 送信側の元の状態が残ります。この検証は、収集元の真正性、不可分な取得、各フォレンジック
 アーティファクトの構造的な妥当性を保証するものではありません。
 

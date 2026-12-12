@@ -39,7 +39,7 @@ use std::{
     args_conflicts_with_subcommands = true,
     subcommand_negates_reqs = true,
     help_template = "{about}\n\n{usage-heading} {usage}\n\nCommands:\n{subcommands}\n\nRun `kumade <COMMAND> -h` for its options.",
-    about = "Windows DFIR Triage Collector — development prototype"
+    about = "Windows DFIR Triage Collector"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -794,7 +794,12 @@ fn run() -> Result<u8> {
         Ok(cli) => cli,
         Err(error) if error.kind() == clap::error::ErrorKind::DisplayHelp => {
             ui::banner();
-            error.print()?;
+            // Pagers and filters may exit as soon as they find the desired line.
+            if let Err(err) = error.print()
+                && err.kind() != std::io::ErrorKind::BrokenPipe
+            {
+                return Err(err.into());
+            }
             return Ok(0);
         }
         Err(error) => error.exit(),

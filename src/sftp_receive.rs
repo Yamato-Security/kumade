@@ -917,7 +917,10 @@ async fn finish_source(
                 ui::field("Readback integrity", "Verified");
                 ui::field("Delivery object", name);
                 ui::field("Delivery SHA256", digest);
-                ui::field("Acquisition state", &receipt.acquisition_state);
+                ui::field(
+                    "Acquisition state",
+                    ui::state_label(&receipt.acquisition_state),
+                );
                 ui::field("Receipt", root.join("ReadbackReceipt.json").display());
                 Ok(if receipt.acquisition_state == "Partial" {
                     3

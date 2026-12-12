@@ -162,6 +162,13 @@ pub fn field(label: &str, value: impl Display) {
     }
 }
 
+pub(crate) fn state_label(state: &str) -> &str {
+    match state {
+        crate::model::COMPLETE_STATE => "Complete",
+        other => other,
+    }
+}
+
 pub(crate) fn error_field(label: &str, value: &str) {
     print_line(field_line(label, value, RED, colors_enabled()));
 }
