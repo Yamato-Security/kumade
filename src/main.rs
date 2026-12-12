@@ -379,7 +379,12 @@ struct CollectionArgs {
     #[arg(help_heading = "YARA Rules", long, value_name = "PATH")]
     yara_rules: Option<PathBuf>,
     /// YARA Forge release tag for file or process scans (default: latest)
-    #[arg(help_heading = "YARA Rules", long, conflicts_with = "yara_rules")]
+    #[arg(
+        help_heading = "YARA Rules",
+        long,
+        conflicts_with = "yara_rules",
+        value_parser = kumade::yara_rules::parse_release
+    )]
     yara_release: Option<String>,
 
     #[command(flatten, next_help_heading = "High-Entropy File Scanning")]
@@ -601,6 +606,23 @@ impl CollectionArgs {
         } else {
             None
         }
+    }
+    fn file_scan_settings(&self, output: &Path) -> Option<file_yara::Settings> {
+        self.scan_files.then(|| file_yara::Settings {
+            rules: self.yara_rules.clone(),
+            ruleset: self.yara_ruleset.unwrap_or_default(),
+            release: self.yara_release.clone().unwrap_or_else(|| "latest".into()),
+            timeout: self.yara_file_timeout.unwrap_or(60),
+            max_file_mib: self.yara_max_file_mib.unwrap_or(file_yara::DEFAULT_MAX_MIB),
+            excludes: self.yara_exclude.clone(),
+            // collect excludes its new run directory. collect-test writes its plan
+            // only after scanning. Both must scan existing siblings under -o.
+            outputs: if self.archive_extension().is_some() || self.remote() {
+                vec![output.to_owned()]
+            } else {
+                Vec::new()
+            },
+        })
     }
     fn remote(&self) -> bool {
         self.sftp.sftp.is_some() || self.s3.s3.is_some()
@@ -947,6 +969,14 @@ fn run() -> Result<u8> {
     options.quiet |= options.background;
     options.no_wizard |= options.background;
     let plan_only = plan_format.is_some();
+    // Check explicit inputs before any wizard, source discovery or acquisition.
+    // Network access and rule compilation stay in their respective scan stages.
+    if let Some(path) = &options.yara_rules {
+        kumade::yara_rules::check_local(path)
+            .with_context(|| format!("Cannot use --yara-rules '{}'", path.display()))?;
+    }
+    let yara_exclusions =
+        file_yara::exclusion_set(&options.yara_exclude).context("Invalid --yara-exclude glob")?;
     options.sftp.validate()?;
     let interactive = !plan_only && !options.no_wizard;
     ensure!(
@@ -1301,6 +1331,21 @@ fn run() -> Result<u8> {
             paths::image_destination(&destination, &paths::run_name(computer, &started_utc)?, ext)
         })
         .transpose()?;
+    if options.scan_files
+        && !options.quiet
+        && image_output.is_none()
+        && !options.remote()
+        && let Some(previous) =
+            file_yara::previous_collection(&discovered.sources, &destination, &yara_exclusions)
+    {
+        ui::diagnostic_field(
+            "Warning",
+            &format!(
+                "Possible previous Kumade collection at '{}'. Files there can match again. Use --yara-exclude with the source-relative folder to skip it.",
+                previous.display()
+            ),
+        );
+    }
     if !plan_only {
         let parent = image_output
             .as_deref()
@@ -1495,26 +1540,7 @@ fn run() -> Result<u8> {
         }
     }
     plan.issues.extend(discovered.issues);
-    let file_scan = options.scan_files.then(|| file_yara::Settings {
-        rules: options.yara_rules.clone(),
-        ruleset: options.yara_ruleset.unwrap_or_default(),
-        release: options
-            .yara_release
-            .clone()
-            .unwrap_or_else(|| "latest".into()),
-        timeout: options.yara_file_timeout.unwrap_or(60),
-        max_file_mib: options
-            .yara_max_file_mib
-            .unwrap_or(file_yara::DEFAULT_MAX_MIB),
-        excludes: options.yara_exclude.clone(),
-        // A directory collection creates a unique child. Do not prune an
-        // entire destination parent (such as a user's desktop) on a live scan.
-        outputs: if plan_only || options.archive_extension().is_some() || options.remote() {
-            vec![output.clone()]
-        } else {
-            Vec::new()
-        },
-    });
+    let file_scan = options.file_scan_settings(&output);
     if plan_only && options.entropy.high_entropy {
         kumade::entropy::augment_plan(
             &mut plan,
@@ -1747,6 +1773,31 @@ mod tests {
             args.extend(["-o", "results"]);
         }
         Cli::try_parse_from(args)
+    }
+
+    #[test]
+    fn file_scan_previews_and_directory_runs_keep_the_output_parent_in_scope() {
+        for command in ["collect", "collect-test"] {
+            let cli = parse_args(["kumade", command, "--scan-files", "-o", "Desktop"]).unwrap();
+            let options = match cli.command.unwrap() {
+                Command::Collect(args) | Command::CollectTest { options: args, .. } => args,
+                _ => unreachable!(),
+            };
+            let settings = options.file_scan_settings(Path::new("Desktop")).unwrap();
+            assert!(
+                settings.outputs.is_empty(),
+                "{command} would prune the entire Desktop"
+            );
+        }
+        let cli = parse_args(["kumade", "collect", "--scan-files", "--zip", "case.zip"]).unwrap();
+        let Some(Command::Collect(options)) = cli.command else {
+            panic!("expected collect");
+        };
+        let archive = Path::new("case.zip");
+        assert_eq!(
+            options.file_scan_settings(archive).unwrap().outputs,
+            [archive]
+        );
     }
 
     #[test]

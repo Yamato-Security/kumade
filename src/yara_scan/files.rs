@@ -82,6 +82,7 @@ pub struct Options {
         help_heading = "YARA Rules",
         long,
         default_value = "latest",
+        value_parser = yara_rules::parse_release,
         conflicts_with = "rules"
     )]
     pub rules_release: String,
@@ -407,6 +408,46 @@ fn key(path: &Path) -> PathBuf {
     }
 }
 
+/// Look only at sibling runs under the selected output parent. Metadata names
+/// on a live source are untrusted and must never grant a scan exclusion.
+pub fn previous_collection(
+    sources: &[Source],
+    output: &Path,
+    excludes: &globset::GlobSet,
+) -> Option<PathBuf> {
+    let parent = key(output);
+    let relative = sources.iter().find_map(|source| {
+        if !source.live || source.metadata_only {
+            return None;
+        }
+        let root = key(&platform::canonicalize(source.live_root()).ok()?);
+        parent.strip_prefix(root).ok()
+    })?;
+    if relative.ancestors().any(|p| excludes.is_match(p)) {
+        return None;
+    }
+    let markers = ["Run.json", "client_info.json", "Seal.json"];
+    for entry in fs::read_dir(output).ok()?.flatten() {
+        if !entry.file_type().is_ok_and(|t| t.is_dir())
+            || platform::is_reparse_directory(&entry.path())
+        {
+            continue;
+        }
+        let dir = relative.join(entry.file_name());
+        if excludes.is_match(&dir) || markers.iter().all(|m| excludes.is_match(dir.join(m))) {
+            continue;
+        }
+        if markers.iter().all(|name| {
+            let marker = entry.path().join(name);
+            marker.symlink_metadata().is_ok_and(|m| m.is_file())
+                && !platform::is_reparse_directory(&marker)
+        }) {
+            return Some(dir);
+        }
+    }
+    None
+}
+
 struct Scope<'a> {
     source: &'a Source,
     exclude_paths: HashSet<PathBuf>,
@@ -591,6 +632,18 @@ fn file_rules(settings: &Settings, prepared: Option<Prepared>) -> Result<Prepare
     })
 }
 
+pub fn exclusion_set(patterns: &[String]) -> Result<globset::GlobSet> {
+    let mut excludes = globset::GlobSetBuilder::new();
+    for pattern in patterns {
+        excludes.add(
+            globset::GlobBuilder::new(pattern)
+                .case_insensitive(true)
+                .build()?,
+        );
+    }
+    Ok(excludes.build()?)
+}
+
 fn scan(
     settings: &Settings,
     input: Input<'_>,
@@ -607,15 +660,7 @@ fn scan(
         .checked_mul(MIB)
         .filter(|&n| n > 0 && n <= isize::MAX as u64)
         .context("Invalid YARA file size limit")?;
-    let mut excludes = globset::GlobSetBuilder::new();
-    for pattern in &settings.excludes {
-        excludes.add(
-            globset::GlobBuilder::new(pattern)
-                .case_insensitive(true)
-                .build()?,
-        );
-    }
-    let excludes = excludes.build()?;
+    let excludes = exclusion_set(&settings.excludes)?;
     let started_utc = model::utc_now();
     if !quiet {
         ui::status(if input.prepared.is_some() {

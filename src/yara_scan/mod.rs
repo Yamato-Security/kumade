@@ -74,6 +74,7 @@ pub struct Options {
         help_heading = "YARA Rules",
         long,
         default_value = "latest",
+        value_parser = crate::yara_rules::parse_release,
         conflicts_with = "rules"
     )]
     pub rules_release: String,

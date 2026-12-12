@@ -121,11 +121,20 @@ fn archive_set(bytes: &[u8]) -> Result<RuleSet> {
     }
     found.context("ZIP has no supported Forge rule member")
 }
-pub(crate) fn rule_url(set: RuleSet, release: &str) -> Result<String> {
+/// Let clap supply the command's own flag name in the diagnostic.
+pub fn parse_release(release: &str) -> Result<String> {
     ensure!(
-        release == "latest" || (release.len() == 8 && release.bytes().all(|b| b.is_ascii_digit())),
-        "--rules-release must be latest or an eight-digit tag such as 20261122"
+        release == "latest"
+            || (release.len() == 8
+                && release.bytes().all(|b| b.is_ascii_digit())
+                && chrono::NaiveDate::parse_from_str(release, "%Y%m%d").is_ok()),
+        "Expected latest or a YYYYMMDD release date such as 20261122"
     );
+    Ok(release.to_owned())
+}
+pub(crate) fn rule_url(set: RuleSet, release: &str) -> Result<String> {
+    // Also check tags returned by the release API and non-CLI callers.
+    parse_release(release)?;
     let base = if release == "latest" {
         "https://github.com/YARAHQ/yara-forge/releases/latest/download".into()
     } else {
@@ -205,7 +214,7 @@ fn download(set: RuleSet, release: &str) -> Result<(Vec<u8>, String, String)> {
     let mut response = agent()
         .get(&url)
         .call()
-        .context("Cannot download Forge ZIP (use --rules for offline scanning)")?;
+        .context("Cannot download Forge ZIP")?;
     let bytes = read_bounded(response.body_mut().as_reader(), MAX_ARCHIVE)?;
     ensure!(
         bytes.len() as u64 == asset.size,
@@ -268,9 +277,8 @@ pub fn bundle_description() -> String {
         None => "None; use a local ZIP or download rules".into(),
     }
 }
-fn local_directory(root: &Path) -> Result<Loaded> {
-    let mut source = String::new();
-    let mut local_paths = Vec::new();
+fn visit_directory(root: &Path, mut visit: impl FnMut(&Path, File) -> Result<()>) -> Result<()> {
+    let mut found = false;
     for entry in walkdir::WalkDir::new(root)
         .follow_root_links(false)
         .sort_by_file_name()
@@ -289,8 +297,32 @@ fn local_directory(root: &Path) -> Result<Loaded> {
         {
             continue;
         }
-        let file = crate::platform::open_source(path)?;
+        let file = crate::platform::open_source(path)
+            .with_context(|| format!("Cannot open local YARA rule '{}'", path.display()))?;
         crate::platform::validate_open_file(&file, root)?;
+        visit(path, file)?;
+        found = true;
+    }
+    ensure!(found, "No .yar or .yara files in the rule directory");
+    Ok(())
+}
+
+/// Check access before acquisition. Only the scan reads and compiles the rules,
+/// reopening the inputs in case they changed during collection.
+pub fn check_local(path: &Path) -> Result<()> {
+    let local = crate::platform::canonicalize(path)?;
+    if local.is_dir() {
+        return visit_directory(&local, |_, _| Ok(()));
+    }
+    ensure!(local.is_file(), "Local rules must be a file or directory");
+    File::open(local)?;
+    Ok(())
+}
+
+fn local_directory(root: &Path) -> Result<Loaded> {
+    let mut source = String::new();
+    let mut local_paths = Vec::new();
+    visit_directory(root, |path, file| {
         let remaining = MAX_RULES
             .checked_sub(source.len() as u64 + 1)
             .context("Combined YARA source exceeds size limit")?;
@@ -299,12 +331,9 @@ fn local_directory(root: &Path) -> Result<Loaded> {
             .with_context(|| format!("YARA rules must be UTF-8: {}", path.display()))?;
         source.push_str(text.trim_start_matches('\u{feff}'));
         source.push('\n');
-        local_paths.push(entry.into_path());
-    }
-    ensure!(
-        !local_paths.is_empty(),
-        "No .yar or .yara files in the rule directory"
-    );
+        local_paths.push(path.to_owned());
+        Ok(())
+    })?;
     Ok(Loaded {
         provenance: Provenance {
             kind: "LocalDirectory".into(),
@@ -382,7 +411,7 @@ pub struct UpdateOptions {
     #[arg(long, value_enum, default_value_t)]
     pub ruleset: RuleSet,
     /// Forge release tag YYYYMMDD or latest
-    #[arg(long, default_value = "latest")]
+    #[arg(long, default_value = "latest", value_parser = parse_release)]
     pub rules_release: String,
     /// Destination for versioned ZIP files (default: same directory as this executable)
     #[arg(short, long, value_name = "DIR")]

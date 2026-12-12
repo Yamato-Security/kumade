@@ -296,6 +296,143 @@ fn plans_do_not_copy_hits_and_respect_file_scope() {
 }
 
 #[test]
+fn live_output_siblings_stay_visible_in_both_preview_and_collection() {
+    use kumade::{catalog, collect, discovery, yara_scan::files};
+
+    // Simulate a live volume without touching a real Windows drive.
+    let t = fixture();
+    let source = discovery::directory_source(&t.path().join("C"), "C", "TEST").unwrap();
+    let desktop = source.root.join("Desktop");
+    let prior = desktop.join("Earlier");
+    fs::create_dir_all(&prior).unwrap();
+    fs::write(desktop.join("document.txt"), MATCH).unwrap();
+    fs::write(prior.join("hit.bin"), MATCH).unwrap();
+    let catalog = catalog::Rules::load(catalog::DEFAULT_CATALOG).unwrap();
+    let mut plan =
+        discovery::build_plan(vec![source], &catalog, &["windows.prefetch".into()], false).unwrap();
+    plan.sources[0].live = true;
+    let none = files::exclusion_set(&[]).unwrap();
+    assert!(files::previous_collection(&plan.sources, &desktop, &none).is_none());
+    // Even deliberately forged metadata must never suppress matches.
+    for name in ["client_info.json", "Run.json", "Seal.json"] {
+        fs::write(prior.join(name), "{}").unwrap();
+    }
+    assert!(files::previous_collection(&plan.sources, &desktop, &none).is_some());
+    assert!(files::previous_collection(&plan.sources, t.path(), &none).is_none());
+    let ignored = files::exclusion_set(&["Desktop/Earlier/**".into()]).unwrap();
+    assert!(files::previous_collection(&plan.sources, &desktop, &ignored).is_none());
+
+    let mut settings = files::Settings {
+        rules: Some(t.path().join("C/Rules")),
+        ruleset: Default::default(),
+        release: "latest".into(),
+        timeout: 5,
+        max_file_mib: 1,
+        excludes: vec![],
+        outputs: vec![],
+    };
+    let mut preview = plan.clone();
+    files::augment_plan(&mut preview, &settings, 2, true).unwrap();
+    assert_eq!(preview.file_scan.unwrap().matched_files, 4);
+    let opts = collect::Options {
+        remote: None,
+        threads: 2,
+        reserve_bytes: 0,
+        quiet: true,
+        verbose: false,
+        ntfs_metadata: false,
+        host_reserve: None,
+        live_info: None,
+        process_scan: None,
+        file_scan: Some(settings.clone()),
+        early: None,
+        entropy: None,
+    };
+    let (root, _) = collect::collect(&plan, &desktop, &opts).unwrap();
+    assert_eq!(verify::verify(&root).unwrap(), (4, true));
+    assert_eq!(
+        fs::read(root.join("C/Desktop/document.txt")).unwrap(),
+        MATCH
+    );
+    assert_eq!(
+        fs::read(root.join("C/Desktop/Earlier/hit.bin")).unwrap(),
+        MATCH
+    );
+    // The new run has a copy of the Prefetch marker. It must not add a fifth hit.
+    assert_eq!(json(root.join("YaraFileSummary.json"))["MatchedFiles"], 4);
+
+    settings.excludes = vec![
+        "Desktop/Earlier/**".into(),
+        format!("Desktop/{}/**", root.file_name().unwrap().to_string_lossy()),
+    ];
+    files::augment_plan(&mut plan, &settings, 2, true).unwrap();
+    assert_eq!(plan.file_scan.unwrap().matched_files, 3);
+}
+
+#[test]
+fn collection_rejects_bad_scan_inputs_before_planning_or_creating_output() {
+    let t = fixture();
+    fs::create_dir(t.path().join("empty")).unwrap();
+    fs::write(t.path().join("empty/readme.txt"), RULE).unwrap();
+    for command in ["collect", "collect-test"] {
+        for (flag, value, explanation) in [
+            ("--yara-rules", "missing.yar", "missing.yar"),
+            ("--yara-rules", "empty", "No .yar or .yara files"),
+            ("--yara-release", "v20261115", "YYYYMMDD"),
+            ("--yara-release", "20260229", "YYYYMMDD"),
+            ("--yara-exclude", "[", "glob"),
+        ] {
+            let output = Command::new(env!("CARGO_BIN_EXE_kumade"))
+                .current_dir(t.path())
+                .args([
+                    command,
+                    "-d",
+                    "C",
+                    "--allow-same-volume-output",
+                    "--artifact",
+                    "windows.prefetch",
+                    "--scan-files",
+                    flag,
+                    value,
+                    "-o",
+                    "results",
+                ])
+                .output()
+                .unwrap();
+            let err = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(output.status.code(), Some(2), "{command} {flag}: {err}");
+            assert!(err.contains(flag) && err.contains(explanation), "{err}");
+            assert!(!err.contains("--rules-release"), "{err}");
+            assert!(!String::from_utf8_lossy(&output.stdout).contains("Discovering artifacts"));
+            assert!(!t.path().join("results").exists());
+        }
+    }
+}
+
+#[test]
+fn standalone_release_diagnostics_use_the_standalone_flag() {
+    let t = fixture();
+    for command in ["scan-files", "update-rules"] {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_kumade"));
+        cmd.current_dir(t.path()).arg(command);
+        if command == "scan-files" {
+            cmd.args(["-d", "C"]);
+        }
+        let output = cmd
+            .args(["--rules-release", "bad", "-o", "reports"])
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(2));
+        assert!(
+            err.contains("--rules-release") && err.contains("YYYYMMDD"),
+            "{err}"
+        );
+        assert!(!t.path().join("reports").exists());
+    }
+}
+
+#[test]
 fn invalid_rules_fail_standalone_and_preserve_prior_evidence_with_partial_status() {
     let t = fixture();
     fs::write(t.path().join("C/Rules/bad.yar"), "invalid yara").unwrap();
