@@ -1125,3 +1125,57 @@ fn independently_labelled_public_logs() {
         }
     }
 }
+
+// Synthetic punctuation only. No compiler directive or executable content.
+const IIS_FRAGMENT: &str = concat!(
+    "\u{feff}2026-01-02 01:02:03 192.0.2.10 GET / - 443 - 192.0.2.11 TestAgent - 200 0 0 2\r\n",
+    "2026-01-02 01:02:04 2001:db8::1 GET /notes/%22%2C99%29%0A.txt - 443 - 2001:db8::2 TestAgent - 500 0 0 5\r\n",
+    // A new value in the port column must fail even after valid requests.
+    "2026-01-02 01:02:05 192.0.2.10 GET /docs/.git/ - invalid - 192.0.2.11 TestAgent - 200 0 0 2\n",
+    // A valid declaration takes priority. The record following the unsupported
+    // declaration is the second skipped row and must not trigger inference.
+    "#Fields: cs-uri-stem sc-status\n",
+    "/account 302\n",
+    "#Fields: date time cs-uri s-reason\n",
+    "2026-01-02 01:02:06 192.0.2.10 GET /docs/.git/ - 443 - 192.0.2.11 TestAgent - 200 0 0 2\n"
+);
+
+#[test]
+fn iis_fragment_keeps_physical_lines_and_reports_inferred_layout() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    put(root, "logs/u_ex260102.log", IIS_FRAGMENT);
+    let first = IIS_FRAGMENT.lines().next().unwrap();
+    put(root, "logs/other.log", first);
+    put(
+        root,
+        "logs/u_ex260103.log",
+        format!("#Software: Microsoft Internet Information Services FTP\n{first}"),
+    );
+    assert_exit(&scan_jsonl(root, &["--logs", "logs"], "out"), 0);
+    let files = jsonl(&root.join("out/ScannedLogs.jsonl"));
+    let file = files.iter().find(|r| r["Status"] == "Scanned").unwrap();
+    assert_eq!(files.iter().filter(|r| r["Status"] == "Scanned").count(), 1);
+    assert_eq!(file["Requests"], 3);
+    assert_eq!(file["MalformedRows"], 2);
+    assert!(
+        file["Reason"]
+            .as_str()
+            .unwrap()
+            .contains("Inferred 15-column IIS W3C layout for 2")
+    );
+    let alerts = jsonl(&root.join("out/SigmaAlerts.jsonl"));
+    let hits: Vec<_> = alerts
+        .iter()
+        .filter(|r| r["RuleID"] == "743a11fa-6b51-4205-83f3-29783b17fb49")
+        .collect();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0]["SourceLine"], 2);
+    assert_eq!(hits[0]["ClientIP"], "2001:db8::2");
+    assert_eq!(hits[0]["Status"], "500");
+    assert!(alerts.iter().all(|r| r["SourceLine"] == 2));
+    assert_eq!(
+        fs::read_to_string(root.join("logs/u_ex260102.log")).unwrap(),
+        IIS_FRAGMENT
+    );
+}
