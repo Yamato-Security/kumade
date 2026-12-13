@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `sigma-scan` now finds IIS `.txt` exports with a W3C field header during recursive log, volume and disk image scans. The `collect` catalog is unchanged.
+
 ## 1.0.0 — Official Release — 2026-12-12
 
 - Add `hunt-persistence` to find persistence entries on a live Windows host, a mounted volume (`-d`) or a disk image (`--image`) and save them to `Persistence.csv` with a severity for each. It runs Juntei's `persistence-hunter` checks (131 checks adapted from Hexastrike's PyrsistenceSniper), reads locked hives and the WMI repository through raw NTFS, and queries accessible WMI namespaces directly through Windows COM. The x86 build correlates event logs using `hayabusa-evtx`. When it finds WMI persistence, the full subscriptions are saved to `WmiSubscriptions.txt`. `collect` now runs the same hunt after the selected artifacts and collects the configuration files and programs associated with entries rated `LOW` or higher. Use `--persistence-min-severity` to change the threshold, `--persistence-profile` for your own allow/block profile, or `--no-persistence-files` to turn it off. The wizard asks about it after the file scan question.

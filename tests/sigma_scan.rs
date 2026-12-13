@@ -627,6 +627,93 @@ fn central_w3c_requires_site_identity_for_correlations_only() {
 }
 
 #[test]
+fn text_exports_need_a_w3c_header_and_keep_their_original_line_numbers() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    let export = format!("\u{feff}#Version: 1.0\r\n{KEYWORD_LOG}");
+    put(root, "logs/exports/access.TxT", &export);
+    put(
+        root,
+        "logs/readme.txt",
+        "See #Fields: cs-uri-stem in the manual",
+    );
+    put(
+        root,
+        "logs/errors.txt",
+        "#Fields: cs-uri s-reason\n/ Timeout\n",
+    );
+    put(root, "logs/FTPSVC1/other.txt", &export);
+    put(
+        root,
+        "logs/W3SVC1/u_ex260102.txt",
+        IIS_FRAGMENT.lines().next().unwrap(),
+    );
+    put(
+        root,
+        "logs/W3SVC1/late.txt",
+        format!("#{}\n{export}", "x".repeat(4096)),
+    );
+    assert_exit(&scan_jsonl(root, &["--logs", "logs"], "out"), 0);
+    assert_eq!(
+        statuses(&jsonl(&root.join("out/ScannedLogs.jsonl"))),
+        [("access.TxT".into(), "Scanned".into(), 2)]
+    );
+    let alerts = jsonl(&root.join("out/SigmaAlerts.jsonl"));
+    assert_eq!(alerts.len(), 1);
+    assert_eq!(alerts[0]["SourceLine"], 3);
+    assert!(
+        alerts[0]["SourceFile"]
+            .as_str()
+            .unwrap()
+            .ends_with("access.TxT")
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("logs/exports/access.TxT")).unwrap(),
+        export
+    );
+
+    // An explicitly selected file still gets a diagnostic.
+    assert_exit(
+        &scan_jsonl(root, &["--logs", "logs/readme.txt"], "explicit"),
+        2,
+    );
+    assert_eq!(
+        jsonl(&root.join("explicit/ScannedLogs.jsonl"))[0]["Status"],
+        "NotW3C"
+    );
+}
+
+#[test]
+fn volume_scan_discovers_text_exports_in_catalog_and_relocated_iis_folders() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    put(
+        root,
+        "C/inetpub/logs/LogFiles/W3SVC1/default.txt",
+        KEYWORD_LOG,
+    );
+    put(root, "C/inetpub/wwwroot/robots.txt", "User-agent: *\n");
+    put(root, "C/other/random.txt", KEYWORD_LOG);
+    put(
+        root,
+        "C/Windows/System32/inetsrv/config/applicationHost.config",
+        r#"<configuration><system.applicationHost><sites>
+            <site name="Shop" id="2"><logFile directory="C:\WebLogs"/></site>
+        </sites></system.applicationHost></configuration>"#,
+    );
+    put(root, "C/WebLogs/W3SVC2/export.TXT", KEYWORD_LOG);
+    assert_exit(&scan_jsonl(root, &["-d", "C"], "out"), 0);
+    assert_eq!(
+        statuses(&jsonl(&root.join("out/ScannedLogs.jsonl"))),
+        [
+            ("default.txt".into(), "Scanned".into(), 2),
+            ("export.TXT".into(), "Scanned".into(), 2),
+        ]
+    );
+    assert_eq!(jsonl(&root.join("out/SigmaAlerts.jsonl")).len(), 2);
+}
+
+#[test]
 fn custom_log_needs_a_complete_uri_field_in_the_first_four_kib() {
     let temp = tempdir().unwrap();
     let root = temp.path();
@@ -952,6 +1039,14 @@ fn image_scan_reads_logs_inside_ntfs() {
                 meta,
             )
             .unwrap();
+            ntfs.create_file_from_reader(
+                &mut volume,
+                "/inetpub/logs/LogFiles/W3SVC1/export.txt",
+                &mut KEYWORD_LOG.as_bytes(),
+                KEYWORD_LOG.len() as u64,
+                meta,
+            )
+            .unwrap();
             ntfs.flush(&mut volume).unwrap();
         }
         disk.sync().unwrap();
@@ -982,6 +1077,10 @@ fn image_scan_reads_logs_inside_ntfs() {
         ])
     );
     assert!(alerts.iter().all(|r| r["Comp"] == "WEB"));
+
+    let exported = alert_lines(&alerts, "export.txt");
+    assert_eq!(exported.len(), 1);
+    assert_eq!(exported.first().unwrap().1, 2);
 
     // Add an encrypted partition after the readable one. The IIS results
     // survive in both image formats, but the scan must report partial coverage.
@@ -1022,6 +1121,7 @@ fn image_scan_reads_logs_inside_ntfs() {
             "{logs:?}"
         );
         let partial = jsonl(&root.join(output).join("SigmaAlerts.jsonl"));
+        assert_eq!(alert_lines(&partial, "export.txt"), exported);
         assert_eq!(
             alert_lines(&partial, "u_ex261210.log"),
             alert_lines(&alerts, "u_ex261210.log")

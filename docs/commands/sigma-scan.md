@@ -2,7 +2,7 @@
 
 Scan IIS web logs with Sigma rules, live or from offline evidence.
 
-Kumade finds IIS logs in the same way as `collect`, including the log folders that `applicationHost.config` moves elsewhere, and checks every web request against Sigma rules. It reads the logs in place without copying them. With no input option, a native Windows build scans the fixed volumes of the running system. Run it elevated so that the IIS log folders can be read.
+Kumade checks web requests against Sigma rules. It searches the same IIS locations as `collect`, including log folders specified in `applicationHost.config`. It reads the logs in place without copying them. With no input option, a native Windows build scans the fixed volumes of the running system. Run it elevated so that the IIS log folders can be read.
 
 ```powershell
 .\kumade.exe sigma-scan -o E:\SigmaScan
@@ -12,9 +12,11 @@ Kumade finds IIS logs in the same way as `collect`, including the log folders th
 .\kumade.exe sigma-scan --logs E:\Case\IISLogs --format jsonl -o E:\SigmaScan
 ```
 
-Use `-d` for a mounted Windows volume or a collected drive folder, `--image` for a raw DD file or physical E01 segment set, and `--logs` for a log file or a folder of logs in any layout. `--logs` always reads files with standard IIS names (`u_ex*.log`) or in a `W3SVC<n>` folder. It reads other `.log` files only if they declare W3C fields in their first 4 KiB. FTP, SMTP and NNTP logs are skipped.
+Use `-d` for a mounted Windows volume or a collected drive folder, `--image` for a raw DD file or physical E01 segment set, and `--logs` for a log file or a folder of logs in any layout. A folder scan checks subdirectories, too. FTP, SMTP and NNTP logs are skipped.
 
-If a log extract starts without a `#Fields` header, Kumade checks each row against a common 15-column IIS W3C layout. This applies only to standard IIS log names and site folders. `ScannedLogs` records the assumption in `Reason`. Check the field order against the original site configuration. A later header takes precedence and source line numbers stay unchanged.
+Kumade recognizes `.log` files with standard IIS names (`u_ex*.log`) or in a `W3SVC<n>` folder. Other `.log` files and all `.txt` exports must include a W3C `#Fields` header with `cs-uri-stem` in the first 4 KiB. Use `--logs` for exports outside the IIS locations. The scanner keeps the original line numbers. This change leaves the `collect` artifact list unchanged.
+
+If a log extract starts without a `#Fields` header, Kumade checks each row against a common 15-column IIS W3C layout. This applies only to `.log` files with standard IIS names or in site folders. `ScannedLogs` records the assumption in `Reason`. Check the field order against the original site configuration. A later header takes precedence and source line numbers stay unchanged.
 
 For correlation, Kumade uses the server name from `s-computername`, the live computer name or the offline label supplied with `--computer`. If the name is unknown, Kumade groups rotated logs in the same folder and keeps separate source directories apart. Use `--computer` only when all inputs belong to one computer. If a path contains invalid UTF-8 bytes, `SourceFile` shows the escaped bytes with an `escaped:` prefix.
 

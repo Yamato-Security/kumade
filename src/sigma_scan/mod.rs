@@ -129,6 +129,16 @@ fn has_log_suffix(name: &std::ffi::OsStr) -> bool {
         .is_some_and(|s| s.eq_ignore_ascii_case(b".log"))
 }
 
+fn has_text_suffix(name: &std::ffi::OsStr) -> bool {
+    name.as_encoded_bytes()
+        .last_chunk::<4>()
+        .is_some_and(|s| s.eq_ignore_ascii_case(b".txt"))
+}
+
+fn is_w3c_candidate(name: &std::ffi::OsStr) -> bool {
+    has_log_suffix(name) || has_text_suffix(name)
+}
+
 /// The nearest IIS site folder. A service name without an ID denotes its central log.
 fn log_folder(path: &Path) -> Option<(&str, w3c::Service)> {
     path.ancestors()
@@ -147,8 +157,8 @@ fn in_non_web_folder(path: &Path) -> bool {
     log_folder(path).is_some_and(|(_, service)| service == w3c::Service::Other)
 }
 
-/// A web site's log folder or a standard IIS log name. Other `.log` files are read
-/// only if they declare W3C fields near the start.
+/// Only standard .log files qualify for headerless inference. Text exports
+/// require a field declaration even in a site's W3SVC folder.
 fn is_log_path(path: &Path) -> bool {
     let Some(name) = path.file_name() else {
         return false;
@@ -266,15 +276,20 @@ fn plan_sources(options: &Options) -> Result<SourceDiscovery> {
 fn planned_candidates(options: &Options) -> Result<Inputs> {
     let discovered = plan_sources(options)?;
     let rules = crate::catalog::Rules::load(crate::catalog::DEFAULT_CATALOG)?;
-    let mut plan =
-        discovery::build_plan(discovered.sources, &rules, &[IIS_FAMILY.to_owned()], false)?;
+    let mut plan = discovery::build_plan_with_iis(
+        discovered.sources,
+        &rules,
+        &[IIS_FAMILY.to_owned()],
+        false,
+        crate::iis::LogScope::SigmaScan,
+    )?;
     // Unreadable volumes and E01 acquisition gaps precede file discovery.
     plan.issues.extend(discovered.issues);
     let mut candidates = Vec::new();
     for file in plan.files {
         if file.stream.is_some()
             || !file.artifacts.iter().any(|a| a == IIS_FAMILY)
-            || !file.relative_path.file_name().is_some_and(has_log_suffix)
+            || !file.relative_path.file_name().is_some_and(is_w3c_candidate)
         {
             continue;
         }
@@ -305,7 +320,7 @@ fn planned_candidates(options: &Options) -> Result<Inputs> {
     })
 }
 
-/// `--logs`: one named file, or every `.log` file under a folder.
+/// `--logs`: one named file, or IIS logs and W3C text exports under a folder.
 fn log_candidates(options: &Options, path: &Path) -> Result<Inputs> {
     let mut inputs = Inputs::default();
     // Include the supplied directory itself (or the parent of a named file) when
@@ -337,7 +352,7 @@ fn log_candidates(options: &Options, path: &Path) -> Result<Inputs> {
                 }
                 Err(e) => return Err(e).with_context(|| format!("Searching {}", path.display())),
             };
-            if item.file_type().is_file() && has_log_suffix(item.file_name()) {
+            if item.file_type().is_file() && is_w3c_candidate(item.file_name()) {
                 let scope = root.join(item.path().strip_prefix(path)?);
                 add(item.into_path(), scope);
             }
@@ -644,21 +659,12 @@ fn scan_log(
     }
     let standard = is_log_path(&log.scope);
     let mut parser = w3c::Parser::new(encoding, site(&log.scope).is_some(), standard);
-    let mut line_start = 0;
     let mut lines = w3c::Lines::new(|line, valid| {
-        if !standard && !parser.declared_fields() {
-            // A header may straddle the limit. Only the prefix in the first
-            // 4 KiB counts for discovery, but parse the entire accepted line.
-            if let Some(prefix) = line.get(..SNIFF_BYTES.saturating_sub(line_start))
-                && !w3c::declares_fields(prefix)
-            {
-                return Err(NotW3c.into());
-            }
-            // The separator counts only if we actually receive another line.
-            line_start += line.len() + 1;
-        }
         parser.line(line, valid, &mut stats, &mut |r| scan.request(r, log))
     });
+    if !standard {
+        lines.require_field_header(SNIFF_BYTES);
+    }
     let read = match &log.location {
         Location::File(path) => File::open(path)
             .map_err(anyhow::Error::from)
@@ -767,6 +773,14 @@ pub fn run(options: &Options) -> Result<u8> {
     for log in &candidates {
         let outcome = scan_log(&mut scan, log, &sources, &mut raw_cache, encoding)
             .with_context(|| format!("Writing results for {}", log.display))?;
+        // Avoid listing ordinary notes and web content as logs. Preserve
+        // explicit-file diagnostics and read failures for incomplete scans.
+        if matches!(outcome.status, "NotW3C" | "NotWeb")
+            && log.scope.file_name().is_some_and(has_text_suffix)
+            && !matches!(&log.location, Location::File(path) if options.logs.as_ref() == Some(path))
+        {
+            continue;
+        }
         match outcome.status {
             "Scanned" => totals.web_logs += 1,
             "Partial" => {

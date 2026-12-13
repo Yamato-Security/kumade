@@ -62,7 +62,7 @@ pub(super) fn columns(fields: &str) -> Vec<String> {
 
 /// Like Juntei's IIS discovery, accept a header that already declares
 /// cs-uri-stem at the end of the sniff buffer, even if more fields follow.
-pub(super) fn declares_fields(prefix: &[u8]) -> bool {
+fn declares_fields(prefix: &[u8]) -> bool {
     let prefix = prefix.strip_prefix(b"\xef\xbb\xbf").unwrap_or(prefix);
     prefix.strip_prefix(b"#Fields:").is_some_and(|fields| {
         let (fields, _) = encoding_rs::WINDOWS_1252.decode_without_bom_handling(fields);
@@ -428,7 +428,6 @@ pub(super) struct Parser {
     non_web_software: bool,
     ftp_columns: bool,
     saw_record: bool,
-    declared: bool,
     requests: u64,
 }
 
@@ -448,14 +447,8 @@ impl Parser {
             non_web_software: false,
             ftp_columns: false,
             saw_record: false,
-            declared: false,
             requests: 0,
         }
-    }
-
-    /// Whether a `#Fields` line declared an access-log layout, web or not.
-    pub fn declared_fields(&self) -> bool {
-        self.declared
     }
 
     /// Web requests read from this file.
@@ -511,7 +504,6 @@ impl Parser {
         if let Some(fields) = raw.strip_prefix("#Fields:") {
             self.infer_layout = false;
             self.header = columns(fields);
-            self.declared |= !self.header.is_empty();
             self.ftp_columns = self.header.iter().any(|s| s == "x-session")
                 && self.header.iter().any(|s| s == "x-fullpath");
             if self.non_web_software {
@@ -581,6 +573,8 @@ impl Parser {
 /// and marked invalid.
 pub(super) struct Lines<F: FnMut(&[u8], bool) -> Result<()>> {
     pending: Vec<u8>,
+    /// Bytes from the current line's start to the end of the discovery prefix.
+    probe_remaining: Option<usize>,
     oversized: bool,
     on_line: F,
     /// The first error from `on_line`. The reader only sees a generic I/O error.
@@ -591,10 +585,19 @@ impl<F: FnMut(&[u8], bool) -> Result<()>> Lines<F> {
     pub fn new(on_line: F) -> Self {
         Self {
             pending: Vec::new(),
+            probe_remaining: None,
             oversized: false,
             on_line,
             failed: None,
         }
+    }
+
+    /// Stop on unrelated content even if the file has no newline. A field
+    /// header that straddles the limit must already identify cs-uri-stem in
+    /// the prefix. Pass the entire accepted line to the parser as usual.
+    pub fn require_field_header(&mut self, bytes: usize) {
+        assert!((1..=MAX_LINE).contains(&bytes) && self.pending.is_empty());
+        self.probe_remaining = Some(bytes);
     }
 
     fn emit(&mut self) -> io::Result<()> {
@@ -627,13 +630,32 @@ impl<F: FnMut(&[u8], bool) -> Result<()>> io::Write for Lines<F> {
         }
         let written = bytes.len();
         while !bytes.is_empty() {
-            let end = bytes.iter().position(|c| *c == b'\n');
-            let n = end.unwrap_or(bytes.len());
+            // Stop at the prefix boundary even inside a line. If it is
+            // accepted the next iteration resumes on that same line.
+            let chunk = match self.probe_remaining {
+                Some(left) => &bytes[..bytes.len().min(left - self.pending.len())],
+                None => bytes,
+            };
+            let end = chunk.iter().position(|c| *c == b'\n');
+            let n = end.unwrap_or(chunk.len());
             if !self.oversized {
                 // Keep the start of an oversized line, which shows whether it was a header.
                 let room = MAX_LINE - self.pending.len();
                 self.pending.extend_from_slice(&bytes[..n.min(room)]);
                 self.oversized = n > room;
+            }
+            if let Some(left) = self.probe_remaining
+                && (end.is_some() || self.pending.len() == left)
+            {
+                let used = self.pending.len() + usize::from(end.is_some());
+                if declares_fields(&self.pending) {
+                    self.probe_remaining = None;
+                } else if used == left {
+                    self.failed = Some(super::NotW3c.into());
+                    return Err(io::Error::other(super::NotW3c));
+                } else {
+                    self.probe_remaining = Some(left - used);
+                }
             }
             bytes = &bytes[(n + usize::from(end.is_some())).min(bytes.len())..];
             if end.is_some() {
@@ -690,6 +712,35 @@ mod tests {
         lines.finish(true).unwrap();
         let web = parser.is_web_log();
         (rows, stats, web)
+    }
+
+    #[test]
+    fn field_probe_is_bounded_even_without_newlines_and_preserves_split_headers() {
+        let mut lines = Lines::new(|_, _| panic!("unexpected line"));
+        lines.require_field_header(4096);
+        lines.write_all(&[b'x'; 4095]).unwrap();
+        assert!(lines.write_all(b"x").is_err());
+        assert!(
+            lines
+                .finish(false)
+                .unwrap_err()
+                .is::<super::super::NotW3c>()
+        );
+
+        let prefix = b"#Version: 1.0\r\n#Fields: cs-uri-stem";
+        let mut output = Vec::new();
+        let mut lines = Lines::new(|line, _| {
+            output.push(line.to_vec());
+            Ok(())
+        });
+        lines.require_field_header(prefix.len());
+        for byte in prefix {
+            lines.write_all(&[*byte]).unwrap();
+        }
+        lines.write_all(b" sc-status\n/page 200").unwrap();
+        lines.finish(true).unwrap();
+        assert_eq!(output[1], b"#Fields: cs-uri-stem sc-status");
+        assert_eq!(output[2], b"/page 200");
     }
 
     #[test]

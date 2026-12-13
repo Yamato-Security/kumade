@@ -243,6 +243,22 @@ pub fn build_plan(
     only: &[String],
     memory: bool,
 ) -> Result<Plan> {
+    build_plan_with_iis(
+        sources,
+        rules,
+        only,
+        memory,
+        crate::iis::LogScope::Collection,
+    )
+}
+
+pub(crate) fn build_plan_with_iis(
+    sources: Vec<Source>,
+    rules: &Rules,
+    only: &[String],
+    memory: bool,
+    scope: crate::iis::LogScope,
+) -> Result<Plan> {
     let only = rules.expand_selection(only);
     for id in &only {
         if !rules.catalog.artifacts.iter().any(|d| &d.id == id) {
@@ -262,7 +278,8 @@ pub fn build_plan(
     }
     // Follow IIS log folders that applicationHost.config moves outside the catalog paths.
     let mut configured_issues = Vec::new();
-    let configured = crate::iis::configured_rules(rules, &sources, &only, &mut configured_issues)?;
+    let configured =
+        crate::iis::configured_rules_for(rules, &sources, &only, &mut configured_issues, scope)?;
     let mut plan = Plan {
         schema_version: SCHEMA_VERSION,
         created_utc: utc_now(),
