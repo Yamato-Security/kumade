@@ -18,6 +18,14 @@ For IIS2Bleed correlation, Kumade uses the server name from `s-computername`, th
 
 The built-in rules detect CVE-2026-142748 (NemesIIS) and CVE-2026-145705 (IIS2Bleed) requests, plus 13 generic SigmaHQ webserver rules. A correlation rule reports an IIS2Bleed short-name request followed by a partial-content reply to the same client within five minutes. Add your own webserver rules, including correlation rules, with `--rules`. Rules for other log sources are skipped. Run `kumade sigma-scan --rule-notices` for the source and license of each built-in rule.
 
+Rules translated from the log checks of IIS2heal's compromise hunt add the following:
+
+- NemesIIS payload fragments on their own, and the outcome of an exploit request. It is rated `critical` when IIS answered with a 2xx status, because the code ran. It is rated `high` when it got another error or a redirect after 50 ms or more and its code could do harm. A rejected request (400, 403 or 404) keeps the level of the request rules.
+- Requests for the web shells and command-output files that NemesIIS intrusions leave behind (`high` when IIS served them), and ordinary requests from NemesIIS scanners.
+- CVE-2026-105519, the exploited IIS path-equivalence bypass of ASP.NET Forms authorization. A correlation rule reports a client that was refused on a page and then, within 30 minutes and without a signed-in user, got a 200 on another spelling of the same page. A single-request rule reports unusual spellings of a page answered with 200. No indicators have been published for this CVE, so treat these alerts as leads.
+
+These checks read `cs-username`, `time-taken` and `cs(User-Agent)` in addition to `cs-uri-stem`, `cs-uri-query`, `c-ip` and `sc-status`. IIS logs all of them by default. A site that does not log `cs-username` looks signed out on every request.
+
 The result directory holds two tables:
 
 | File | Contents |

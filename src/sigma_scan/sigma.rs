@@ -287,12 +287,24 @@ pub(super) fn load(extra: Option<&Path>) -> Result<RuleSet> {
         "web_cve_2026_142748_aspnet_path_code_injection",
         "web_cve_2026_142748_winsxs_traversal"
     );
+    let iis2heal = bundled!(
+        "community",
+        "https://github.com/axoncs/IIS2heal/blob/5d14ddf16cb3a239830ae890ebdc15ed6880b7aa/Find-IISCompromise.ps1",
+        "iis2heal_nemesiis_payload",
+        "iis2heal_nemesiis_success",
+        "iis2heal_nemesiis_slow_error",
+        "iis2heal_post_exploitation_served",
+        "iis2heal_post_exploitation_request",
+        "iis2heal_nemesiis_scanner_agent",
+        "iis2heal_cve_2026_105519_odd_spelling"
+    );
     for (source, data) in upstream
         .into_iter()
         .chain(community)
         .chain(iis2bleed_kit)
         .chain(offseq)
         .chain(ostmann)
+        .chain(iis2heal)
     {
         ensure!(
             add(data, source, &mut ids, &mut rules, &mut pending, true)? == 1,
@@ -305,7 +317,12 @@ pub(super) fn load(extra: Option<&Path>) -> Result<RuleSet> {
         "https://github.com/Yamato-Security/kumade/blob/main/src/sigma_scan/rules/yamato/iis2bleed_staging_then_partial_content.yml",
         "iis2bleed_staging_then_partial_content"
     );
-    for (source, data) in yamato {
+    let iis2heal_correlation = bundled!(
+        "community",
+        "https://github.com/axoncs/IIS2heal/blob/5d14ddf16cb3a239830ae890ebdc15ed6880b7aa/Find-IISCompromise.ps1",
+        "iis2heal_cve_2026_105519_refused_then_allowed"
+    );
+    for (source, data) in yamato.into_iter().chain(iis2heal_correlation) {
         add(data, source, &mut ids, &mut rules, &mut pending, true)?;
     }
     let mut custom = 0;

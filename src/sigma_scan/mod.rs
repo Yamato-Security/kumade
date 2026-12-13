@@ -117,6 +117,8 @@ pub fn rule_notices() -> &'static str {
         include_str!("../../THIRD_PARTY_NOTICES/sigma/uniqu3.txt"),
         "\n",
         include_str!("../../THIRD_PARTY_NOTICES/sigma/offseq.txt"),
+        "\n",
+        include_str!("../../THIRD_PARTY_NOTICES/sigma/iis2heal.txt"),
         "\n"
     )
 }

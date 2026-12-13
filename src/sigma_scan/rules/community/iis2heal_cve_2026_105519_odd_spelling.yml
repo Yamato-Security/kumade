@@ -1,0 +1,53 @@
+title: Possible CVE-2026-105519 Path Spelling Answered 200 Without a Signed-In User
+id: 1d9f3371-2e23-418c-bb64-568497c8e73e
+status: experimental
+description: |
+  Detects a 200 response, with no signed-in user, to an ASP.NET page (.aspx, .ashx, .asmx, .svc,
+  .cshtml, .vbhtml, .xamlx, .rem, .soap or no extension) requested through a spelling that differs
+  from its plain path: '::$DATA', a backslash or %5c, a ';' path parameter, a segment ending in a
+  dot or space, or an 8.3 short name. CVE-2026-105519, an exploited IIS path-equivalence flaw on
+  the CISA KEV list, lets an unauthenticated client get past ASP.NET Forms <authorization> rules
+  this way. No request format or indicators have been published, so treat a match as a lead and
+  check whether the page should be reachable without signing in. Cookieless session tokens and
+  doubled slashes are left out here because legitimate clients use them; the correlation rule for
+  this CVE includes them when the same client was refused on that page first. Requests that carry
+  NemesIIS exploit indicators are excluded. The page is identified by IISCanonicalPath and the
+  user by cs-username; a site that logs no user name looks signed-out on every request.
+  Translated from the CVE-2026-105519 log checks of IIS2heal's Find-IISCompromise.ps1, which
+  credits the behaviour to Equixly and ThreatDefence.
+author: Axon Consulting Services (IIS2heal), Yamato Security (Sigma translation)
+date: 2026-12-13
+references:
+  - https://github.com/axoncs/IIS2heal/blob/5d14ddf16cb3a239830ae890ebdc15ed6880b7aa/Find-IISCompromise.ps1
+  - https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-105519
+tags:
+  - attack.initial-access
+  - attack.t1190
+  - attack.defense-evasion
+  - cve.2026-105519
+  - detection.emerging-threats
+logsource:
+  category: webserver
+  service: iis
+detection:
+  managed:
+    IISCanonicalPath|re: '(?:\.(?:aspx|ashx|asmx|svc|cshtml|vbhtml|xamlx|rem|soap)|/[^/.]*)$'
+  allowed:
+    sc-status: 200
+  odd:
+    IISDecodedPath|re: '(?i)::\$data|\\|;|[^/.][. ]+(?:/|$)|~\d'
+  signed_in:
+    cs-username|exists: true
+  exploit_code_uri:
+    c-uri|re: '(?i)#(?:const|if)[+\s]+\w+[+\s]*=|#end[+\s]*(?:if|externalsource)\b|shared[+\s]+sub[+\s]+new\b|\bsub[+\s]+r\(__ctrl\)|httpcontext\.current\.response|\(x\(a\)\)|(?-i:NEMESIIS)'
+  exploit_code_decoded:
+    IISDecodedPath|re: '(?i)#(?:const|if)[+\s]+\w+[+\s]*=|#end[+\s]*(?:if|externalsource)\b|shared[+\s]+sub[+\s]+new\b|\bsub[+\s]+r\(__ctrl\)|httpcontext\.current\.response|\(x\(a\)\)|(?-i:NEMESIIS)'
+  exploit_path_decoded:
+    IISDecodedPath|re: '(?i)aspnet_webadmin|[/\\]winsxs(?:[/\\]|$)|[/\\]\.{3,}[/\\]|[\x{2028}\x{2029}]|["“”＂]\s*,\s*\d+\s*\)|^/:[^/]{0,3},\d+\)'
+  exploit_path_recovered:
+    IISRecoveredPath|re: '(?i)aspnet_webadmin|[/\\]winsxs(?:[/\\]|$)|[/\\]\.{3,}[/\\]|[\x{2028}\x{2029}]|["“”＂]\s*,\s*\d+\s*\)|^/:[^/]{0,3},\d+\)'
+  condition: managed and allowed and odd and not signed_in and not 1 of exploit_*
+falsepositives:
+  - Anonymous pages reached through an unusual but harmless spelling
+  - Sites that do not log cs-username
+level: low

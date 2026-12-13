@@ -41,6 +41,56 @@ const KEYWORD_LOG: &str = concat!(
     "2026-01-01 01:02:04 192.0.2.1 GET /index.aspx - reader 200\n",
 );
 
+const NEMESIIS_PAYLOAD: &str = "9dc68a15-db21-479e-9284-ce57528eecb7";
+const NEMESIIS_SUCCESS: &str = "f5feb5c4-0a61-49d7-9713-694e82d1b47d";
+const NEMESIIS_SLOW_ERROR: &str = "7c2f6a6c-57d2-4a2f-bd98-a8d04700aae1";
+const WEB_SHELL_SERVED: &str = "ca014c9e-4e87-4aeb-a14a-2375907b0939";
+const WEB_SHELL_REQUEST: &str = "897d3f76-8480-43a0-b2af-22b5edb6ba7c";
+const NEMESIIS_SCANNER: &str = "f0affccc-4f75-41b1-838c-3c85d5572d7a";
+const BYPASS_SPELLING: &str = "1d9f3371-2e23-418c-bb64-568497c8e73e";
+const BYPASS_CORRELATION: &str = "ffcfa544-e915-426e-8b4d-66af80b131f3";
+
+/// The checks translated from IIS2heal's Find-IISCompromise.ps1. Spaces in a URI are logged
+/// as '+' and the Unicode line separator U+2028 appears as itself.
+const IIS2HEAL_LOG: &str = concat!(
+    "#Fields: date time s-ip cs-method cs-uri-stem cs-uri-query s-port cs-username c-ip cs(User-Agent) sc-status sc-substatus sc-win32-status time-taken\n",
+    // 2: a payload that runs a command, answered 200: the code ran.
+    "2026-12-10 10:00:00 10.0.0.1 GET /:”,1)\u{2028}#If+P=0+Then+Shared+Sub+New+CreateObject(\"WScript.Shell\").Run(\"cmd.exe\")/x - 80 - 192.0.2.1 curl 200 0 0 300\n",
+    // 3: a scanner test that only sets a header, slow 500: not high.
+    "2026-12-10 10:00:01 10.0.0.1 GET /:”,1)\u{2028}#If+P=0+Then+Shared+Sub+New+r.Headers(\"X-Marker\")/x - 80 - 192.0.2.1 curl 500 0 0 300\n",
+    // 4: a harmful payload, slow 500: high.
+    "2026-12-10 10:00:02 10.0.0.1 GET /:”,1)\u{2028}#If+P=0+Then+Shared+Sub+New+CreateObject(\"WScript.Shell\")/x - 80 - 192.0.2.1 curl 500 0 0 300\n",
+    // 5: the same, answered in 10 ms: too fast to have compiled.
+    "2026-12-10 10:00:03 10.0.0.1 GET /:”,1)\u{2028}#If+P=0+Then+Shared+Sub+New+CreateObject(\"WScript.Shell\")/x - 80 - 192.0.2.1 curl 500 0 0 10\n",
+    // 6: rejected by a patched server.
+    "2026-12-10 10:00:04 10.0.0.1 GET /x/#Const+P=1 - 80 - 192.0.2.1 curl 400 0 0 300\n",
+    // 7: a web shell served; 8: a web shell name not found; 9: a similar but different name.
+    "2026-12-10 10:00:05 10.0.0.1 GET /aspnet_client/system_web/w1a2b3c4d.aspx - 80 - 192.0.2.2 curl 200 0 0 5\n",
+    "2026-12-10 10:00:06 10.0.0.1 GET /nx.aspx - 80 - 192.0.2.2 curl 404 0 2 5\n",
+    "2026-12-10 10:00:07 10.0.0.1 GET /logo_abcdef.txt - 80 - 192.0.2.2 curl 200 0 0 5\n",
+    // 10: a NemesIIS scanner's ordinary request.
+    "2026-12-10 10:00:08 10.0.0.1 GET / - 80 - 192.0.2.3 nemesiis-triage/1.0 200 0 0 5\n",
+    // 11-12: refused, then allowed through a ';' spelling without a signed-in user.
+    "2026-12-10 10:00:09 10.0.0.1 GET /admin/report.aspx - 80 - 192.0.2.4 Mozilla 302 0 0 5\n",
+    "2026-12-10 10:00:10 10.0.0.1 GET /admin/report.aspx;.css - 80 - 192.0.2.4 Mozilla 200 0 0 5\n",
+    // 13-14: an ordinary cookieless sign-in: the 200 carries the user name.
+    "2026-12-10 10:00:11 10.0.0.1 GET /admin/settings.aspx - 80 - 192.0.2.5 Mozilla 302 0 0 5\n",
+    "2026-12-10 10:00:12 10.0.0.1 GET /(F(ticket))/admin/settings.aspx - 80 alice 192.0.2.5 Mozilla 200 0 0 5\n",
+    // 15: .axd handlers serve signed-out users by design.
+    "2026-12-10 10:00:13 10.0.0.1 GET /WebResource.axd;x - 80 - 192.0.2.6 Mozilla 200 0 0 5\n",
+    // 16-17: refused, then allowed through a cookieless token (correlation only).
+    "2026-12-10 10:00:14 10.0.0.1 GET /admin/users.aspx - 80 - 192.0.2.7 Mozilla 403 0 0 5\n",
+    "2026-12-10 10:00:15 10.0.0.1 GET /(S(abc))/admin/users.aspx - 80 - 192.0.2.7 Mozilla 200 0 0 5\n",
+    // 18: a NemesIIS request is an exploit, not another spelling of the page.
+    "2026-12-10 10:00:16 10.0.0.1 GET /(X(A))/x/.../admin/users.aspx - 80 - 192.0.2.7 Mozilla 200 0 0 5\n",
+    // 19: typographic quotes in a search query; 20: blocked by request filtering (404.5).
+    "2026-12-10 10:00:17 10.0.0.1 GET /search.aspx q=%E2%80%9Chello%E2%80%9D 80 - 192.0.2.8 Mozilla 200 0 0 5\n",
+    "2026-12-10 10:00:18 10.0.0.1 GET /admin/report.aspx::$DATA - 80 - 192.0.2.9 Mozilla 404 5 0 5\n",
+    // 21-22: refused, then allowed through another spelling 31 minutes later.
+    "2026-12-10 10:01:00 10.0.0.1 GET /admin/audit.aspx - 80 - 192.0.2.10 Mozilla 401 0 0 5\n",
+    "2026-12-10 10:32:00 10.0.0.1 GET /admin/audit.aspx. - 80 - 192.0.2.10 Mozilla 200 0 0 5\n",
+);
+
 fn kumade(args: &[&str], cwd: &Path) -> Output {
     Command::new(env!("CARGO_BIN_EXE_kumade"))
         .args(args)
@@ -209,6 +259,87 @@ fn offline_volume_scans_site_and_relocated_logs_and_reports_iis2bleed() {
     // Results are never overwritten.
     let again = kumade(&["sigma-scan", "-q", "-d", "C", "-o", "out"], root);
     assert_exit(&again, 2);
+}
+
+#[test]
+fn iis2heal_checks_rate_outcomes_and_find_path_equivalence_bypasses() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    put(root, "logs/W3SVC1/u_ex261210.log", IIS2HEAL_LOG);
+    let result = kumade(
+        &[
+            "sigma-scan",
+            "-q",
+            "--logs",
+            "logs",
+            "-o",
+            "out",
+            "--format",
+            "jsonl",
+        ],
+        root,
+    );
+    assert_exit(&result, 0);
+    let alerts = jsonl(&root.join("out/SigmaAlerts.jsonl"));
+    let ours = [
+        NEMESIIS_PAYLOAD,
+        NEMESIIS_SUCCESS,
+        NEMESIIS_SLOW_ERROR,
+        WEB_SHELL_SERVED,
+        WEB_SHELL_REQUEST,
+        NEMESIIS_SCANNER,
+        BYPASS_SPELLING,
+        BYPASS_CORRELATION,
+    ];
+    let found: BTreeSet<_> = alert_lines(&alerts, "u_ex261210.log")
+        .into_iter()
+        .filter(|(id, _)| ours.contains(&id.as_str()))
+        .collect();
+    assert_eq!(
+        found,
+        expected(&[
+            (NEMESIIS_PAYLOAD, &[2, 3, 4, 5, 6, 18]),
+            (NEMESIIS_SUCCESS, &[2, 18]),
+            (NEMESIIS_SLOW_ERROR, &[4]),
+            (WEB_SHELL_SERVED, &[7]),
+            (WEB_SHELL_REQUEST, &[8]),
+            (NEMESIIS_SCANNER, &[10]),
+            (BYPASS_SPELLING, &[12, 22]),
+            (BYPASS_CORRELATION, &[11, 12, 16, 17]),
+        ])
+    );
+    // No rule at all fires on the search query with typographic quotes.
+    assert!(alerts.iter().all(|r| r["SourceLine"] != 19));
+    let level = |id: &str| {
+        alerts.iter().find(|r| r["RuleID"] == id).unwrap()["Level"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(level(NEMESIIS_SUCCESS), "critical");
+    assert_eq!(level(BYPASS_CORRELATION), "high");
+    let correlation = alerts
+        .iter()
+        .find(|r| r["RuleID"] == BYPASS_CORRELATION)
+        .unwrap();
+    assert!(
+        correlation["RuleSource"]
+            .as_str()
+            .unwrap()
+            .contains("github.com/axoncs/IIS2heal")
+    );
+    assert!(
+        correlation["RuleAuthor"]
+            .as_str()
+            .unwrap()
+            .contains("Axon Consulting Services")
+    );
+    // The correlation's base rules are not alerts on their own.
+    assert!(alerts.iter().all(|r| r["Level"] != "informational"));
+
+    let notices = kumade(&["sigma-scan", "--rule-notices"], root);
+    assert_exit(&notices, 0);
+    assert!(String::from_utf8_lossy(&notices.stdout).contains("Axon Consulting Services"));
 }
 
 #[test]
@@ -817,13 +948,14 @@ fn independently_labelled_public_logs() {
                 assert!(alerts.iter().any(|r| r["SourceLine"] == 29
                     && r["RuleID"] == "909e6939-c402-44fe-a22d-9aa41143ddda"));
             }
+            // The five NemesIIS rules, plus IIS2heal's payload-fragment and scanner rules.
             _ => assert_eq!(
                 alerts
                     .iter()
                     .map(|r| r["RuleID"].as_str().unwrap())
                     .collect::<BTreeSet<_>>()
                     .len(),
-                5
+                7
             ),
         }
     }

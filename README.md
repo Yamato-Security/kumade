@@ -98,7 +98,7 @@ for Kumade's measurements.
 
 17.  **[ZIP output](docs/output/zip.md)** with Deflate compression, ZIP64 support and SHA-256 readback before publication.
 
-18.  **[Sigma scanning of IIS logs](docs/commands/sigma-scan.md)**: `sigma-scan` checks IIS web logs on a live server, a mounted volume, a disk image or a log folder against built-in NemesIIS, IIS2Bleed and SigmaHQ webserver rules, including correlation rules, without copying the logs first.
+18.  **[Sigma scanning of IIS logs](docs/commands/sigma-scan.md)**: `sigma-scan` checks IIS web logs on a live server, a mounted volume, a disk image or a log folder against built-in NemesIIS, IIS2Bleed, CVE-2026-105519 and SigmaHQ webserver rules, including correlation rules, without copying the logs first.
 
 19.  **[YARA file scanning](docs/commands/scan-files.md)**. Use `scan-files` for a report on live volumes, a directory or a file. Add `--scan-files` to `collect` to preserve matching files and compare their SHA-256 hashes with the scanned bytes.
 

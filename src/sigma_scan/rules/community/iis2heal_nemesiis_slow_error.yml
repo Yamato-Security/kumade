@@ -1,0 +1,65 @@
+title: NemesIIS CVE-2026-142748 Exploit Request That Errored After Time to Compile
+id: 7c2f6a6c-57d2-4a2f-bd98-a8d04700aae1
+status: experimental
+description: |
+  Detects a NemesIIS (CVE-2026-142748) exploit request that got an error or a redirect instead
+  of being rejected (any status except 2xx, 400, 403 and 404), took 50 ms or more, and carries
+  code that could do harm. NemesIIS sends its code in the URL, so new code needs a compile;
+  a reply in under 50 ms had none. Code can run before an error page is returned, so a slow
+  500 still warrants checking the worker-process history. Payloads that only set a header or
+  echo a marker are scanner tests and are not reported here. Payloads that run commands, read
+  machine keys, write files or read back earlier command output are, as are payloads of unknown
+  purpose. A request without time-taken is treated as slow. The 50 ms threshold and the payload
+  classes come from IIS2heal's Find-IISCompromise.ps1, which lowered its findings on an
+  application server whose error page answered every exploit request.
+author: Axon Consulting Services (IIS2heal), Yamato Security (Sigma translation)
+date: 2026-12-13
+references:
+  - https://github.com/axoncs/IIS2heal/blob/5d14ddf16cb3a239830ae890ebdc15ed6880b7aa/Find-IISCompromise.ps1
+  - https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748
+tags:
+  - attack.initial-access
+  - attack.t1190
+  - attack.execution
+  - cve.2026-142748
+  - detection.emerging-threats
+logsource:
+  category: webserver
+  service: iis
+detection:
+  exploit_code_uri:
+    c-uri|re: '(?i)#(?:const|if)[+\s]+\w+[+\s]*=|#end[+\s]*(?:if|externalsource)\b|shared[+\s]+sub[+\s]+new\b|\bsub[+\s]+r\(__ctrl\)|httpcontext\.current\.response|\(x\(a\)\)|(?-i:NEMESIIS)'
+  exploit_code_decoded:
+    IISDecodedPath|re: '(?i)#(?:const|if)[+\s]+\w+[+\s]*=|#end[+\s]*(?:if|externalsource)\b|shared[+\s]+sub[+\s]+new\b|\bsub[+\s]+r\(__ctrl\)|httpcontext\.current\.response|\(x\(a\)\)|(?-i:NEMESIIS)'
+  exploit_path_decoded:
+    IISDecodedPath|re: '(?i)aspnet_webadmin|[/\\]winsxs(?:[/\\]|$)|[/\\]\.{3,}[/\\]|[\x{2028}\x{2029}]|["“”＂]\s*,\s*\d+\s*\)|^/:[^/]{0,3},\d+\)'
+  exploit_path_recovered:
+    IISRecoveredPath|re: '(?i)aspnet_webadmin|[/\\]winsxs(?:[/\\]|$)|[/\\]\.{3,}[/\\]|[\x{2028}\x{2029}]|["“”＂]\s*,\s*\d+\s*\)|^/:[^/]{0,3},\d+\)'
+  answered:
+    sc-status|gte: 100
+  rejected_or_ran:
+    sc-status:
+      - 200
+      - 201
+      - 202
+      - 203
+      - 204
+      - 205
+      - 206
+      - 400
+      - 403
+      - 404
+  fast:
+    time-taken|lt: 50
+  harm_uri:
+    c-uri|re: '(?i)wscript\.shell|createobject|process\.start|processstartinfo|\.exec\(|cmd\.exe|powershell|machinekey|validationkey|decryptionkey|autogenkey|filestream|writeall(?:text|bytes)|streamwriter|saveas\(|createtextfile|io\.file\.|\bfile\.(?:write|create|copy|move|appendall)|writefile\('
+  harm_decoded:
+    IISDecodedPath|re: '(?i)wscript\.shell|createobject|process\.start|processstartinfo|\.exec\(|cmd\.exe|powershell|machinekey|validationkey|decryptionkey|autogenkey|filestream|writeall(?:text|bytes)|streamwriter|saveas\(|createtextfile|io\.file\.|\bfile\.(?:write|create|copy|move|appendall)|writefile\('
+  test_uri:
+    c-uri|re: '(?i)x-marker|x-vultriggered|x-nemesiis|nemesiis-r|appendheader|\.write\(|headers\('
+  test_decoded:
+    IISDecodedPath|re: '(?i)x-marker|x-vultriggered|x-nemesiis|nemesiis-r|appendheader|\.write\(|headers\('
+  condition: 1 of exploit_* and answered and not rejected_or_ran and not fast and (1 of harm_* or not 1 of test_*)
+falsepositives:
+  - A slow error page on a server that was already patched
+level: high

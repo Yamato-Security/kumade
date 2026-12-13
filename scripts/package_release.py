@@ -31,12 +31,17 @@ def sigma_notices(source):
         "Built-in Sigma rules for `kumade sigma-scan`. Each alert names its rule's author and\n"
         "source, and `kumade sigma-scan --rule-notices` lists the adaptations.",
     ]
-    for author, notice in [
-        ("SigmaHQ (https://github.com/SigmaHQ/sigma)", "sigmahq.txt"),
-        ("IIS2Bleed-Nemesiis-detection-kit by BLuef0x27", "bluefox.txt"),
-        ("Detections by Lars Ostmann (uniqu3-us3r)", "uniqu3.txt"),
-        ("nemesiis-check by OffSeq", "offseq.txt"),
+    rules = source / "src/sigma_scan/rules/community"
+    for author, notice, pattern in [
+        ("SigmaHQ (https://github.com/SigmaHQ/sigma)", "sigmahq.txt", None),
+        ("IIS2Bleed-Nemesiis-detection-kit by BLuef0x27", "bluefox.txt", None),
+        ("Detections by Lars Ostmann (uniqu3-us3r)", "uniqu3.txt", None),
+        ("nemesiis-check by OffSeq", "offseq.txt", None),
+        # Older source revisions predate these rules and their notice.
+        ("IIS2heal by Axon Consulting Services", "iis2heal.txt", "iis2heal_*.yml"),
     ]:
+        if pattern and not any(rules.glob(pattern)):
+            continue
         text = (source / "THIRD_PARTY_NOTICES/sigma" / notice).read_text(encoding="utf-8").strip()
         sections.append(f"Sigma rules from {author}:\n\n{text}")
     return sections

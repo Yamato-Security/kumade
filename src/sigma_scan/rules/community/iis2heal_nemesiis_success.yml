@@ -1,0 +1,49 @@
+title: NemesIIS CVE-2026-142748 Exploit Request Answered With Success
+id: f5feb5c4-0a61-49d7-9713-694e82d1b47d
+status: experimental
+description: |
+  Detects a NemesIIS (CVE-2026-142748) exploit request that IIS answered with a 2xx status.
+  A patched server rejects these requests (usually 400), and a 404 means the targeted page was
+  missing, so nothing ran. A 2xx means the page compiled and its code ran. The exploit
+  indicators are VB payload code in the URI, the WinSxS aspnet_webadmin carrier, legacy
+  three-dot traversal, Unicode line separators and the quote, comma and digits breakout in the
+  path. Punctuation is checked in the path only, because search queries often contain
+  typographic quotes. Even a scanner's test payload that only sets a header or echoes a marker
+  ran code, so check what else that client sent and the worker-process history for that time.
+  Translated from the outcome logic of IIS2heal's Find-IISCompromise.ps1.
+author: Axon Consulting Services (IIS2heal), Yamato Security (Sigma translation)
+date: 2026-12-13
+references:
+  - https://github.com/axoncs/IIS2heal/blob/5d14ddf16cb3a239830ae890ebdc15ed6880b7aa/Find-IISCompromise.ps1
+  - https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748
+tags:
+  - attack.initial-access
+  - attack.t1190
+  - attack.execution
+  - cve.2026-142748
+  - detection.emerging-threats
+logsource:
+  category: webserver
+  service: iis
+detection:
+  exploit_code_uri:
+    c-uri|re: '(?i)#(?:const|if)[+\s]+\w+[+\s]*=|#end[+\s]*(?:if|externalsource)\b|shared[+\s]+sub[+\s]+new\b|\bsub[+\s]+r\(__ctrl\)|httpcontext\.current\.response|\(x\(a\)\)|(?-i:NEMESIIS)'
+  exploit_code_decoded:
+    IISDecodedPath|re: '(?i)#(?:const|if)[+\s]+\w+[+\s]*=|#end[+\s]*(?:if|externalsource)\b|shared[+\s]+sub[+\s]+new\b|\bsub[+\s]+r\(__ctrl\)|httpcontext\.current\.response|\(x\(a\)\)|(?-i:NEMESIIS)'
+  exploit_path_decoded:
+    IISDecodedPath|re: '(?i)aspnet_webadmin|[/\\]winsxs(?:[/\\]|$)|[/\\]\.{3,}[/\\]|[\x{2028}\x{2029}]|["“”＂]\s*,\s*\d+\s*\)|^/:[^/]{0,3},\d+\)'
+  exploit_path_recovered:
+    IISRecoveredPath|re: '(?i)aspnet_webadmin|[/\\]winsxs(?:[/\\]|$)|[/\\]\.{3,}[/\\]|[\x{2028}\x{2029}]|["“”＂]\s*,\s*\d+\s*\)|^/:[^/]{0,3},\d+\)'
+  success:
+    sc-status:
+      - 200
+      - 201
+      - 202
+      - 203
+      - 204
+      - 205
+      - 206
+  condition: 1 of exploit_* and success
+falsepositives:
+  - An authorized vulnerability scan of an unpatched server
+level: critical

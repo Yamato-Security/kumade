@@ -6,9 +6,10 @@
 
 use anyhow::Result;
 use chrono::{DateTime, NaiveDateTime, SecondsFormat, Utc};
+use regex::Regex;
 use serde_json::{Map, Value};
 use sigma_rust::Event;
-use std::{collections::HashSet, io};
+use std::{collections::HashSet, io, sync::LazyLock};
 
 pub(super) const MAX_LINE: usize = 1024 * 1024;
 
@@ -238,6 +239,38 @@ fn decoded_path(path: &str) -> String {
     String::from_utf8_lossy(&current).into_owned()
 }
 
+/// The page a request names, spelled the way ASP.NET URL authorization reads it. Path
+/// equivalence (CVE-2026-105519) reaches a protected page through another spelling, so a
+/// correlation can group a refused request and a later 200 by this field. Adapted from
+/// `ConvertTo-NormalPath` in IIS2heal's Find-IISCompromise.ps1 (MIT, Axon Consulting
+/// Services), applied to the decoded path so that encoded separators are covered too.
+/// 8.3 short names cannot be mapped without the file system and are left as they are.
+fn canonical_path(decoded: &str) -> String {
+    // Cookieless tokens such as (S(...)), (F(...)) or (X(A)): one letter, then a group.
+    static COOKIELESS: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\([a-z]\([^()]*\)\)/?").expect("valid regex"));
+    let lower = decoded
+        .to_lowercase()
+        .replace('\\', "/")
+        .replace("::$data", "");
+    let path = COOKIELESS.replace_all(&lower, "");
+    let mut out = String::with_capacity(path.len() + 1);
+    for segment in path.split('/') {
+        // Path parameters after ';', then trailing dots and spaces (IIS logs spaces as '+').
+        let segment = segment.split(';').next().unwrap_or_default();
+        let trimmed = segment.trim_end_matches(['.', ' ', '+']);
+        let segment = if trimmed.is_empty() { segment } else { trimmed };
+        if !segment.is_empty() {
+            out.push('/');
+            out.push_str(segment);
+        }
+    }
+    if out.is_empty() || path.ends_with('/') {
+        out.push('/');
+    }
+    out
+}
+
 fn field_name(s: &str) -> String {
     let name = s.to_ascii_lowercase();
     match name.as_str() {
@@ -297,7 +330,9 @@ impl Record<'_> {
             format!("{stem}?{query}")
         };
         event.insert("c-uri", uri);
-        event.insert("IISDecodedPath", decoded_path(stem));
+        let decoded = decoded_path(stem);
+        event.insert("IISCanonicalPath", canonical_path(&decoded));
+        event.insert("IISDecodedPath", decoded);
         // In legacy IIS text the byte 0x85 may represent either a typographic
         // ellipsis in Windows ANSI or a C1 next-line marker. Offer the latter
         // interpretation to the structural signature; keep the logged text intact.
@@ -633,6 +668,36 @@ mod tests {
         assert_eq!(stats.non_web, 2);
         let httperr = b"#Fields: date time c-ip c-port s-ip s-port cs-version cs-method cs-uri sc-status s-siteid s-reason s-queuename\n";
         assert!(!parse(httperr, false).2);
+    }
+
+    #[test]
+    fn canonical_paths_join_equivalent_spellings_of_a_page() {
+        let plain = "/admin/report.aspx";
+        for spelling in [
+            "/Admin/Report.aspx",
+            "/admin\\report.aspx",
+            "/admin%5creport.aspx",
+            "/(S(abc123))/admin/report.aspx",
+            "/admin/(F(t0ken))report.aspx",
+            "/admin/report.aspx;.css",
+            "/admin;x=1/report.aspx",
+            "/admin./report.aspx",
+            "/admin+/report.aspx",
+            "/admin/report.aspx%2e",
+            "/admin/report.aspx::$DATA",
+            "//admin///report.aspx",
+            "admin/report.aspx",
+        ] {
+            assert_eq!(canonical_path(&decoded_path(spelling)), plain, "{spelling}");
+        }
+        assert_eq!(canonical_path(&decoded_path("/admin/")), "/admin/");
+        assert_eq!(canonical_path(""), "/");
+        // Dot-only segments, other parentheses and 8.3 names keep their spelling.
+        assert_eq!(canonical_path("/x/.../y.aspx"), "/x/.../y.aspx");
+        assert_eq!(
+            canonical_path("/f(1)/ADMIN~1/a.aspx"),
+            "/f(1)/admin~1/a.aspx"
+        );
     }
 
     #[test]

@@ -1,0 +1,40 @@
+title: NemesIIS CVE-2026-142748 Exploit Payload Fragment in an IIS Request
+id: 9dc68a15-db21-479e-9284-ce57528eecb7
+status: experimental
+description: |
+  Detects a fragment of a NemesIIS (CVE-2026-142748) exploit request in the request URI, on its
+  own: Visual Basic compiler directives (#Const P=1, #If P=0, #End If, #End ExternalSource),
+  Shared Sub New, Sub R(__ctrl), HttpContext.Current.Response, a path that starts with the
+  ":",1)" breakout, the (X(A)) token that public exploits use to carry traversal past path
+  validation, and the upper-case NEMESIIS marker that scanners and exploit tools write. IIS logs
+  spaces as '+', so both spellings match. Ordinary URLs carry none of these, so a single
+  fragment is enough. Translated from the exploit-request patterns of IIS2heal's
+  Find-IISCompromise.ps1, which credits its indicators to Huntress, Field Effect, Sophos, Elastic
+  Security Labs and other incident responders. A match shows an attempt; the response status
+  shows whether the code ran.
+author: Axon Consulting Services (IIS2heal), Yamato Security (Sigma translation)
+date: 2026-12-13
+references:
+  - https://github.com/axoncs/IIS2heal/blob/5d14ddf16cb3a239830ae890ebdc15ed6880b7aa/Find-IISCompromise.ps1
+  - https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748
+tags:
+  - attack.initial-access
+  - attack.t1190
+  - cve.2026-142748
+  - detection.emerging-threats
+logsource:
+  category: webserver
+  service: iis
+detection:
+  code_uri:
+    c-uri|re: '(?i)#(?:const|if)[+\s]+\w+[+\s]*=|#end[+\s]*(?:if|externalsource)\b|shared[+\s]+sub[+\s]+new\b|\bsub[+\s]+r\(__ctrl\)|httpcontext\.current\.response|\(x\(a\)\)|(?-i:NEMESIIS)'
+  code_decoded:
+    IISDecodedPath|re: '(?i)#(?:const|if)[+\s]+\w+[+\s]*=|#end[+\s]*(?:if|externalsource)\b|shared[+\s]+sub[+\s]+new\b|\bsub[+\s]+r\(__ctrl\)|httpcontext\.current\.response|\(x\(a\)\)|(?-i:NEMESIIS)'
+  code_recovered:
+    IISRecoveredPath|re: '(?i)#(?:const|if)[+\s]+\w+[+\s]*=|#end[+\s]*(?:if|externalsource)\b|shared[+\s]+sub[+\s]+new\b|\bsub[+\s]+r\(__ctrl\)|httpcontext\.current\.response|\(x\(a\)\)|(?-i:NEMESIIS)'
+  path_start:
+    IISDecodedPath|re: '^/:[^/]{0,3},\d+\)'
+  condition: 1 of code_* or path_start
+falsepositives:
+  - Pages about NemesIIS whose URL path contains the upper-case word NEMESIIS
+level: high
