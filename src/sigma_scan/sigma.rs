@@ -3,6 +3,7 @@
 //! Webserver Sigma rules and correlations, ported from Juntei's IIS scanner.
 
 use anyhow::{Context, Result, bail, ensure};
+use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_yaml_ng::{Mapping, Value};
 use sigma_rust::{
@@ -10,7 +11,7 @@ use sigma_rust::{
     correlation::CorrelationType,
 };
 use std::{
-    collections::{BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fs,
     path::Path,
 };
@@ -111,10 +112,11 @@ impl RuleSet {
         uri_stem: impl Fn(usize) -> &'a str,
     ) -> Result<BTreeSet<(usize, usize)>> {
         let mut fired = BTreeSet::new();
+        let mut path_groups = HashMap::<_, PathHits>::new();
         for result in self
             .engine
             .process_events(kept)?
-            .iter()
+            .into_iter()
             .filter(|r| r.matched)
         {
             let c = result
@@ -136,19 +138,18 @@ impl RuleSet {
                         .context("Invalid IIS request identity")
                 })
                 .collect::<Result<Vec<_>>>()?;
-            // Sigma groups equivalent paths but cannot compare the original
-            // spellings across steps. Check each matched window independently,
-            // borrowing the stems already saved for the alert rows.
+            // Sigma returns a compact set of windows covering the participating
+            // requests, not every possible pair. Combine their members per group
+            // before checking the extra condition on the original URI stems.
             let correlation = &self.correlations[c];
             if correlation.rule.id.as_deref() == Some(PATH_CHANGE_RULE) {
                 let refusal = &self.engine.base_rules[&correlation.steps[0].to_string()];
-                let requests = rows
-                    .iter()
-                    .zip(&result.events)
-                    .map(|(&row, event)| (row, std::ptr::eq(event.rule, refusal), uri_stem(row)));
-                for_each_changed_path(requests, |row| {
-                    fired.insert((row, c));
-                });
+                let group = path_groups
+                    .entry((c, result.aggregation_key.group_values))
+                    .or_default();
+                for (row, event) in rows.into_iter().zip(result.events) {
+                    group.insert((event.timestamp, row), std::ptr::eq(event.rule, refusal));
+                }
                 continue;
             }
             let kind = &result.rule.correlation.correlation_type;
@@ -189,34 +190,55 @@ impl RuleSet {
             }
             fired.extend(rows.into_iter().map(|i| (i, c)));
         }
+        for ((c, _), group) in path_groups {
+            let span =
+                CorrelationEngine::parse_timespan(&self.correlations[c].rule.correlation.timespan)?;
+            let requests = group
+                .iter()
+                .map(|(&(at, row), &refused)| (at, row, refused, uri_stem(row)));
+            for_each_changed_path(requests, span.as_secs(), |row| {
+                fired.insert((row, c));
+            });
+        }
         Ok(fired)
     }
 }
 
-/// Keep a 200 only if an earlier refusal used a different stem, and vice
-/// versa. Two distinct stems are enough to disagree with any later stem.
-/// Scan both ways to avoid comparing every pair in a busy 30-minute window.
+// A request belongs to at most one step (the status sets are disjoint).
+// Deduplicate overlapping windows and preserve source order for tied times.
+type PathHits = BTreeMap<(DateTime<Utc>, usize), bool>;
+
+/// For each 200, the closest preceding refusal with a different stem is
+/// among the two most recent distinct stems. Reverse the scan to retain
+/// exactly the refusals with a qualifying 200. Reapply the Sigma timespan
+/// because the group can span several windows.
 fn for_each_changed_path<'a>(
-    requests: impl DoubleEndedIterator<Item = (usize, bool, &'a str)> + Clone,
+    requests: impl DoubleEndedIterator<Item = (DateTime<Utc>, usize, bool, &'a str)> + Clone,
+    seconds: u64,
     mut emit: impl FnMut(usize),
 ) {
     fn scan<'a>(
-        requests: impl Iterator<Item = (usize, bool, &'a str)>,
+        requests: impl Iterator<Item = (DateTime<Utc>, usize, bool, &'a str)>,
         track_refusals: bool,
+        seconds: u64,
         emit: &mut impl FnMut(usize),
     ) {
-        let mut first = None;
-        let mut multiple = false;
-        for (row, refused, stem) in requests {
+        let mut recent: [Option<(&str, DateTime<Utc>)>; 2] = [None, None];
+        for (at, row, refused, stem) in requests {
             if refused == track_refusals {
-                multiple |= *first.get_or_insert(stem) != stem;
-            } else if multiple || first.is_some_and(|other| other != stem) {
+                if recent[0].is_some_and(|(last, _)| last != stem) {
+                    recent[1] = recent[0];
+                }
+                recent[0] = Some((stem, at));
+            } else if recent.iter().flatten().any(|&(other, when)| {
+                other != stem && (at - when).num_seconds().unsigned_abs() < seconds
+            }) {
                 emit(row);
             }
         }
     }
-    scan(requests.clone(), true, &mut emit);
-    scan(requests.rev(), false, &mut emit);
+    scan(requests.clone(), true, seconds, &mut emit);
+    scan(requests.rev(), false, seconds, &mut emit);
 }
 
 /// Each request can advance the sequence by at most one step. Keep it if

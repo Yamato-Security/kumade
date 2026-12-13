@@ -553,6 +553,36 @@ fn changed_paths_need_a_distinct_stem_and_an_explicit_username_dash() {
 }
 
 #[test]
+fn path_change_can_bridge_overlapping_sigma_windows() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    // The first and last windows each contain only identical retries.
+    // The only changed pair within 30 minutes is 00:10 -> 00:33.
+    put(
+        root,
+        "logs/W3SVC5/overlap.log",
+        concat!(
+            "#Fields: date time c-ip cs-uri-stem cs-username sc-status\n",
+            "2026-01-01 00:00:00 192.0.2.1 /team//item.aspx - 403\n",
+            "2026-01-01 00:05:00 192.0.2.1 /team//item.aspx - 200\n",
+            "2026-01-01 00:10:00 192.0.2.1 /team//item.aspx - 403\n",
+            "2026-01-01 00:15:00 192.0.2.1 /team//item.aspx - 200\n",
+            "2026-01-01 00:25:00 192.0.2.1 /team/item.aspx. - 403\n",
+            "2026-01-01 00:33:00 192.0.2.1 /team/item.aspx. - 200\n",
+            "2026-01-01 00:45:00 192.0.2.1 /team/item.aspx. - 200\n",
+        ),
+    );
+    assert_exit(&scan_jsonl(root, &["--logs", "logs"], "results"), 0);
+    let alerts = jsonl(&root.join("results/SigmaAlerts.jsonl"));
+    let lines: Vec<_> = alerts
+        .iter()
+        .filter(|r| r["RuleID"] == BYPASS_CORRELATION)
+        .map(|r| r["SourceLine"].as_u64().unwrap())
+        .collect();
+    assert_eq!(lines, [4, 7]);
+}
+
+#[test]
 fn central_w3c_requires_site_identity_for_correlations_only() {
     let temp = tempdir().unwrap();
     let root = temp.path();
