@@ -14,17 +14,17 @@ Kumade finds IIS logs in the same way as `collect`, including the log folders th
 
 Use `-d` for a mounted Windows volume or a collected drive folder, `--image` for a raw DD file or physical E01 segment set, and `--logs` for a log file or a folder of logs in any layout. `--logs` always reads files with standard IIS names (`u_ex*.log`) or in a `W3SVC<n>` folder. It reads other `.log` files only if they declare W3C fields in their first 4 KiB. FTP, SMTP and NNTP logs are skipped.
 
-For IIS2Bleed correlation, Kumade uses the server name from `s-computername`, the live computer name or the offline label supplied with `--computer`. If the name is unknown, Kumade groups rotated logs in the same folder and keeps separate source directories apart. Use `--computer` only when all inputs belong to one computer. If a path contains invalid UTF-8 bytes, `SourceFile` shows the escaped bytes with an `escaped:` prefix.
+For correlation, Kumade uses the server name from `s-computername`, the live computer name or the offline label supplied with `--computer`. If the name is unknown, Kumade groups rotated logs in the same folder and keeps separate source directories apart. Use `--computer` only when all inputs belong to one computer. If a path contains invalid UTF-8 bytes, `SourceFile` shows the escaped bytes with an `escaped:` prefix.
 
 The built-in rules detect CVE-2026-142748 (NemesIIS) and CVE-2026-145705 (IIS2Bleed) requests, plus 13 generic SigmaHQ webserver rules. A correlation rule reports an IIS2Bleed short-name request followed by a partial-content reply to the same client within five minutes. Add your own webserver rules, including correlation rules, with `--rules`. Rules for other log sources are skipped. Run `kumade sigma-scan --rule-notices` for the source and license of each built-in rule.
 
-Rules translated from the log checks of IIS2heal's compromise hunt add the following:
+The IIS2heal rules help prioritize three kinds of requests.
 
-- NemesIIS payload fragments on their own, and the outcome of an exploit request. It is rated `critical` when IIS answered with a 2xx status, because the code ran. It is rated `high` when it got another error or a redirect after 50 ms or more and its code could do harm. A rejected request (400, 403 or 404) keeps the level of the request rules.
-- Requests for the web shells and command-output files that NemesIIS intrusions leave behind (`high` when IIS served them), and ordinary requests from NemesIIS scanners.
-- CVE-2026-105519, the exploited IIS path-equivalence bypass of ASP.NET Forms authorization. A correlation rule reports a client that was refused on a page and then, within 30 minutes and without a signed-in user, got a 200 on another spelling of the same page. A single-request rule reports unusual spellings of a page answered with 200. No indicators have been published for this CVE, so treat these alerts as leads.
+- **NemesIIS indicators.** The rules look for payload fragments and unusual path structures. Searching for the word `NEMESIIS` alone does not trigger a payload alert. A 2xx response with indicators is rated `high`, including 202 and 207. A separate rule flags selected redirects and errors that took at least 50 ms or lack timing data. Neither status nor duration proves execution. Check ASP.NET events, worker processes and file changes.
+- **Possible web shell or output paths.** A matching filename with a 200 or 206 response is rated `high`. Other or missing statuses, including 304 and 500, are rated `low`. Verify file existence and contents independently.
+- **Possible CVE-2026-105519 bypass.** Within a 30-minute window, the same client receives a 302, 401 or 403 and then a 200 on an unusual spelling of the same page on the same site. The original `cs-uri-stem` values must differ. A query change alone does not count. A separate rule flags individual 200 responses to unusual paths. Both checks require a recorded `-` in `cs-username` on the 200 response. A missing column leaves the username unknown. Applications may authenticate users independently of IIS.
 
-These checks read `cs-username`, `time-taken` and `cs(User-Agent)` in addition to `cs-uri-stem`, `cs-uri-query`, `c-ip` and `sc-status`. IIS logs all of them by default. A site that does not log `cs-username` looks signed out on every request.
+Keep `cs-uri-query`, `c-ip`, `sc-status`, `time-taken` and `cs(User-Agent)` in the log. The query helps distinguish other indicators from possible bypasses. Enable `s-sitename` for central W3C logging. Kumade skips site-based correlation when an unnumbered `W3SVC` directory lacks a usable site name. Preserve per-site folders when copying logs so that requests from different sites remain separate.
 
 The result directory holds two tables:
 

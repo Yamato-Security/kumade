@@ -535,11 +535,10 @@ impl<'a> Scan<'a> {
                     self.kept_rows.len() - 1
                 });
                 let mut kept = sigma::correlation_event(d, &event);
-                if d.correlation_fields.iter().any(|f| f == sigma::LOG_SCOPE) {
-                    kept.insert(
-                        sigma::LOG_SCOPE,
-                        sigma::log_scope(&r, comp, web_site, &log.scope)?,
-                    );
+                if d.correlation_fields.iter().any(|f| f == sigma::LOG_SCOPE)
+                    && let Some(scope) = sigma::log_scope(&r, comp, web_site, &log.scope)?
+                {
+                    kept.insert(sigma::LOG_SCOPE, scope);
                 }
                 kept.insert(sigma::REQUEST_ID, id as i64);
                 self.kept.push(sigma_rust::TimestampedEvent {
@@ -559,7 +558,9 @@ impl<'a> Scan<'a> {
     fn correlations(&mut self) -> Result<()> {
         let rules = self.rules;
         for (i, c) in rules
-            .fired(&self.kept)
+            .fired(&self.kept, |i| {
+                self.kept_rows[i]["URIStem"].as_str().unwrap_or_default()
+            })
             .context("Evaluating Sigma correlations")?
         {
             let correlation = &rules.correlations[c];

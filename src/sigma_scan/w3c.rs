@@ -330,6 +330,11 @@ impl Record<'_> {
             format!("{stem}?{query}")
         };
         event.insert("c-uri", uri);
+        // A dash in a declared cs-username column is distinct from an absent
+        // column. Neither tells us about authentication inside the application.
+        if self.fields.get("cs-username") == Some(&Value::Null) {
+            event.insert("IISUsernameDash", true);
+        }
         let decoded = decoded_path(stem);
         event.insert("IISCanonicalPath", canonical_path(&decoded));
         event.insert("IISDecodedPath", decoded);

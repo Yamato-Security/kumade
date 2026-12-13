@@ -42,9 +42,9 @@ const KEYWORD_LOG: &str = concat!(
 );
 
 const NEMESIIS_PAYLOAD: &str = "9dc68a15-db21-479e-9284-ce57528eecb7";
-const NEMESIIS_SUCCESS: &str = "f5feb5c4-0a61-49d7-9713-694e82d1b47d";
+const NEMESIIS_2XX: &str = "f5feb5c4-0a61-49d7-9713-694e82d1b47d";
 const NEMESIIS_SLOW_ERROR: &str = "7c2f6a6c-57d2-4a2f-bd98-a8d04700aae1";
-const WEB_SHELL_SERVED: &str = "ca014c9e-4e87-4aeb-a14a-2375907b0939";
+const WEB_SHELL_200_206: &str = "ca014c9e-4e87-4aeb-a14a-2375907b0939";
 const WEB_SHELL_REQUEST: &str = "897d3f76-8480-43a0-b2af-22b5edb6ba7c";
 const NEMESIIS_SCANNER: &str = "f0affccc-4f75-41b1-838c-3c85d5572d7a";
 const BYPASS_SPELLING: &str = "1d9f3371-2e23-418c-bb64-568497c8e73e";
@@ -54,17 +54,17 @@ const BYPASS_CORRELATION: &str = "ffcfa544-e915-426e-8b4d-66af80b131f3";
 /// as '+' and the Unicode line separator U+2028 appears as itself.
 const IIS2HEAL_LOG: &str = concat!(
     "#Fields: date time s-ip cs-method cs-uri-stem cs-uri-query s-port cs-username c-ip cs(User-Agent) sc-status sc-substatus sc-win32-status time-taken\n",
-    // 2: a payload that runs a command, answered 200: the code ran.
+    // 2: a request with command indicators and an HTTP 200 response.
     "2026-12-10 10:00:00 10.0.0.1 GET /:”,1)\u{2028}#If+P=0+Then+Shared+Sub+New+CreateObject(\"WScript.Shell\").Run(\"cmd.exe\")/x - 80 - 192.0.2.1 curl 200 0 0 300\n",
-    // 3: a scanner test that only sets a header, slow 500: not high.
+    // 3: a scanner marker with a slow 500, excluded by the slow-error rule.
     "2026-12-10 10:00:01 10.0.0.1 GET /:”,1)\u{2028}#If+P=0+Then+Shared+Sub+New+r.Headers(\"X-Marker\")/x - 80 - 192.0.2.1 curl 500 0 0 300\n",
     // 4: a harmful payload, slow 500: high.
     "2026-12-10 10:00:02 10.0.0.1 GET /:”,1)\u{2028}#If+P=0+Then+Shared+Sub+New+CreateObject(\"WScript.Shell\")/x - 80 - 192.0.2.1 curl 500 0 0 300\n",
-    // 5: the same, answered in 10 ms: too fast to have compiled.
+    // 5: the same, answered in 10 ms, below the triage threshold.
     "2026-12-10 10:00:03 10.0.0.1 GET /:”,1)\u{2028}#If+P=0+Then+Shared+Sub+New+CreateObject(\"WScript.Shell\")/x - 80 - 192.0.2.1 curl 500 0 0 10\n",
-    // 6: rejected by a patched server.
+    // 6: HTTP 400, regardless of patch status.
     "2026-12-10 10:00:04 10.0.0.1 GET /x/#Const+P=1 - 80 - 192.0.2.1 curl 400 0 0 300\n",
-    // 7: a web shell served; 8: a web shell name not found; 9: a similar but different name.
+    // 7: a suspicious filename with 200, 8 with 404 and 9 a similar but different name.
     "2026-12-10 10:00:05 10.0.0.1 GET /aspnet_client/system_web/w1a2b3c4d.aspx - 80 - 192.0.2.2 curl 200 0 0 5\n",
     "2026-12-10 10:00:06 10.0.0.1 GET /nx.aspx - 80 - 192.0.2.2 curl 404 0 2 5\n",
     "2026-12-10 10:00:07 10.0.0.1 GET /logo_abcdef.txt - 80 - 192.0.2.2 curl 200 0 0 5\n",
@@ -283,9 +283,9 @@ fn iis2heal_checks_rate_outcomes_and_find_path_equivalence_bypasses() {
     let alerts = jsonl(&root.join("out/SigmaAlerts.jsonl"));
     let ours = [
         NEMESIIS_PAYLOAD,
-        NEMESIIS_SUCCESS,
+        NEMESIIS_2XX,
         NEMESIIS_SLOW_ERROR,
-        WEB_SHELL_SERVED,
+        WEB_SHELL_200_206,
         WEB_SHELL_REQUEST,
         NEMESIIS_SCANNER,
         BYPASS_SPELLING,
@@ -299,9 +299,9 @@ fn iis2heal_checks_rate_outcomes_and_find_path_equivalence_bypasses() {
         found,
         expected(&[
             (NEMESIIS_PAYLOAD, &[2, 3, 4, 5, 6, 18]),
-            (NEMESIIS_SUCCESS, &[2, 18]),
+            (NEMESIIS_2XX, &[2, 18]),
             (NEMESIIS_SLOW_ERROR, &[4]),
-            (WEB_SHELL_SERVED, &[7]),
+            (WEB_SHELL_200_206, &[7]),
             (WEB_SHELL_REQUEST, &[8]),
             (NEMESIIS_SCANNER, &[10]),
             (BYPASS_SPELLING, &[12, 22]),
@@ -316,7 +316,7 @@ fn iis2heal_checks_rate_outcomes_and_find_path_equivalence_bypasses() {
             .unwrap()
             .to_owned()
     };
-    assert_eq!(level(NEMESIIS_SUCCESS), "critical");
+    assert_eq!(level(NEMESIIS_2XX), "high");
     assert_eq!(level(BYPASS_CORRELATION), "high");
     let correlation = alerts
         .iter()
@@ -459,6 +459,141 @@ fn scan_jsonl(root: &Path, args: &[&str], output: &str) -> Output {
     let mut command = vec!["sigma-scan", "--format", "jsonl", "-o", output];
     command.extend_from_slice(args);
     kumade(&command, root)
+}
+
+#[test]
+fn iis2heal_distinguishes_requests_from_execution_and_classifies_http_ranges() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    let mut log =
+        String::from("#Fields: date time c-ip cs-uri-stem cs-uri-query sc-status time-taken\n");
+    // Legitimate searches and articles can use the exact name of the vulnerability.
+    for (stem, query) in [("/search.aspx", "q=NEMESIIS"), ("/kb/NEMESIIS", "-")] {
+        log.push_str(&format!(
+            "2026-12-10 09:00:00 192.0.2.1 {stem} {query} 200 80\n"
+        ));
+    }
+    // A harmless VB directive exercises the status checks without executing anything.
+    let codes = [
+        199, 200, 202, 206, 207, 226, 299, 300, 302, 304, 400, 403, 404, 500, 599, 600,
+    ];
+    for code in codes {
+        log.push_str(&format!(
+            "2026-12-10 09:01:00 192.0.2.2 /x/#Const+P=1 - {code} 80\n"
+        ));
+        log.push_str(&format!(
+            "2026-12-10 09:02:00 192.0.2.3 /nx.aspx - {code} 80\n"
+        ));
+    }
+    put(root, "logs/W3SVC1/status.log", log);
+    assert_exit(&scan_jsonl(root, &["--logs", "logs"], "results"), 0);
+    let alerts = jsonl(&root.join("results/SigmaAlerts.jsonl"));
+    assert!(alerts.iter().all(|r| r["SourceLine"].as_u64().unwrap() > 3));
+    let codes_for = |id: &str| {
+        alerts
+            .iter()
+            .filter(|r| r["RuleID"] == id)
+            .map(|r| r["Status"].as_str().unwrap().parse::<u16>().unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(codes_for(NEMESIIS_2XX), [200, 202, 206, 207, 226, 299]);
+    assert_eq!(codes_for(NEMESIIS_SLOW_ERROR), [300, 302, 500, 599]);
+    assert_eq!(codes_for(WEB_SHELL_200_206), [200, 206]);
+    assert_eq!(
+        codes_for(WEB_SHELL_REQUEST),
+        [
+            199, 202, 207, 226, 299, 300, 302, 304, 400, 403, 404, 500, 599, 600
+        ]
+    );
+    assert!(
+        alerts
+            .iter()
+            .filter(|r| r["RuleID"] == WEB_SHELL_REQUEST)
+            .all(|r| r["Level"] == "low")
+    );
+}
+
+#[test]
+fn changed_paths_need_a_distinct_stem_and_an_explicit_username_dash() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    put(
+        root,
+        "logs/W3SVC1/paths.log",
+        concat!(
+            "#Fields: date time c-ip cs-uri-stem cs-uri-query sc-status cs-username\n",
+            // Identical path with different queries. No change in spelling.
+            "2026-12-10 09:00:00 192.0.2.1 /team//report.aspx a=1 302 -\n",
+            "2026-12-10 09:00:01 192.0.2.1 /team//report.aspx a=2 200 -\n",
+            // The first response predates the only denial using a different path.
+            "2026-12-10 09:00:02 192.0.2.1 /team/report.aspx - 403 -\n",
+            "2026-12-10 09:00:03 192.0.2.1 /team//report.aspx - 200 -\n",
+            // Both spellings can be unusual.
+            "2026-12-10 09:00:04 192.0.2.2 /team//report.aspx - 401 -\n",
+            "2026-12-10 09:00:05 192.0.2.2 /team/report.aspx. - 200 -\n",
+            // An authenticated request and a query carrying other indicators are excluded.
+            "2026-12-10 09:00:06 192.0.2.3 /team/report.aspx - 401 -\n",
+            "2026-12-10 09:00:07 192.0.2.3 /team/report.aspx. - 200 alice\n",
+            "2026-12-10 09:00:08 192.0.2.3 /team/report.aspx. q=Shared+Sub+New 200 -\n",
+            // A header change removes cs-username. This is different from a logged dash.
+            "#Fields: date time c-ip cs-uri-stem cs-uri-query sc-status\n",
+            "2026-12-10 09:00:09 192.0.2.3 /team/report.aspx. - 200\n",
+        ),
+    );
+    assert_exit(&scan_jsonl(root, &["--logs", "logs"], "results"), 0);
+    let alerts = jsonl(&root.join("results/SigmaAlerts.jsonl"));
+    let found: BTreeSet<_> = alert_lines(&alerts, "paths.log")
+        .into_iter()
+        .filter(|(id, _)| matches!(id.as_str(), BYPASS_SPELLING | BYPASS_CORRELATION))
+        .collect();
+    assert_eq!(
+        found,
+        expected(&[(BYPASS_CORRELATION, &[4, 5, 6, 7]), (BYPASS_SPELLING, &[7]),])
+    );
+}
+
+#[test]
+fn central_w3c_requires_site_identity_for_correlations_only() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    put(
+        root,
+        "logs/W3SVC/central.log",
+        concat!(
+            "#Fields: date time c-ip cs-uri-stem cs-username sc-status sc-win32-status\n",
+            "2026-12-10 09:00:00 192.0.2.1 /a.aspx - 403 0\n",
+            "2026-12-10 09:00:01 192.0.2.1 /a.aspx. - 200 0\n",
+            "2026-12-10 09:00:02 192.0.2.2 /WEB~1.CON - 404 0\n",
+            "2026-12-10 09:00:03 192.0.2.2 /asset - 206 0\n",
+            "#Fields: date time c-ip cs-uri-stem cs-username sc-status sc-win32-status s-sitename\n",
+            "2026-12-10 09:00:04 192.0.2.1 /b.aspx - 403 0 W3SVC1\n",
+            "2026-12-10 09:00:05 192.0.2.1 //b.aspx - 200 0 W3SVC2\n",
+            "2026-12-10 09:00:06 192.0.2.1 //b.aspx - 200 0 W3SVC1\n",
+            "2026-12-10 09:00:07 192.0.2.2 /WEB~1.CON - 404 0 W3SVC2\n",
+            "2026-12-10 09:00:08 192.0.2.2 /asset - 206 0 W3SVC1\n",
+            "2026-12-10 09:00:09 192.0.2.2 /asset - 206 0 W3SVC2\n",
+        ),
+    );
+    assert_exit(&scan_jsonl(root, &["--logs", "logs"], "results"), 0);
+    let alerts = jsonl(&root.join("results/SigmaAlerts.jsonl"));
+    let found: BTreeSet<_> = alert_lines(&alerts, "central.log")
+        .into_iter()
+        .filter(|(id, _)| {
+            matches!(
+                id.as_str(),
+                BYPASS_CORRELATION | IIS2BLEED_CORRELATION | SHORT_NAME_RULE | BYPASS_SPELLING
+            )
+        })
+        .collect();
+    assert_eq!(
+        found,
+        expected(&[
+            (BYPASS_CORRELATION, &[7, 9]),
+            (IIS2BLEED_CORRELATION, &[10, 12]),
+            (SHORT_NAME_RULE, &[4, 10]),
+            (BYPASS_SPELLING, &[3]),
+        ])
+    );
 }
 
 #[test]

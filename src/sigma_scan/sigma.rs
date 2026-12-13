@@ -18,6 +18,7 @@ use walkdir::WalkDir;
 
 pub(super) const REQUEST_ID: &str = "KumadeKeptRow";
 pub(super) const LOG_SCOPE: &str = "IISLogScope";
+const PATH_CHANGE_RULE: &str = "ffcfa544-e915-426e-8b4d-66af80b131f3";
 
 /// Keep the recorded W3C fields intact. The built-in correlation needs an
 /// identity even for the common layouts that omit server or site names.
@@ -26,7 +27,7 @@ pub(super) fn log_scope(
     computer: Option<&str>,
     folder_site: Option<&str>,
     relative: &Path,
-) -> Result<String> {
+) -> Result<Option<String>> {
     let recorded_site = record.get("s-sitename");
     let site = if recorded_site.is_empty() {
         folder_site.unwrap_or_default()
@@ -35,6 +36,11 @@ pub(super) fn log_scope(
     };
     // W3SVC without a numeric suffix is a central log, not one site's ID.
     let unknown_site = site.is_empty() || site.eq_ignore_ascii_case("W3SVC");
+    // An unnumbered W3SVC directory is shared by every site. Omit the
+    // grouping key when the central log cannot identify this request's site.
+    if unknown_site && (folder_site.is_some() || record.fields.contains_key("s-sitename")) {
+        return Ok(None);
+    }
     let server_ip = record.get("s-ip");
     let host = record.get("cs-host");
     let binding = unknown_site.then(|| {
@@ -49,13 +55,13 @@ pub(super) fn log_scope(
     // to join different evidence trees. Keep rotated files in one folder together.
     let folder = (computer.is_none() || unknown_site)
         .then(|| super::source_label(relative.parent().unwrap_or(Path::new(""))));
-    Ok(serde_json::to_string(&(
+    Ok(Some(serde_json::to_string(&(
         computer.map(str::to_ascii_lowercase),
         server_ip.to_ascii_lowercase(),
         site.to_ascii_lowercase(),
         binding,
         folder,
-    ))?)
+    ))?))
 }
 
 pub(super) struct Detection {
@@ -99,7 +105,11 @@ impl RuleSet {
             .collect()
     }
 
-    pub fn fired(&self, kept: &[TimestampedEvent]) -> Result<BTreeSet<(usize, usize)>> {
+    pub fn fired<'a>(
+        &self,
+        kept: &[TimestampedEvent],
+        uri_stem: impl Fn(usize) -> &'a str,
+    ) -> Result<BTreeSet<(usize, usize)>> {
         let mut fired = BTreeSet::new();
         for result in self
             .engine
@@ -126,6 +136,21 @@ impl RuleSet {
                         .context("Invalid IIS request identity")
                 })
                 .collect::<Result<Vec<_>>>()?;
+            // Sigma groups equivalent paths but cannot compare the original
+            // spellings across steps. Check each matched window independently,
+            // borrowing the stems already saved for the alert rows.
+            let correlation = &self.correlations[c];
+            if correlation.rule.id.as_deref() == Some(PATH_CHANGE_RULE) {
+                let refusal = &self.engine.base_rules[&correlation.steps[0].to_string()];
+                let requests = rows
+                    .iter()
+                    .zip(&result.events)
+                    .map(|(&row, event)| (row, std::ptr::eq(event.rule, refusal), uri_stem(row)));
+                for_each_changed_path(requests, |row| {
+                    fired.insert((row, c));
+                });
+                continue;
+            }
             let kind = &result.rule.correlation.correlation_type;
             // Hits from one request are consecutive, including after the engine's
             // stable timestamp sort. Only overlapping temporal rules need a second
@@ -166,6 +191,32 @@ impl RuleSet {
         }
         Ok(fired)
     }
+}
+
+/// Keep a 200 only if an earlier refusal used a different stem, and vice
+/// versa. Two distinct stems are enough to disagree with any later stem.
+/// Scan both ways to avoid comparing every pair in a busy 30-minute window.
+fn for_each_changed_path<'a>(
+    requests: impl DoubleEndedIterator<Item = (usize, bool, &'a str)> + Clone,
+    mut emit: impl FnMut(usize),
+) {
+    fn scan<'a>(
+        requests: impl Iterator<Item = (usize, bool, &'a str)>,
+        track_refusals: bool,
+        emit: &mut impl FnMut(usize),
+    ) {
+        let mut first = None;
+        let mut multiple = false;
+        for (row, refused, stem) in requests {
+            if refused == track_refusals {
+                multiple |= *first.get_or_insert(stem) != stem;
+            } else if multiple || first.is_some_and(|other| other != stem) {
+                emit(row);
+            }
+        }
+    }
+    scan(requests.clone(), true, &mut emit);
+    scan(requests.rev(), false, &mut emit);
 }
 
 /// Each request can advance the sequence by at most one step. Keep it if
