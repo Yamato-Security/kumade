@@ -40,6 +40,8 @@ Compare Windows DFIR triage collectors by the evidence they select and the workf
 | YARA file scans | ◎ | ○ | △ | × | × |
 | Automatic YARA Forge Core / Extended / Full rules | ○ | × | × | × | × |
 | Persistence hunting | ◎ | ○ | △ | × | × |
+| IIS log evidence collection | ◎ | △ | ○ | × | △ |
+| Built-in IIS attack detection from W3C logs | ◎ | × | × | × | × |
 | High-entropy PE discovery and collection | ○ | × | × | × | × |
 | Remote evidence delivery over SFTP | ◎ | × | ○ | × | ○ |
 | Stream SFTP payloads without a local collection archive | ○ | × | × | × | × |
