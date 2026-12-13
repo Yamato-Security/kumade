@@ -1,0 +1,40 @@
+title: NemesIIS CVE-2026-142748 Indicators in an IIS Request With a 2xx Response
+id: f5feb5c4-0a61-49d7-9713-694e82d1b47d
+status: experimental
+description: |
+  Detects a request with NemesIIS indicators and an HTTP 2xx response. The indicators include
+  Visual Basic code fragments, carrier paths and unusual line separators or punctuation in the
+  path. Search queries often contain typographic quotes, so punctuation is checked in the path.
+  A 2xx response can come from a catch-all page or an asynchronous handler. Confirm execution
+  with independent ASP.NET, worker-process or file evidence before concluding compromise.
+  Adapted from the outcome checks in IIS2heal's Find-IISCompromise.ps1.
+author: Axon Consulting Services (IIS2heal), Yamato Security (Sigma translation)
+date: 2026-12-13
+references:
+  - https://github.com/axoncs/IIS2heal/blob/5d14ddf16cb3a239830ae890ebdc15ed6880b7aa/Find-IISCompromise.ps1
+  - https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748
+tags:
+  - attack.initial-access
+  - attack.t1190
+  - cve.2026-142748
+  - detection.emerging-threats
+logsource:
+  category: webserver
+  service: iis
+detection:
+  exploit_code_uri:
+    c-uri|re: '(?i)#(?:const|if)[+\s]+\w+[+\s]*=|#end[+\s]*(?:if|externalsource)\b|shared[+\s]+sub[+\s]+new\b|\bsub[+\s]+r\(__ctrl\)|httpcontext\.current\.response|\(x\(a\)\)'
+  exploit_code_decoded:
+    IISDecodedPath|re: '(?i)#(?:const|if)[+\s]+\w+[+\s]*=|#end[+\s]*(?:if|externalsource)\b|shared[+\s]+sub[+\s]+new\b|\bsub[+\s]+r\(__ctrl\)|httpcontext\.current\.response|\(x\(a\)\)'
+  exploit_path_decoded:
+    IISDecodedPath|re: '(?i)aspnet_webadmin|[/\\]winsxs(?:[/\\]|$)|[/\\]\.{3,}[/\\]|[\x{2028}\x{2029}]|["“”＂]\s*,\s*\d+\s*\)|^/:[^/]{0,3},\d+\)'
+  exploit_path_recovered:
+    IISRecoveredPath|re: '(?i)aspnet_webadmin|[/\\]winsxs(?:[/\\]|$)|[/\\]\.{3,}[/\\]|[\x{2028}\x{2029}]|["“”＂]\s*,\s*\d+\s*\)|^/:[^/]{0,3},\d+\)'
+  response_2xx:
+    sc-status|gte: 200
+    sc-status|lt: 300
+  condition: 1 of exploit_* and response_2xx
+falsepositives:
+  - Authorized security scans
+  - A generic success page or fallback route that handles unknown URLs
+level: high

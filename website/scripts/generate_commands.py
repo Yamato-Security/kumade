@@ -251,9 +251,19 @@ Keep both the collector and receiver running for automatic reconnect after a net
 
 Use `-d` for a mounted Windows volume or a collected drive folder, `--image` for a raw DD file or physical E01 segment set, and `--logs` for a log file or a folder of logs in any layout. `--logs` always reads files with standard IIS names (`u_ex*.log`) or in a `W3SVC<n>` folder. It reads other `.log` files only if they declare W3C fields in their first 4 KiB. FTP, SMTP and NNTP logs are skipped.
 
-For IIS2Bleed correlation, Kumade uses the server name from `s-computername`, the live computer name or the offline label supplied with `--computer`. If the name is unknown, Kumade groups rotated logs in the same folder and keeps separate source directories apart. Use `--computer` only when all inputs belong to one computer. If a path contains invalid UTF-8 bytes, `SourceFile` shows the escaped bytes with an `escaped:` prefix.
+If a log extract starts without a `#Fields` header, Kumade checks each row against a common 15-column IIS W3C layout. This applies only to standard IIS log names and site folders. `ScannedLogs` records the assumption in `Reason`. Check the field order against the original site configuration. A later header takes precedence and source line numbers stay unchanged.
+
+For correlation, Kumade uses the server name from `s-computername`, the live computer name or the offline label supplied with `--computer`. If the name is unknown, Kumade groups rotated logs in the same folder and keeps separate source directories apart. Use `--computer` only when all inputs belong to one computer. If a path contains invalid UTF-8 bytes, `SourceFile` shows the escaped bytes with an `escaped:` prefix.
 
 The built-in rules detect CVE-2026-142748 (NemesIIS) and CVE-2026-145705 (IIS2Bleed) requests, plus 13 generic SigmaHQ webserver rules. A correlation rule reports an IIS2Bleed short-name request followed by a partial-content reply to the same client within five minutes. Add your own webserver rules, including correlation rules, with `--rules`. Rules for other log sources are skipped. Run `kumade sigma-scan --rule-notices` for the source and license of each built-in rule.
+
+The IIS2heal rules help prioritize three kinds of requests.
+
+- **NemesIIS indicators.** The rules look for payload fragments and unusual path structures. Searching for the word `NEMESIIS` alone does not trigger a payload alert. A 2xx response with indicators is rated `high`, including 202 and 207. A separate rule flags selected redirects and errors that took at least 50 ms or lack timing data. Neither status nor duration proves execution. Check ASP.NET events, worker processes and file changes.
+- **Possible web shell or output paths.** A matching filename with a 200 or 206 response is rated `high`. Other or missing statuses, including 304 and 500, are rated `low`. Verify file existence and contents independently.
+- **Possible CVE-2026-105519 bypass.** Within a 30-minute window, the same client receives a 302, 401 or 403 and then a 200 on an unusual spelling of the same page on the same site. The original `cs-uri-stem` values must differ. A query change alone does not count. A separate rule flags individual 200 responses to unusual paths. Both checks require a recorded `-` in `cs-username` on the 200 response. A missing column leaves the username unknown. Applications may authenticate users independently of IIS.
+
+Keep `cs-uri-query`, `c-ip`, `sc-status`, `time-taken` and `cs(User-Agent)` in the log. The query helps distinguish other indicators from possible bypasses. Enable `s-sitename` for central W3C logging. Kumade skips site-based correlation when an unnumbered `W3SVC` directory lacks a usable site name. Preserve per-site folders when copying logs so that requests from different sites remain separate.
 
 The result directory holds two tables:
 

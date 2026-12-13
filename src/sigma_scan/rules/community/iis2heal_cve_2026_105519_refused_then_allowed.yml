@@ -1,0 +1,96 @@
+title: Possible CVE-2026-105519 Bypass With a Changed Path After a Redirect or Denial
+id: ffcfa544-e915-426e-8b4d-66af80b131f3
+status: experimental
+description: |
+  Correlates an ASP.NET redirect or denial (302, 401 or 403) and a 200 for an unusual
+  spelling of the same canonical path from the same client and site within 30 minutes.
+  Kumade also checks the original cs-uri-stem values for a change within each matched
+  window. The query string does not count as a path change. The 200 must have a dash
+  in a logged cs-username column. A 302 may be a normal redirect, and an application
+  can authenticate users independently of IIS. Verify authorization and response content.
+  Adapted from IIS2heal's Find-IISCompromise.ps1, which credits Equixly and ThreatDefence.
+author: Axon Consulting Services (IIS2heal), Yamato Security (Sigma translation)
+date: 2026-12-13
+references:
+  - https://github.com/axoncs/IIS2heal/blob/5d14ddf16cb3a239830ae890ebdc15ed6880b7aa/Find-IISCompromise.ps1
+  - https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-105519
+tags:
+  - attack.initial-access
+  - attack.t1190
+  - attack.defense-evasion
+  - cve.2026-105519
+  - detection.emerging-threats
+correlation:
+  type: temporal_ordered
+  rules:
+    - cve_2026_105519_refused_page
+    - cve_2026_105519_allowed_other_spelling
+  group-by:
+    - c-ip
+    - IISLogScope
+    - IISCanonicalPath
+  timespan: 30m
+falsepositives:
+  - A normal redirect or Forms authentication handled by the application
+level: high
+---
+title: IIS Redirect or Denial on an ASP.NET Page
+id: 3d4494b2-ec31-4b93-9564-95bd9ecb7e08
+name: cve_2026_105519_refused_page
+status: experimental
+description: |
+  A 302, 401 or 403 response for an ASP.NET page (.aspx, .ashx, .asmx, .svc, .cshtml, .vbhtml,
+  .xamlx, .rem, .soap or no extension). Sign-in redirects produce these all the time, so the rule
+  is used by the CVE-2026-105519 correlation and not reported on its own.
+author: Axon Consulting Services (IIS2heal), Yamato Security (Sigma translation)
+date: 2026-12-13
+references:
+  - https://github.com/axoncs/IIS2heal/blob/5d14ddf16cb3a239830ae890ebdc15ed6880b7aa/Find-IISCompromise.ps1
+logsource:
+  category: webserver
+  service: iis
+detection:
+  managed:
+    IISCanonicalPath|re: '(?:\.(?:aspx|ashx|asmx|svc|cshtml|vbhtml|xamlx|rem|soap)|/[^/.]*)$'
+  refused:
+    sc-status:
+      - 302
+      - 401
+      - 403
+  condition: managed and refused
+level: informational
+---
+title: IIS 200 on an Unusual ASP.NET Path With No Recorded Username
+id: e95e4109-ebe9-458a-bdf3-212838e0977f
+name: cve_2026_105519_allowed_other_spelling
+status: experimental
+description: |
+  Matches a 200 on an unusual ASP.NET path, including cookieless tokens and doubled slashes,
+  when IIS recorded a dash for the username. Excludes requests with NemesIIS indicators.
+  Used only as the second step of the path correlation.
+author: Axon Consulting Services (IIS2heal), Yamato Security (Sigma translation)
+date: 2026-12-13
+references:
+  - https://github.com/axoncs/IIS2heal/blob/5d14ddf16cb3a239830ae890ebdc15ed6880b7aa/Find-IISCompromise.ps1
+logsource:
+  category: webserver
+  service: iis
+detection:
+  managed:
+    IISCanonicalPath|re: '(?:\.(?:aspx|ashx|asmx|svc|cshtml|vbhtml|xamlx|rem|soap)|/[^/.]*)$'
+  allowed:
+    sc-status: 200
+  other_spelling:
+    IISDecodedPath|re: '(?i)\([a-z]\([^()]*\)\)|::\$data|\\|;|//|[^/.][. ]+(?:/|$)|~\d'
+  no_recorded_user:
+    IISUsernameDash: true
+  exploit_code_uri:
+    c-uri|re: '(?i)#(?:const|if)[+\s]+\w+[+\s]*=|#end[+\s]*(?:if|externalsource)\b|shared[+\s]+sub[+\s]+new\b|\bsub[+\s]+r\(__ctrl\)|httpcontext\.current\.response|\(x\(a\)\)'
+  exploit_code_decoded:
+    IISDecodedPath|re: '(?i)#(?:const|if)[+\s]+\w+[+\s]*=|#end[+\s]*(?:if|externalsource)\b|shared[+\s]+sub[+\s]+new\b|\bsub[+\s]+r\(__ctrl\)|httpcontext\.current\.response|\(x\(a\)\)'
+  exploit_path_decoded:
+    IISDecodedPath|re: '(?i)aspnet_webadmin|[/\\]winsxs(?:[/\\]|$)|[/\\]\.{3,}[/\\]|[\x{2028}\x{2029}]|["“”＂]\s*,\s*\d+\s*\)|^/:[^/]{0,3},\d+\)'
+  exploit_path_recovered:
+    IISRecoveredPath|re: '(?i)aspnet_webadmin|[/\\]winsxs(?:[/\\]|$)|[/\\]\.{3,}[/\\]|[\x{2028}\x{2029}]|["“”＂]\s*,\s*\d+\s*\)|^/:[^/]{0,3},\d+\)'
+  condition: managed and allowed and other_spelling and no_recorded_user and not 1 of exploit_*
+level: informational

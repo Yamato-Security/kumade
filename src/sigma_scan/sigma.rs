@@ -3,6 +3,7 @@
 //! Webserver Sigma rules and correlations, ported from Juntei's IIS scanner.
 
 use anyhow::{Context, Result, bail, ensure};
+use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_yaml_ng::{Mapping, Value};
 use sigma_rust::{
@@ -10,7 +11,7 @@ use sigma_rust::{
     correlation::CorrelationType,
 };
 use std::{
-    collections::{BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fs,
     path::Path,
 };
@@ -18,6 +19,7 @@ use walkdir::WalkDir;
 
 pub(super) const REQUEST_ID: &str = "KumadeKeptRow";
 pub(super) const LOG_SCOPE: &str = "IISLogScope";
+const PATH_CHANGE_RULE: &str = "ffcfa544-e915-426e-8b4d-66af80b131f3";
 
 /// Keep the recorded W3C fields intact. The built-in correlation needs an
 /// identity even for the common layouts that omit server or site names.
@@ -26,7 +28,7 @@ pub(super) fn log_scope(
     computer: Option<&str>,
     folder_site: Option<&str>,
     relative: &Path,
-) -> Result<String> {
+) -> Result<Option<String>> {
     let recorded_site = record.get("s-sitename");
     let site = if recorded_site.is_empty() {
         folder_site.unwrap_or_default()
@@ -35,6 +37,11 @@ pub(super) fn log_scope(
     };
     // W3SVC without a numeric suffix is a central log, not one site's ID.
     let unknown_site = site.is_empty() || site.eq_ignore_ascii_case("W3SVC");
+    // An unnumbered W3SVC directory is shared by every site. Omit the
+    // grouping key when the central log cannot identify this request's site.
+    if unknown_site && (folder_site.is_some() || record.fields.contains_key("s-sitename")) {
+        return Ok(None);
+    }
     let server_ip = record.get("s-ip");
     let host = record.get("cs-host");
     let binding = unknown_site.then(|| {
@@ -49,13 +56,13 @@ pub(super) fn log_scope(
     // to join different evidence trees. Keep rotated files in one folder together.
     let folder = (computer.is_none() || unknown_site)
         .then(|| super::source_label(relative.parent().unwrap_or(Path::new(""))));
-    Ok(serde_json::to_string(&(
+    Ok(Some(serde_json::to_string(&(
         computer.map(str::to_ascii_lowercase),
         server_ip.to_ascii_lowercase(),
         site.to_ascii_lowercase(),
         binding,
         folder,
-    ))?)
+    ))?))
 }
 
 pub(super) struct Detection {
@@ -99,12 +106,17 @@ impl RuleSet {
             .collect()
     }
 
-    pub fn fired(&self, kept: &[TimestampedEvent]) -> Result<BTreeSet<(usize, usize)>> {
+    pub fn fired<'a>(
+        &self,
+        kept: &[TimestampedEvent],
+        uri_stem: impl Fn(usize) -> &'a str,
+    ) -> Result<BTreeSet<(usize, usize)>> {
         let mut fired = BTreeSet::new();
+        let mut path_groups = HashMap::<_, PathHits>::new();
         for result in self
             .engine
             .process_events(kept)?
-            .iter()
+            .into_iter()
             .filter(|r| r.matched)
         {
             let c = result
@@ -126,6 +138,20 @@ impl RuleSet {
                         .context("Invalid IIS request identity")
                 })
                 .collect::<Result<Vec<_>>>()?;
+            // Sigma returns a compact set of windows covering the participating
+            // requests, not every possible pair. Combine their members per group
+            // before checking the extra condition on the original URI stems.
+            let correlation = &self.correlations[c];
+            if correlation.rule.id.as_deref() == Some(PATH_CHANGE_RULE) {
+                let refusal = &self.engine.base_rules[&correlation.steps[0].to_string()];
+                let group = path_groups
+                    .entry((c, result.aggregation_key.group_values))
+                    .or_default();
+                for (row, event) in rows.into_iter().zip(result.events) {
+                    group.insert((event.timestamp, row), std::ptr::eq(event.rule, refusal));
+                }
+                continue;
+            }
             let kind = &result.rule.correlation.correlation_type;
             // Hits from one request are consecutive, including after the engine's
             // stable timestamp sort. Only overlapping temporal rules need a second
@@ -164,8 +190,55 @@ impl RuleSet {
             }
             fired.extend(rows.into_iter().map(|i| (i, c)));
         }
+        for ((c, _), group) in path_groups {
+            let span =
+                CorrelationEngine::parse_timespan(&self.correlations[c].rule.correlation.timespan)?;
+            let requests = group
+                .iter()
+                .map(|(&(at, row), &refused)| (at, row, refused, uri_stem(row)));
+            for_each_changed_path(requests, span.as_secs(), |row| {
+                fired.insert((row, c));
+            });
+        }
         Ok(fired)
     }
+}
+
+// A request belongs to at most one step (the status sets are disjoint).
+// Deduplicate overlapping windows and preserve source order for tied times.
+type PathHits = BTreeMap<(DateTime<Utc>, usize), bool>;
+
+/// For each 200, the closest preceding refusal with a different stem is
+/// among the two most recent distinct stems. Reverse the scan to retain
+/// exactly the refusals with a qualifying 200. Reapply the Sigma timespan
+/// because the group can span several windows.
+fn for_each_changed_path<'a>(
+    requests: impl DoubleEndedIterator<Item = (DateTime<Utc>, usize, bool, &'a str)> + Clone,
+    seconds: u64,
+    mut emit: impl FnMut(usize),
+) {
+    fn scan<'a>(
+        requests: impl Iterator<Item = (DateTime<Utc>, usize, bool, &'a str)>,
+        track_refusals: bool,
+        seconds: u64,
+        emit: &mut impl FnMut(usize),
+    ) {
+        let mut recent: [Option<(&str, DateTime<Utc>)>; 2] = [None, None];
+        for (at, row, refused, stem) in requests {
+            if refused == track_refusals {
+                if recent[0].is_some_and(|(last, _)| last != stem) {
+                    recent[1] = recent[0];
+                }
+                recent[0] = Some((stem, at));
+            } else if recent.iter().flatten().any(|&(other, when)| {
+                other != stem && (at - when).num_seconds().unsigned_abs() < seconds
+            }) {
+                emit(row);
+            }
+        }
+    }
+    scan(requests.clone(), true, seconds, &mut emit);
+    scan(requests.rev(), false, seconds, &mut emit);
 }
 
 /// Each request can advance the sequence by at most one step. Keep it if
@@ -287,12 +360,24 @@ pub(super) fn load(extra: Option<&Path>) -> Result<RuleSet> {
         "web_cve_2026_142748_aspnet_path_code_injection",
         "web_cve_2026_142748_winsxs_traversal"
     );
+    let iis2heal = bundled!(
+        "community",
+        "https://github.com/axoncs/IIS2heal/blob/5d14ddf16cb3a239830ae890ebdc15ed6880b7aa/Find-IISCompromise.ps1",
+        "iis2heal_nemesiis_payload",
+        "iis2heal_nemesiis_success",
+        "iis2heal_nemesiis_slow_error",
+        "iis2heal_post_exploitation_served",
+        "iis2heal_post_exploitation_request",
+        "iis2heal_nemesiis_scanner_agent",
+        "iis2heal_cve_2026_105519_odd_spelling"
+    );
     for (source, data) in upstream
         .into_iter()
         .chain(community)
         .chain(iis2bleed_kit)
         .chain(offseq)
         .chain(ostmann)
+        .chain(iis2heal)
     {
         ensure!(
             add(data, source, &mut ids, &mut rules, &mut pending, true)? == 1,
@@ -305,7 +390,12 @@ pub(super) fn load(extra: Option<&Path>) -> Result<RuleSet> {
         "https://github.com/Yamato-Security/kumade/blob/main/src/sigma_scan/rules/yamato/iis2bleed_staging_then_partial_content.yml",
         "iis2bleed_staging_then_partial_content"
     );
-    for (source, data) in yamato {
+    let iis2heal_correlation = bundled!(
+        "community",
+        "https://github.com/axoncs/IIS2heal/blob/5d14ddf16cb3a239830ae890ebdc15ed6880b7aa/Find-IISCompromise.ps1",
+        "iis2heal_cve_2026_105519_refused_then_allowed"
+    );
+    for (source, data) in yamato.into_iter().chain(iis2heal_correlation) {
         add(data, source, &mut ids, &mut rules, &mut pending, true)?;
     }
     let mut custom = 0;

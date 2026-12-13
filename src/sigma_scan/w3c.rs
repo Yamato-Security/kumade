@@ -6,9 +6,10 @@
 
 use anyhow::Result;
 use chrono::{DateTime, NaiveDateTime, SecondsFormat, Utc};
+use regex::Regex;
 use serde_json::{Map, Value};
 use sigma_rust::Event;
-use std::{collections::HashSet, io};
+use std::{collections::HashSet, io, sync::LazyLock};
 
 pub(super) const MAX_LINE: usize = 1024 * 1024;
 
@@ -40,6 +41,7 @@ pub(super) fn site_service(name: &str) -> Option<Service> {
 #[derive(Default)]
 pub(super) struct Stats {
     pub requests: u64,
+    pub inferred: u64,
     pub rejected: u64,
     /// FTP, SMTP and NNTP indicators seen in headers or individual records.
     pub non_web: u64,
@@ -74,6 +76,102 @@ fn non_web_protocol(name: &str) -> bool {
         .any(|p| name.eq_ignore_ascii_case(p))
 }
 
+fn registered_http_method(method: &str) -> bool {
+    // https://www.iana.org/assignments/http-methods/
+    const HTTP_METHODS: &[&str] = &[
+        "ACL",
+        "BASELINE-CONTROL",
+        "BIND",
+        "CHECKIN",
+        "CHECKOUT",
+        "CONNECT",
+        "COPY",
+        "DELETE",
+        "GET",
+        "HEAD",
+        "LABEL",
+        "LINK",
+        "LOCK",
+        "MERGE",
+        "MKACTIVITY",
+        "MKCALENDAR",
+        "MKCOL",
+        "MKREDIRECTREF",
+        "MKWORKSPACE",
+        "MOVE",
+        "OPTIONS",
+        "ORDERPATCH",
+        "PATCH",
+        "POST",
+        "PRI",
+        "PROPFIND",
+        "PROPPATCH",
+        "PUT",
+        "QUERY",
+        "REBIND",
+        "REPORT",
+        "SEARCH",
+        "TRACE",
+        "UNBIND",
+        "UNCHECKOUT",
+        "UNLINK",
+        "UNLOCK",
+        "UPDATE",
+        "UPDATEREDIRECTREF",
+        "VERSION-CONTROL",
+    ];
+    HTTP_METHODS.contains(&method)
+}
+
+// A copied section of an IIS log may start after its #Fields line. Recognize
+// only this common 15-column site layout. A real declaration always wins.
+const SITE_FIELDS: &str = "date time s-ip cs-method cs-uri-stem cs-uri-query s-port cs-username c-ip cs(User-Agent) cs(Referer) sc-status sc-substatus sc-win32-status time-taken";
+
+fn matches_site_layout(raw: &str) -> bool {
+    use std::net::IpAddr;
+
+    let mut parts = raw.split_ascii_whitespace();
+    let [
+        date,
+        time,
+        server,
+        method,
+        stem,
+        _,
+        port,
+        _,
+        client,
+        _,
+        _,
+        status,
+        sub,
+        win32,
+        elapsed,
+    ] = std::array::from_fn(|_| parts.next().unwrap_or_default());
+    // Validate every row, even after the first match. Do not accidentally
+    // map an unrelated record, a truncated line or an undeclared layout change.
+    parts.next().is_none()
+        && date.len() == 10
+        && time.len() == 8
+        && chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").is_ok()
+        && chrono::NaiveTime::parse_from_str(time, "%H:%M:%S").is_ok()
+        && server.parse::<IpAddr>().is_ok()
+        && client.parse::<IpAddr>().is_ok()
+        && registered_http_method(method)
+        && (stem.starts_with('/') || (method == "OPTIONS" && stem == "*"))
+        && [port, status, sub, win32, elapsed]
+            .iter()
+            .all(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
+        && port.parse::<u16>().is_ok_and(|p| p != 0)
+        && status.len() == 3
+        && status
+            .parse::<u16>()
+            .is_ok_and(|s| (100..=599).contains(&s))
+        && sub.parse::<u32>().is_ok()
+        && win32.parse::<u32>().is_ok()
+        && elapsed.parse::<u64>().is_ok()
+}
+
 fn is_non_web_request(record: &Record<'_>, web_folder: bool, ftp_columns: bool) -> bool {
     if let Some(service) = site_service(record.get("s-sitename")) {
         return service != Service::Web;
@@ -91,50 +189,7 @@ fn is_non_web_request(record: &Record<'_>, web_folder: bool, ftp_columns: bool) 
         // IIS web sites can use x-session and x-fullpath as custom fields. Where the
         // service and protocol are absent, retain registered HTTP methods (case-sensitive).
         // Other verbs under the paired FTP columns still include vendor FTP extensions.
-        // https://www.iana.org/assignments/http-methods/
-        const HTTP_METHODS: &[&str] = &[
-            "ACL",
-            "BASELINE-CONTROL",
-            "BIND",
-            "CHECKIN",
-            "CHECKOUT",
-            "CONNECT",
-            "COPY",
-            "DELETE",
-            "GET",
-            "HEAD",
-            "LABEL",
-            "LINK",
-            "LOCK",
-            "MERGE",
-            "MKACTIVITY",
-            "MKCALENDAR",
-            "MKCOL",
-            "MKREDIRECTREF",
-            "MKWORKSPACE",
-            "MOVE",
-            "OPTIONS",
-            "ORDERPATCH",
-            "PATCH",
-            "POST",
-            "PRI",
-            "PROPFIND",
-            "PROPPATCH",
-            "PUT",
-            "QUERY",
-            "REBIND",
-            "REPORT",
-            "SEARCH",
-            "TRACE",
-            "UNBIND",
-            "UNCHECKOUT",
-            "UNLINK",
-            "UNLOCK",
-            "UPDATE",
-            "UPDATEREDIRECTREF",
-            "VERSION-CONTROL",
-        ];
-        return !HTTP_METHODS.contains(&method);
+        return !registered_http_method(method);
     }
     // IIS 6 FTP puts the connection ID before each method, as in `[2]sent` for a download and
     // `[2]created` for an upload. HTTP methods never start with a bracket.
@@ -238,6 +293,38 @@ fn decoded_path(path: &str) -> String {
     String::from_utf8_lossy(&current).into_owned()
 }
 
+/// The page a request names, spelled the way ASP.NET URL authorization reads it. Path
+/// equivalence (CVE-2026-105519) reaches a protected page through another spelling, so a
+/// correlation can group a refused request and a later 200 by this field. Adapted from
+/// `ConvertTo-NormalPath` in IIS2heal's Find-IISCompromise.ps1 (MIT, Axon Consulting
+/// Services), applied to the decoded path so that encoded separators are covered too.
+/// 8.3 short names cannot be mapped without the file system and are left as they are.
+fn canonical_path(decoded: &str) -> String {
+    // Cookieless tokens such as (S(...)), (F(...)) or (X(A)): one letter, then a group.
+    static COOKIELESS: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\([a-z]\([^()]*\)\)/?").expect("valid regex"));
+    let lower = decoded
+        .to_lowercase()
+        .replace('\\', "/")
+        .replace("::$data", "");
+    let path = COOKIELESS.replace_all(&lower, "");
+    let mut out = String::with_capacity(path.len() + 1);
+    for segment in path.split('/') {
+        // Path parameters after ';', then trailing dots and spaces (IIS logs spaces as '+').
+        let segment = segment.split(';').next().unwrap_or_default();
+        let trimmed = segment.trim_end_matches(['.', ' ', '+']);
+        let segment = if trimmed.is_empty() { segment } else { trimmed };
+        if !segment.is_empty() {
+            out.push('/');
+            out.push_str(segment);
+        }
+    }
+    if out.is_empty() || path.ends_with('/') {
+        out.push('/');
+    }
+    out
+}
+
 fn field_name(s: &str) -> String {
     let name = s.to_ascii_lowercase();
     match name.as_str() {
@@ -297,7 +384,14 @@ impl Record<'_> {
             format!("{stem}?{query}")
         };
         event.insert("c-uri", uri);
-        event.insert("IISDecodedPath", decoded_path(stem));
+        // A dash in a declared cs-username column is distinct from an absent
+        // column. Neither tells us about authentication inside the application.
+        if self.fields.get("cs-username") == Some(&Value::Null) {
+            event.insert("IISUsernameDash", true);
+        }
+        let decoded = decoded_path(stem);
+        event.insert("IISCanonicalPath", canonical_path(&decoded));
+        event.insert("IISDecodedPath", decoded);
         // In legacy IIS text the byte 0x85 may represent either a typographic
         // ellipsis in Windows ANSI or a C1 next-line marker. Offer the latter
         // interpretation to the structural signature; keep the logged text intact.
@@ -328,6 +422,7 @@ pub(super) struct Parser {
     encoding: &'static encoding_rs::Encoding,
     web_folder: bool,
     header: Vec<String>,
+    infer_layout: bool,
     line: u64,
     web_header: bool,
     non_web_software: bool,
@@ -338,11 +433,16 @@ pub(super) struct Parser {
 }
 
 impl Parser {
-    pub fn new(encoding: &'static encoding_rs::Encoding, web_folder: bool) -> Self {
+    pub fn new(
+        encoding: &'static encoding_rs::Encoding,
+        web_folder: bool,
+        infer_layout: bool,
+    ) -> Self {
         Self {
             encoding,
             web_folder,
             header: Vec::new(),
+            infer_layout,
             line: 0,
             web_header: false,
             non_web_software: false,
@@ -380,7 +480,12 @@ impl Parser {
         self.line += 1;
         if !valid {
             stats.rejected += 1;
-            if buf.starts_with(b"#") {
+            if buf
+                .strip_prefix(b"\xef\xbb\xbf")
+                .unwrap_or(buf)
+                .starts_with(b"#")
+            {
+                self.infer_layout = false;
                 self.header.clear();
             }
             return Ok(());
@@ -396,6 +501,7 @@ impl Parser {
         };
         let raw = raw.trim_end_matches('\r');
         if let Some(software) = raw.strip_prefix("#Software:") {
+            self.infer_layout = false;
             self.non_web_software = software
                 .split(|c: char| !c.is_ascii_alphanumeric())
                 .any(|word| non_web_protocol(word) || site_service(word) == Some(Service::Other));
@@ -403,6 +509,7 @@ impl Parser {
             return Ok(());
         }
         if let Some(fields) = raw.strip_prefix("#Fields:") {
+            self.infer_layout = false;
             self.header = columns(fields);
             self.declared |= !self.header.is_empty();
             self.ftp_columns = self.header.iter().any(|s| s == "x-session")
@@ -418,6 +525,16 @@ impl Parser {
         }
         if raw.is_empty() || raw.starts_with('#') {
             return Ok(());
+        }
+        if self.infer_layout {
+            if !matches_site_layout(raw) {
+                stats.rejected += 1;
+                return Ok(());
+            }
+            if self.header.is_empty() {
+                self.header = columns(SITE_FIELDS);
+            }
+            stats.inferred += 1;
         }
         if self.header.is_empty() {
             if self.web_header && !self.non_web_software {
@@ -558,7 +675,7 @@ mod tests {
         web_folder: bool,
         chunk: usize,
     ) -> (Vec<(u64, String)>, Stats, bool) {
-        let mut parser = Parser::new(encoding_rs::WINDOWS_1252, web_folder);
+        let mut parser = Parser::new(encoding_rs::WINDOWS_1252, web_folder, true);
         let mut stats = Stats::default();
         let mut rows = Vec::new();
         let mut lines = Lines::new(|line, valid| {
@@ -636,8 +753,38 @@ mod tests {
     }
 
     #[test]
+    fn canonical_paths_join_equivalent_spellings_of_a_page() {
+        let plain = "/admin/report.aspx";
+        for spelling in [
+            "/Admin/Report.aspx",
+            "/admin\\report.aspx",
+            "/admin%5creport.aspx",
+            "/(S(abc123))/admin/report.aspx",
+            "/admin/(F(t0ken))report.aspx",
+            "/admin/report.aspx;.css",
+            "/admin;x=1/report.aspx",
+            "/admin./report.aspx",
+            "/admin+/report.aspx",
+            "/admin/report.aspx%2e",
+            "/admin/report.aspx::$DATA",
+            "//admin///report.aspx",
+            "admin/report.aspx",
+        ] {
+            assert_eq!(canonical_path(&decoded_path(spelling)), plain, "{spelling}");
+        }
+        assert_eq!(canonical_path(&decoded_path("/admin/")), "/admin/");
+        assert_eq!(canonical_path(""), "/");
+        // Dot-only segments, other parentheses and 8.3 names keep their spelling.
+        assert_eq!(canonical_path("/x/.../y.aspx"), "/x/.../y.aspx");
+        assert_eq!(
+            canonical_path("/f(1)/ADMIN~1/a.aspx"),
+            "/f(1)/admin~1/a.aspx"
+        );
+    }
+
+    #[test]
     fn events_carry_typed_status_joined_uri_and_decoded_paths() {
-        let mut parser = Parser::new(encoding_rs::WINDOWS_1252, true);
+        let mut parser = Parser::new(encoding_rs::WINDOWS_1252, true, true);
         let mut stats = Stats::default();
         let mut events = Vec::new();
         for line in [
@@ -662,5 +809,38 @@ mod tests {
             event.get("IISDecodedPath").unwrap().value_to_string(),
             "/a.aspx"
         );
+    }
+
+    #[test]
+    fn inference_requires_all_fifteen_fields_in_order() {
+        let row =
+            "2026-01-02 01:02:03 192.0.2.10 GET /home - 443 - 192.0.2.11 TestAgent - 200 0 0 2";
+        assert!(matches_site_layout(row));
+        for (a, b) in [
+            ("01-02", "02-31"),
+            ("01:02:03", "25:00:00"),
+            ("192.0.2.10", "bad"),
+            ("GET", "RETR"),
+            ("/home", "relative"),
+            ("443", "70000"),
+            ("192.0.2.11", "-"),
+            ("200", "999"),
+            ("0 0 2", "0 0 -1"),
+            ("0 0 2", "0 0"),
+            ("0 0 2", "0 0 2 3"),
+        ] {
+            let invalid = row.replace(a, b);
+            assert!(!matches_site_layout(&invalid), "{invalid}");
+        }
+    }
+    #[test]
+    fn inferred_layout_survives_reader_boundaries() {
+        let raw = b"2026-01-02 01:02:03 192.0.2.10 GET /home - 443 - 192.0.2.11 TestAgent - 200 0 0 2\r\n2026-01-02 01:02:04 192.0.2.10 GET /end - 443 - 192.0.2.11 TestAgent - 200 0 0 2";
+        for chunk in [1, 7, 4096] {
+            let (rows, stats, web) = parse_in_chunks(raw, false, chunk);
+            assert!(web);
+            assert_eq!(stats.inferred, 2);
+            assert_eq!(rows, [(1, "/home".into()), (2, "/end".into())]);
+        }
     }
 }

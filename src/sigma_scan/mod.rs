@@ -117,6 +117,8 @@ pub fn rule_notices() -> &'static str {
         include_str!("../../THIRD_PARTY_NOTICES/sigma/uniqu3.txt"),
         "\n",
         include_str!("../../THIRD_PARTY_NOTICES/sigma/offseq.txt"),
+        "\n",
+        include_str!("../../THIRD_PARTY_NOTICES/sigma/iis2heal.txt"),
         "\n"
     )
 }
@@ -533,11 +535,10 @@ impl<'a> Scan<'a> {
                     self.kept_rows.len() - 1
                 });
                 let mut kept = sigma::correlation_event(d, &event);
-                if d.correlation_fields.iter().any(|f| f == sigma::LOG_SCOPE) {
-                    kept.insert(
-                        sigma::LOG_SCOPE,
-                        sigma::log_scope(&r, comp, web_site, &log.scope)?,
-                    );
+                if d.correlation_fields.iter().any(|f| f == sigma::LOG_SCOPE)
+                    && let Some(scope) = sigma::log_scope(&r, comp, web_site, &log.scope)?
+                {
+                    kept.insert(sigma::LOG_SCOPE, scope);
                 }
                 kept.insert(sigma::REQUEST_ID, id as i64);
                 self.kept.push(sigma_rust::TimestampedEvent {
@@ -557,7 +558,9 @@ impl<'a> Scan<'a> {
     fn correlations(&mut self) -> Result<()> {
         let rules = self.rules;
         for (i, c) in rules
-            .fired(&self.kept)
+            .fired(&self.kept, |i| {
+                self.kept_rows[i]["URIStem"].as_str().unwrap_or_default()
+            })
             .context("Evaluating Sigma correlations")?
         {
             let correlation = &rules.correlations[c];
@@ -591,6 +594,7 @@ struct Outcome {
     status: &'static str,
     requests: u64,
     rejected: u64,
+    inferred: u64,
     reason: String,
 }
 
@@ -599,6 +603,7 @@ struct Totals {
     web_logs: u64,
     requests: u64,
     rejected: u64,
+    inferred: u64,
     non_web: u64,
     read_errors: u64,
 }
@@ -615,7 +620,20 @@ fn scan_log(
         status,
         requests: stats.requests,
         rejected: stats.rejected,
-        reason,
+        inferred: stats.inferred,
+        reason: if stats.inferred == 0 {
+            reason
+        } else {
+            let note = format!(
+                "Inferred 15-column IIS W3C layout for {} request(s) without #Fields",
+                stats.inferred
+            );
+            if reason.is_empty() {
+                note
+            } else {
+                format!("{reason}. {note}")
+            }
+        },
     };
     if in_non_web_folder(&log.scope) {
         return Ok(outcome(
@@ -625,7 +643,7 @@ fn scan_log(
         ));
     }
     let standard = is_log_path(&log.scope);
-    let mut parser = w3c::Parser::new(encoding, site(&log.scope).is_some());
+    let mut parser = w3c::Parser::new(encoding, site(&log.scope).is_some(), standard);
     let mut line_start = 0;
     let mut lines = w3c::Lines::new(|line, valid| {
         if !standard && !parser.declared_fields() {
@@ -761,6 +779,7 @@ pub fn run(options: &Options) -> Result<u8> {
         }
         totals.requests += outcome.requests;
         totals.rejected += outcome.rejected;
+        totals.inferred += outcome.inferred;
         // Other `.log` files under inetpub are web content, not evidence of a scan gap.
         if outcome.status == "NotW3C" && options.logs.is_none() && !is_log_path(&log.scope) {
             continue;
@@ -804,6 +823,12 @@ pub fn run(options: &Options) -> Result<u8> {
         crate::ui::field("IIS web logs", crate::ui::count(totals.web_logs));
         crate::ui::field("Requests", crate::ui::count(totals.requests));
         crate::ui::field("Malformed rows skipped", crate::ui::count(totals.rejected));
+        if totals.inferred > 0 {
+            crate::ui::field(
+                "Requests with inferred IIS fields",
+                crate::ui::count(totals.inferred),
+            );
+        }
         if totals.non_web > 0 {
             crate::ui::field("FTP/SMTP/NNTP logs skipped", totals.non_web);
         }

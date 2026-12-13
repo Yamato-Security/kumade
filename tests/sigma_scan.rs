@@ -41,6 +41,56 @@ const KEYWORD_LOG: &str = concat!(
     "2026-01-01 01:02:04 192.0.2.1 GET /index.aspx - reader 200\n",
 );
 
+const NEMESIIS_PAYLOAD: &str = "9dc68a15-db21-479e-9284-ce57528eecb7";
+const NEMESIIS_2XX: &str = "f5feb5c4-0a61-49d7-9713-694e82d1b47d";
+const NEMESIIS_SLOW_ERROR: &str = "7c2f6a6c-57d2-4a2f-bd98-a8d04700aae1";
+const WEB_SHELL_200_206: &str = "ca014c9e-4e87-4aeb-a14a-2375907b0939";
+const WEB_SHELL_REQUEST: &str = "897d3f76-8480-43a0-b2af-22b5edb6ba7c";
+const NEMESIIS_SCANNER: &str = "f0affccc-4f75-41b1-838c-3c85d5572d7a";
+const BYPASS_SPELLING: &str = "1d9f3371-2e23-418c-bb64-568497c8e73e";
+const BYPASS_CORRELATION: &str = "ffcfa544-e915-426e-8b4d-66af80b131f3";
+
+/// The checks translated from IIS2heal's Find-IISCompromise.ps1. Spaces in a URI are logged
+/// as '+' and the Unicode line separator U+2028 appears as itself.
+const IIS2HEAL_LOG: &str = concat!(
+    "#Fields: date time s-ip cs-method cs-uri-stem cs-uri-query s-port cs-username c-ip cs(User-Agent) sc-status sc-substatus sc-win32-status time-taken\n",
+    // 2: a request with command indicators and an HTTP 200 response.
+    "2026-12-10 10:00:00 10.0.0.1 GET /:”,1)\u{2028}#If+P=0+Then+Shared+Sub+New+CreateObject(\"WScript.Shell\").Run(\"cmd.exe\")/x - 80 - 192.0.2.1 curl 200 0 0 300\n",
+    // 3: a scanner marker with a slow 500, excluded by the slow-error rule.
+    "2026-12-10 10:00:01 10.0.0.1 GET /:”,1)\u{2028}#If+P=0+Then+Shared+Sub+New+r.Headers(\"X-Marker\")/x - 80 - 192.0.2.1 curl 500 0 0 300\n",
+    // 4: a harmful payload, slow 500: high.
+    "2026-12-10 10:00:02 10.0.0.1 GET /:”,1)\u{2028}#If+P=0+Then+Shared+Sub+New+CreateObject(\"WScript.Shell\")/x - 80 - 192.0.2.1 curl 500 0 0 300\n",
+    // 5: the same, answered in 10 ms, below the triage threshold.
+    "2026-12-10 10:00:03 10.0.0.1 GET /:”,1)\u{2028}#If+P=0+Then+Shared+Sub+New+CreateObject(\"WScript.Shell\")/x - 80 - 192.0.2.1 curl 500 0 0 10\n",
+    // 6: HTTP 400, regardless of patch status.
+    "2026-12-10 10:00:04 10.0.0.1 GET /x/#Const+P=1 - 80 - 192.0.2.1 curl 400 0 0 300\n",
+    // 7: a suspicious filename with 200, 8 with 404 and 9 a similar but different name.
+    "2026-12-10 10:00:05 10.0.0.1 GET /aspnet_client/system_web/w1a2b3c4d.aspx - 80 - 192.0.2.2 curl 200 0 0 5\n",
+    "2026-12-10 10:00:06 10.0.0.1 GET /nx.aspx - 80 - 192.0.2.2 curl 404 0 2 5\n",
+    "2026-12-10 10:00:07 10.0.0.1 GET /logo_abcdef.txt - 80 - 192.0.2.2 curl 200 0 0 5\n",
+    // 10: a NemesIIS scanner's ordinary request.
+    "2026-12-10 10:00:08 10.0.0.1 GET / - 80 - 192.0.2.3 nemesiis-triage/1.0 200 0 0 5\n",
+    // 11-12: refused, then allowed through a ';' spelling without a signed-in user.
+    "2026-12-10 10:00:09 10.0.0.1 GET /admin/report.aspx - 80 - 192.0.2.4 Mozilla 302 0 0 5\n",
+    "2026-12-10 10:00:10 10.0.0.1 GET /admin/report.aspx;.css - 80 - 192.0.2.4 Mozilla 200 0 0 5\n",
+    // 13-14: an ordinary cookieless sign-in: the 200 carries the user name.
+    "2026-12-10 10:00:11 10.0.0.1 GET /admin/settings.aspx - 80 - 192.0.2.5 Mozilla 302 0 0 5\n",
+    "2026-12-10 10:00:12 10.0.0.1 GET /(F(ticket))/admin/settings.aspx - 80 alice 192.0.2.5 Mozilla 200 0 0 5\n",
+    // 15: .axd handlers serve signed-out users by design.
+    "2026-12-10 10:00:13 10.0.0.1 GET /WebResource.axd;x - 80 - 192.0.2.6 Mozilla 200 0 0 5\n",
+    // 16-17: refused, then allowed through a cookieless token (correlation only).
+    "2026-12-10 10:00:14 10.0.0.1 GET /admin/users.aspx - 80 - 192.0.2.7 Mozilla 403 0 0 5\n",
+    "2026-12-10 10:00:15 10.0.0.1 GET /(S(abc))/admin/users.aspx - 80 - 192.0.2.7 Mozilla 200 0 0 5\n",
+    // 18: a NemesIIS request is an exploit, not another spelling of the page.
+    "2026-12-10 10:00:16 10.0.0.1 GET /(X(A))/x/.../admin/users.aspx - 80 - 192.0.2.7 Mozilla 200 0 0 5\n",
+    // 19: typographic quotes in a search query; 20: blocked by request filtering (404.5).
+    "2026-12-10 10:00:17 10.0.0.1 GET /search.aspx q=%E2%80%9Chello%E2%80%9D 80 - 192.0.2.8 Mozilla 200 0 0 5\n",
+    "2026-12-10 10:00:18 10.0.0.1 GET /admin/report.aspx::$DATA - 80 - 192.0.2.9 Mozilla 404 5 0 5\n",
+    // 21-22: refused, then allowed through another spelling 31 minutes later.
+    "2026-12-10 10:01:00 10.0.0.1 GET /admin/audit.aspx - 80 - 192.0.2.10 Mozilla 401 0 0 5\n",
+    "2026-12-10 10:32:00 10.0.0.1 GET /admin/audit.aspx. - 80 - 192.0.2.10 Mozilla 200 0 0 5\n",
+);
+
 fn kumade(args: &[&str], cwd: &Path) -> Output {
     Command::new(env!("CARGO_BIN_EXE_kumade"))
         .args(args)
@@ -212,6 +262,87 @@ fn offline_volume_scans_site_and_relocated_logs_and_reports_iis2bleed() {
 }
 
 #[test]
+fn iis2heal_checks_rate_outcomes_and_find_path_equivalence_bypasses() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    put(root, "logs/W3SVC1/u_ex261210.log", IIS2HEAL_LOG);
+    let result = kumade(
+        &[
+            "sigma-scan",
+            "-q",
+            "--logs",
+            "logs",
+            "-o",
+            "out",
+            "--format",
+            "jsonl",
+        ],
+        root,
+    );
+    assert_exit(&result, 0);
+    let alerts = jsonl(&root.join("out/SigmaAlerts.jsonl"));
+    let ours = [
+        NEMESIIS_PAYLOAD,
+        NEMESIIS_2XX,
+        NEMESIIS_SLOW_ERROR,
+        WEB_SHELL_200_206,
+        WEB_SHELL_REQUEST,
+        NEMESIIS_SCANNER,
+        BYPASS_SPELLING,
+        BYPASS_CORRELATION,
+    ];
+    let found: BTreeSet<_> = alert_lines(&alerts, "u_ex261210.log")
+        .into_iter()
+        .filter(|(id, _)| ours.contains(&id.as_str()))
+        .collect();
+    assert_eq!(
+        found,
+        expected(&[
+            (NEMESIIS_PAYLOAD, &[2, 3, 4, 5, 6, 18]),
+            (NEMESIIS_2XX, &[2, 18]),
+            (NEMESIIS_SLOW_ERROR, &[4]),
+            (WEB_SHELL_200_206, &[7]),
+            (WEB_SHELL_REQUEST, &[8]),
+            (NEMESIIS_SCANNER, &[10]),
+            (BYPASS_SPELLING, &[12, 22]),
+            (BYPASS_CORRELATION, &[11, 12, 16, 17]),
+        ])
+    );
+    // No rule at all fires on the search query with typographic quotes.
+    assert!(alerts.iter().all(|r| r["SourceLine"] != 19));
+    let level = |id: &str| {
+        alerts.iter().find(|r| r["RuleID"] == id).unwrap()["Level"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(level(NEMESIIS_2XX), "high");
+    assert_eq!(level(BYPASS_CORRELATION), "high");
+    let correlation = alerts
+        .iter()
+        .find(|r| r["RuleID"] == BYPASS_CORRELATION)
+        .unwrap();
+    assert!(
+        correlation["RuleSource"]
+            .as_str()
+            .unwrap()
+            .contains("github.com/axoncs/IIS2heal")
+    );
+    assert!(
+        correlation["RuleAuthor"]
+            .as_str()
+            .unwrap()
+            .contains("Axon Consulting Services")
+    );
+    // The correlation's base rules are not alerts on their own.
+    assert!(alerts.iter().all(|r| r["Level"] != "informational"));
+
+    let notices = kumade(&["sigma-scan", "--rule-notices"], root);
+    assert_exit(&notices, 0);
+    assert!(String::from_utf8_lossy(&notices.stdout).contains("Axon Consulting Services"));
+}
+
+#[test]
 fn logs_folder_finds_any_layout_and_writes_csv() {
     let temp = tempdir().unwrap();
     let root = temp.path();
@@ -328,6 +459,171 @@ fn scan_jsonl(root: &Path, args: &[&str], output: &str) -> Output {
     let mut command = vec!["sigma-scan", "--format", "jsonl", "-o", output];
     command.extend_from_slice(args);
     kumade(&command, root)
+}
+
+#[test]
+fn iis2heal_distinguishes_requests_from_execution_and_classifies_http_ranges() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    let mut log =
+        String::from("#Fields: date time c-ip cs-uri-stem cs-uri-query sc-status time-taken\n");
+    // Legitimate searches and articles can use the exact name of the vulnerability.
+    for (stem, query) in [("/search.aspx", "q=NEMESIIS"), ("/kb/NEMESIIS", "-")] {
+        log.push_str(&format!(
+            "2026-12-10 09:00:00 192.0.2.1 {stem} {query} 200 80\n"
+        ));
+    }
+    // A harmless VB directive exercises the status checks without executing anything.
+    let codes = [
+        199, 200, 202, 206, 207, 226, 299, 300, 302, 304, 400, 403, 404, 500, 599, 600,
+    ];
+    for code in codes {
+        log.push_str(&format!(
+            "2026-12-10 09:01:00 192.0.2.2 /x/#Const+P=1 - {code} 80\n"
+        ));
+        log.push_str(&format!(
+            "2026-12-10 09:02:00 192.0.2.3 /nx.aspx - {code} 80\n"
+        ));
+    }
+    put(root, "logs/W3SVC1/status.log", log);
+    assert_exit(&scan_jsonl(root, &["--logs", "logs"], "results"), 0);
+    let alerts = jsonl(&root.join("results/SigmaAlerts.jsonl"));
+    assert!(alerts.iter().all(|r| r["SourceLine"].as_u64().unwrap() > 3));
+    let codes_for = |id: &str| {
+        alerts
+            .iter()
+            .filter(|r| r["RuleID"] == id)
+            .map(|r| r["Status"].as_str().unwrap().parse::<u16>().unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(codes_for(NEMESIIS_2XX), [200, 202, 206, 207, 226, 299]);
+    assert_eq!(codes_for(NEMESIIS_SLOW_ERROR), [300, 302, 500, 599]);
+    assert_eq!(codes_for(WEB_SHELL_200_206), [200, 206]);
+    assert_eq!(
+        codes_for(WEB_SHELL_REQUEST),
+        [
+            199, 202, 207, 226, 299, 300, 302, 304, 400, 403, 404, 500, 599, 600
+        ]
+    );
+    assert!(
+        alerts
+            .iter()
+            .filter(|r| r["RuleID"] == WEB_SHELL_REQUEST)
+            .all(|r| r["Level"] == "low")
+    );
+}
+
+#[test]
+fn changed_paths_need_a_distinct_stem_and_an_explicit_username_dash() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    put(
+        root,
+        "logs/W3SVC1/paths.log",
+        concat!(
+            "#Fields: date time c-ip cs-uri-stem cs-uri-query sc-status cs-username\n",
+            // Identical path with different queries. No change in spelling.
+            "2026-12-10 09:00:00 192.0.2.1 /team//report.aspx a=1 302 -\n",
+            "2026-12-10 09:00:01 192.0.2.1 /team//report.aspx a=2 200 -\n",
+            // The first response predates the only denial using a different path.
+            "2026-12-10 09:00:02 192.0.2.1 /team/report.aspx - 403 -\n",
+            "2026-12-10 09:00:03 192.0.2.1 /team//report.aspx - 200 -\n",
+            // Both spellings can be unusual.
+            "2026-12-10 09:00:04 192.0.2.2 /team//report.aspx - 401 -\n",
+            "2026-12-10 09:00:05 192.0.2.2 /team/report.aspx. - 200 -\n",
+            // An authenticated request and a query carrying other indicators are excluded.
+            "2026-12-10 09:00:06 192.0.2.3 /team/report.aspx - 401 -\n",
+            "2026-12-10 09:00:07 192.0.2.3 /team/report.aspx. - 200 alice\n",
+            "2026-12-10 09:00:08 192.0.2.3 /team/report.aspx. q=Shared+Sub+New 200 -\n",
+            // A header change removes cs-username. This is different from a logged dash.
+            "#Fields: date time c-ip cs-uri-stem cs-uri-query sc-status\n",
+            "2026-12-10 09:00:09 192.0.2.3 /team/report.aspx. - 200\n",
+        ),
+    );
+    assert_exit(&scan_jsonl(root, &["--logs", "logs"], "results"), 0);
+    let alerts = jsonl(&root.join("results/SigmaAlerts.jsonl"));
+    let found: BTreeSet<_> = alert_lines(&alerts, "paths.log")
+        .into_iter()
+        .filter(|(id, _)| matches!(id.as_str(), BYPASS_SPELLING | BYPASS_CORRELATION))
+        .collect();
+    assert_eq!(
+        found,
+        expected(&[(BYPASS_CORRELATION, &[4, 5, 6, 7]), (BYPASS_SPELLING, &[7]),])
+    );
+}
+
+#[test]
+fn path_change_can_bridge_overlapping_sigma_windows() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    // The first and last windows each contain only identical retries.
+    // The only changed pair within 30 minutes is 00:10 -> 00:33.
+    put(
+        root,
+        "logs/W3SVC5/overlap.log",
+        concat!(
+            "#Fields: date time c-ip cs-uri-stem cs-username sc-status\n",
+            "2026-01-01 00:00:00 192.0.2.1 /team//item.aspx - 403\n",
+            "2026-01-01 00:05:00 192.0.2.1 /team//item.aspx - 200\n",
+            "2026-01-01 00:10:00 192.0.2.1 /team//item.aspx - 403\n",
+            "2026-01-01 00:15:00 192.0.2.1 /team//item.aspx - 200\n",
+            "2026-01-01 00:25:00 192.0.2.1 /team/item.aspx. - 403\n",
+            "2026-01-01 00:33:00 192.0.2.1 /team/item.aspx. - 200\n",
+            "2026-01-01 00:45:00 192.0.2.1 /team/item.aspx. - 200\n",
+        ),
+    );
+    assert_exit(&scan_jsonl(root, &["--logs", "logs"], "results"), 0);
+    let alerts = jsonl(&root.join("results/SigmaAlerts.jsonl"));
+    let lines: Vec<_> = alerts
+        .iter()
+        .filter(|r| r["RuleID"] == BYPASS_CORRELATION)
+        .map(|r| r["SourceLine"].as_u64().unwrap())
+        .collect();
+    assert_eq!(lines, [4, 7]);
+}
+
+#[test]
+fn central_w3c_requires_site_identity_for_correlations_only() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    put(
+        root,
+        "logs/W3SVC/central.log",
+        concat!(
+            "#Fields: date time c-ip cs-uri-stem cs-username sc-status sc-win32-status\n",
+            "2026-12-10 09:00:00 192.0.2.1 /a.aspx - 403 0\n",
+            "2026-12-10 09:00:01 192.0.2.1 /a.aspx. - 200 0\n",
+            "2026-12-10 09:00:02 192.0.2.2 /WEB~1.CON - 404 0\n",
+            "2026-12-10 09:00:03 192.0.2.2 /asset - 206 0\n",
+            "#Fields: date time c-ip cs-uri-stem cs-username sc-status sc-win32-status s-sitename\n",
+            "2026-12-10 09:00:04 192.0.2.1 /b.aspx - 403 0 W3SVC1\n",
+            "2026-12-10 09:00:05 192.0.2.1 //b.aspx - 200 0 W3SVC2\n",
+            "2026-12-10 09:00:06 192.0.2.1 //b.aspx - 200 0 W3SVC1\n",
+            "2026-12-10 09:00:07 192.0.2.2 /WEB~1.CON - 404 0 W3SVC2\n",
+            "2026-12-10 09:00:08 192.0.2.2 /asset - 206 0 W3SVC1\n",
+            "2026-12-10 09:00:09 192.0.2.2 /asset - 206 0 W3SVC2\n",
+        ),
+    );
+    assert_exit(&scan_jsonl(root, &["--logs", "logs"], "results"), 0);
+    let alerts = jsonl(&root.join("results/SigmaAlerts.jsonl"));
+    let found: BTreeSet<_> = alert_lines(&alerts, "central.log")
+        .into_iter()
+        .filter(|(id, _)| {
+            matches!(
+                id.as_str(),
+                BYPASS_CORRELATION | IIS2BLEED_CORRELATION | SHORT_NAME_RULE | BYPASS_SPELLING
+            )
+        })
+        .collect();
+    assert_eq!(
+        found,
+        expected(&[
+            (BYPASS_CORRELATION, &[7, 9]),
+            (IIS2BLEED_CORRELATION, &[10, 12]),
+            (SHORT_NAME_RULE, &[4, 10]),
+            (BYPASS_SPELLING, &[3]),
+        ])
+    );
 }
 
 #[test]
@@ -817,14 +1113,69 @@ fn independently_labelled_public_logs() {
                 assert!(alerts.iter().any(|r| r["SourceLine"] == 29
                     && r["RuleID"] == "909e6939-c402-44fe-a22d-9aa41143ddda"));
             }
+            // The five NemesIIS rules, plus IIS2heal's payload-fragment and scanner rules.
             _ => assert_eq!(
                 alerts
                     .iter()
                     .map(|r| r["RuleID"].as_str().unwrap())
                     .collect::<BTreeSet<_>>()
                     .len(),
-                5
+                7
             ),
         }
     }
+}
+
+// Synthetic punctuation only. No compiler directive or executable content.
+const IIS_FRAGMENT: &str = concat!(
+    "\u{feff}2026-01-02 01:02:03 192.0.2.10 GET / - 443 - 192.0.2.11 TestAgent - 200 0 0 2\r\n",
+    "2026-01-02 01:02:04 2001:db8::1 GET /notes/%22%2C99%29%0A.txt - 443 - 2001:db8::2 TestAgent - 500 0 0 5\r\n",
+    // A new value in the port column must fail even after valid requests.
+    "2026-01-02 01:02:05 192.0.2.10 GET /docs/.git/ - invalid - 192.0.2.11 TestAgent - 200 0 0 2\n",
+    // A valid declaration takes priority. The record following the unsupported
+    // declaration is the second skipped row and must not trigger inference.
+    "#Fields: cs-uri-stem sc-status\n",
+    "/account 302\n",
+    "#Fields: date time cs-uri s-reason\n",
+    "2026-01-02 01:02:06 192.0.2.10 GET /docs/.git/ - 443 - 192.0.2.11 TestAgent - 200 0 0 2\n"
+);
+
+#[test]
+fn iis_fragment_keeps_physical_lines_and_reports_inferred_layout() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    put(root, "logs/u_ex260102.log", IIS_FRAGMENT);
+    let first = IIS_FRAGMENT.lines().next().unwrap();
+    put(root, "logs/other.log", first);
+    put(
+        root,
+        "logs/u_ex260103.log",
+        format!("#Software: Microsoft Internet Information Services FTP\n{first}"),
+    );
+    assert_exit(&scan_jsonl(root, &["--logs", "logs"], "out"), 0);
+    let files = jsonl(&root.join("out/ScannedLogs.jsonl"));
+    let file = files.iter().find(|r| r["Status"] == "Scanned").unwrap();
+    assert_eq!(files.iter().filter(|r| r["Status"] == "Scanned").count(), 1);
+    assert_eq!(file["Requests"], 3);
+    assert_eq!(file["MalformedRows"], 2);
+    assert!(
+        file["Reason"]
+            .as_str()
+            .unwrap()
+            .contains("Inferred 15-column IIS W3C layout for 2")
+    );
+    let alerts = jsonl(&root.join("out/SigmaAlerts.jsonl"));
+    let hits: Vec<_> = alerts
+        .iter()
+        .filter(|r| r["RuleID"] == "743a11fa-6b51-4205-83f3-29783b17fb49")
+        .collect();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0]["SourceLine"], 2);
+    assert_eq!(hits[0]["ClientIP"], "2001:db8::2");
+    assert_eq!(hits[0]["Status"], "500");
+    assert!(alerts.iter().all(|r| r["SourceLine"] == 2));
+    assert_eq!(
+        fs::read_to_string(root.join("logs/u_ex260102.log")).unwrap(),
+        IIS_FRAGMENT
+    );
 }

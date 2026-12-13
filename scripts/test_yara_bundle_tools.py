@@ -33,6 +33,16 @@ class ReleaseNotices(unittest.TestCase):
             self.assertIn('sigma-scan', notices)
             for name in names:
                 self.assertIn('License for ' + name, notices)
+            # The IIS2heal notice is required once its rules are present.
+            self.assertNotIn('IIS2heal', notices)
+            rules = source / 'src/sigma_scan/rules/community'
+            rules.mkdir(parents=True)
+            (rules / 'iis2heal_example.yml').write_text('title: x', encoding='utf-8')
+            with self.assertRaises(FileNotFoundError):
+                package_release.sigma_notices(source)
+            (licenses / 'iis2heal.txt').write_text('License for iis2heal.txt', encoding='utf-8')
+            notices = '\n'.join(package_release.sigma_notices(source))
+            self.assertIn('License for iis2heal.txt', notices)
 
 
 class Bundles(unittest.TestCase):
