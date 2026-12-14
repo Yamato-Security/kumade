@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add a `win-x64-2012r2` package for 64-bit Windows 8.1 and Windows Server 2012 R2. Rust's standard Windows targets require Windows 10, so this package is built with Rust's Windows 7 target. The release build fails if the executable imports a Windows function that hasn't been reviewed for Windows 8.1. Kumade now looks up `IsWow64Process2` when it runs, because Windows before 10 1511 doesn't have it and refuses to start a program with a missing import. See [Windows 8.1 and Server 2012 R2](docs/getting-started/index.md#windows-81-and-server-2012-r2).
+
 ## 1.0.0 — Official Release — 2026-12-12
 
 - Add `hunt-persistence` to find persistence entries on a live Windows host, a mounted volume (`-d`) or a disk image (`--image`) and save them to `Persistence.csv` with a severity for each. It runs Juntei's `persistence-hunter` checks (131 checks adapted from Hexastrike's PyrsistenceSniper), reads locked hives and the WMI repository through raw NTFS, and queries accessible WMI namespaces directly through Windows COM. The x86 build correlates event logs using `hayabusa-evtx`. When it finds WMI persistence, the full subscriptions are saved to `WmiSubscriptions.txt`. `collect` now runs the same hunt after the selected artifacts and collects the configuration files and programs associated with entries rated `LOW` or higher. Use `--persistence-min-severity` to change the threshold, `--persistence-profile` for your own allow/block profile, or `--no-persistence-files` to turn it off. The wizard asks about it after the file scan question.

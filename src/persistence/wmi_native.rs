@@ -163,7 +163,42 @@ fn enumerate(mut emit: impl FnMut(Line) -> Result<()>) -> Result<()> {
     })
 }
 
+/// Join the multithreaded apartment and set the default COM security before the first
+/// WMI connection. The `wmi` crate does this itself through `CoIncrementMTAUsage`, except
+/// in builds for Rust's Windows 7 target (the Windows 8.1 and Server 2012 R2 package),
+/// where it leaves COM to the caller and every connection fails with CO_E_NOTINITIALIZED.
+fn initialize_com() -> Result<()> {
+    use windows_sys::Win32::Foundation::RPC_E_TOO_LATE;
+    use windows_sys::Win32::System::Com::{
+        COINIT_MULTITHREADED, CoInitializeEx, CoInitializeSecurity, EOAC_NONE,
+        RPC_C_AUTHN_LEVEL_DEFAULT, RPC_C_IMP_LEVEL_IMPERSONATE,
+    };
+    // SAFETY: reserved pointer is null; this worker process keeps its thread in the MTA.
+    let result = unsafe { CoInitializeEx(std::ptr::null(), COINIT_MULTITHREADED as u32) };
+    anyhow::ensure!(result >= 0, "CoInitializeEx failed: {result:#010X}");
+    // SAFETY: the default process security the wmi crate sets; every optional pointer is null.
+    let result = unsafe {
+        CoInitializeSecurity(
+            std::ptr::null_mut(),
+            -1,
+            std::ptr::null(),
+            std::ptr::null(),
+            RPC_C_AUTHN_LEVEL_DEFAULT,
+            RPC_C_IMP_LEVEL_IMPERSONATE,
+            std::ptr::null(),
+            EOAC_NONE as u32,
+            std::ptr::null(),
+        )
+    };
+    anyhow::ensure!(
+        result >= 0 || result == RPC_E_TOO_LATE,
+        "CoInitializeSecurity failed: {result:#010X}"
+    );
+    Ok(())
+}
+
 pub fn run_worker() -> Result<()> {
+    initialize_com()?;
     let mut out = std::io::stdout().lock();
     enumerate(|line| {
         serde_json::to_writer(&mut out, &line)?;
