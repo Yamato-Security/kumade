@@ -1,8 +1,9 @@
-# Static imports of the win-x64-2012r2 package (x86_64-win7-windows-msvc), each checked
-# against Windows 8.1 and Windows Server 2012 R2. Windows refuses to start a program
-# whose imports are missing, so the release build fails on any import not listed here.
-# Before adding one, confirm in Microsoft's documentation that it exists on Windows 8.1
-# and Windows Server 2012 R2. Regenerate the full list with:
+# Static imports of the win-x64-legacy and win-x86-legacy packages
+# (x86_64-win7-windows-msvc and i686-win7-windows-msvc), each checked against
+# Windows 7 SP1 and Windows Server 2008 R2. Windows refuses to start a program whose
+# imports are missing, so the release build fails on any import not listed here.
+# Before adding one, confirm in Microsoft's documentation that it exists on Windows 7
+# SP1 and Windows Server 2008 R2. Regenerate the full list with:
 #   python3 scripts/check_windows_imports.py kumade.exe --list
 
 advapi32.dll!AdjustTokenPrivileges
@@ -49,6 +50,7 @@ kernel32.dll!CreateProcessW
 kernel32.dll!CreateThread
 kernel32.dll!CreateToolhelp32Snapshot
 kernel32.dll!CreateWaitableTimerExW
+kernel32.dll!DecodePointer
 kernel32.dll!DeleteCriticalSection
 kernel32.dll!DeleteFileW
 kernel32.dll!DeviceIoControl
@@ -76,12 +78,12 @@ kernel32.dll!FreeEnvironmentStringsW
 kernel32.dll!FreeLibrary
 kernel32.dll!GenerateConsoleCtrlEvent
 kernel32.dll!GetACP
-kernel32.dll!GetCPInfo
 kernel32.dll!GetCommandLineA
 kernel32.dll!GetCommandLineW
 kernel32.dll!GetConsoleMode
 kernel32.dll!GetConsoleOutputCP
 kernel32.dll!GetConsoleScreenBufferInfo
+kernel32.dll!GetCPInfo
 kernel32.dll!GetCurrentDirectoryW
 kernel32.dll!GetCurrentProcess
 kernel32.dll!GetCurrentProcessId
@@ -124,8 +126,8 @@ kernel32.dll!GetSystemWindowsDirectoryW
 kernel32.dll!GetTempPathW
 kernel32.dll!GetVolumeInformationW
 kernel32.dll!GetVolumeNameForVolumeMountPointW
-kernel32.dll!GetVolumePathNameW
 kernel32.dll!GetVolumePathNamesForVolumeNameW
+kernel32.dll!GetVolumePathNameW
 kernel32.dll!GetWindowsDirectoryW
 kernel32.dll!GlobalMemoryStatusEx
 kernel32.dll!HeapAlloc
@@ -134,6 +136,8 @@ kernel32.dll!HeapReAlloc
 kernel32.dll!HeapSize
 kernel32.dll!InitializeCriticalSectionEx
 kernel32.dll!InitializeSListHead
+kernel32.dll!InitOnceBeginInitialize
+kernel32.dll!InitOnceComplete
 kernel32.dll!IsDebuggerPresent
 kernel32.dll!IsProcessorFeaturePresent
 kernel32.dll!IsThreadAFiber
@@ -146,6 +150,7 @@ kernel32.dll!LoadLibraryExA
 kernel32.dll!LoadLibraryExW
 kernel32.dll!LocalFree
 kernel32.dll!LockFileEx
+kernel32.dll!lstrlenW
 kernel32.dll!MoveFileExW
 kernel32.dll!MoveFileW
 kernel32.dll!MultiByteToWideChar
@@ -158,7 +163,6 @@ kernel32.dll!QueryFullProcessImageNameW
 kernel32.dll!QueryPerformanceCounter
 kernel32.dll!QueryPerformanceFrequency
 kernel32.dll!RaiseException
-kernel32.dll!ReOpenFile
 kernel32.dll!ReadConsoleW
 kernel32.dll!ReadFile
 kernel32.dll!ReadFileEx
@@ -166,8 +170,10 @@ kernel32.dll!ReadProcessMemory
 kernel32.dll!ReleaseMutex
 kernel32.dll!ReleaseSRWLockExclusive
 kernel32.dll!RemoveDirectoryW
+kernel32.dll!ReOpenFile
 kernel32.dll!RtlLookupFunctionEntry
 kernel32.dll!RtlPcToFileHeader
+kernel32.dll!RtlUnwind
 kernel32.dll!SetConsoleCtrlHandler
 kernel32.dll!SetConsoleCursorPosition
 kernel32.dll!SetConsoleMode
@@ -191,6 +197,10 @@ kernel32.dll!SleepConditionVariableSRW
 kernel32.dll!SleepEx
 kernel32.dll!SwitchToThread
 kernel32.dll!TerminateProcess
+kernel32.dll!TlsAlloc
+kernel32.dll!TlsFree
+kernel32.dll!TlsGetValue
+kernel32.dll!TlsSetValue
 kernel32.dll!TryAcquireSRWLockExclusive
 kernel32.dll!UnhandledExceptionFilter
 kernel32.dll!UnlockFile
@@ -207,7 +217,6 @@ kernel32.dll!WideCharToMultiByte
 kernel32.dll!WriteConsoleW
 kernel32.dll!WriteFile
 kernel32.dll!WriteFileEx
-kernel32.dll!lstrlenW
 mpr.dll!WNetGetConnectionW
 ntdll.dll!NtCancelIoFileEx
 ntdll.dll!NtCreateFile
@@ -243,12 +252,6 @@ virtdisk.dll!CreateVirtualDisk
 virtdisk.dll!DetachVirtualDisk
 virtdisk.dll!GetVirtualDiskPhysicalPath
 virtdisk.dll!OpenVirtualDisk
-virtdisk.dll!ResizeVirtualDisk
-ws2_32.dll!WSAGetLastError
-ws2_32.dll!WSAIoctl
-ws2_32.dll!WSASend
-ws2_32.dll!WSASocketW
-ws2_32.dll!WSAStartup
 ws2_32.dll!accept
 ws2_32.dll!bind
 ws2_32.dll!closesocket
@@ -265,3 +268,8 @@ ws2_32.dll!select
 ws2_32.dll!send
 ws2_32.dll!setsockopt
 ws2_32.dll!shutdown
+ws2_32.dll!WSAGetLastError
+ws2_32.dll!WSAIoctl
+ws2_32.dll!WSASend
+ws2_32.dll!WSASocketW
+ws2_32.dll!WSAStartup

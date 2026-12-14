@@ -165,7 +165,7 @@ fn enumerate(mut emit: impl FnMut(Line) -> Result<()>) -> Result<()> {
 
 /// Join the multithreaded apartment and set the default COM security before the first
 /// WMI connection. The `wmi` crate does this itself through `CoIncrementMTAUsage`, except
-/// in builds for Rust's Windows 7 target (the Windows 8.1 and Server 2012 R2 package),
+/// in builds for Rust's Windows 7 target (the legacy Windows packages),
 /// where it leaves COM to the caller and every connection fails with CO_E_NOTINITIALIZED.
 fn initialize_com() -> Result<()> {
     use windows_sys::Win32::Foundation::RPC_E_TOO_LATE;
