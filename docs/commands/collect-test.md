@@ -31,6 +31,8 @@ The CSV preview writes five UTF-8 tables directly in the output directory:
 Rerunning a preview refreshes the reports for the selected format. Switching formats leaves the earlier format in place. `collect` always writes JSON for evidence verification.
 [`--scan-files`](scan-files.md) performs real file reads and YARA evaluation during preview. It writes `YaraFileSummary.json` and `YaraFileDetections.csv` alongside either plan format. Acquisition fields stay empty until a real collection.
 With `--high-entropy`, the run also refreshes its entropy reports.
+
+Add `-u` or `--unsigned-pe` to check `.exe` signatures and Windows catalogs without copying the binaries. This check is off by default. Review `UnsignedPE.csv`, `UnsignedPE.jsonl` and `UnsignedPESummary.json`. The scan reads the selected files. `AdditionalBytes` counts only new candidates. See [signature checks and scope](collect.md#collect-unsigned-exe-files).
 The files that persistence entries start are listed as found during collection. `collect-test` does not copy registry hives to hunt them; run [`hunt-persistence`](hunt-persistence.md) to preview the entries.
 Use a separate plan directory when working alongside an existing evidence collection.
 The plan describes the files present at discovery time. `collect-test` does not create VSS snapshots.
@@ -149,6 +151,10 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
           --entropy-coverage <ENTROPY_COVERAGE>                Built-in extension list to open: standard (exe dll sys scr com cpl ocx xll drv pyd node), broad (adds wll ax acm tsp ime bpl efi) or comprehensive (adds bin dat tmp ini cfg png jpg cmd) [possible values: standard, broad, comprehensive]
           --entropy-extension <EXT>                            Also open files with this extension (case-insensitive, dot optional); repeat as needed
           --entropy-all-files                                  Open every regular file instead of only the built-in extension list
+
+    EXE Signature Scanning:
+      -u, --unsigned-pe                 Check .exe files for missing or unverifiable signatures (off by default)
+          --unsigned-pe-pattern <GLOB>  Narrow the .exe scan with a volume-relative glob (repeatable)
     ```
 
 [Windows help](help/collect-test.txt) · [Linux offline help](help/collect-test-linux.txt).

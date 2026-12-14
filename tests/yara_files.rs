@@ -348,6 +348,7 @@ fn live_output_siblings_stay_visible_in_both_preview_and_collection() {
         file_scan: Some(settings.clone()),
         early: None,
         entropy: None,
+        unsigned_pe: None,
     };
     let (root, _) = collect::collect(&plan, &desktop, &opts).unwrap();
     assert_eq!(verify::verify(&root).unwrap(), (4, true));

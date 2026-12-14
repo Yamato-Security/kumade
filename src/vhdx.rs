@@ -49,6 +49,13 @@ fn analysis_reserve(plan: &Plan) -> Result<u64> {
                     .map_or(0, |report| report.metadata_reserve()),
             )
         })
+        .and_then(|n| {
+            n.checked_add(
+                plan.unsigned_pe
+                    .as_ref()
+                    .map_or(0, |r| r.metadata_reserve()),
+            )
+        })
         .context("Analysis report size overflow")
 }
 
@@ -813,6 +820,10 @@ mod windows {
             process_scan: options.process_scan.clone(),
             early: options.early.clone(),
             entropy: late_entropy,
+            unsigned_pe: options.unsigned_pe.clone().map(|mut settings| {
+                settings.outputs.push(path.clone());
+                settings
+            }),
             persistence: options.persistence.clone(),
             file_scan: options.file_scan.clone().map(|mut settings| {
                 settings.outputs.push(path.clone());

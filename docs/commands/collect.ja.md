@@ -21,6 +21,36 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
 
 [`--scan-files`](scan-files.md) を追加すると、カタログの収集後に選択した収集元をスキャンし、YARA ルールに一致したファイルを保全します。ローカルのルールファイル、ディレクトリ、または Forge の ZIP は `--yara-rules` で指定します。ファイルスキャンは既定で無効です。収集対象に選択したアーティファクト以外のファイルも調べます。
 
+## 署名のない EXE ファイルの収集 { #collect-unsigned-exe-files }
+
+YARA ルールやエントロピーのしきい値で検出できない実行ファイルを探すには、`-u` または `--unsigned-pe` を指定します。稼働中の Windows、マウント済みのボリューム、`--image` で指定した DD・E01 イメージ内の NTFS が対象です。既定では無効です。通常のアーティファクトを取得した後にスキャンするため、追加のファイル数と容量は `collect-test` で事前に確認してください。
+
+```powershell
+.\kumade.exe collect-test -u -o E:\Plans\Executables
+.\kumade.exe collect -w -u --unsigned-pe-pattern 'Windows/Temp/**/*.exe' --unsigned-pe-pattern 'Users/Public/**/*.exe' -o E:\Evidence
+.\kumade.exe collect -w --image workstation.E01 -u -o E:\OfflineEvidence
+```
+
+`--unsigned-pe-pattern` を複数回指定すると、いずれかのパターンに一致するパスに絞り込めます。ボリューム直下からの相対パスを `/` で区切り、引用符で囲みます。`**/*` を指定しても対象は EXE ファイルだけです。ほかの収集機能の対象は変わりません。
+
+### EXE ファイルの絞り込み手順 { #how-kumade-filters-exe-files }
+
+1. ファイル名が `.exe` で終わるファイルを選びます。大文字と小文字は区別しません。
+2. PE（Portable Executable）ヘッダーを検証し、実行可能ファイルを示すフラグ（`IMAGE_FILE_EXECUTABLE_IMAGE`）が立っていることを確認します。
+3. DLL フラグ（`IMAGE_FILE_DLL`）が立っているファイルを除外します。ファイル名が `.ni.exe` で終わる .NET ネイティブイメージの DLL も対象外です。
+4. 埋め込みの Authenticode 署名があれば、署名を検証し、署名に含まれるハッシュ値がファイルから計算した値と一致するか確認します。
+5. 埋め込み署名がない場合は、収集元ボリュームにある署名済みの Windows セキュリティカタログ（`Windows/System32/CatRoot/*/*.cat`）と SHA-1 または SHA-256 のハッシュ値を照合します。
+6. 埋め込み署名がなく、カタログにも一致しないファイルを `UnsignedCandidate` として収集します。埋め込み署名を検証できないファイルも収集し、`SignatureReview` として区別して報告します。
+7. 通常の収集対象に含まれるファイルは、取得済みのコピーを使います。同じパスのファイルを二重にコピーすることはありません。
+
+### EXE レポートの読み方 { #reading-the-exe-reports }
+
+- **追加の容量**　レポートに記載されたファイルがすべて追加でコピーされるわけではありません。`UnsignedPE.csv` または `UnsignedPE.jsonl` の `AlreadyPlanned` を確認してください。どちらにも同じ候補が記録されます。`UnsignedPESummary.json` の `AdditionalFiles` と `AdditionalBytes` は、収集元ごとに新たに追加するファイルの件数と合計バイト数を示します。`SkippedDLLs` は手順 3 で除外したファイルの件数です。
+- **署名の確認範囲**　`CatalogCoverage` と `DiscoveryIssues.csv` を確認してください。カタログの不足やパッケージ単位の署名により、署名が見つからないことがあります。端末上で生成された .NET アセンブリや正規のツールも候補に含まれます。埋め込み署名が破損している場合や、未対応の形式の場合も確認が必要です。
+- **ファイルの特定**　`SHA256` でグループ化し、`RelativePath` で各ファイルの保存場所を確認します。収集したファイルは `HashMatchesAnalysis` で解析時と取得時の内容が一致するか確認してください。`Machine` は PE のマシンコードです。実行時のビット数を推定する際は `IsManaged` と `CLRFlags` も確認してください。
+
+Kumade は署名の整合性をオフラインで検証します。ファイルの実行や外部の証明書サービスへの問い合わせは行わず、解析端末のカタログも使いません。証明書の信頼性、有効期限、失効状態は確認しません。署名の有無だけでファイルが悪意のあるものかどうかは判断できません。
+
 ## 削減量の読み方 { #reading-the-reduction-figure }
 
 開始時のヘッダーには、ホスト名と、選択した収集元のボリュームの使用済み容量、空き容量、合計容量を表示します。オフラインのフォルダーでは、`--computer` でホスト名を指定してください。
@@ -139,6 +169,10 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
           --entropy-coverage <ENTROPY_COVERAGE>                Built-in extension list to open: standard (exe dll sys scr com cpl ocx xll drv pyd node), broad (adds wll ax acm tsp ime bpl efi) or comprehensive (adds bin dat tmp ini cfg png jpg cmd) [possible values: standard, broad, comprehensive]
           --entropy-extension <EXT>                            Also open files with this extension (case-insensitive, dot optional); repeat as needed
           --entropy-all-files                                  Open every regular file instead of only the built-in extension list
+
+    EXE Signature Scanning:
+      -u, --unsigned-pe                 Check .exe files for missing or unverifiable signatures (off by default)
+          --unsigned-pe-pattern <GLOB>  Narrow the .exe scan with a volume-relative glob (repeatable)
 
     SFTP Upload:
           --sftp-staging-dir <SFTP_STAGING_DIR>  Parent for private metadata-only staging (default: system temporary directory)

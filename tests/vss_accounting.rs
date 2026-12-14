@@ -60,6 +60,7 @@ fn collect(plan: &Plan, temp: &Path) -> (PathBuf, Summary, Vec<Record>) {
         file_scan: None,
         persistence: None,
         entropy: None,
+        unsigned_pe: None,
     };
     let (root, summary) = collect::collect(plan, &temp.join("results"), &options).unwrap();
     let records = fs::read_to_string(root.join("Manifest.jsonl"))

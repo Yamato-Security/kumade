@@ -54,6 +54,7 @@ pub struct Options {
     pub persistence: Option<crate::persistence::CollectSettings>,
     pub early: Option<Arc<crate::early::Capture>>,
     pub entropy: Option<crate::entropy::Settings>,
+    pub unsigned_pe: Option<crate::unsigned_pe::Settings>,
 }
 
 pub fn hash_file(path: &Path) -> Result<(u64, String)> {
@@ -194,6 +195,9 @@ pub fn save_discovery_plan_as(output: &Path, plan: &Plan, format: PlanFormat) ->
         crate::entropy::write_report_with(report, &[], &mut stage).with_context(|| {
             format!("Cannot write entropy reports for '{}'", plan_path.display())
         })?;
+    }
+    if let Some(report) = &plan.unsigned_pe {
+        report.write_reports(&[], &mut stage)?;
     }
     if let Some(report) = &plan.file_scan {
         report.write_reports(&[], &mut stage)?;
@@ -987,8 +991,10 @@ fn collect_inner(
         !options.ntfs_metadata || initial.sources.iter().all(|source| source.image.is_none()),
         "Native Windows metadata capture requires mounted or live volume sources"
     );
-    let deferred =
-        options.entropy.is_some() || options.file_scan.is_some() || options.persistence.is_some();
+    let deferred = options.entropy.is_some()
+        || options.file_scan.is_some()
+        || options.unsigned_pe.is_some()
+        || options.persistence.is_some();
     let mut owned_plan = initial.clone();
     let plan = &mut owned_plan;
 
@@ -1128,7 +1134,7 @@ fn collect_inner(
         || (cfg!(windows)
             && plan.sources.iter().all(|src| src.image.is_none())
             && (options.remote.is_some() || phases.is_some() || zip.is_some()));
-    let mut run_metadata = serde_json::json!({"SchemaVersion":1,"RunId":run_id,"Version":env!("CARGO_PKG_VERSION"),"StartedUTC":plan.created_utc,"DirectoryTimestampTimezone":"UTC","FinalStateFile":"Summary.json","DestinationAccessControl":destination_acl,"DestinationOnLiveSource":plan.sources.iter().any(|s|s.live && (parent.starts_with(s.live_root()) || options.host_reserve.as_ref().is_some_and(|h| h.path.starts_with(s.live_root())))),"PhysicalHostDestination":options.host_reserve.as_ref().map(|h|h.path.display().to_string()),"EvidenceLayout":"DriveRoots","NativeNTFSStreams":options.ntfs_metadata,"LiveInfoEnabled":options.live_info.is_some(),"ProcessScanEnabled":options.process_scan.is_some(),"VolatilityOrdered":true,"CollectionOrder":["RAM request","Volatile process and network state","USN journal","NTFS transaction log","MFT","Event logs","Registry and active databases","Optional process YARA and remaining inventory","Other artifacts","Persistence hunt, optional entropy and file YARA scans, and additional files","Final metadata, seals and container encoding"],"RemoteDelivery":options.remote.as_ref().map(|r|r.id()),"PersistenceDeferred":options.persistence.is_some(),"FileYaraDeferred":options.file_scan.is_some(),"EntropyDeferred":options.entropy.is_some(),"EntropyPreplanned":plan.entropy_scan.is_some() && options.entropy.is_none(),"VssEnabled":plan.sources.iter().any(|s|s.snapshot.is_some()),"ExistingVssEnabled":plan.sources.iter().any(|s|s.snapshot.as_ref().is_some_and(|v|v.owned_by_collector==Some(false))),"NTFSMetadataInventory":if capture_metadata {Some(metadata::FILES)}else{None},"Limitations":["New VSS snapshots are crash-consistent without application writers; historical writer consistency is unknown; live-response inventory is not snapshotted","Structural artifact validation is not implemented; Verified refers to stored-byte hashing","Acquisition is not an atomic machine snapshot"]});
+    let mut run_metadata = serde_json::json!({"SchemaVersion":1,"RunId":run_id,"Version":env!("CARGO_PKG_VERSION"),"StartedUTC":plan.created_utc,"DirectoryTimestampTimezone":"UTC","FinalStateFile":"Summary.json","DestinationAccessControl":destination_acl,"DestinationOnLiveSource":plan.sources.iter().any(|s|s.live && (parent.starts_with(s.live_root()) || options.host_reserve.as_ref().is_some_and(|h| h.path.starts_with(s.live_root())))),"PhysicalHostDestination":options.host_reserve.as_ref().map(|h|h.path.display().to_string()),"EvidenceLayout":"DriveRoots","NativeNTFSStreams":options.ntfs_metadata,"LiveInfoEnabled":options.live_info.is_some(),"ProcessScanEnabled":options.process_scan.is_some(),"VolatilityOrdered":true,"CollectionOrder":["RAM request","Volatile process and network state","USN journal","NTFS transaction log","MFT","Event logs","Registry and active databases","Optional process YARA and remaining inventory","Other artifacts","Persistence hunt, optional entropy, unsigned PE and file YARA scans, and additional files","Final metadata, seals and container encoding"],"RemoteDelivery":options.remote.as_ref().map(|r|r.id()),"PersistenceDeferred":options.persistence.is_some(),"FileYaraDeferred":options.file_scan.is_some(),"UnsignedPEDeferred":options.unsigned_pe.is_some(),"EntropyDeferred":options.entropy.is_some(),"EntropyPreplanned":plan.entropy_scan.is_some() && options.entropy.is_none(),"VssEnabled":plan.sources.iter().any(|s|s.snapshot.is_some()),"ExistingVssEnabled":plan.sources.iter().any(|s|s.snapshot.as_ref().is_some_and(|v|v.owned_by_collector==Some(false))),"NTFSMetadataInventory":if capture_metadata {Some(metadata::FILES)}else{None},"Limitations":["New VSS snapshots are crash-consistent without application writers; historical writer consistency is unknown; live-response inventory is not snapshotted","Structural artifact validation is not implemented; Verified refers to stored-byte hashing","Acquisition is not an atomic machine snapshot"]});
     if zip.is_some() {
         run_metadata["ArchiveFormat"] = "ZIP".into();
     }
@@ -1286,7 +1292,7 @@ fn collect_inner(
             if let Some(capture) = &early {
                 outputs.push(capture.root.clone());
             }
-            // Both filters run after the standard catalog, before preparing
+            // Deferred filters run after the standard catalog, before preparing
             // metadata or allocating space for the extra files.
             progress.suspend(|| -> Result<()> {
                 if let Some(settings) = &options.persistence {
@@ -1321,6 +1327,19 @@ fn collect_inner(
                         plan,
                         &settings,
                         &root,
+                        options.threads,
+                        options.quiet,
+                        &copies,
+                    )?;
+                }
+                if let Some(mut settings) = options.unsigned_pe.clone() {
+                    settings.outputs.extend(outputs.iter().cloned());
+                    if !options.quiet {
+                        ui::status("Checking EXE signatures and Windows catalogs…");
+                    }
+                    crate::unsigned_pe::augment_with_copies(
+                        plan,
+                        &settings,
                         options.threads,
                         options.quiet,
                         &copies,
@@ -1391,7 +1410,9 @@ fn collect_inner(
                 progress.suspend(|| {
                     ui::field(
                         "Acquisition stage",
-                        if section == 2 {
+                        if section == 2 && options.unsigned_pe.is_some() {
+                            "Additional files selected by EXE signature analysis and other hunts"
+                        } else if section == 2 {
                             match (options.entropy.is_some(), options.file_scan.is_some()) {
                                 (true, true) => "Additional persistence, entropy and YARA files",
                                 (false, true) => "Additional persistence and YARA files",
@@ -1750,6 +1771,9 @@ fn collect_inner(
     if let Some(report) = &plan.entropy_scan {
         crate::entropy::write_report(&root, report, &records)?;
     }
+    if let Some(report) = &plan.unsigned_pe {
+        report.write_reports(&records, new_file)?;
+    }
     if let Some(report) = &plan.file_scan {
         report.write_reports(&records, new_file)?;
     }
@@ -1813,6 +1837,11 @@ fn collect_inner(
             .has_wmi_text()
             .then_some(crate::persistence::WMI_FILE);
         for name in crate::persistence::REPORT_FILES.into_iter().chain(wmi) {
+            metadata.insert(name.to_owned(), hash_file(&root.join(name))?.1);
+        }
+    }
+    if plan.unsigned_pe.is_some() {
+        for name in crate::unsigned_pe::FILES {
             metadata.insert(name.to_owned(), hash_file(&root.join(name))?.1);
         }
     }
@@ -1927,6 +1956,16 @@ fn collect_inner(
                 format!(
                     "{} ({} alerts, {} files added, see Persistence.csv)",
                     report.status, report.alerts, report.selected_new
+                ),
+            );
+        }
+        if let Some(report) = &plan.unsigned_pe {
+            ui::field(
+                "EXE signature scan",
+                format!(
+                    "{} candidates including {} signatures to review (see UnsignedPE.csv)",
+                    ui::count(report.candidates()),
+                    ui::count(report.sources.iter().map(|s| s.signature_review).sum())
                 ),
             );
         }

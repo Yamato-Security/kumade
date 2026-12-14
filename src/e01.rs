@@ -457,6 +457,7 @@ pub fn collect(
                 persistence: options.persistence.clone(),
                 early: options.early.clone(),
                 entropy: options.entropy.clone(),
+                unsigned_pe: options.unsigned_pe.clone(),
             };
             let summary =
                 crate::vhdx::collect_staged(plan, &stage, size_gib, &stage_options, MAX_CAPACITY)?;
@@ -543,6 +544,7 @@ mod tests {
             file_scan: None,
             persistence: None,
             entropy: None,
+            unsigned_pe: None,
         }
     }
 

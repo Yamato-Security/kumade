@@ -30,6 +30,8 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
 
 [`--scan-files`](scan-files.md) を指定すると、プレビュー時にも実際にファイルを読み取り、YARA ルールを評価します。収集計画の形式にかかわらず `YaraFileSummary.json` と `YaraFileDetections.csv` を出力します。実際に収集するまでは取得結果の欄は空欄です。
 
+`-u` または `--unsigned-pe` を指定すると、`.exe` の署名と Windows カタログを照合し、`UnsignedPE.csv`、`UnsignedPE.jsonl`、`UnsignedPESummary.json` を出力します。既定では無効です。対象ファイルを読み取りますが、コピーは行いません。`AdditionalBytes` は新たに追加する候補のみの合計です。[署名の確認方法と対象範囲](collect.md#collect-unsigned-exe-files)も参照してください。
+
 ## コマンドヘルプ全文 { #full-command-help }
 
 `kumade 1.0.0` 時点のスナップショットです。別のソースやリリースのリビジョンを使う場合は、お使いのバイナリの `--help` を確認してください。
@@ -134,6 +136,10 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
           --entropy-coverage <ENTROPY_COVERAGE>                Built-in extension list to open: standard (exe dll sys scr com cpl ocx xll drv pyd node), broad (adds wll ax acm tsp ime bpl efi) or comprehensive (adds bin dat tmp ini cfg png jpg cmd) [possible values: standard, broad, comprehensive]
           --entropy-extension <EXT>                            Also open files with this extension (case-insensitive, dot optional); repeat as needed
           --entropy-all-files                                  Open every regular file instead of only the built-in extension list
+
+    EXE Signature Scanning:
+      -u, --unsigned-pe                 Check .exe files for missing or unverifiable signatures (off by default)
+          --unsigned-pe-pattern <GLOB>  Narrow the .exe scan with a volume-relative glob (repeatable)
     ```
 
 [Windows 版のヘルプ](help/collect-test.txt) · [Linux 版（オフライン収集）のヘルプ](help/collect-test-linux.txt)。

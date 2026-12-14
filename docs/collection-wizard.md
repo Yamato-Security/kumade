@@ -86,6 +86,7 @@ See [acquisition order](acquisition-order.md) for every step.
 | Existing crash dump (`Windows/MEMORY.DMP`) | On. Disable with `--no-crash-dump`. |
 | Existing minidumps (`Windows/Minidump`) | On. Disable with `--no-minidumps`. |
 | Full-drive PE entropy discovery | Off. Enable with `-e` or `--high-entropy`. |
+| Unsigned EXE collection | Off. Enable with [`-u` or `--unsigned-pe`](commands/collect.md#collect-unsigned-exe-files). |
 | File YARA scan | Off. [`--scan-files`](commands/scan-files.md) adds matching files after catalog acquisition. |
 | Persistence hunt | On. [Collects the files](commands/hunt-persistence.md#collect-the-files) that persistence entries at `LOW` or above are or start. Disable with `--no-persistence-files`. |
 | SHA-256 and destination readback | Local copies are checked by the collector. Remote readback uses the SFTP receiver or `verify-s3` on the analyst workstation. |
@@ -132,6 +133,7 @@ Hibernation file only (hiberfil.sys) (4.0 GiB; 1 files/streams)? (Y/n):
 Disk swapfile (swapfile.sys) (256.0 MiB; 1 files/streams)? (Y/n):
 High-entropy PE scan? (y/N):
 Scan files with YARA and collect matches? (y/N):
+Collect unsigned EXE candidates? (y/N):
 Hunt persistence and collect the files it starts? (Y/n):
 VHDX output? (y/N):
 E01 output? (y/N):
@@ -184,7 +186,7 @@ remain separate observations, consistent with normal acquisition.
 These are logical input lengths, not a guarantee of physical I/O, network bytes
 or output allocation. Sparse files can have very large logical sizes; VHDX/E01
 headers, added ADS, live inventory and report files add overhead. Compression
-and sparse allocation change physical output size. The persistence hunt and the file YARA and entropy scans run after this estimate, so the files they add are unknown. Files may change
+and sparse allocation change physical output size. The persistence hunt and the file YARA, unsigned EXE and entropy scans run after this estimate, so the files they add are unknown. Files may change
 between preflight and acquisition. Native acquisition/container capacity and
 free-space checks remain authoritative.
 
@@ -212,7 +214,7 @@ marker and hashes, and checks that its incomplete count agrees with the outer
 status.
 
 Fast live inventory runs first, then hot disk artifacts, then this embedded
-process scan and slower configuration inventory. Optional entropy and file YARA analysis are
+process scan and slower configuration inventory. Optional entropy, EXE signature and file YARA checks are
 deferred until the selected artifacts have been acquired. See
 [acquisition order](acquisition-order.md) for the stage boundaries and protected
 early-data staging. Matching YARA rules are hunting leads, not automatic

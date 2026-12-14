@@ -371,6 +371,7 @@ try {
         file_scan: None,
         persistence: None,
         entropy: None,
+        unsigned_pe: None,
     };
     let (root, summary) = collect::collect(&plan, &temp.path().join("direct"), &options)?;
     assert_eq!(summary.completeness, "CompleteWithinSelectedPrototypeScope");

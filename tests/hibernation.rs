@@ -353,15 +353,16 @@ fn wizard_can_choose_hibernation_without_the_broad_paging_group() {
         vss: false,
         vss_snapshots: None,
         entropy: false,
+        unsigned_pe: false,
         yara: false,
         yara_ruleset: kumade::yara_scan::RuleSet::Core,
         output: Output::Directory,
         output_explicit: true,
         threads: 2,
     };
-    // Hibernation yes, broad paging no, entropy no, file YARA no, persistence no,
+    // Hibernation yes, broad paging no, entropy no, file YARA no, unsigned PE no, persistence no,
     // workers default, start yes.
-    let mut io = Prompt::new(Cursor::new(b"y\nn\nn\nn\nn\n\n\n"), Vec::new());
+    let mut io = Prompt::new(Cursor::new(b"y\nn\nn\nn\nn\nn\n\n\n"), Vec::new());
     let selected =
         wizard::run(&mut io, |_| Ok(plan.clone()), &rules, choices, false, false).unwrap();
     assert_eq!(selected.artifacts, ["windows.hibernation"]);
@@ -404,6 +405,7 @@ fn raw_ntfs_hibernation_fallback_preserves_nonresident_bytes_without_native_acce
         file_scan: None,
         persistence: None,
         entropy: None,
+        unsigned_pe: None,
     };
     let (output, summary) =
         kumade::collect::collect(&plan, &temp.path().join("results"), &options).unwrap();

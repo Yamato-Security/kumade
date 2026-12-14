@@ -279,6 +279,7 @@ pub fn build_plan(
         file_scan: None,
         persistence: None,
         entropy_scan: None,
+        unsigned_pe: None,
     };
     let mut files: BTreeMap<(String, PathBuf, Option<String>), PlannedFile> = BTreeMap::new();
     for source in &plan.sources {

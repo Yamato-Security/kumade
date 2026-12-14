@@ -36,6 +36,36 @@ Acquisition defaults to available logical CPUs capped at four. `-T` accepts
 1–128 workers, bounded by work items. `--reserve-mib` defaults to 2048.
 More workers need not improve a constrained disk or network path.
 
+## Collect unsigned EXE files
+
+Use `-u` or `--unsigned-pe` when hunting for a dropped executable that a YARA rule or an entropy threshold might miss. This scan is off by default. It reads live Windows volumes, mounted Windows roots, or NTFS in `--image` DD and E01 inputs. It runs after the ordinary artifacts have been acquired. Use `collect-test` first to estimate the additional files and bytes.
+
+```powershell
+.\kumade.exe collect-test -u -o E:\Plans\Executables
+.\kumade.exe collect -w -u --unsigned-pe-pattern 'Windows/Temp/**/*.exe' --unsigned-pe-pattern 'Users/Public/**/*.exe' -o E:\Evidence
+.\kumade.exe collect -w --image workstation.E01 -u -o E:\OfflineEvidence
+```
+
+Repeat `--unsigned-pe-pattern` to narrow the scan to matching paths. Use quoted, volume-relative patterns with `/`. Even `**/*` selects only EXEs. Other collection features keep their own selection rules.
+
+### How Kumade filters EXE files
+
+1. Selects files ending in `.exe`, ignoring case.
+2. Validates the Portable Executable (PE) header and checks that the executable flag (`IMAGE_FILE_EXECUTABLE_IMAGE`) is set.
+3. Excludes files with the DLL flag (`IMAGE_FILE_DLL`) set, including .NET native image DLLs with names ending in `.ni.exe`.
+4. Checks the embedded Authenticode signature, if present, and verifies that the signed digest matches the file.
+5. For files without an embedded signature, checks for a matching SHA-1 or SHA-256 digest in the source volume's signed Windows security catalogs (`Windows/System32/CatRoot/*/*.cat`).
+6. Collects files with no embedded signature and no catalog match as `UnsignedCandidate`. It also collects files with unverifiable embedded signatures and reports them separately as `SignatureReview`.
+7. Reuses files already included in the normal collection so each source path is copied only once.
+
+### Reading the EXE reports
+
+- **Additional storage.** A file can appear in the report without adding a new copy. Check `AlreadyPlanned` in `UnsignedPE.csv` or `UnsignedPE.jsonl`. Both list the same candidates. In `UnsignedPESummary.json`, `AdditionalFiles` and `AdditionalBytes` show the number and combined size of new files for each source. `SkippedDLLs` counts files excluded in step 3.
+- **Signature coverage.** Review `CatalogCoverage` and `DiscoveryIssues.csv`. Missing catalogs, package signatures, locally generated .NET assemblies and ordinary utilities can all produce unsigned candidates. A damaged or unsupported embedded signature also requires review.
+- **File identity.** Group by `SHA256` and check `RelativePath` for each location. For collected files, check `HashMatchesAnalysis` to confirm that the saved bytes match the analyzed file. `Machine` is the PE machine code. Check `IsManaged` and `CLRFlags` before inferring process bitness.
+
+Kumade checks signature integrity offline. It never runs the files, contacts a certificate service or uses the analyst's catalogs. It does not verify certificate trust, expiration or revocation. Signature status alone cannot tell you whether a file is malicious.
+
 ## Reading the reduction figure
 
 The startup header shows the hostname and the used, unused, and total capacity of the selected source volumes. For an offline folder, use `--computer` to supply the hostname.
@@ -154,6 +184,10 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
           --entropy-coverage <ENTROPY_COVERAGE>                Built-in extension list to open: standard (exe dll sys scr com cpl ocx xll drv pyd node), broad (adds wll ax acm tsp ime bpl efi) or comprehensive (adds bin dat tmp ini cfg png jpg cmd) [possible values: standard, broad, comprehensive]
           --entropy-extension <EXT>                            Also open files with this extension (case-insensitive, dot optional); repeat as needed
           --entropy-all-files                                  Open every regular file instead of only the built-in extension list
+
+    EXE Signature Scanning:
+      -u, --unsigned-pe                 Check .exe files for missing or unverifiable signatures (off by default)
+          --unsigned-pe-pattern <GLOB>  Narrow the .exe scan with a volume-relative glob (repeatable)
 
     SFTP Upload:
           --sftp-staging-dir <SFTP_STAGING_DIR>  Parent for private metadata-only staging (default: system temporary directory)

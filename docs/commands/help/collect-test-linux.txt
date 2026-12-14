@@ -72,3 +72,7 @@ High-Entropy File Scanning:
       --entropy-coverage <ENTROPY_COVERAGE>                Built-in extension list to open: standard (exe dll sys scr com cpl ocx xll drv pyd node), broad (adds wll ax acm tsp ime bpl efi) or comprehensive (adds bin dat tmp ini cfg png jpg cmd) [possible values: standard, broad, comprehensive]
       --entropy-extension <EXT>                            Also open files with this extension (case-insensitive, dot optional); repeat as needed
       --entropy-all-files                                  Open every regular file instead of only the built-in extension list
+
+EXE Signature Scanning:
+  -u, --unsigned-pe                 Check .exe files for missing or unverifiable signatures (off by default)
+      --unsigned-pe-pattern <GLOB>  Narrow the .exe scan with a volume-relative glob (repeatable)

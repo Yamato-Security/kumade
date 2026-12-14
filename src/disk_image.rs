@@ -170,6 +170,15 @@ const SYSTEM_PROFILES: &[&str] = &[
     "windows/syswow64/config/systemprofile",
 ];
 
+fn record_number(meta: &Fingerprint) -> Result<u64> {
+    Ok(meta
+        .identity
+        .as_deref()
+        .and_then(|id| id.strip_prefix("ntfs-record:"))
+        .context("Missing NTFS record number")?
+        .parse()?)
+}
+
 impl ImageVolume {
     fn disk(&self) -> Result<&Arc<Image>> {
         self.disk.as_ref().context("Image source is not open")
@@ -411,18 +420,33 @@ impl ImageVolume {
         Ok(Some(data))
     }
 
+    /// Keep PE inspection on the same numbered NTFS record as acquisition.
+    pub(crate) fn inspect_reader(
+        &self,
+        file: &PlannedFile,
+    ) -> Result<ys_vhdx_mount::image::FileReader> {
+        let before = file.before.as_ref().context("Missing NTFS fingerprint")?;
+        let record = record_number(before)?;
+        let disk = self.disk()?;
+        ensure!(
+            file.stream.is_none() && !disk.volumes[self.index].stat(record)?.reparse_point,
+            "Only regular unnamed data can be analyzed"
+        );
+        let reader = disk.file_reader(self.index, record)?;
+        ensure!(
+            reader.len() == before.size,
+            "NTFS file size changed after discovery"
+        );
+        Ok(reader)
+    }
+
     pub(crate) fn copy(
         &self,
         file: &PlannedFile,
         out: &mut impl Write,
     ) -> Result<(Fingerprint, Fingerprint)> {
         let before = file.before.as_ref().context("Missing NTFS fingerprint")?;
-        let record = before
-            .identity
-            .as_deref()
-            .and_then(|id| id.strip_prefix("ntfs-record:"))
-            .context("Missing NTFS record number")?
-            .parse()?;
+        let record = record_number(before)?;
         let disk = self.disk()?;
         let mut reader = match &file.stream {
             Some(name) => disk

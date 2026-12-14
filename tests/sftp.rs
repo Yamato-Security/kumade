@@ -92,6 +92,7 @@ fn options(remote: Arc<Target>) -> Options {
         file_scan: None,
         persistence: None,
         entropy: None,
+        unsigned_pe: None,
     }
 }
 #[test]

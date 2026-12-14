@@ -78,8 +78,10 @@ quick-xml = "0.42"
 goblin = "0.10"
 cms = "0.2"
 x509-cert = "0.2"
-der = { version = "0.7", features = ["alloc", "std"] }
+der = { version = "0.7", features = ["alloc", "std", "derive"] }
 sha1 = "0.11"
+# Offline Authenticode and catalog signature checks. Also used by rustls and russh.
+ring = "0.17.14"
 # Severity profile matching and WMI repository carving.
 regex = "1"
 # russh 0.66 makes the previously negotiated SSH algorithms opt-in.
