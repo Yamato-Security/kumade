@@ -184,6 +184,12 @@ GET /aspnet_webadmin/?\..\\ - - 404
 /docs/..a\ GET
 /docs/..?\ GET
 /docs/?\..\.. GET
+/docs\..\guide/?\..\\ GET
+/docs/?\..\\notes\..\guide GET
+/docs\..\guide/?%5c..%5c%5c GET
+/docs/?\..\%5C GET
+/docs/?\..\\..\guide GET
+/docs/?\..\\only GET
 ";
     let dir = tempdir().unwrap();
     let root = dir.path();
@@ -193,12 +199,13 @@ GET /aspnet_webadmin/?\..\\ - - 404
     let alerts = jsonl(&root.join("out/SigmaAlerts.jsonl"));
     let hits = alert_lines(&alerts, "sample.log");
     // Backslash traversal alone should not misattribute this pattern to NemesIIS.
-    // A separate component marker on line 15 must still flag both indicators.
+    // Keep independent indicators before or after the boundary, even when
+    // the two sequences share a separator or use different encodings.
     assert_eq!(
         hits,
         expected(&[
-            (PATH_QUERY, &[4, 5, 6, 7, 8, 15, 17]),
-            (NEMESIIS, &[14, 15, 19, 20]),
+            (PATH_QUERY, &[4, 5, 6, 7, 8, 15, 17, 21, 22, 23, 24, 25, 26]),
+            (NEMESIIS, &[14, 15, 19, 20, 21, 22, 23, 25]),
         ])
     );
     let split = alerts.iter().find(|a| a["SourceLine"] == 5).unwrap();

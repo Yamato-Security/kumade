@@ -43,9 +43,14 @@ detection:
       - '..\?\'
   backslash_traversal:
     c-uri|contains: '\..\'
+  # Only the literal traversal inside the path/query indicator overlaps
+  # backslash_traversal. An encoded equivalent cannot cause that match.
   filter_path_query:
-    c-uri|re: '(?i)^[^?#]*(?:/|%(?:25|u00)?2f)(?:\?|%(?:25|u00)?3f)(?:\\|%(?:25|u00)?5c)(?:\.|%(?:25|u00)?2e){2}(?:\\|%(?:25|u00)?5c){2}'
-  condition: 1 of selection_* or (backslash_traversal and not filter_path_query)
+    c-uri|re: '(?i)^[^?#]*(?:/|%(?:25|u00)?2f)(?:\?|%(?:25|u00)?3f)\\\.\.\\(?:\\|%(?:25|u00)?5c)'
+  # Two literal traversals may share a separator.
+  another_traversal:
+    c-uri|re: '\\\.\.\\(?:.*\\)?\.\.\\'
+  condition: 1 of selection_* or (backslash_traversal and (not filter_path_query or another_traversal))
 falsepositives:
   - Internationalized paths, administrative software and vulnerability testing
   - Security teams running authorized vulnerability scans (allow-list the scanner source IP)
