@@ -102,8 +102,11 @@ pub struct Entry {
 pub struct Outcome {
     pub entries: Vec<Entry>,
     pub files: Vec<String>,
+    // Carry the setup result only in memory between the two phases of this
+    // collection. A fresh run must check its own provider and deadline.
+    shell: Result<PathBuf, String>,
 }
-fn failure_count(entries: &[Entry]) -> u64 {
+pub(crate) fn failure_count(entries: &[Entry]) -> u64 {
     let all_unsupported = !entries.is_empty() && entries.iter().all(|e| e.status == "Unsupported");
     entries
         .iter()
@@ -482,9 +485,12 @@ pub(crate) fn powershell() -> Result<PathBuf> {
     anyhow::bail!("Windows PowerShell is unavailable")
 }
 /// Windows 7 and Server 2008 R2 ship Windows PowerShell 2.0, which lacks
-/// ConvertTo-Json and the CIM cmdlets. Report that once for every dataset.
-#[cfg(target_vendor = "win7")]
-fn require_powershell_3(exe: &Path) -> Result<()> {
+/// ConvertTo-Json and the CIM cmdlets.
+fn require_powershell_3(
+    exe: &Path,
+    timeout: Duration,
+    run: impl FnOnce(Command, Duration) -> Result<Capture>,
+) -> Result<()> {
     let mut command = Command::new(exe);
     command.args([
         "-NoLogo",
@@ -493,17 +499,25 @@ fn require_powershell_3(exe: &Path) -> Result<()> {
         "-Command",
         "$PSVersionTable.PSVersion.Major",
     ]);
-    let capture = execute(command, Duration::from_secs(60))?;
-    // An unexpected answer leaves the decision to the individual datasets.
-    if let Ok(major) = String::from_utf8_lossy(&capture.stdout)
+    let capture = run(command, timeout).context("Cannot check the Windows PowerShell version")?;
+    match capture.stop {
+        Some("TimedOut") => anyhow::bail!(
+            "Windows PowerShell version check timed out after {} s",
+            timeout.as_secs()
+        ),
+        Some(reason) => anyhow::bail!("Windows PowerShell version check stopped ({reason})"),
+        None => {}
+    }
+    ensure!(capture.success, "Windows PowerShell version check failed");
+    let major = String::from_utf8_lossy(&capture.stdout)
+        .trim_start_matches('\u{feff}')
         .trim()
         .parse::<u32>()
-    {
-        ensure!(
-            major >= 3,
-            "Live response inventory needs Windows PowerShell 3.0 or later, and this system has {major}.0. Install Windows Management Framework 5.1 to collect it."
-        );
-    }
+        .context("Windows PowerShell returned an invalid version")?;
+    ensure!(
+        major >= 3,
+        "Live response inventory needs Windows PowerShell 3.0 or later, and this system has {major}.0. Install Windows Management Framework 5.1 to collect it."
+    );
     Ok(())
 }
 #[cfg(not(windows))]
@@ -557,6 +571,28 @@ pub fn collect_into(root: &Path, options: &Options) -> Result<Outcome> {
 }
 fn collect_with_prior(root: &Path, options: &Options, prior: Option<Outcome>) -> Result<Outcome> {
     ensure!(cfg!(windows), "Live response inventory requires Windows");
+    collect_providers(
+        root,
+        options,
+        prior,
+        |timeout| {
+            let exe = powershell()?;
+            if cfg!(target_vendor = "win7") {
+                require_powershell_3(&exe, timeout, execute)?;
+            }
+            Ok(exe)
+        },
+        execute,
+    )
+}
+
+fn collect_providers(
+    root: &Path,
+    options: &Options,
+    prior: Option<Outcome>,
+    prepare: impl FnOnce(Duration) -> Result<PathBuf>,
+    run: impl Fn(Command, Duration) -> Result<Capture> + Sync,
+) -> Result<Outcome> {
     ensure!(
         (1..=8).contains(&options.threads),
         "Live-info workers must be in 1..=8"
@@ -566,7 +602,11 @@ fn collect_with_prior(root: &Path, options: &Options, prior: Option<Outcome>) ->
         "Live-info timeout must be in 1..=3600 seconds"
     );
     let mut specs = select(&options.selected)?;
-    let mut previous = prior.map(|p| p.entries).unwrap_or_default();
+    let timeout = Duration::from_secs(options.timeout_seconds);
+    let (mut previous, shell) = match prior {
+        Some(early) => (early.entries, early.shell),
+        None => (Vec::new(), prepare(timeout).map_err(|e| format!("{e:#}"))),
+    };
     ensure!(
         previous
             .iter()
@@ -574,9 +614,6 @@ fn collect_with_prior(root: &Path, options: &Options, prior: Option<Outcome>) ->
         "Early live data is outside selected provider scope"
     );
     specs.retain(|s| !previous.iter().any(|e| e.provider == s.name));
-    let exe = powershell();
-    #[cfg(target_vendor = "win7")]
-    let exe = exe.and_then(|path| require_powershell_3(&path).map(|()| path));
     let directory = root.join("LiveInfo");
     if previous.is_empty() {
         fs::create_dir(&directory)?;
@@ -616,7 +653,7 @@ fn collect_with_prior(root: &Path, options: &Options, prior: Option<Outcome>) ->
                             );
                         }
                         let captured = (|| -> Result<Capture> {
-                            let exe = exe.as_ref().map_err(|e| anyhow::anyhow!("{e:#}"))?;
+                            let exe = shell.as_ref().map_err(|e| anyhow::anyhow!("{e}"))?;
                             let mut command = Command::new(exe);
                             command.args([
                                 "-NoLogo",
@@ -625,7 +662,7 @@ fn collect_with_prior(root: &Path, options: &Options, prior: Option<Outcome>) ->
                                 "-EncodedCommand",
                                 &encoded_script(&script(dataset)),
                             ]);
-                            execute(command, Duration::from_secs(options.timeout_seconds))
+                            run(command, timeout)
                         })();
                         let (rows, status, message) = match captured {
                             Ok(c) => parse(dataset, c),
@@ -691,7 +728,11 @@ fn collect_with_prior(root: &Path, options: &Options, prior: Option<Outcome>) ->
         &json!({"SchemaVersion":1,"FileSHA256":hashes,"Signature":"NotConfigured"}),
     )?;
     files.push("LiveInfo/Seal.json".into());
-    Ok(Outcome { entries, files })
+    Ok(Outcome {
+        entries,
+        files,
+        shell,
+    })
 }
 
 /// Verify the sealed live inventory, including every data table and manifest.
@@ -762,6 +803,115 @@ mod tests {
         let v = json!({"Kind":"Row","Data":{"Computer":"HOST","CollectedUtc":"2026-11-20T01:02:03.1234567Z","Provider":s.name,"Name":"Japanese 日本語\ncomma,quote\"","PartOfDomain":true,"TotalPhysicalMemory":123456789012345_u64}});
         (s, v)
     }
+
+    #[test]
+    fn legacy_powershell_requires_a_clean_supported_version() {
+        for (stdout, success, stop, error) in [
+            ("2\r\n", true, None, "Windows Management Framework 5.1"),
+            ("3\r\n", true, None, ""),
+            ("\u{feff}5\r\n", true, None, ""),
+            ("", true, None, "invalid version"),
+            ("unexpected", true, None, "invalid version"),
+            ("5", false, None, "check failed"),
+            ("5", true, Some("OutputLimit"), "OutputLimit"),
+            ("5", false, Some("TimedOut"), "timed out after 7 s"),
+        ] {
+            let check = require_powershell_3(
+                Path::new("powershell.exe"),
+                Duration::from_secs(7),
+                |cmd, timeout| {
+                    assert_eq!(timeout, Duration::from_secs(7));
+                    assert_eq!(
+                        cmd.get_args().last().unwrap(),
+                        "$PSVersionTable.PSVersion.Major"
+                    );
+                    Ok(Capture {
+                        stdout: stdout.as_bytes().to_vec(),
+                        stderr: vec![],
+                        success,
+                        stop,
+                    })
+                },
+            );
+            if error.is_empty() {
+                check.unwrap();
+            } else {
+                assert!(check.unwrap_err().to_string().contains(error));
+            }
+        }
+    }
+
+    #[test]
+    fn early_and_remaining_inventory_share_one_probe_even_when_it_times_out() {
+        for stalled in [true, false] {
+            let early = tempfile::tempdir().unwrap();
+            let output = tempfile::tempdir().unwrap();
+            let options = Options {
+                timeout_seconds: 2,
+                quiet: true,
+                reserve_bytes: 0,
+                ..Default::default()
+            };
+            let mut fast = options.clone();
+            fast.selected = vec!["Processes".into()];
+            let prepare = |timeout| {
+                let path = PathBuf::from("powershell.exe");
+                require_powershell_3(&path, timeout, |_, deadline| {
+                    assert_eq!(deadline, Duration::from_secs(2));
+                    Ok(Capture {
+                        stdout: b"5\r\n".to_vec(),
+                        stderr: vec![],
+                        success: !stalled,
+                        stop: stalled.then_some("TimedOut"),
+                    })
+                })?;
+                Ok(path)
+            };
+            let run = |_: Command, timeout| {
+                assert!(
+                    !stalled,
+                    "a failed version check must prevent provider launches"
+                );
+                assert_eq!(timeout, Duration::from_secs(2));
+                Ok(capture(json!({"Kind":"Complete","Rows":0})))
+            };
+            let prior = collect_providers(early.path(), &fast, None, prepare, run).unwrap();
+            // As in early::Capture::import, copy only the sealed provider data.
+            fs::create_dir(output.path().join("LiveInfo")).unwrap();
+            for e in &prior.entries {
+                fs::copy(
+                    early.path().join(&e.output_file),
+                    output.path().join(&e.output_file),
+                )
+                .unwrap();
+            }
+            let result = collect_providers(
+                output.path(),
+                &options,
+                Some(prior),
+                |_| panic!("repeated the PowerShell probe"),
+                run,
+            )
+            .unwrap();
+            let count = datasets().len();
+            assert_eq!(result.entries.len(), count);
+            if stalled {
+                assert!(
+                    result
+                        .entries
+                        .iter()
+                        .all(|e| e.status == "Failed" && e.message.contains("timed out after 2 s"))
+                );
+            } else {
+                assert!(result.entries.iter().all(|e| e.status == "Empty"));
+            }
+            assert_eq!(
+                verify(output.path()).unwrap(),
+                (count, if stalled { count as u64 } else { 0 })
+            );
+        }
+    }
+
     #[test]
     fn schemas_and_scripts_are_bounded_read_only_and_unique() {
         let mut names = std::collections::HashSet::new();
