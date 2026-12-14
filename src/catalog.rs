@@ -43,6 +43,7 @@ pub struct Catalog {
 #[derive(Clone)]
 pub struct Pattern {
     whole: GlobMatcher,
+    required_extension: Option<&'static str>,
     parts: Vec<Option<GlobMatcher>>,
 }
 
@@ -74,11 +75,19 @@ impl Pattern {
             .collect::<Result<_>>()?;
         Ok(Self {
             whole: compile(value)?,
+            required_extension: None,
             parts,
         })
     }
+    /// Narrow a volume glob without changing which directories it can traverse.
+    pub(crate) fn require_extension(&mut self, extension: &'static str) {
+        self.required_extension = Some(extension);
+    }
     pub fn matches(&self, path: &str) -> bool {
-        self.whole.is_match(path)
+        self.required_extension.is_none_or(|extension| {
+            path.rsplit_once('.')
+                .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case(extension))
+        }) && self.whole.is_match(path)
     }
     pub fn can_descend(&self, dir: &str) -> bool {
         let pieces: Vec<_> = dir.split('/').filter(|v| !v.is_empty()).collect();

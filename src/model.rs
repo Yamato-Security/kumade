@@ -117,7 +117,7 @@ impl PlannedFile {
             .iter()
             .any(|a| a == crate::unsigned_pe::ARTIFACT)
         {
-            "unsigned PE"
+            "unsigned EXE"
         } else {
             "entropy"
         }

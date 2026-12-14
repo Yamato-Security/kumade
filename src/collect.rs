@@ -1335,7 +1335,7 @@ fn collect_inner(
                 if let Some(mut settings) = options.unsigned_pe.clone() {
                     settings.outputs.extend(outputs.iter().cloned());
                     if !options.quiet {
-                        ui::status("Checking PE signatures and Windows catalogs…");
+                        ui::status("Checking EXE signatures and Windows catalogs…");
                     }
                     crate::unsigned_pe::augment_with_copies(
                         plan,
@@ -1411,7 +1411,7 @@ fn collect_inner(
                     ui::field(
                         "Acquisition stage",
                         if section == 2 && options.unsigned_pe.is_some() {
-                            "Additional files selected by PE signature analysis and other hunts"
+                            "Additional files selected by EXE signature analysis and other hunts"
                         } else if section == 2 {
                             match (options.entropy.is_some(), options.file_scan.is_some()) {
                                 (true, true) => "Additional persistence, entropy and YARA files",
@@ -1961,7 +1961,7 @@ fn collect_inner(
         }
         if let Some(report) = &plan.unsigned_pe {
             ui::field(
-                "PE signature scan",
+                "EXE signature scan",
                 format!(
                     "{} candidates including {} signatures to review (see UnsignedPE.csv)",
                     ui::count(report.candidates()),

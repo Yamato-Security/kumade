@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add `-u` (`--unsigned-pe`) to `collect` and `collect-test` for offline checks of embedded PE signatures and Windows catalogs. Limit the search with repeatable `--unsigned-pe-pattern` globs. Report unsigned candidates and unverifiable signatures separately, including for direct DD and E01 input.
+- Add opt-in `-u` (`--unsigned-pe`) to `collect` and `collect-test` for checking `.exe` files against embedded signatures and Windows catalogs, including on DD and E01 images. Skip DLLs, report unverifiable signatures separately and narrow the scan with repeatable `--unsigned-pe-pattern` globs.
 
 ## 1.0.0 — Official Release — 2026-12-12
 

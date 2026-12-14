@@ -178,7 +178,7 @@ pub fn print_collection_settings(
             !options.no_persistence_files,
         ),
         ("High-entropy PE scan", options.entropy.high_entropy),
-        ("Unsigned PE collection", options.unsigned_pe),
+        ("Unsigned EXE collection", options.unsigned_pe),
         (
             "Directory output",
             options.archive_extension().is_none() && !options.remote(),
@@ -272,7 +272,7 @@ pub fn print_lists(
         .artifacts
         .iter()
         .map(|a| (a.id.as_str(), a.name.as_str()))
-        .chain(extra_pe.then_some((kumade::unsigned_pe::ARTIFACT, "Unsigned PE candidates")))
+        .chain(extra_pe.then_some((kumade::unsigned_pe::ARTIFACT, "Unsigned EXE candidates")))
         .chain(extra_entropy.then_some((entropy::ARTIFACT, "High-entropy binaries")))
         .chain(extra_yara.then_some((kumade::yara_scan::files::ARTIFACT, "YARA-matched files")))
         .chain(extra_persistence.then_some((

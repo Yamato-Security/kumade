@@ -55,10 +55,7 @@ pub struct Settings {
 impl Settings {
     fn patterns(&self) -> Vec<String> {
         if self.patterns.is_empty() {
-            vec![format!(
-                "**/*.{{{}}}",
-                entropy::STANDARD_EXTENSIONS.join(",")
-            )]
+            vec!["**/*.exe".into()]
         } else {
             self.patterns.clone()
         }
@@ -85,6 +82,13 @@ impl Settings {
         };
         let digest = crate::model::sha256(&serde_json::to_vec(&catalog)?);
         let mut rules = Rules::compile(catalog, digest)?;
+        // Filter at discovery so a wide custom glob cannot trigger reads or
+        // reparse warnings for unrelated files. CatRoot still needs its .cat files.
+        if !self.patterns.is_empty() {
+            for pattern in &mut rules.files[0] {
+                pattern.require_extension("exe");
+            }
+        }
         for pattern in &self.excludes {
             rules.exclude_disk_path(pattern)?;
         }
@@ -101,6 +105,8 @@ pub struct Counts {
     pub inspected: u64,
     #[serde(rename = "NonPE")]
     pub non_pe: u64,
+    #[serde(default, rename = "SkippedDLLs")]
+    pub skipped_dlls: u64,
     pub embedded: u64,
     pub catalog_signed: u64,
     pub unsigned_candidates: u64,
@@ -132,8 +138,6 @@ struct Row {
     signature_status: &'static str,
     catalog_coverage: &'static str,
     machine: String,
-    #[serde(rename = "IsDLL")]
-    is_dll: bool,
     is_managed: bool,
     #[serde(rename = "CLRFlags")]
     clr_flags: Option<String>,
@@ -181,7 +185,6 @@ impl Report {
             "SignatureStatus",
             "CatalogCoverage",
             "Machine",
-            "IsDLL",
             "IsManaged",
             "CLRFlags",
             "Method",
@@ -254,7 +257,7 @@ fn issue(file: &PlannedFile, error: impl std::fmt::Display) -> Issue {
         source_id: file.source_id.clone(),
         path: file.relative_path.display().to_string(),
         status: "Failed".into(),
-        reason: format!("Unsigned PE scan: {error:#}"),
+        reason: format!("Unsigned EXE scan: {error:#}"),
     }
 }
 
@@ -395,7 +398,7 @@ pub(crate) fn augment_with_copies(
                 continue;
             }
             counts.errors += 1;
-            problem.reason = format!("Unsigned PE discovery: {}", problem.reason);
+            problem.reason = format!("Unsigned EXE discovery: {}", problem.reason);
             plan.issues.push(problem);
         }
         let mut files: BTreeMap<_, _> = discovered
@@ -439,7 +442,7 @@ pub(crate) fn augment_with_copies(
             "Indexed"
         };
         files.retain(|f| f.artifacts.iter().any(|a| a == ARTIFACT));
-        progress.set_message(format!("{}: checking PE signatures", source.id));
+        progress.set_message(format!("{}: checking EXE signatures", source.id));
         let results: Vec<_> = pool.install(|| {
             files
                 .into_par_iter()
@@ -454,7 +457,6 @@ pub(crate) fn augment_with_copies(
                             Some(Classification::Candidate {
                                 sha256,
                                 machine,
-                                is_dll,
                                 clr_flags,
                                 review,
                             }),
@@ -481,7 +483,6 @@ pub(crate) fn augment_with_copies(
                                 },
                                 catalog_coverage: coverage,
                                 machine: format!("0x{machine:04X}"),
-                                is_dll,
                                 is_managed: clr_flags.is_some(),
                                 clr_flags: clr_flags.map(|v| format!("0x{v:08X}")),
                                 method,
@@ -495,6 +496,7 @@ pub(crate) fn augment_with_copies(
                             file.before = Some(fp);
                             Ok(Outcome::Candidate(Box::new((file, row))))
                         }
+                        Ok((Some(Classification::Dll), _, _)) => Ok(Outcome::Dll),
                         Ok((Some(Classification::Catalog), _, _)) => Ok(Outcome::Catalog),
                         Ok((Some(Classification::Embedded), _, _)) => Ok(Outcome::Embedded),
                         Ok((None, _, _)) => Ok(Outcome::NonPe),
@@ -506,6 +508,7 @@ pub(crate) fn augment_with_copies(
         counts.inspected = results.len() as u64;
         for result in results {
             match result {
+                Ok(Outcome::Dll) => counts.skipped_dlls += 1,
                 Ok(Outcome::Catalog) => counts.catalog_signed += 1,
                 Ok(Outcome::Embedded) => counts.embedded += 1,
                 Ok(Outcome::NonPe) => counts.non_pe += 1,
@@ -540,12 +543,12 @@ pub(crate) fn augment_with_copies(
             source_id: source.id,
             artifact_id: ARTIFACT.into(),
             discovered,
-            status:status.into(),
+            status: status.into(),
             reason: format!(
                 "{} unsigned candidates, {} signatures requiring review, {} catalogs indexed, \
                  {} unverified, {} errors. Offline signature integrity only, signer trust not evaluated.",
                 counts.unsigned_candidates, counts.signature_review, counts.catalogs_indexed,
-                counts.catalogs_unverified,counts.errors
+                counts.catalogs_unverified, counts.errors
             ),
         });
         report.sources.push(counts);
@@ -556,6 +559,7 @@ pub(crate) fn augment_with_copies(
 }
 
 enum Outcome {
+    Dll,
     Catalog,
     Embedded,
     NonPe,

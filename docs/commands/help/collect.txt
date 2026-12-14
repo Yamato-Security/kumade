@@ -102,9 +102,9 @@ High-Entropy File Scanning:
       --entropy-extension <EXT>                            Also open files with this extension (case-insensitive, dot optional); repeat as needed
       --entropy-all-files                                  Open every regular file instead of only the built-in extension list
 
-PE Signature Scanning:
-  -u, --unsigned-pe                 Collect unsigned PE candidates and files with unverifiable embedded signatures
-      --unsigned-pe-pattern <GLOB>  Replace the default PE extension list with a volume-relative glob (repeatable)
+EXE Signature Scanning:
+  -u, --unsigned-pe                 Check .exe files for missing or unverifiable signatures (off by default)
+      --unsigned-pe-pattern <GLOB>  Narrow the .exe scan with a volume-relative glob (repeatable)
 
 SFTP Upload:
       --sftp-staging-dir <SFTP_STAGING_DIR>  Parent for private metadata-only staging (default: system temporary directory)

@@ -121,7 +121,7 @@ fn signatures_require_intact_content_and_an_authentic_signature() {
     *padding.last_mut().unwrap() = 1;
     fs::write(src.join("padding.exe"), padding).unwrap();
     fs::write(src.join("empty.exe"), b"").unwrap();
-    fs::write(src.join("misnamed.DLL"), b"not a PE").unwrap();
+    fs::write(src.join("misnamed.EXE"), b"not a PE").unwrap();
     preview(root.path());
     let out = root.path().join("plan");
     let summary = json(out.join("UnsignedPESummary.json"));
@@ -144,6 +144,70 @@ fn signatures_require_intact_content_and_an_authentic_signature() {
         assert!(r["HashMatchesAnalysis"].is_null());
     }
     assert!(!out.join("C").exists());
+}
+
+#[test]
+fn only_executables_are_candidates_even_with_broad_custom_globs() {
+    let root = tempdir().unwrap();
+    let src = root.path().join("C");
+    fs::create_dir_all(src.join("sub")).unwrap();
+    fs::write(src.join("root.EXE"), pe()).unwrap();
+    fs::write(src.join("sub/also.ExE"), pe()).unwrap();
+    // These have valid executable headers, but none has an .exe extension.
+    for name in [
+        "tool.dll",
+        "driver.sys",
+        "file.scr",
+        "copy.exe.tmp",
+        "no_extension",
+    ] {
+        fs::write(src.join(name), pe()).unwrap();
+    }
+    // Renamed DLLs and .NET native images can set both executable and DLL bits.
+    let mut dll = pe();
+    dll[150..152].copy_from_slice(&0x2002u16.to_le_bytes());
+    fs::write(src.join("lib.ni.exe"), dll).unwrap();
+
+    let args = [
+        "collect-test",
+        "--allow-same-volume-output",
+        "-d",
+        "C",
+        "--artifact",
+        "windows.ransomware",
+        "-o",
+        "plan",
+    ];
+    let out = root.path().join("plan");
+    success(root.path(), &args);
+    assert!(!out.join("UnsignedPE.csv").exists());
+    assert!(json(out.join("Plan.json"))["UnsignedPE"].is_null());
+
+    for extra in [
+        &["-u"][..],
+        &["--unsigned-pe", "--unsigned-pe-pattern", "**/*"],
+        &["-u", "--unsigned-pe-pattern", "**/*.{exe,dll,sys,scr,tmp}"],
+    ] {
+        success(root.path(), &[&args[..], extra].concat());
+        let rr = rows(&out);
+        assert_eq!(rr.len(), 2);
+        assert_eq!(rr[0]["RelativePath"], "root.EXE");
+        assert_eq!(rr[1]["RelativePath"], "sub/also.ExE");
+        let summary = json(out.join("UnsignedPESummary.json"));
+        let counts = &summary["Sources"][0];
+        assert_eq!(counts["Inspected"], 3, "{counts}");
+        assert_eq!(counts["SkippedDLLs"], 1);
+        assert_eq!(counts["UnsignedCandidates"], 2);
+        assert_eq!(counts["AdditionalFiles"], 2);
+        assert_eq!(counts["Errors"], 0);
+    }
+    success(
+        root.path(),
+        &[&args[..], &["-u", "--unsigned-pe-pattern", "SUB/*"]].concat(),
+    );
+    let rr = rows(&out);
+    assert_eq!(rr.len(), 1);
+    assert_eq!(rr[0]["RelativePath"], "sub/also.ExE");
 }
 
 #[test]
@@ -201,7 +265,8 @@ fn collection_is_opt_in_reuses_catalog_copies_and_seals_its_reports() {
     let root = t.path();
     fs::create_dir_all(root.join("C/sub")).unwrap();
     fs::write(root.join("C/existing.exe"), pe()).unwrap();
-    fs::write(root.join("C/sub/also.tmp"), pe()).unwrap();
+    fs::write(root.join("C/sub/also.EXE"), pe()).unwrap();
+    fs::write(root.join("C/sub/other.tmp"), pe()).unwrap();
     fs::write(root.join("C/ignored.dll"), pe()).unwrap();
     fs::write(root.join("C/pagefile.sys"), pe()).unwrap();
     fs::write(root.join("catalog.yml"),"SchemaVersion: 1\nArtifacts:\n - {Id: one, Name: One, Category: Test, Patterns: ['existing.exe']}\n").unwrap();
@@ -237,7 +302,7 @@ fn collection_is_opt_in_reuses_catalog_copies_and_seals_its_reports() {
                 "--unsigned-pe-pattern",
                 "*.exe",
                 "--unsigned-pe-pattern",
-                "SUB/*.TMP",
+                "SUB/*",
                 "--unsigned-pe-pattern",
                 "*.sys",
             ],
@@ -256,7 +321,7 @@ fn collection_is_opt_in_reuses_catalog_copies_and_seals_its_reports() {
     assert_eq!(rr[0]["AlreadyPlanned"], true);
     assert_eq!(rr[0]["Method"], "CollectedCopy");
     assert_eq!(rr[1]["AlreadyPlanned"], false);
-    assert_eq!(rr[1]["RelativePath"], "sub/also.tmp");
+    assert_eq!(rr[1]["RelativePath"], "sub/also.EXE");
     assert_eq!(
         json(dir.join("Plan.json"))["UnsignedPE"]["Sources"][0]["AdditionalFiles"],
         1
@@ -304,7 +369,24 @@ fn raw_and_segmented_images_scan_the_selected_ntfs_record_and_acquire_identical_
     let t = tempdir().unwrap();
     let root = t.path();
     let mut image = include_bytes!("fixtures/ntfs-testfs1.img").to_vec();
-    // In a private copy replace only record 66's two-cluster unnamed data.
+    // Change the equal-length UTF-16LE name in record 66 and the directory
+    // index on a private copy. The source fixture is never modified.
+    let utf16 = |s: &str| {
+        s.encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect::<Vec<_>>()
+    };
+    let old = utf16("1000-bytes-file");
+    let new = utf16("1000-bytes1.ExE");
+    let offsets: Vec<_> = image
+        .windows(old.len())
+        .enumerate()
+        .filter_map(|(offset, name)| (name == old).then_some(offset))
+        .collect();
+    assert_eq!(offsets.len(), 2);
+    for offset in offsets {
+        image[offset..offset + old.len()].copy_from_slice(&new);
+    }
     let at = 2567 * 512;
     assert_eq!(&image[at..at + 1000], b"12345".repeat(200));
     let mut payload = pe();
@@ -335,8 +417,6 @@ fn raw_and_segmented_images_scan_the_selected_ntfs_record_and_acquire_identical_
                 "--reserve-mib",
                 "0",
                 "-u",
-                "--unsigned-pe-pattern",
-                "1000-bytes-*",
                 "-o",
                 dest,
             ],
@@ -353,7 +433,7 @@ fn raw_and_segmented_images_scan_the_selected_ntfs_record_and_acquire_identical_
         assert_eq!(rr[0]["SHA256"], model::sha256(&payload));
         assert_eq!(rr[0]["HashMatchesAnalysis"], true);
         assert_eq!(
-            fs::read(dir.join("Volume-1/1000-bytes-file")).unwrap(),
+            fs::read(dir.join("Volume-1/1000-bytes1.ExE")).unwrap(),
             payload
         );
         assert_eq!(verify::verify(&dir).unwrap(), (1, true));
@@ -368,7 +448,7 @@ fn malformed_pe_is_reported_and_does_not_block_remaining_evidence() {
     let mut bad = pe();
     bad[396..400].fill(255);
     fs::write(src.join("broken.exe"), bad).unwrap();
-    fs::write(src.join("present.sys"), pe()).unwrap();
+    fs::write(src.join("present.exe"), pe()).unwrap();
     let r = run(
         root.path(),
         &[
@@ -399,7 +479,7 @@ fn malformed_pe_is_reported_and_does_not_block_remaining_evidence() {
         .unwrap()
         .unwrap()
         .path();
-    assert_eq!(rows(&dir)[0]["RelativePath"], "present.sys");
+    assert_eq!(rows(&dir)[0]["RelativePath"], "present.exe");
     assert!(
         fs::read_to_string(dir.join("DiscoveryIssues.csv"))
             .unwrap()

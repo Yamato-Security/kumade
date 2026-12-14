@@ -59,17 +59,18 @@ Acquisition defaults to available logical CPUs capped at four. `-T` accepts
 1–128 workers, bounded by work items. `--reserve-mib` defaults to 2048.
 More workers need not improve a constrained disk or network path.
 
-## Collect unsigned PE files
+## Collect unsigned EXE files
 
-Use `-u` or `--unsigned-pe` when hunting for a dropped executable that a YARA rule or an entropy threshold might miss. This optional scan reads live Windows volumes, mounted Windows roots, or NTFS in `--image` DD and E01 inputs. It runs after the ordinary artifacts have been acquired. Use `collect-test` first to estimate the additional files and bytes.
+Use `-u` or `--unsigned-pe` when hunting for a dropped executable that a YARA rule or an entropy threshold might miss. This scan is off by default. It reads live Windows volumes, mounted Windows roots, or NTFS in `--image` DD and E01 inputs. It runs after the ordinary artifacts have been acquired. Use `collect-test` first to estimate the additional files and bytes.
 
 ```powershell
-.\kumade.exe collect-test -u --unsigned-pe-pattern '**/*.exe' -o E:\Plans\Executables
+.\kumade.exe collect-test -u -o E:\Plans\Executables
 .\kumade.exe collect -w -u --unsigned-pe-pattern 'Windows/Temp/**/*.exe' --unsigned-pe-pattern 'Users/Public/**/*.exe' -o E:\Evidence
 .\kumade.exe collect -w --image workstation.E01 -u -o E:\OfflineEvidence
 ```
 
-- The default extensions are `exe dll sys scr com cpl ocx xll drv pyd node`. Kumade also checks the PE headers. Repeat `--unsigned-pe-pattern` to **replace** this list with case-insensitive, volume-relative globs. Quote the patterns and use `/`. Use `**/*` to check renamed files regardless of extension. This can read much more data. Patterns only narrow the signature scan. The ordinary collection still runs.
+- Only filenames ending in `.exe` qualify, regardless of case. Kumade checks the PE header and skips images marked as DLLs, even if renamed to `.exe`. The summary counts those as `SkippedDLLs`.
+- Repeat `--unsigned-pe-pattern` to limit the scan to matching paths. Use quoted, volume-relative globs with `/`. Even `**/*` selects only EXEs. Other collection features keep their own selection rules.
 - For each volume, Kumade checks the embedded Authenticode signature and looks up unsigned images by SHA-1 or SHA-256 in signature-checked catalogs under `Windows/System32/CatRoot/*/*.cat`. It does not run the files, contact a certificate service or use the analyst's catalogs. The checks establish signature integrity only. They do not validate certificate trust, expiration or revocation.
 - `UnsignedCandidate` means no embedded signature and no matching entry in the catalogs that Kumade could read. `SignatureReview` preserves a file with a damaged, unsupported or unverifiable embedded signature. Review `CatalogCoverage` and `DiscoveryIssues.csv`. Missing catalogs, package signatures, locally generated .NET assemblies and ordinary utilities can all increase the number of candidates. A signature alone cannot establish whether a file is safe.
 - `UnsignedPE.csv` and `UnsignedPE.jsonl` list the same candidates. Use `SHA256` for grouping and `RelativePath` for location. `Machine` is the PE machine code. Check `IsManaged` and `CLRFlags` before inferring process bitness. `UnsignedPESummary.json` shows the counts by source, including extra files and bytes. Files already selected by another family are copied once. For collected files, check `HashMatchesAnalysis` before attributing the finding to the saved bytes.
@@ -223,7 +224,7 @@ Rerunning a preview refreshes the reports for the selected format. Switching for
 [`--scan-files`](scan-files.md) performs real file reads and YARA evaluation during preview. It writes `YaraFileSummary.json` and `YaraFileDetections.csv` alongside either plan format. Acquisition fields stay empty until a real collection.
 With `--high-entropy`, the run also refreshes its entropy reports.
 
-Add `-u` or `--unsigned-pe` to check PE signatures and Windows catalogs without copying the binaries. Review `UnsignedPE.csv`, `UnsignedPE.jsonl` and `UnsignedPESummary.json`. The scan reads the selected files. `AdditionalBytes` counts only new candidates. See [signature checks and scope](collect.md#collect-unsigned-pe-files).
+Add `-u` or `--unsigned-pe` to check `.exe` signatures and Windows catalogs without copying the binaries. This check is off by default. Review `UnsignedPE.csv`, `UnsignedPE.jsonl` and `UnsignedPESummary.json`. The scan reads the selected files. `AdditionalBytes` counts only new candidates. See [signature checks and scope](collect.md#collect-unsigned-exe-files).
 The files that persistence entries start are listed as found during collection. `collect-test` does not copy registry hives to hunt them; run [`hunt-persistence`](hunt-persistence.md) to preview the entries.
 Use a separate plan directory when working alongside an existing evidence collection.
 The plan describes the files present at discovery time. `collect-test` does not create VSS snapshots.

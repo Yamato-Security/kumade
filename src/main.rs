@@ -413,15 +413,15 @@ struct CollectionArgs {
     #[command(flatten, next_help_heading = "High-Entropy File Scanning")]
     entropy: kumade::entropy::EntropyArgs,
 
-    /// Collect unsigned PE candidates and files with unverifiable embedded signatures
-    #[arg(short = 'u', long, help_heading = "PE Signature Scanning")]
+    /// Check .exe files for missing or unverifiable signatures (off by default)
+    #[arg(short = 'u', long, help_heading = "EXE Signature Scanning")]
     unsigned_pe: bool,
-    /// Replace the default PE extension list with a volume-relative glob (repeatable)
+    /// Narrow the .exe scan with a volume-relative glob (repeatable)
     #[arg(
         long,
         requires = "unsigned_pe",
         value_name = "GLOB",
-        help_heading = "PE Signature Scanning",
+        help_heading = "EXE Signature Scanning",
         value_parser = pe_glob
     )]
     unsigned_pe_pattern: Vec<String>,
@@ -1669,7 +1669,7 @@ fn run() -> Result<u8> {
             ui::field("File YARA reports saved", output.display());
         }
         if plan.unsigned_pe.is_some() {
-            ui::field("PE signature reports saved", output.display());
+            ui::field("EXE signature reports saved", output.display());
         }
         if plan.entropy_scan.is_some() {
             ui::field("Entropy reports saved", output.display());

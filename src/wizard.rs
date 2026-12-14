@@ -560,9 +560,9 @@ pub fn finish_with_preview<R: BufRead, W: Write>(
             prompt.say("Additional YARA matches are unknown until scanning and excluded from the size estimate.", WHITE)?;
         }
     }
-    choices.unsigned_pe = prompt.yes("Collect unsigned PE candidates", choices.unsigned_pe)?;
+    choices.unsigned_pe = prompt.yes("Collect unsigned EXE candidates", choices.unsigned_pe)?;
     if choices.unsigned_pe {
-        prompt.say("Signature checks read the selected binaries and Windows catalogs. Additional files are excluded from the size estimate.", WHITE)?;
+        prompt.say("Signature checks read the selected .exe files and Windows catalogs. Additional files are excluded from the size estimate.", WHITE)?;
     }
     choices.persistence = prompt.yes(
         "Hunt persistence and collect the files it starts",

@@ -621,7 +621,7 @@ Artifacts:
             " - Third [three] ( no matches )",
             " - Fourth [four] ( excluded ) — enable with --artifact four",
             " - High-entropy binaries [windows.binaries.high_entropy] ( excluded ) — enable with -e or --high-entropy",
-            " - Unsigned PE candidates [windows.binaries.unsigned_pe] ( excluded ) — enable with -u or --unsigned-pe",
+            " - Unsigned EXE candidates [windows.binaries.unsigned_pe] ( excluded ) — enable with -u or --unsigned-pe",
             " - YARA-matched files [windows.files.yara] ( excluded ) — enable with --scan-files",
         ]
     );

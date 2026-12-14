@@ -223,12 +223,12 @@ impl Catalogs {
 }
 
 pub(crate) enum Classification {
+    Dll,
     Embedded,
     Catalog,
     Candidate {
         sha256: String,
         machine: u16,
-        is_dll: bool,
         clr_flags: Option<u32>,
         review: bool,
     },
@@ -335,6 +335,11 @@ pub(crate) fn classify(
     let Some(h) = entropy::pe_headers(reader, size)? else {
         return Ok(None);
     };
+    // A DLL can also have IMAGE_FILE_EXECUTABLE_IMAGE set. A misleading
+    // .exe suffix must not put it in the executable signature results.
+    if h.is_dll {
+        return Ok(Some(Classification::Dll));
+    }
     let certificate_present = h.certificate.is_some_and(|c| c != (0, 0))
         || (h.security_entry.is_some() && h.certificate.is_none());
     let end = image_end(&h, size);
@@ -415,7 +420,6 @@ pub(crate) fn classify(
     Ok(Some(Classification::Candidate {
         sha256: crate::model::hex(raw.finish().as_ref()),
         machine: h.machine,
-        is_dll: h.is_dll,
         clr_flags: h.clr_flags,
         review: certificate_present,
     }))

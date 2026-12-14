@@ -864,7 +864,7 @@ fn questions_follow_acquisition_order_and_skip_unavailable_or_empty_items() {
         "Accounts (0 B; 0 files/streams) skipped",
         "Custom paging artifacts (6 B; 1 files/streams)? (Y/n): ",
         "High-entropy PE scan? (y/N): ",
-        "Collect unsigned PE candidates? (y/N): ",
+        "Collect unsigned EXE candidates? (y/N): ",
         "Acquisition workers [4]: ",
         "Estimated transfer: 23 B (4 files/streams)",
         "Start collection? (Y/n): ",
