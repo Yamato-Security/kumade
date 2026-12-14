@@ -403,7 +403,7 @@ fn ctl_hashes(data: &[u8], depth: usize, out: &mut Vec<Box<[u8]>>) {
     }
 }
 
-fn der_element(data: &[u8]) -> Option<(u8, &[u8], &[u8])> {
+pub(crate) fn der_element(data: &[u8]) -> Option<(u8, &[u8], &[u8])> {
     let tag = *data.first()?;
     let length = *data.get(1)?;
     let (length, start) = if length & 0x80 == 0 {
@@ -423,7 +423,7 @@ fn der_element(data: &[u8]) -> Option<(u8, &[u8], &[u8])> {
     Some((tag, data.get(start..end)?, data.get(end..)?))
 }
 
-fn der_document(bytes: &[u8]) -> Result<&[u8], String> {
+pub(crate) fn der_document(bytes: &[u8]) -> Result<&[u8], String> {
     let (_, _, padding) = der_element(bytes).ok_or("damaged_pkcs7")?;
     // WIN_CERTIFICATE commonly counts its zero alignment bytes in dwLength.
     // Preserve strict DER inside the envelope, allowing only its <=7 outer pad bytes.
@@ -1060,6 +1060,23 @@ fn embedded_signer_inner(path: &Path) -> Result<Option<String>, String> {
     Ok(Some(names.join(" | ")))
 }
 
+pub(crate) fn signer_matches(sid: &SignerIdentifier, tbs: &x509_cert::TbsCertificate) -> bool {
+    match sid {
+        SignerIdentifier::IssuerAndSerialNumber(sid) => {
+            sid.issuer == tbs.issuer && sid.serial_number == tbs.serial_number
+        }
+        SignerIdentifier::SubjectKeyIdentifier(sid) => {
+            tbs.extensions.as_ref().is_some_and(|extensions| {
+                extensions.iter().any(|ext| {
+                    ext.extn_id.to_string() == "2.5.29.14"
+                        && OctetString::from_der(ext.extn_value.as_bytes())
+                            .is_ok_and(|id| id.as_bytes() == sid.0.as_bytes())
+                })
+            })
+        }
+    }
+}
+
 fn cms_signer(bytes: &[u8]) -> Result<String, String> {
     let content =
         ContentInfo::from_der(der_document(bytes)?).map_err(|_| "damaged_pkcs7".to_string())?;
@@ -1080,20 +1097,7 @@ fn cms_signer(bytes: &[u8]) -> Result<String, String> {
                 continue;
             };
             let tbs = &cert.tbs_certificate;
-            let matches = match &signer.sid {
-                SignerIdentifier::IssuerAndSerialNumber(sid) => {
-                    sid.issuer == tbs.issuer && sid.serial_number == tbs.serial_number
-                }
-                SignerIdentifier::SubjectKeyIdentifier(sid) => {
-                    tbs.extensions.as_ref().is_some_and(|extensions| {
-                        extensions.iter().any(|ext| {
-                            ext.extn_id.to_string() == "2.5.29.14"
-                                && OctetString::from_der(ext.extn_value.as_bytes())
-                                    .is_ok_and(|id| id.as_bytes() == sid.0.as_bytes())
-                        })
-                    })
-                }
-            };
+            let matches = signer_matches(&signer.sid, tbs);
             if matches {
                 // Match the upstream metadata convention when SpcSpOpusInfo names the
                 // program. It is just as unverified as the certificate subject and is

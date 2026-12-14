@@ -27,6 +27,7 @@ pub mod live_info;
 pub mod metadata;
 pub mod model;
 pub mod paths;
+mod pe_signature;
 pub mod persistence;
 mod plan_csv;
 pub mod platform;
@@ -37,6 +38,7 @@ pub mod reduction;
 mod source_retry;
 pub mod support;
 pub mod ui;
+pub mod unsigned_pe;
 pub mod verify;
 pub mod vhdx;
 

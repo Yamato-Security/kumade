@@ -26,3 +26,15 @@ reads are unavailable. This checks acquisition, not hibernation decompression.
 
 - Gzip SHA-256: `d141f02a4f8adf383942d3630620b13ec8785f15cbb83e02a39a1e856faa7b7d`
 - Decompressed image SHA-256: `b512c4389918d7044f724a7d25bdcd8ef13d7af2532156b115cf3bfca754efbd`
+
+## Synthetic signature envelopes
+
+The base64 fixtures contain test signatures, with an ephemeral self-signed
+ECDSA P-256 certificate. Neither contains a program or a private key.
+The inert PE32 headers and data in the unsigned PE test have an Authenticode
+SHA-256 digest of
+`51f6c216378922921f845327d1aa0301c0397a3b168a3bab05007cd51b8edc0d`.
+The embedded certificate table intentionally repeats a certificate and
+includes zero alignment padding. The signed test catalog has a single
+member with the same digest. Both exercise content integrity independently
+of trust in the signing certificate.

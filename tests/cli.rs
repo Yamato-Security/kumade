@@ -597,7 +597,7 @@ Artifacts:
     let lines: Vec<_> = text.lines().collect();
     for expected in [
         "Sources: 2",
-        "Artifacts: 7",
+        "Artifacts: 8",
         "Live acquisitions: 5",
         "Planned files/streams: 2",
         "Known bytes: 10 B",
@@ -609,11 +609,11 @@ Artifacts:
         .copied()
         .filter(|line| line.starts_with(" - "))
         .collect();
-    assert_eq!(rows.len(), 14);
+    assert_eq!(rows.len(), 15);
     assert!(rows[0].starts_with(" - D ( 6 B / 1 file/stream ) | HOST |"));
     assert!(rows[1].starts_with(" - C ( 4 B / 1 file/stream ) | HOST |"));
     assert_eq!(
-        &rows[2..9],
+        &rows[2..10],
         [
             " - Second [two] ( 10 B / 2 files/streams )",
             " - First [one] ( 4 B / 1 file/stream )",
@@ -621,6 +621,7 @@ Artifacts:
             " - Third [three] ( no matches )",
             " - Fourth [four] ( excluded ) — enable with --artifact four",
             " - High-entropy binaries [windows.binaries.high_entropy] ( excluded ) — enable with -e or --high-entropy",
+            " - Unsigned PE candidates [windows.binaries.unsigned_pe] ( excluded ) — enable with -u or --unsigned-pe",
             " - YARA-matched files [windows.files.yara] ( excluded ) — enable with --scan-files",
         ]
     );

@@ -587,6 +587,7 @@ mod tests {
             file_scan: None,
             persistence: None,
             entropy_scan: None,
+            unsigned_pe: None,
         };
         let mut row = failure("HOST", String::new());
         row.source_path = r"c:\PAGEFILE.sys".into();

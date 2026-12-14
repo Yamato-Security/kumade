@@ -413,6 +413,19 @@ struct CollectionArgs {
     #[command(flatten, next_help_heading = "High-Entropy File Scanning")]
     entropy: kumade::entropy::EntropyArgs,
 
+    /// Collect unsigned PE candidates and files with unverifiable embedded signatures
+    #[arg(short = 'u', long, help_heading = "PE Signature Scanning")]
+    unsigned_pe: bool,
+    /// Replace the default PE extension list with a volume-relative glob (repeatable)
+    #[arg(
+        long,
+        requires = "unsigned_pe",
+        value_name = "GLOB",
+        help_heading = "PE Signature Scanning",
+        value_parser = pe_glob
+    )]
+    unsigned_pe_pattern: Vec<String>,
+
     /// Parent for private metadata-only staging (default: system temporary directory)
     #[arg(long, requires = "sftp", help_heading = "SFTP Upload")]
     sftp_staging_dir: Option<PathBuf>,
@@ -650,6 +663,11 @@ impl CollectionArgs {
     fn remote(&self) -> bool {
         self.sftp.sftp.is_some() || self.s3.s3.is_some()
     }
+}
+
+fn pe_glob(value: &str) -> Result<String, String> {
+    kumade::catalog::Pattern::new(value).map_err(|e| e.to_string())?;
+    Ok(value.to_owned())
 }
 
 fn collection_scope(
@@ -1131,6 +1149,7 @@ fn run() -> Result<u8> {
         ),
     ];
     let mut excluded_artifacts = Vec::new();
+    let mut pe_excludes = Vec::new();
     for (id, enable, disable, flag, path) in disk_choices {
         if enable {
             ensure!(
@@ -1145,6 +1164,7 @@ fn run() -> Result<u8> {
             // A custom catalog can match the same path through another family.
             rules.exclude_disk_path(path)?;
             options.entropy.entropy_exclude.push(path.to_owned());
+            pe_excludes.push(path.to_owned());
             options.yara_exclude.push(path.to_owned());
             defaults.retain(|key| key != id);
             excluded_artifacts.push(id.to_owned());
@@ -1169,6 +1189,7 @@ fn run() -> Result<u8> {
             vss: options.create_vss_snapshot,
             vss_snapshots: options.vss_snapshots.clone(),
             entropy: options.entropy.high_entropy,
+            unsigned_pe: options.unsigned_pe,
             yara: options.scan_processes,
             file_yara: options.scan_files,
             persistence: !options.no_persistence_files,
@@ -1298,6 +1319,7 @@ fn run() -> Result<u8> {
         options.create_vss_snapshot = choices.vss;
         options.vss_snapshots = choices.vss_snapshots;
         options.entropy.high_entropy = choices.entropy;
+        options.unsigned_pe = choices.unsigned_pe;
         options.scan_processes = choices.yara;
         options.scan_files = choices.file_yara;
         options.no_persistence_files = !choices.persistence;
@@ -1335,6 +1357,7 @@ fn run() -> Result<u8> {
         plan_only
             || !selected.is_empty()
             || options.entropy.high_entropy
+            || options.unsigned_pe
             || options.scan_processes
             || options.scan_files
             || options.memory
@@ -1584,6 +1607,18 @@ fn run() -> Result<u8> {
             options.quiet,
         )?;
     }
+    let unsigned_pe = options.unsigned_pe.then(|| kumade::unsigned_pe::Settings {
+        patterns: options.unsigned_pe_pattern.clone(),
+        excludes: pe_excludes,
+        outputs: if options.archive_extension().is_some() || options.remote() {
+            vec![output.clone()]
+        } else {
+            Vec::new()
+        },
+    });
+    if plan_only && let Some(settings) = &unsigned_pe {
+        kumade::unsigned_pe::augment_plan(&mut plan, settings, options.threads, options.quiet)?;
+    }
     if plan_only && let Some(settings) = &file_scan {
         file_yara::augment_plan(&mut plan, settings, options.threads, options.quiet)?;
     }
@@ -1633,6 +1668,9 @@ fn run() -> Result<u8> {
         if plan.file_scan.is_some() {
             ui::field("File YARA reports saved", output.display());
         }
+        if plan.unsigned_pe.is_some() {
+            ui::field("PE signature reports saved", output.display());
+        }
         if plan.entropy_scan.is_some() {
             ui::field("Entropy reports saved", output.display());
         }
@@ -1657,6 +1695,7 @@ fn run() -> Result<u8> {
         ntfs_metadata: false,
         host_reserve: None,
         file_scan,
+        unsigned_pe,
         // A plan preview does not stage hives; persistence runs during collection.
         persistence: (!plan_only && !options.no_persistence_files).then(|| {
             kumade::persistence::CollectSettings {

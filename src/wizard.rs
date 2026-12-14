@@ -70,6 +70,7 @@ pub struct Choices {
     pub vss: bool,
     pub vss_snapshots: Option<crate::vss_history::Selection>,
     pub entropy: bool,
+    pub unsigned_pe: bool,
     pub yara: bool,
     pub file_yara: bool,
     /// Hunt persistence and collect the files its entries are or start.
@@ -213,6 +214,7 @@ pub fn build_plan(
         file_scan: None,
         persistence: None,
         entropy_scan: None,
+        unsigned_pe: None,
     })
 }
 
@@ -558,6 +560,10 @@ pub fn finish_with_preview<R: BufRead, W: Write>(
             prompt.say("Additional YARA matches are unknown until scanning and excluded from the size estimate.", WHITE)?;
         }
     }
+    choices.unsigned_pe = prompt.yes("Collect unsigned PE candidates", choices.unsigned_pe)?;
+    if choices.unsigned_pe {
+        prompt.say("Signature checks read the selected binaries and Windows catalogs. Additional files are excluded from the size estimate.", WHITE)?;
+    }
     choices.persistence = prompt.yes(
         "Hunt persistence and collect the files it starts",
         choices.persistence,
@@ -606,6 +612,7 @@ pub fn finish_with_preview<R: BufRead, W: Write>(
     ensure!(
         !choices.artifacts.is_empty()
             || choices.entropy
+            || choices.unsigned_pe
             || choices.live_info
             || choices.yara
             || choices.file_yara

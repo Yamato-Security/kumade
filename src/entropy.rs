@@ -290,6 +290,7 @@ fn rva_to_offset(layout: &[Layout], rva: u64, need: u64) -> Option<u64> {
 }
 
 struct ManagedLayout {
+    flags: u32,
     resources: Option<(u64, u64)>,
 }
 
@@ -332,7 +333,10 @@ fn managed_layout(
     if signature != *b"BSJB" {
         return Ok(None);
     }
-    let mut managed = ManagedLayout { resources: None };
+    let mut managed = ManagedLayout {
+        flags: le32(&clr, 16),
+        resources: None,
+    };
     let resources_rva = u64::from(le32(&clr, 24));
     let resources_len = u64::from(le32(&clr, 28));
     if resources_rva == 0 || resources_len == 0 {
@@ -350,13 +354,22 @@ fn managed_layout(
     }
     Ok(Some(managed))
 }
-/// Header checks use seeked bounded reads. Histograms and hash then read the complete
-/// logical file once; sections are measured from on-disk bytes, never virtual zero padding.
-pub fn analyze(
-    reader: &mut dyn ReadSeek,
-    size: u64,
-    settings: &Settings,
-) -> Result<Option<Analysis>> {
+/// Shared PE inspection for entropy and signature collection. No reads are
+/// proportional to the declared image size or to the certificate table.
+pub(crate) struct PeHeaders {
+    pub(crate) machine: u16,
+    pub(crate) is_dll: bool,
+    pub(crate) clr_flags: Option<u32>,
+    pub(crate) optional_at: u64,
+    pub(crate) header_end: u64,
+    pub(crate) header_size: u64,
+    pub(crate) security_entry: Option<u64>,
+    pub(crate) certificate: Option<(u64, u64)>,
+    pub(crate) sections: Vec<Section>,
+    resources: Option<(u64, u64)>,
+}
+
+pub(crate) fn pe_headers(reader: &mut dyn ReadSeek, size: u64) -> Result<Option<PeHeaders>> {
     if size < 2 {
         return Ok(None);
     }
@@ -401,13 +414,16 @@ pub fn analyze(
         0x20b => return Err(Malformed("PE32+ optional header is truncated").into()),
         _ => return Err(Malformed("Unsupported PE optional-header format").into()),
     };
-    let cert = if optional_len >= directory + 40 && le32(&optional, directory - 4) > 4 {
-        let offset = u64::from(le32(&optional, directory + 32));
-        let length = u64::from(le32(&optional, directory + 36));
-        length > 0 && offset > 0 && offset.checked_add(length).is_some_and(|e| e <= size)
-    } else {
-        false
-    };
+    let security_entry =
+        (le32(&optional, directory - 4) > 4).then_some(at + 24 + directory as u64 + 32);
+    let certificate = security_entry.and_then(|_| {
+        (optional_len >= directory + 40).then(|| {
+            (
+                u64::from(le32(&optional, directory + 32)),
+                u64::from(le32(&optional, directory + 36)),
+            )
+        })
+    });
     let mut sections = Vec::with_capacity(n);
     let mut layout = Vec::with_capacity(n);
     for index in 0..n {
@@ -448,16 +464,46 @@ pub fn analyze(
     // stored inside the executable `.text` section without being code, so that byte range is
     // left out of the section measurement. IL and metadata stay in it, because packed and
     // crypted .NET payloads show up there.
-    let mut managed = false;
+    let mut clr_flags = None;
     let mut resources = None;
     if optional_len >= directory + 120 && le32(&optional, directory - 4) > 14 {
         let rva = u64::from(le32(&optional, directory + 112));
         let length = u64::from(le32(&optional, directory + 116));
         if let Some(validated) = managed_layout(reader, size, &layout, rva, length)? {
-            managed = true;
+            clr_flags = Some(validated.flags);
             resources = validated.resources;
         }
     }
+    Ok(Some(PeHeaders {
+        machine: le16(&coff, 4),
+        is_dll: le16(&coff, 22) & 0x2000 != 0,
+        clr_flags,
+        optional_at: at + 24,
+        header_end: at + 24 + optional_len as u64 + n as u64 * 40,
+        header_size: u64::from(le32(&optional, 60)),
+        security_entry,
+        certificate,
+        sections,
+        resources,
+    }))
+}
+
+/// Header checks use seeked bounded reads. Histograms and hash then read the complete
+/// logical file once; sections are measured from on-disk bytes, never virtual zero padding.
+pub fn analyze(
+    reader: &mut dyn ReadSeek,
+    size: u64,
+    settings: &Settings,
+) -> Result<Option<Analysis>> {
+    let Some(header) = pe_headers(reader, size)? else {
+        return Ok(None);
+    };
+    let cert = header.certificate.is_some_and(|(offset, length)| {
+        length > 0 && offset > 0 && offset.checked_add(length).is_some_and(|e| e <= size)
+    });
+    let resources = header.resources;
+    let mut sections = header.sections;
+    let n = sections.len();
     // The byte ranges each section is measured over: its raw data minus the managed resources.
     let pieces: Vec<Vec<(u64, u64)>> = sections
         .iter()
@@ -536,9 +582,9 @@ pub fn analyze(
         sha256: hex(&digest.finalize()),
         file_entropy,
         max_executable_entropy: maximum,
-        machine: format!("0x{:04X}", le16(&coff, 4)),
-        is_dll: le16(&coff, 22) & 0x2000 != 0,
-        is_managed: managed,
+        machine: format!("0x{:04X}", header.machine),
+        is_dll: header.is_dll,
+        is_managed: header.clr_flags.is_some(),
         has_certificate_table: cert,
         candidate,
         sections,
@@ -631,6 +677,14 @@ pub fn exclude_output_paths(
     sources: &[Source],
     outputs: &[PathBuf],
 ) -> Result<()> {
+    add_output_exclusions(&mut settings.output_excludes, sources, outputs)
+}
+
+pub(crate) fn add_output_exclusions(
+    excludes: &mut BTreeMap<String, Vec<String>>,
+    sources: &[Source],
+    outputs: &[PathBuf],
+) -> Result<()> {
     for source in sources {
         let original = platform::canonicalize(source.live_root())
             .unwrap_or_else(|_| source.live_root().to_owned());
@@ -641,10 +695,7 @@ pub fn exclude_output_paths(
                     continue;
                 }
                 let text = globset::escape(&paths::relative_text(relative)?);
-                let patterns = settings
-                    .output_excludes
-                    .entry(source.id.clone())
-                    .or_default();
+                let patterns = excludes.entry(source.id.clone()).or_default();
                 for pattern in [text.clone(), format!("{text}/**")] {
                     if !patterns.contains(&pattern) {
                         patterns.push(pattern);

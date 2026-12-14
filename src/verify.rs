@@ -149,6 +149,24 @@ pub(crate) fn verify_with(
         "Run identity mismatch"
     );
     let plan: Plan = serde_json::from_reader(File::open(root.join("Plan.json"))?)?;
+    if run["UnsignedPEDeferred"] == true {
+        ensure!(
+            plan.unsigned_pe.is_some(),
+            "Missing unsigned PE scan in the final plan"
+        );
+    }
+    if let Some(scan) = &plan.unsigned_pe {
+        for name in crate::unsigned_pe::FILES {
+            ensure!(
+                digests.contains_key(name),
+                "Missing sealed PE signature report: {name}"
+            );
+        }
+        ensure!(
+            scan.sources.iter().all(|s| s.errors == 0) || summary.completeness == "Partial",
+            "Incomplete PE scan must make collection partial"
+        );
+    }
     if run["FileYaraDeferred"] == true {
         ensure!(
             plan.file_scan.is_some(),

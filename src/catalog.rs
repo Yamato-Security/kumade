@@ -158,6 +158,10 @@ impl Rules {
     pub fn load(text: &str) -> Result<Self> {
         let catalog: Catalog =
             serde_yaml_ng::from_str(text).context("Invalid acquisition catalog")?;
+        Self::compile(catalog, crate::model::sha256(text.as_bytes()))
+    }
+
+    pub(crate) fn compile(catalog: Catalog, sha256: String) -> Result<Self> {
         ensure!(
             catalog.schema_version == 1,
             "Unsupported catalog schema version"
@@ -211,7 +215,7 @@ impl Rules {
         }
         Ok(Self {
             catalog,
-            sha256: crate::model::sha256(text.as_bytes()),
+            sha256,
             files,
             profiles,
             // The volume-root pagefile belongs to the RAM acquisition phase.

@@ -21,6 +21,21 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
 
 [`--scan-files`](scan-files.md) を追加すると、カタログの収集後に選択した収集元をスキャンし、YARA ルールに一致したファイルを保全します。ローカルのルールファイル、ディレクトリ、または Forge の ZIP は `--yara-rules` で指定します。ファイルスキャンは既定で無効です。収集対象に選択したアーティファクト以外のファイルも調べます。
 
+## 署名のない PE ファイルの収集 { #collect-unsigned-pe-files }
+
+YARA ルールやエントロピーのしきい値で検出できない実行ファイルを探すには、`-u` または `--unsigned-pe` を指定します。稼働中の Windows、マウント済みのボリューム、`--image` で指定した DD・E01 イメージ内の NTFS が対象です。既定では無効です。通常のアーティファクトを取得した後にスキャンするため、追加のファイル数と容量は `collect-test` で事前に確認してください。
+
+```powershell
+.\kumade.exe collect-test -u --unsigned-pe-pattern '**/*.exe' -o E:\Plans\Executables
+.\kumade.exe collect -w -u --unsigned-pe-pattern 'Windows/Temp/**/*.exe' --unsigned-pe-pattern 'Users/Public/**/*.exe' -o E:\Evidence
+.\kumade.exe collect -w --image workstation.E01 -u -o E:\OfflineEvidence
+```
+
+- 既定の拡張子は `exe dll sys scr com cpl ocx xll drv pyd node` です。PE ヘッダーも確認します。`--unsigned-pe-pattern` を指定すると、既定の拡張子リストを大文字と小文字を区別しないパターンで**置き換えます**。ボリューム直下からの相対パスを `/` で区切り、引用符で囲みます。複数回指定できます。`**/*` を指定すると拡張子を変更したファイルも検索できますが、読み取り量が増えます。パターンは署名スキャンだけに適用され、通常の収集は継続します。
+- 埋め込みの Authenticode 署名を検証します。埋め込み署名がない場合は、同一ボリュームの `Windows/System32/CatRoot/*/*.cat` にある署名を確認できたカタログと SHA-1 または SHA-256 で照合します。ファイルを実行せず、外部サービスや解析端末のカタログも使いません。検証対象は署名の整合性です。証明書の信頼性、有効期限、失効状態は確認しません。
+- `UnsignedCandidate` は埋め込み署名がなく、読み取れたカタログにも一致しなかったファイルです。`SignatureReview` は埋め込み署名に破損がある場合や、未対応などの理由で検証できなかった場合です。`CatalogCoverage` と `DiscoveryIssues.csv` も確認してください。カタログの不足、パッケージ単位の署名、端末上で生成された .NET アセンブリ、正規のツールなどで候補が増えます。署名の有無だけで安全性は判断できません。
+- `UnsignedPE.csv` と `UnsignedPE.jsonl` は同じ候補を記録します。`SHA256` でグループ化し、`RelativePath` で保存場所を確認します。`Machine` は PE のマシンコードです。実行時のビット数を推定する際は `IsManaged` と `CLRFlags` も確認してください。`UnsignedPESummary.json` に収集元ごとの追加ファイル数とバイト数などを記録します。ほかの項目と重複したファイルのコピーは 1 回だけです。`HashMatchesAnalysis` で解析時と取得時の内容が一致することを確認してください。
+
 ## 削減量の読み方 { #reading-the-reduction-figure }
 
 開始時のヘッダーには、ホスト名と、選択した収集元のボリュームの使用済み容量、空き容量、合計容量を表示します。オフラインのフォルダーでは、`--computer` でホスト名を指定してください。
@@ -139,6 +154,10 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
           --entropy-coverage <ENTROPY_COVERAGE>                Built-in extension list to open: standard (exe dll sys scr com cpl ocx xll drv pyd node), broad (adds wll ax acm tsp ime bpl efi) or comprehensive (adds bin dat tmp ini cfg png jpg cmd) [possible values: standard, broad, comprehensive]
           --entropy-extension <EXT>                            Also open files with this extension (case-insensitive, dot optional); repeat as needed
           --entropy-all-files                                  Open every regular file instead of only the built-in extension list
+
+    PE Signature Scanning:
+      -u, --unsigned-pe                 Collect unsigned PE candidates and files with unverifiable embedded signatures
+          --unsigned-pe-pattern <GLOB>  Replace the default PE extension list with a volume-relative glob (repeatable)
 
     SFTP Upload:
           --sftp-staging-dir <SFTP_STAGING_DIR>  Parent for private metadata-only staging (default: system temporary directory)

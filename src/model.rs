@@ -112,6 +112,12 @@ impl PlannedFile {
             .any(|a| a == crate::yara_scan::files::ARTIFACT)
         {
             "file YARA"
+        } else if self
+            .artifacts
+            .iter()
+            .any(|a| a == crate::unsigned_pe::ARTIFACT)
+        {
+            "unsigned PE"
         } else {
             "entropy"
         }
@@ -193,6 +199,12 @@ pub struct Plan {
     pub live_acquisition: Option<LiveAcquisition>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entropy_scan: Option<crate::entropy::Report>,
+    #[serde(
+        default,
+        rename = "UnsignedPE",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub unsigned_pe: Option<crate::unsigned_pe::Report>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file_scan: Option<crate::yara_scan::files::Report>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -12,6 +12,8 @@ kumade collect -w --image partition.dd --artifact windows.ntfs.mft --zip mft.zip
 
 単一の NTFS パーティションまたは MBR・GPT ディスク内の NTFS ボリュームを対象に、割り当て済みのファイルを収集します。ボリュームごとに `Volume-1` などのフォルダーが作られます。元のドライブ文字が不明でも、`Plan.json` のバイトオフセットと長さから元のボリュームを識別できます。カタログで指定すれば、`$MFT` や `$Extend/$UsnJrnl:$J` などの NTFS メタデータや名前付きストリームも、存在する場合は収集できます。
 
+イメージをマウントせずに[署名のない PE ファイルの候補](../commands/collect.md#collect-unsigned-pe-files)を調べるには、`kumade collect-test --image workstation.E01 -u -o plan` を実行します。候補を取得するには `kumade collect -w --image workstation.E01 -u -o evidence` を使います。
+
 保存先にはディレクトリ、ZIP、SFTP、S3 を指定できます。マニフェストには収集したバイト数、SHA-256、取得できた NTFS タイムスタンプを記録します。ファイルの ACL や、カタログで指定していない代替データストリームは対象外です。高エントロピーファイルを探す場合は、ボリュームを読み取り専用でマウントして `-d` で指定します。BitLocker で暗号化されたボリュームと ReFS ボリュームは読み取れません。見つかったボリュームはそれぞれ検出エラーとして記録し、収集結果は `Partial` になります。BitLocker ボリュームには復号済みイメージを使用してください。
 
 パーティションが欠落している場合やイメージが途中で切れている場合は、その範囲を報告し、読み取れる証跡を収集します。論理セクターが 4 KiB の NTFS にも対応します。収集対象のファイルが再解析ポイントの場合、計画に `Unsupported` と記録し、収集結果を `Partial` とします。ディレクトリのジャンクションはスキップし、リンク先はたどりません。

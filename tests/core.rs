@@ -69,6 +69,7 @@ fn options() -> Options {
         file_scan: None,
         persistence: None,
         entropy: None,
+        unsigned_pe: None,
     }
 }
 fn read_records(root: &Path) -> Vec<Record> {

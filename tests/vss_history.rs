@@ -183,6 +183,7 @@ fn live_and_historical_versions_are_separate_even_when_bytes_match() {
         file_scan: None,
         persistence: None,
         entropy: None,
+        unsigned_pe: None,
     };
     let (output, summary) =
         kumade::collect::collect(&plan, &temp.path().join("output"), &options).unwrap();

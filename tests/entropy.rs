@@ -94,6 +94,7 @@ fn options() -> Options {
         file_scan: None,
         persistence: None,
         entropy: None,
+        unsigned_pe: None,
     }
 }
 fn scan(plan: &mut Plan, output: &Path, s: &Settings) {
