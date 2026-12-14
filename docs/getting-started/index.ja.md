@@ -7,6 +7,7 @@
 | コンピューター | パッケージ名 |
 |---|---|
 | 64 ビットの Intel／AMD 版 Windows | `win-x64` |
+| 64 ビット版 Windows 8.1、Windows Server 2012 R2 | `win-x64-2012r2` |
 | ARM64 版 Windows | `win-aarch64` |
 | 32 ビット版 Windows | `win-x86` |
 | 64 ビットの Intel／AMD 版 Linux | `linux-x64-musl` |
@@ -14,7 +15,7 @@
 | Apple Silicon の Mac | `macos-aarch64` |
 | Intel の Mac | `macos-x64` |
 
-各プラットフォームには、単体の実行ファイル（Windows では `.exe`）と、その実行ファイルだけを含む ZIP があります。`LICENSES.txt` は別のリリースアセットとして提供しています。Kumade を実行するコンピューターのアーキテクチャに合ったものを選んでください。ネイティブの 32 ビット環境でのライブ取得と古いバージョンの Windows は、パッケージのビルドに成功していても、さらにテストが必要です。
+各プラットフォームには、単体の実行ファイル（Windows では `.exe`）と、その実行ファイルだけを含む ZIP があります。`LICENSES.txt` は別のリリースアセットとして提供しています。Kumade を実行するコンピューターのアーキテクチャに合ったものを選んでください。`win-x64`、`win-aarch64`、`win-x86` の各パッケージには、Windows 10 または Windows Server 2016 以降が必要です。ネイティブの 32 ビット環境でのライブ取得は、パッケージのビルドに成功していても、さらにテストが必要です。
 
 オプション：ダウンロードしたファイルを `SHA256SUMS.txt` の該当する行と照合します。
 
@@ -23,6 +24,15 @@ Get-FileHash .\kumade-1.0.0-win-x64.exe -Algorithm SHA256
 ```
 
 このサイトの例に合わせて、実行ファイルの名前を `kumade.exe` に変更してください。収集ツール本体には、Python や .NET ランタイムのインストールは不要です。オプションの RAM 取得ツールは別途必要です。[RAM の取得の準備](../memory-acquisition.md)に従ってください。
+
+### Windows 8.1 と Server 2012 R2 { #windows-81-and-server-2012-r2 }
+
+Rust の標準の Windows 向けターゲットには Windows 10 が必要なため、Kumade は同じソースコードから Rust の Windows 7 向けターゲットで `win-x64-2012r2` パッケージをビルドしています。Windows は存在しない関数をインポートするプログラムを起動しないため、Windows 8.1 での動作を確認していない Windows の関数を実行ファイルがインポートしている場合、リリースのビルドは失敗します。
+
+- 64 ビット版 Windows 専用です。32 ビット版 Windows 8.1 用のパッケージはありません。
+- 稼働中のシステム情報の取得には Windows PowerShell 3.0 以降が必要です。Windows 8.1 と Server 2012 R2 には 4.0 が含まれています。Server 2012 R2 の Defender 関連のデータセットのように、必要なコマンドレットがない場合は未対応として報告します。
+- このパッケージは Windows Server 2025 で Kumade のテストに合格していますが、稼働中の Windows 8.1 や Server 2012 R2 ではまだテストしていません。
+- Windows 7 と Server 2008 R2 には対応していません。VHDX と E01 への出力には Windows 8 が、稼働中のシステム情報の取得に使うコマンドレットの多くには Windows 8 または Server 2012 が必要です。
 
 ### Linux 版パッケージ { #linux-packages }
 

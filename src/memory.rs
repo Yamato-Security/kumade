@@ -96,14 +96,8 @@ impl Architecture {
 pub fn native_architecture() -> Result<Architecture> {
     #[cfg(windows)]
     {
-        use windows_sys::Win32::System::Threading::{GetCurrentProcess, IsWow64Process2};
-        let (mut process, mut native) = (0u16, 0u16);
-        ensure!(
-            // SAFETY: current process pseudo-handle and initialized writable machine codes.
-            unsafe { IsWow64Process2(GetCurrentProcess(), &mut process, &mut native) } != 0,
-            "Cannot determine native Windows architecture: {}",
-            std::io::Error::last_os_error()
-        );
+        let (_, native) = platform::process_machines()
+            .map_err(|e| anyhow::anyhow!("Cannot determine native Windows architecture: {e}"))?;
         match native {
             0x14c => Ok(Architecture::X86),
             0x8664 => Ok(Architecture::X64),

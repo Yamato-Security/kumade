@@ -146,19 +146,79 @@ pub(crate) fn native_machine_matches(
     process_machine == 0 && native_machine == build_machine
 }
 
+/// Map the answers of `IsWow64Process` and `GetNativeSystemInfo` onto the machine codes
+/// that `IsWow64Process2` returns. Before Windows 10 1511, WOW64 always ran 32-bit x86
+/// code on a 64-bit processor and Windows had no x64 emulation.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn legacy_machines(wow64: bool, processor_architecture: u16) -> (u16, u16) {
+    let native = match processor_architecture {
+        0 => 0x014c,  // PROCESSOR_ARCHITECTURE_INTEL
+        5 => 0x01c4,  // PROCESSOR_ARCHITECTURE_ARM
+        9 => 0x8664,  // PROCESSOR_ARCHITECTURE_AMD64
+        12 => 0xaa64, // PROCESSOR_ARCHITECTURE_ARM64
+        _ => 0,
+    };
+    (if wow64 { 0x014c } else { 0 }, native)
+}
+
+/// Return the process and native machine codes of the current process, as
+/// `IsWow64Process2` reports them. That function only exists on Windows 10 1511 and
+/// later, so it is looked up at run time and the Windows 8.1 and Server 2012 R2 build
+/// falls back to `IsWow64Process` and `GetNativeSystemInfo`.
+#[cfg(windows)]
+pub fn process_machines() -> std::io::Result<(u16, u16)> {
+    use windows_sys::Win32::Foundation::HANDLE;
+    use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    type IsWow64Process2 = unsafe extern "system" fn(HANDLE, *mut u16, *mut u16) -> i32;
+    let name: Vec<u16> = "kernel32.dll\0".encode_utf16().collect();
+    // SAFETY: NUL-terminated UTF-16 module name; kernel32 stays loaded for the process lifetime.
+    let module = unsafe { GetModuleHandleW(name.as_ptr()) };
+    if module.is_null() {
+        return Err(std::io::Error::last_os_error());
+    }
+    // SAFETY: valid module handle and a NUL-terminated ANSI export name.
+    let Some(export) = (unsafe { GetProcAddress(module, c"IsWow64Process2".as_ptr().cast()) })
+    else {
+        return legacy_process_machines();
+    };
+    // SAFETY: the kernel32 export has the documented IsWow64Process2 signature.
+    let function = unsafe {
+        std::mem::transmute::<unsafe extern "system" fn() -> isize, IsWow64Process2>(export)
+    };
+    let (mut process, mut native) = (0u16, 0u16);
+    // SAFETY: current process pseudo-handle and two initialized writable u16 values.
+    if unsafe { function(GetCurrentProcess(), &mut process, &mut native) } == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok((process, native))
+}
+
+/// The Windows 8.1 answer for [`process_machines`].
+#[cfg(windows)]
+pub(crate) fn legacy_process_machines() -> std::io::Result<(u16, u16)> {
+    use windows_sys::Win32::System::SystemInformation::{GetNativeSystemInfo, SYSTEM_INFO};
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, IsWow64Process};
+    let mut wow64 = 0;
+    // SAFETY: current process pseudo-handle and an initialized writable BOOL.
+    if unsafe { IsWow64Process(GetCurrentProcess(), &mut wow64) } == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let mut info = SYSTEM_INFO::default();
+    // SAFETY: writable SYSTEM_INFO; the function has no failure mode.
+    unsafe { GetNativeSystemInfo(&mut info) };
+    // SAFETY: every SYSTEM_INFO union variant starts with wProcessorArchitecture.
+    let architecture = unsafe { info.Anonymous.Anonymous.wProcessorArchitecture };
+    Ok(legacy_machines(wow64 != 0, architecture))
+}
+
 /// Refuse WOW64 and ARM64 x64 emulation for features that must run as a native process:
 /// VSS requesters are unsupported there and an emulated scanner cannot see native address
 /// space. The message names the Kumade build to use on this Windows.
 #[cfg(windows)]
 pub fn require_native_build(feature: &str) -> Result<()> {
-    use windows_sys::Win32::System::Threading::{GetCurrentProcess, IsWow64Process2};
-    let (mut process, mut native) = (0u16, 0u16);
-    anyhow::ensure!(
-        // SAFETY: current process pseudo-handle and two initialized writable u16 values.
-        unsafe { IsWow64Process2(GetCurrentProcess(), &mut process, &mut native) } != 0,
-        "Cannot determine the native Windows architecture: {}",
-        std::io::Error::last_os_error()
-    );
+    let (process, native) = process_machines()
+        .map_err(|e| anyhow::anyhow!("Cannot determine the native Windows architecture: {e}"))?;
     let build = match std::env::consts::ARCH {
         "aarch64" => 0xaa64,
         "x86_64" => 0x8664,
@@ -1317,6 +1377,32 @@ mod tests {
     use super::*;
     #[cfg(windows)]
     use std::path::PathBuf;
+
+    #[test]
+    fn legacy_architecture_answers_use_iswow64process2_machine_codes() {
+        assert_eq!(legacy_machines(false, 9), (0, 0x8664));
+        assert_eq!(legacy_machines(true, 9), (0x014c, 0x8664));
+        assert_eq!(legacy_machines(false, 0), (0, 0x014c));
+        assert_eq!(legacy_machines(false, 5), (0, 0x01c4));
+        assert_eq!(legacy_machines(false, 12), (0, 0xaa64));
+        assert_eq!(legacy_machines(false, 6), (0, 0));
+        // A Windows 8.1 x64 process passes the native-build check; a 32-bit one doesn't.
+        let (process, native) = legacy_machines(false, 9);
+        assert!(native_machine_matches(process, native, 0x8664));
+        let (process, native) = legacy_machines(true, 9);
+        assert!(!native_machine_matches(process, native, 0x014c));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_8_1_fallback_matches_iswow64process2() {
+        let current = process_machines().unwrap();
+        // x64 emulation on ARM64 Windows 11 has no Windows 8.1 equivalent.
+        if current.0 == 0 && current.1 == 0xaa64 && std::env::consts::ARCH != "aarch64" {
+            return;
+        }
+        assert_eq!(legacy_process_machines().unwrap(), current);
+    }
 
     #[test]
     fn windows_volume_serials_are_scoped_to_the_server() {
