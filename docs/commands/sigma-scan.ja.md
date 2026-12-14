@@ -2,7 +2,7 @@
 
 Sigma ルールで IIS の Web ログをスキャンします。ライブのシステムとオフラインの証拠の両方に対応します。
 
-Kumade は `collect` と同じ場所で IIS ログを探します。`applicationHost.config` で別の場所に移されたログフォルダーも対象です。見つけたログの各 Web リクエストを Sigma ルールと照合します。ログはコピーせず、その場で読み取ります。入力オプションを指定しない場合、Windows ネイティブ版は稼働中のシステムの固定ボリュームをスキャンします。IIS のログフォルダーを読み取れるように、管理者として実行してください。
+Kumade は `collect` と同じ方法で IIS ログを探します。`applicationHost.config` で別の場所に移されたログフォルダーも対象です。見つけたログの各 Web リクエストを Sigma ルールと照合します。ログはコピーせず、その場で読み取ります。入力オプションを指定しない場合、Windows ネイティブ版は稼働中のシステムの固定ボリュームをスキャンします。IIS のログフォルダーを読み取れるように、管理者として実行してください。
 
 ```powershell
 .\kumade.exe sigma-scan -o E:\SigmaScan
@@ -12,11 +12,9 @@ Kumade は `collect` と同じ場所で IIS ログを探します。`application
 .\kumade.exe sigma-scan --logs E:\Case\IISLogs --format jsonl -o E:\SigmaScan
 ```
 
-マウントした Windows ボリュームや収集済みのドライブフォルダーには `-d`、RAW の DD ファイルや物理 E01 セグメントセットには `--image`、ログファイルや任意の構成のログフォルダーには `--logs` を使います。フォルダーを指定すると、サブフォルダーも検索します。FTP、SMTP、NNTP のログはスキップします。
+マウントした Windows ボリュームや収集済みのドライブフォルダーには `-d`、RAW の DD ファイルや物理 E01 セグメントセットには `--image`、単一の `.log` ファイルやログフォルダーには `--logs` を使います。Kumade は、標準の IIS ログ名（`u_ex*.log`）のファイルと、`W3SVC<n>` フォルダー内の `.log` ファイルを検索します。それ以外の `.log` ファイルは、先頭 4 KiB に W3C のフィールド宣言が必要です。FTP、SMTP、NNTP のログはスキップします。
 
-Kumade は、標準の IIS ログ名（`u_ex*.log`）のファイルと `W3SVC<n>` フォルダー内の `.log` ファイルを認識します。それ以外の `.log` ファイルとすべての `.txt` エクスポートには、先頭 4 KiB 以内に `cs-uri-stem` を含む W3C の `#Fields` ヘッダーが必要です。IIS のログ保存先以外にあるエクスポートには `--logs` を使います。スキャン結果には元の行番号が記録されます。`collect` の収集対象は変わりません。
-
-ログの抜粋に `#Fields` ヘッダーがない場合、Kumade は各行が IIS W3C の一般的な 15 列の形式に合うかどうかを確認します。対象は、標準の IIS ログ名を持つかサイトフォルダー内にある `.log` ファイルに限ります。列の順序を推定した場合は `ScannedLogs` の `Reason` に記録されます。元のサイトの設定と照合してください。途中にヘッダーがあれば以降はその定義を優先し、元の行番号を保持します。
+Kumade は、`cs-uri-stem` を含む対応形式の `#Fields:` ヘッダーより後のリクエストだけを読み取ります。フィールドの順序が変わった場合にも正しく解析できるよう、ログの収集時にはヘッダーを残してください。
 
 相関分析では、ログの `s-computername` を優先し、記録がなければライブ環境のコンピューター名またはオフライン入力の `--computer` で指定した名前を使います。名前が不明な場合は、同じフォルダー内でローテーションされたログをまとめ、別の収集元のログとは区別します。`--computer` はすべての入力が同じコンピューターのものである場合にのみ指定してください。パスに UTF-8 として解釈できないバイトが含まれる場合、`SourceFile` には先頭に `escaped:` を付けて、バイトをエスケープしたパスを表示します。
 
@@ -74,7 +72,7 @@ IIS2heal を基にしたルールでは、次の 3 種類のリクエストに�
       -d, --source <DIR>           Offline Windows volume or directory tree to scan (repeatable)
           --image <FILE>           Scan a raw DD file or physical E01 segment set
           --volume <VOLUME>        Live volume to scan, such as C: (repeatable; default: all fixed volumes)
-          --logs <PATH>            IIS W3C log file, or a folder searched for IIS logs in any layout
+          --logs <PATH>            IIS W3C .log file or folder of logs with #Fields headers
           --computer <COMPUTER>    Computer name for offline evidence, used when a log does not record one
           --code-page <CODE_PAGE>  Windows ANSI code page for log lines that are not UTF-8 [default: 1252]
 

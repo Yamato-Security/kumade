@@ -197,14 +197,7 @@ fn escape_path(path: &str) -> String {
         .join("/")
 }
 
-/// Scanning can inspect exports without expanding what a collection copies.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum LogScope {
-    Collection,
-    SigmaScan,
-}
-
-fn log_layout(node: Node<'_, '_>, ftp_section: bool, scope: LogScope) -> &'static [&'static str] {
+fn log_layout(node: Node<'_, '_>, ftp_section: bool) -> &'static [&'static str] {
     match node.tag_name().name() {
         "logFile"
             if node
@@ -213,19 +206,8 @@ fn log_layout(node: Node<'_, '_>, ftp_section: bool, scope: LogScope) -> &'stati
         {
             &["FTPSVC[0-9]*/*.log"]
         }
-        "logFile" if scope == LogScope::SigmaScan && !ftp_section => {
-            &["W3SVC[0-9]*/*.log", "W3SVC[0-9]*/*.txt"]
-        }
         "logFile" => &["W3SVC[0-9]*/*.log"],
         "traceFailedRequestsLogging" => &["W3SVC[0-9]*/fr*.xml", "W3SVC[0-9]*/freb.xsl"],
-        "centralW3CLogFile" if scope == LogScope::SigmaScan && !ftp_section => &[
-            "W3SVC/*.log",
-            "u_ex*.log",
-            "ex*.log",
-            "extend*.log",
-            "W3SVC/*.txt",
-            "*.txt",
-        ],
         "centralW3CLogFile" => &["W3SVC/*.log", "u_ex*.log", "ex*.log", "extend*.log"],
         "centralBinaryLogFile" => &["*.ibl", "W3SVC/*.ibl", "RawLogs/*.ibl"],
         "centralLogFile" if ftp_section => &["FTPSVC/*.log", "u_ex*.log", "ex*.log"],
@@ -234,7 +216,6 @@ fn log_layout(node: Node<'_, '_>, ftp_section: bool, scope: LogScope) -> &'stati
 }
 
 struct Discovery<'a> {
-    scope: LogScope,
     sources: &'a [Source],
     patterns: BTreeMap<String, BTreeSet<String>>,
     issues: &'a mut Vec<Issue>,
@@ -262,7 +243,7 @@ impl Discovery<'_> {
             let Some(dir) = node.attribute("directory") else {
                 continue;
             };
-            let layout = log_layout(node, ftp, self.scope);
+            let layout = log_layout(node, ftp);
             if layout.is_empty() {
                 continue;
             }
@@ -405,22 +386,11 @@ pub fn configured_rules(
     only: &[String],
     issues: &mut Vec<Issue>,
 ) -> Result<BTreeMap<String, Rules>> {
-    configured_rules_for(rules, sources, only, issues, LogScope::Collection)
-}
-
-pub(crate) fn configured_rules_for(
-    rules: &Rules,
-    sources: &[Source],
-    only: &[String],
-    issues: &mut Vec<Issue>,
-    scope: LogScope,
-) -> Result<BTreeMap<String, Rules>> {
     let mut result = BTreeMap::new();
     if !rules.has_family(FAMILY) || !(only.is_empty() || only.iter().any(|id| id == FAMILY)) {
         return Ok(result);
     }
     let mut discovery = Discovery {
-        scope,
         sources,
         patterns: BTreeMap::new(),
         issues,
@@ -525,9 +495,6 @@ mod tests {
             ("D", "FtpCentral/FTPSVC/ftp.log"),
         ];
         let absent = [
-            ("C", "Web & API [1]/W3SVC2/extra.txt"),
-            ("D", "Central/extra.txt"),
-            ("D", "Central/W3SVC/extra.txt"),
             ("C", "Retired/W3SVC2/retired.log"),
             ("D", "Web & API [1]/W3SVC2/wrong-drive.log"),
             ("C", "Web & API 1/W3SVC2/wrong-folder.log"),

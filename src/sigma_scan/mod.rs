@@ -66,7 +66,7 @@ pub struct Options {
     /// Live volume to scan, such as C: (repeatable; default: all fixed volumes)
     #[arg(help_heading = "Input", long = "volume", value_name = "VOLUME", conflicts_with_all = ["sources", "logs"])]
     pub volumes: Vec<String>,
-    /// IIS W3C log file, or a folder searched for IIS logs in any layout
+    /// IIS W3C .log file or folder of logs with #Fields headers
     #[arg(
         help_heading = "Input",
         long,
@@ -129,16 +129,6 @@ fn has_log_suffix(name: &std::ffi::OsStr) -> bool {
         .is_some_and(|s| s.eq_ignore_ascii_case(b".log"))
 }
 
-fn has_text_suffix(name: &std::ffi::OsStr) -> bool {
-    name.as_encoded_bytes()
-        .last_chunk::<4>()
-        .is_some_and(|s| s.eq_ignore_ascii_case(b".txt"))
-}
-
-fn is_w3c_candidate(name: &std::ffi::OsStr) -> bool {
-    has_log_suffix(name) || has_text_suffix(name)
-}
-
 /// The nearest IIS site folder. A service name without an ID denotes its central log.
 fn log_folder(path: &Path) -> Option<(&str, w3c::Service)> {
     path.ancestors()
@@ -157,8 +147,8 @@ fn in_non_web_folder(path: &Path) -> bool {
     log_folder(path).is_some_and(|(_, service)| service == w3c::Service::Other)
 }
 
-/// Only standard .log files qualify for headerless inference. Text exports
-/// require a field declaration even in a site's W3SVC folder.
+/// A web site's log folder or a standard IIS log name. Other `.log` files are read
+/// only if they declare W3C fields near the start.
 fn is_log_path(path: &Path) -> bool {
     let Some(name) = path.file_name() else {
         return false;
@@ -276,20 +266,15 @@ fn plan_sources(options: &Options) -> Result<SourceDiscovery> {
 fn planned_candidates(options: &Options) -> Result<Inputs> {
     let discovered = plan_sources(options)?;
     let rules = crate::catalog::Rules::load(crate::catalog::DEFAULT_CATALOG)?;
-    let mut plan = discovery::build_plan_with_iis(
-        discovered.sources,
-        &rules,
-        &[IIS_FAMILY.to_owned()],
-        false,
-        crate::iis::LogScope::SigmaScan,
-    )?;
+    let mut plan =
+        discovery::build_plan(discovered.sources, &rules, &[IIS_FAMILY.to_owned()], false)?;
     // Unreadable volumes and E01 acquisition gaps precede file discovery.
     plan.issues.extend(discovered.issues);
     let mut candidates = Vec::new();
     for file in plan.files {
         if file.stream.is_some()
             || !file.artifacts.iter().any(|a| a == IIS_FAMILY)
-            || !file.relative_path.file_name().is_some_and(is_w3c_candidate)
+            || !file.relative_path.file_name().is_some_and(has_log_suffix)
         {
             continue;
         }
@@ -320,7 +305,7 @@ fn planned_candidates(options: &Options) -> Result<Inputs> {
     })
 }
 
-/// `--logs`: one named file, or IIS logs and W3C text exports under a folder.
+/// `--logs`: one named file, or every `.log` file under a folder.
 fn log_candidates(options: &Options, path: &Path) -> Result<Inputs> {
     let mut inputs = Inputs::default();
     // Include the supplied directory itself (or the parent of a named file) when
@@ -336,6 +321,10 @@ fn log_candidates(options: &Options, path: &Path) -> Result<Inputs> {
         });
     };
     if fs::metadata(&root)?.is_file() {
+        ensure!(
+            path.file_name().is_some_and(has_log_suffix),
+            "Expected an IIS W3C .log file with a #Fields header"
+        );
         add(path.to_owned(), root);
     } else {
         for item in WalkDir::new(path).sort_by_file_name() {
@@ -352,7 +341,7 @@ fn log_candidates(options: &Options, path: &Path) -> Result<Inputs> {
                 }
                 Err(e) => return Err(e).with_context(|| format!("Searching {}", path.display())),
             };
-            if item.file_type().is_file() && is_w3c_candidate(item.file_name()) {
+            if item.file_type().is_file() && has_log_suffix(item.file_name()) {
                 let scope = root.join(item.path().strip_prefix(path)?);
                 add(item.into_path(), scope);
             }
@@ -609,7 +598,6 @@ struct Outcome {
     status: &'static str,
     requests: u64,
     rejected: u64,
-    inferred: u64,
     reason: String,
 }
 
@@ -618,7 +606,6 @@ struct Totals {
     web_logs: u64,
     requests: u64,
     rejected: u64,
-    inferred: u64,
     non_web: u64,
     read_errors: u64,
 }
@@ -635,20 +622,7 @@ fn scan_log(
         status,
         requests: stats.requests,
         rejected: stats.rejected,
-        inferred: stats.inferred,
-        reason: if stats.inferred == 0 {
-            reason
-        } else {
-            let note = format!(
-                "Inferred 15-column IIS W3C layout for {} request(s) without #Fields",
-                stats.inferred
-            );
-            if reason.is_empty() {
-                note
-            } else {
-                format!("{reason}. {note}")
-            }
-        },
+        reason,
     };
     if in_non_web_folder(&log.scope) {
         return Ok(outcome(
@@ -658,7 +632,7 @@ fn scan_log(
         ));
     }
     let standard = is_log_path(&log.scope);
-    let mut parser = w3c::Parser::new(encoding, site(&log.scope).is_some(), standard);
+    let mut parser = w3c::Parser::new(encoding, site(&log.scope).is_some());
     let mut lines = w3c::Lines::new(|line, valid| {
         parser.line(line, valid, &mut stats, &mut |r| scan.request(r, log))
     });
@@ -773,14 +747,6 @@ pub fn run(options: &Options) -> Result<u8> {
     for log in &candidates {
         let outcome = scan_log(&mut scan, log, &sources, &mut raw_cache, encoding)
             .with_context(|| format!("Writing results for {}", log.display))?;
-        // Avoid listing ordinary notes and web content as logs. Preserve
-        // explicit-file diagnostics and read failures for incomplete scans.
-        if matches!(outcome.status, "NotW3C" | "NotWeb")
-            && log.scope.file_name().is_some_and(has_text_suffix)
-            && !matches!(&log.location, Location::File(path) if options.logs.as_ref() == Some(path))
-        {
-            continue;
-        }
         match outcome.status {
             "Scanned" => totals.web_logs += 1,
             "Partial" => {
@@ -793,7 +759,6 @@ pub fn run(options: &Options) -> Result<u8> {
         }
         totals.requests += outcome.requests;
         totals.rejected += outcome.rejected;
-        totals.inferred += outcome.inferred;
         // Other `.log` files under inetpub are web content, not evidence of a scan gap.
         if outcome.status == "NotW3C" && options.logs.is_none() && !is_log_path(&log.scope) {
             continue;
@@ -837,12 +802,6 @@ pub fn run(options: &Options) -> Result<u8> {
         crate::ui::field("IIS web logs", crate::ui::count(totals.web_logs));
         crate::ui::field("Requests", crate::ui::count(totals.requests));
         crate::ui::field("Malformed rows skipped", crate::ui::count(totals.rejected));
-        if totals.inferred > 0 {
-            crate::ui::field(
-                "Requests with inferred IIS fields",
-                crate::ui::count(totals.inferred),
-            );
-        }
         if totals.non_web > 0 {
             crate::ui::field("FTP/SMTP/NNTP logs skipped", totals.non_web);
         }

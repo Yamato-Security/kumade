@@ -180,6 +180,13 @@ fn offline_volume_scans_site_and_relocated_logs_and_reports_iis2bleed() {
         </sites></system.applicationHost></configuration>"#,
     );
     put(&volume, "WebLogs/W3SVC2/u_ex260101.log", KEYWORD_LOG);
+    // Ignore text copies in both the default and the relocated site directories.
+    put(
+        &volume,
+        "inetpub/logs/LogFiles/W3SVC1/export.txt",
+        KEYWORD_LOG,
+    );
+    put(&volume, "WebLogs/W3SVC2/export.TXT", KEYWORD_LOG);
     // FTP and HTTP.sys error logs share the format but are not web requests.
     put(
         &volume,
@@ -627,36 +634,31 @@ fn central_w3c_requires_site_identity_for_correlations_only() {
 }
 
 #[test]
-fn text_exports_need_a_w3c_header_and_keep_their_original_line_numbers() {
+fn iis_requires_a_log_file_and_uses_only_declared_fields() {
     let temp = tempdir().unwrap();
     let root = temp.path();
-    let export = format!("\u{feff}#Version: 1.0\r\n{KEYWORD_LOG}");
-    put(root, "logs/exports/access.TxT", &export);
+    let row =
+        "2026-01-02 01:02:03 192.0.2.10 GET /docs/.git/ - 443 - 192.0.2.11 Agent - 404 0 0 2\n";
+    let text = "logs/W3SVC1/u_ex260102.TxT";
+    put(root, text, KEYWORD_LOG);
+    put(root, "logs/W3SVC1/u_ex260102.log", row);
     put(
         root,
-        "logs/readme.txt",
-        "See #Fields: cs-uri-stem in the manual",
+        "logs/W3SVC1/u_ex260103.LoG",
+        format!("{row}{KEYWORD_LOG}#Software: IIS\n{row}"),
     );
-    put(
-        root,
-        "logs/errors.txt",
-        "#Fields: cs-uri s-reason\n/ Timeout\n",
-    );
-    put(root, "logs/FTPSVC1/other.txt", &export);
-    put(
-        root,
-        "logs/W3SVC1/u_ex260102.txt",
-        IIS_FRAGMENT.lines().next().unwrap(),
-    );
-    put(
-        root,
-        "logs/W3SVC1/late.txt",
-        format!("#{}\n{export}", "x".repeat(4096)),
-    );
+
+    let unsupported = scan_jsonl(root, &["--logs", text], "text");
+    assert!(!unsupported.status.success());
+    assert!(String::from_utf8_lossy(&unsupported.stderr).contains(".log"));
+
     assert_exit(&scan_jsonl(root, &["--logs", "logs"], "out"), 0);
     assert_eq!(
         statuses(&jsonl(&root.join("out/ScannedLogs.jsonl"))),
-        [("access.TxT".into(), "Scanned".into(), 2)]
+        [
+            ("u_ex260102.log".into(), "NotW3C".into(), 0),
+            ("u_ex260103.LoG".into(), "Scanned".into(), 2),
+        ]
     );
     let alerts = jsonl(&root.join("out/SigmaAlerts.jsonl"));
     assert_eq!(alerts.len(), 1);
@@ -665,52 +667,8 @@ fn text_exports_need_a_w3c_header_and_keep_their_original_line_numbers() {
         alerts[0]["SourceFile"]
             .as_str()
             .unwrap()
-            .ends_with("access.TxT")
+            .ends_with("u_ex260103.LoG")
     );
-    assert_eq!(
-        fs::read_to_string(root.join("logs/exports/access.TxT")).unwrap(),
-        export
-    );
-
-    // An explicitly selected file still gets a diagnostic.
-    assert_exit(
-        &scan_jsonl(root, &["--logs", "logs/readme.txt"], "explicit"),
-        2,
-    );
-    assert_eq!(
-        jsonl(&root.join("explicit/ScannedLogs.jsonl"))[0]["Status"],
-        "NotW3C"
-    );
-}
-
-#[test]
-fn volume_scan_discovers_text_exports_in_catalog_and_relocated_iis_folders() {
-    let temp = tempdir().unwrap();
-    let root = temp.path();
-    put(
-        root,
-        "C/inetpub/logs/LogFiles/W3SVC1/default.txt",
-        KEYWORD_LOG,
-    );
-    put(root, "C/inetpub/wwwroot/robots.txt", "User-agent: *\n");
-    put(root, "C/other/random.txt", KEYWORD_LOG);
-    put(
-        root,
-        "C/Windows/System32/inetsrv/config/applicationHost.config",
-        r#"<configuration><system.applicationHost><sites>
-            <site name="Shop" id="2"><logFile directory="C:\WebLogs"/></site>
-        </sites></system.applicationHost></configuration>"#,
-    );
-    put(root, "C/WebLogs/W3SVC2/export.TXT", KEYWORD_LOG);
-    assert_exit(&scan_jsonl(root, &["-d", "C"], "out"), 0);
-    assert_eq!(
-        statuses(&jsonl(&root.join("out/ScannedLogs.jsonl"))),
-        [
-            ("default.txt".into(), "Scanned".into(), 2),
-            ("export.TXT".into(), "Scanned".into(), 2),
-        ]
-    );
-    assert_eq!(jsonl(&root.join("out/SigmaAlerts.jsonl")).len(), 2);
 }
 
 #[test]
@@ -1078,9 +1036,7 @@ fn image_scan_reads_logs_inside_ntfs() {
     );
     assert!(alerts.iter().all(|r| r["Comp"] == "WEB"));
 
-    let exported = alert_lines(&alerts, "export.txt");
-    assert_eq!(exported.len(), 1);
-    assert_eq!(exported.first().unwrap().1, 2);
+    assert!(alert_lines(&alerts, "export.txt").is_empty());
 
     // Add an encrypted partition after the readable one. The IIS results
     // survive in both image formats, but the scan must report partial coverage.
@@ -1121,7 +1077,7 @@ fn image_scan_reads_logs_inside_ntfs() {
             "{logs:?}"
         );
         let partial = jsonl(&root.join(output).join("SigmaAlerts.jsonl"));
-        assert_eq!(alert_lines(&partial, "export.txt"), exported);
+        assert!(alert_lines(&partial, "export.txt").is_empty());
         assert_eq!(
             alert_lines(&partial, "u_ex261210.log"),
             alert_lines(&alerts, "u_ex261210.log")
@@ -1224,58 +1180,4 @@ fn independently_labelled_public_logs() {
             ),
         }
     }
-}
-
-// Synthetic punctuation only. No compiler directive or executable content.
-const IIS_FRAGMENT: &str = concat!(
-    "\u{feff}2026-01-02 01:02:03 192.0.2.10 GET / - 443 - 192.0.2.11 TestAgent - 200 0 0 2\r\n",
-    "2026-01-02 01:02:04 2001:db8::1 GET /notes/%22%2C99%29%0A.txt - 443 - 2001:db8::2 TestAgent - 500 0 0 5\r\n",
-    // A new value in the port column must fail even after valid requests.
-    "2026-01-02 01:02:05 192.0.2.10 GET /docs/.git/ - invalid - 192.0.2.11 TestAgent - 200 0 0 2\n",
-    // A valid declaration takes priority. The record following the unsupported
-    // declaration is the second skipped row and must not trigger inference.
-    "#Fields: cs-uri-stem sc-status\n",
-    "/account 302\n",
-    "#Fields: date time cs-uri s-reason\n",
-    "2026-01-02 01:02:06 192.0.2.10 GET /docs/.git/ - 443 - 192.0.2.11 TestAgent - 200 0 0 2\n"
-);
-
-#[test]
-fn iis_fragment_keeps_physical_lines_and_reports_inferred_layout() {
-    let temp = tempdir().unwrap();
-    let root = temp.path();
-    put(root, "logs/u_ex260102.log", IIS_FRAGMENT);
-    let first = IIS_FRAGMENT.lines().next().unwrap();
-    put(root, "logs/other.log", first);
-    put(
-        root,
-        "logs/u_ex260103.log",
-        format!("#Software: Microsoft Internet Information Services FTP\n{first}"),
-    );
-    assert_exit(&scan_jsonl(root, &["--logs", "logs"], "out"), 0);
-    let files = jsonl(&root.join("out/ScannedLogs.jsonl"));
-    let file = files.iter().find(|r| r["Status"] == "Scanned").unwrap();
-    assert_eq!(files.iter().filter(|r| r["Status"] == "Scanned").count(), 1);
-    assert_eq!(file["Requests"], 3);
-    assert_eq!(file["MalformedRows"], 2);
-    assert!(
-        file["Reason"]
-            .as_str()
-            .unwrap()
-            .contains("Inferred 15-column IIS W3C layout for 2")
-    );
-    let alerts = jsonl(&root.join("out/SigmaAlerts.jsonl"));
-    let hits: Vec<_> = alerts
-        .iter()
-        .filter(|r| r["RuleID"] == "743a11fa-6b51-4205-83f3-29783b17fb49")
-        .collect();
-    assert_eq!(hits.len(), 1);
-    assert_eq!(hits[0]["SourceLine"], 2);
-    assert_eq!(hits[0]["ClientIP"], "2001:db8::2");
-    assert_eq!(hits[0]["Status"], "500");
-    assert!(alerts.iter().all(|r| r["SourceLine"] == 2));
-    assert_eq!(
-        fs::read_to_string(root.join("logs/u_ex260102.log")).unwrap(),
-        IIS_FRAGMENT
-    );
 }
