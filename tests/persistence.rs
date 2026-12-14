@@ -377,7 +377,7 @@ fn live_hunt_reads_locked_hives_signers_and_wmi() {
     let wmi_coverage: Vec<HashMap<String, String>> = coverage
         .deserialize()
         .map(Result::unwrap)
-        .filter(|r: &HashMap<String, String>| r["CheckID"] == "wmi_event_subscription")
+        .filter(|r: &HashMap<String, String>| r["CheckID"].starts_with("wmi_"))
         .collect();
     assert!(
         rows.iter()
