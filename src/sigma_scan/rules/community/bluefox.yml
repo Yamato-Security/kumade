@@ -15,7 +15,7 @@ references:
   - https://github.com/BLuef0x27/nemesiis-detection-kit
   - https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748
   - https://www.slcyber.io/research/nemesiis
-author: nemesiis-detection-kit contributors, Yamato Security (IIS field adaptation)
+author: nemesiis-detection-kit contributors, Zach Mathis (IIS field adaptation)
 date: 2026-12-09
 modified: 2026-12-14
 tags:
