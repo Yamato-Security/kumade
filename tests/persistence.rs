@@ -373,9 +373,16 @@ fn live_hunt_reads_locked_hives_signers_and_wmi() {
                 && r["Severity"] == "INFO"),
         "no catalog-verified built-in service"
     );
+    let mut coverage = csv::Reader::from_path(output.join("PersistenceCoverage.csv")).unwrap();
+    let wmi_coverage: Vec<HashMap<String, String>> = coverage
+        .deserialize()
+        .map(Result::unwrap)
+        .filter(|r: &HashMap<String, String>| r["CheckID"] == "wmi_event_subscription")
+        .collect();
     assert!(
         rows.iter()
-            .any(|r| r["CheckID"] == "wmi_event_subscription" && r["RecordStatus"] == "live")
+            .any(|r| r["CheckID"] == "wmi_event_subscription" && r["RecordStatus"] == "live"),
+        "no live WMI subscription row; WMI coverage: {wmi_coverage:?}"
     );
 }
 
