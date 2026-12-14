@@ -45,19 +45,34 @@ use windows_sys::Win32::{
     },
 };
 
-/// Security information understood by every supported Windows 10 build.
-const SECURITY_BASE: u32 = OWNER_SECURITY_INFORMATION
+// Keep owner, group, both ACLs and the integrity label even on Windows 7.
+const SECURITY_WIN7: u32 = OWNER_SECURITY_INFORMATION
     | GROUP_SECURITY_INFORMATION
     | DACL_SECURITY_INFORMATION
     | SACL_SECURITY_INFORMATION
-    | LABEL_SECURITY_INFORMATION
-    | ATTRIBUTE_SECURITY_INFORMATION
-    | SCOPE_SECURITY_INFORMATION
-    | PROCESS_TRUST_LABEL_SECURITY_INFORMATION as u32;
-/// Access-filter ACEs were added in Windows 10 1703. Capture and readback use
-/// the same mask, falling back when a kernel rejects the newer flag.
-const SECURITY: u32 = SECURITY_BASE | ACCESS_FILTER_SECURITY_INFORMATION as u32;
-const SECURITY_MASKS: [u32; 2] = [SECURITY, SECURITY_BASE];
+    | LABEL_SECURITY_INFORMATION;
+const SECURITY_WIN8: u32 =
+    SECURITY_WIN7 | ATTRIBUTE_SECURITY_INFORMATION | SCOPE_SECURITY_INFORMATION;
+const SECURITY_TRUST: u32 = SECURITY_WIN8 | PROCESS_TRUST_LABEL_SECURITY_INFORMATION as u32;
+const SECURITY: u32 = SECURITY_TRUST | ACCESS_FILTER_SECURITY_INFORMATION as u32;
+
+/// Query the richest supported mask. SDDL conversion starts at the mask used
+/// to read the descriptor. Never hide an ACL error or denied access by retrying.
+fn with_security_mask<T>(
+    maximum: u32,
+    mut query: impl FnMut(u32) -> Result<T, WIN32_ERROR>,
+) -> Result<T, WIN32_ERROR> {
+    for mask in [SECURITY, SECURITY_TRUST, SECURITY_WIN8] {
+        if mask & !maximum != 0 {
+            continue;
+        }
+        match query(mask) {
+            Err(ERROR_INVALID_PARAMETER | ERROR_INVALID_FLAGS | ERROR_NOT_SUPPORTED) => continue,
+            result => return result,
+        }
+    }
+    query(SECURITY_WIN7)
+}
 
 pub fn wide(path: &Path) -> Vec<u16> {
     path.as_os_str().encode_wide().chain(Some(0)).collect()
@@ -176,12 +191,11 @@ fn basic(file: &File, allow_alias: bool) -> Result<FILE_BASIC_INFO> {
 
 /// The complete self-relative descriptor and the information mask it was read with.
 fn descriptor(file: &File) -> Result<(Vec<u8>, u32)> {
-    let mut code = 0;
-    for mask in SECURITY_MASKS {
+    let (descriptor, mask) = with_security_mask(SECURITY, |mask| {
         let mut descriptor = ptr::null_mut();
         // SAFETY: live file handle; only the descriptor output is requested. Windows
         // allocates a complete self-relative descriptor for backup/restore.
-        code = unsafe {
+        let code = unsafe {
             GetSecurityInfo(
                 file.as_raw_handle(),
                 SE_FILE_OBJECT,
@@ -193,36 +207,30 @@ fn descriptor(file: &File) -> Result<(Vec<u8>, u32)> {
                 &mut descriptor,
             )
         };
-        if code == ERROR_INVALID_PARAMETER && mask != SECURITY_BASE {
-            // An older kernel rejects a flag it does not know; retry without it.
-            continue;
-        }
-        ensure!(
-            code == 0,
-            "Cannot read complete file security: {}",
-            std::io::Error::from_raw_os_error(code as i32)
-        );
-        // SAFETY: successful API returned a valid security descriptor.
-        let length = unsafe { GetSecurityDescriptorLength(descriptor) } as usize;
-        let result = if (20..=1024 * 1024).contains(&length) {
-            // SAFETY: descriptor points to the API allocation of the stated length.
-            Ok((
-                unsafe { std::slice::from_raw_parts(descriptor.cast(), length) }.to_vec(),
-                mask,
-            ))
+        if code == ERROR_SUCCESS {
+            Ok((descriptor, mask))
         } else {
-            Err(anyhow::anyhow!("Invalid security descriptor length"))
-        };
-        // SAFETY: GetSecurityInfo allocated the descriptor with LocalAlloc.
-        unsafe {
-            LocalFree(descriptor);
+            Err(code)
         }
-        return result;
+    })
+    .map_err(|code| std::io::Error::from_raw_os_error(code as i32))
+    .context("Cannot read complete file security")?;
+    // SAFETY: successful API returned a valid security descriptor.
+    let length = unsafe { GetSecurityDescriptorLength(descriptor) } as usize;
+    let result = if (20..=1024 * 1024).contains(&length) {
+        // SAFETY: descriptor points to the API allocation of the stated length.
+        Ok((
+            unsafe { std::slice::from_raw_parts(descriptor.cast(), length) }.to_vec(),
+            mask,
+        ))
+    } else {
+        Err(anyhow::anyhow!("Invalid security descriptor length"))
+    };
+    // SAFETY: GetSecurityInfo allocated the descriptor with LocalAlloc.
+    unsafe {
+        LocalFree(descriptor);
     }
-    anyhow::bail!(
-        "Cannot read complete file security: {}",
-        std::io::Error::from_raw_os_error(code as i32)
-    )
+    result
 }
 
 fn restore_security(file: &File, data: &[u8]) -> Result<()> {
@@ -309,12 +317,11 @@ fn aligned_descriptor(data: &[u8]) -> Result<Vec<u32>> {
 
 fn sddl(data: &[u8], mask: u32) -> Result<String> {
     let aligned = aligned_descriptor(data)?;
-    let mut text = ptr::null_mut();
-    let mut length = 0;
-    let mut converted = false;
-    for mask in [mask, SECURITY_BASE] {
+    let (text, length) = with_security_mask(mask, |mask| {
+        let mut text = ptr::null_mut();
+        let mut length = 0;
         // SAFETY: descriptor is aligned/validated and output string/length are writable.
-        converted = unsafe {
+        let converted = unsafe {
             ConvertSecurityDescriptorToStringSecurityDescriptorW(
                 aligned.as_ptr().cast_mut().cast(),
                 1,
@@ -323,11 +330,15 @@ fn sddl(data: &[u8], mask: u32) -> Result<String> {
                 &mut length,
             )
         } != 0;
-        if converted || mask == SECURITY_BASE {
-            break;
+        if converted {
+            Ok((text, length))
+        } else {
+            // SAFETY: read the conversion failure before making another Win32 call.
+            Err(unsafe { GetLastError() })
         }
-    }
-    ensure!(converted, "Cannot format security descriptor");
+    })
+    .map_err(|code| std::io::Error::from_raw_os_error(code as i32))
+    .context("Cannot format security descriptor")?;
     // SAFETY: successful API allocated a terminated UTF-16 string of length characters.
     let chars = unsafe { std::slice::from_raw_parts(text, length as usize) };
     let end = chars.iter().position(|&c| c == 0).unwrap_or(chars.len());
@@ -758,4 +769,57 @@ pub fn augment_streams(plan: &mut Plan) -> Result<()> {
     }
     plan.files.extend(additions);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn security_requests_keep_both_acls_and_stop_at_each_supported_mask() {
+        let masks = [SECURITY, SECURITY_TRUST, SECURITY_WIN8, SECURITY_WIN7];
+        assert_eq!(masks, [0x1ff, 0xff, 0x7f, 0x1f]);
+        for (index, &supported) in masks.iter().enumerate() {
+            let mut requests = Vec::new();
+            let read = with_security_mask(SECURITY, |mask| {
+                requests.push(mask);
+                if mask == supported {
+                    Ok(mask)
+                } else {
+                    Err(ERROR_INVALID_PARAMETER)
+                }
+            })
+            .unwrap();
+            assert_eq!(requests, masks[..=index]);
+
+            // Conversion can support fewer flags than GetSecurityInfo.
+            requests.clear();
+            let converted = with_security_mask(read, |mask| {
+                requests.push(mask);
+                if mask == SECURITY_WIN7 {
+                    Ok(mask)
+                } else {
+                    Err(ERROR_INVALID_FLAGS)
+                }
+            })
+            .unwrap();
+            assert_eq!(converted, SECURITY_WIN7);
+            assert_eq!(requests, masks[index..]);
+        }
+    }
+
+    #[test]
+    fn security_errors_are_not_silently_downgraded() {
+        for code in [ERROR_ACCESS_DENIED, ERROR_INVALID_ACL] {
+            let mut requests = Vec::new();
+            let result = with_security_mask(SECURITY, |mask| {
+                requests.push(mask);
+                Err::<(), _>(code)
+            });
+            assert_eq!(result, Err(code));
+            assert_eq!(requests, [SECURITY]);
+        }
+        let result = with_security_mask(SECURITY, |_| Err::<(), _>(ERROR_NOT_SUPPORTED));
+        assert_eq!(result, Err(ERROR_NOT_SUPPORTED));
+    }
 }
