@@ -8,13 +8,16 @@ description: |
   Detects the request-URI artifacts of the CVE-2026-142748 (NemesIIS) ASP.NET RCE:
   Unicode quote / line-separator breakout characters, the WinSxS aspnet_webadmin
   target path, legacy three-dot traversal segments, and backslash traversal. The
-  punctuation check is limited to the path; ordinary search queries often contain typographic quotes.
+  punctuation check is limited to the path. Backslash traversal alone at the
+  path/query boundary is handled by the CVE-2026-105519 rule. Independent
+  NemesIIS indicators still match on the same request.
 references:
   - https://github.com/BLuef0x27/nemesiis-detection-kit
   - https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748
   - https://www.slcyber.io/research/nemesiis
 author: nemesiis-detection-kit contributors, Yamato Security (IIS field adaptation)
 date: 2026-12-09
+modified: 2026-12-14
 tags:
   - attack.initial-access
   - attack.t1190
@@ -36,9 +39,13 @@ detection:
   selection_traversal:
     c-uri|contains:
       - '/.../'
-      - '..?\'
-      - '\..\'
-  condition: 1 of selection_*
+      # The query delimiter is a literal question mark, not a Sigma wildcard.
+      - '..\?\'
+  backslash_traversal:
+    c-uri|contains: '\..\'
+  filter_path_query:
+    c-uri|re: '(?i)^[^?#]*(?:/|%(?:25|u00)?2f)(?:\?|%(?:25|u00)?3f)(?:\\|%(?:25|u00)?5c)(?:\.|%(?:25|u00)?2e){2}(?:\\|%(?:25|u00)?5c){2}'
+  condition: 1 of selection_* or (backslash_traversal and not filter_path_query)
 falsepositives:
   - Internationalized paths, administrative software and vulnerability testing
   - Security teams running authorized vulnerability scans (allow-list the scanner source IP)

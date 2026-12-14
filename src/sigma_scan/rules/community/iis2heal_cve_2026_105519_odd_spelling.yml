@@ -6,11 +6,13 @@ description: |
   Examples include '::$DATA', a backslash, a path parameter, a trailing dot or space and
   an 8.3 short name. Cookieless tokens and doubled slashes require a prior response on
   another spelling and are handled by the correlation rule. Requests carrying NemesIIS
-  indicators are excluded. Check application authentication and authorization separately.
+  indicators or the more specific path/query boundary pattern are excluded.
+  Check application authentication and authorization separately.
   Adapted from the path checks in IIS2heal's Find-IISCompromise.ps1, which credits
   Equixly and ThreatDefence.
 author: Axon Consulting Services (IIS2heal), Yamato Security (Sigma translation)
 date: 2026-12-13
+modified: 2026-12-14
 references:
   - https://github.com/axoncs/IIS2heal/blob/5d14ddf16cb3a239830ae890ebdc15ed6880b7aa/Find-IISCompromise.ps1
   - https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-105519
@@ -36,6 +38,8 @@ detection:
     c-uri|re: '(?i)#(?:const|if)[+\s]+\w+[+\s]*=|#end[+\s]*(?:if|externalsource)\b|shared[+\s]+sub[+\s]+new\b|\bsub[+\s]+r\(__ctrl\)|httpcontext\.current\.response|\(x\(a\)\)'
   exploit_code_decoded:
     IISDecodedPath|re: '(?i)#(?:const|if)[+\s]+\w+[+\s]*=|#end[+\s]*(?:if|externalsource)\b|shared[+\s]+sub[+\s]+new\b|\bsub[+\s]+r\(__ctrl\)|httpcontext\.current\.response|\(x\(a\)\)'
+  exploit_path_query:
+    c-uri|re: '(?i)^[^?#]*(?:/|%(?:25|u00)?2f)(?:\?|%(?:25|u00)?3f)(?:\\|%(?:25|u00)?5c)(?:\.|%(?:25|u00)?2e){2}(?:\\|%(?:25|u00)?5c){2}'
   exploit_path_decoded:
     IISDecodedPath|re: '(?i)aspnet_webadmin|[/\\]winsxs(?:[/\\]|$)|[/\\]\.{3,}[/\\]|[\x{2028}\x{2029}]|["“”＂]\s*,\s*\d+\s*\)|^/:[^/]{0,3},\d+\)'
   exploit_path_recovered:

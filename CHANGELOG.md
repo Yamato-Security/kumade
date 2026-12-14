@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Detect CVE-2026-105519 attempts across IIS path and query fields in `sigma-scan`, including failed requests. Avoid duplicate path-variant alerts and keep independent NemesIIS indicators.
+
 - Add opt-in `-u` (`--unsigned-pe`) to `collect` and `collect-test` for checking `.exe` files against embedded signatures and Windows catalogs, including on DD and E01 images. Skip DLLs, report unverifiable signatures separately and narrow the scan with repeatable `--unsigned-pe-pattern` globs.
 - Add a `win-x64-2012r2` package for 64-bit Windows 8.1 and Windows Server 2012 R2. Rust's standard Windows targets require Windows 10, so this package is built with Rust's Windows 7 target. The release build fails if the executable imports a Windows function that hasn't been reviewed for Windows 8.1. Kumade now looks up `IsWow64Process2` when it runs, because Windows before 10 1511 doesn't have it and refuses to start a program with a missing import. See [Windows 8.1 and Server 2012 R2](docs/getting-started/index.md#windows-81-and-server-2012-r2).
 

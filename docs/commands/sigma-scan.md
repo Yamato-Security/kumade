@@ -12,6 +12,8 @@ Kumade finds IIS logs in the same way as `collect`, including the log folders th
 .\kumade.exe sigma-scan --logs E:\Case\IISLogs --format jsonl -o E:\SigmaScan
 ```
 
+For a Kumade collection, use `--logs` on the host folder or `-d` on a drive folder such as `C` inside it.
+
 Use `-d` for a mounted Windows volume or a collected drive folder, `--image` for a raw DD file or physical E01 segment set, and `--logs` for a `.log` file or a folder of logs. Kumade looks for IIS `.log` files with standard names (`u_ex*.log`) or in a `W3SVC<n>` folder. Other `.log` files must declare their W3C fields in the first 4 KiB. Kumade skips FTP, SMTP and NNTP logs.
 
 Kumade reads requests only after a supported `#Fields:` header containing `cs-uri-stem`. Preserve the headers when collecting logs so that changes in field order are recorded.
@@ -19,6 +21,8 @@ Kumade reads requests only after a supported `#Fields:` header containing `cs-ur
 For correlation, Kumade uses the server name from `s-computername`, the live computer name or the offline label supplied with `--computer`. If the name is unknown, Kumade groups rotated logs in the same folder and keeps separate source directories apart. Use `--computer` only when all inputs belong to one computer. If a path contains invalid UTF-8 bytes, `SourceFile` shows the escaped bytes with an `escaped:` prefix.
 
 The built-in rules detect CVE-2026-142748 (NemesIIS) and CVE-2026-145705 (IIS2Bleed) requests, plus 13 generic SigmaHQ webserver rules. A correlation rule reports an IIS2Bleed short-name request followed by a partial-content reply to the same client within five minutes. Add your own webserver rules, including correlation rules, with `--rules`. Rules for other log sources are skipped. Run `kumade sigma-scan --rule-notices` for the source and license of each built-in rule.
+
+The CVE-2026-105519 rule checks `cs-uri-stem` and `cs-uri-query` together for a traversal pattern at the query boundary. It flags attempts even if the server returns an error. A `200` response alone cannot prove an authorization bypass.
 
 The IIS2heal rules help prioritize three kinds of requests.
 
