@@ -10,7 +10,7 @@ description: |
 references:
   - https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-105519
   - https://www.microsoft.com/en-us/security/blog/2026/12/11/critical-asp-net-iis-vulnerabilities-exploitation-mitigation-microsoft-defender-guidance/
-author: Yamato Security
+author: Zach Mathis (@yamatosecurity)
 date: 2026-12-14
 tags:
   - attack.initial-access

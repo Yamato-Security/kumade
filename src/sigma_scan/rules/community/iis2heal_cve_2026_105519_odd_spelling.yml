@@ -10,7 +10,7 @@ description: |
   Check application authentication and authorization separately.
   Adapted from the path checks in IIS2heal's Find-IISCompromise.ps1, which credits
   Equixly and ThreatDefence.
-author: Axon Consulting Services (IIS2heal), Yamato Security (Sigma translation)
+author: Axon Consulting Services (IIS2heal), Zach Mathis (Sigma translation)
 date: 2026-12-13
 modified: 2026-12-14
 references:
