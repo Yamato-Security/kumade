@@ -67,19 +67,35 @@ enum VolumeLocation {
 struct OutputVolumeId {
     location: VolumeLocation,
     serial: Option<u64>,
+    // GetFileInformationByHandle has its own 32-bit serial. Never truncate a
+    // FILE_ID_INFO serial to compare a newer filesystem with an older redirector.
+    legacy_serial: Option<u32>,
 }
 
 #[cfg(any(windows, test))]
 impl OutputVolumeId {
-    fn matches(&self, other: &Self) -> bool {
+    fn matches(&self, other: &Self) -> Result<bool> {
         use VolumeLocation::{Local, Share};
-        // FILE_ID_INFO serials identify volumes within one computer. Cloned
+        use anyhow::Context;
+        // Volume serials identify volumes within one computer. Cloned
         // volumes on independent servers can legitimately return the same serial.
-        let serials_match = self.serial.zip(other.serial).map(|(a, b)| a == b);
-        match (&self.location, &other.location) {
+        let serials_match = self
+            .serial
+            .zip(other.serial)
+            .map(|(a, b)| a == b)
+            .or_else(|| {
+                self.legacy_serial
+                    .zip(other.legacy_serial)
+                    .map(|(a, b)| a == b)
+            });
+        Ok(match (&self.location, &other.location) {
             (Local(a), Local(b)) => a.eq_ignore_ascii_case(b),
             (Local(_), Share { loopback, .. }) | (Share { loopback, .. }, Local(_)) => {
-                *loopback && serials_match == Some(true)
+                // A local SMB share with no comparable ID is not proof of a
+                // separate disk. Stop before writing to a possible source.
+                *loopback && serials_match.context(
+                    "Cannot verify that the local SMB share is on a separate volume. Use a drive path or a different destination."
+                )?
             }
             (
                 Share {
@@ -93,7 +109,7 @@ impl OutputVolumeId {
                     loopback: r,
                 },
             ) => (a == b || (*l && *r)) && serials_match.unwrap_or(x == y),
-        }
+        })
     }
 }
 
@@ -126,7 +142,13 @@ pub fn source_on_output_volume<'a>(
         #[cfg(unix)]
         let same = origin == destination;
         #[cfg(windows)]
-        let same = origin.matches(&destination);
+        let same = origin.matches(&destination).with_context(|| {
+            format!(
+                "Cannot compare source {} with output {}",
+                root.display(),
+                output.display()
+            )
+        })?;
         if same {
             return Ok(Some(source));
         }
@@ -1021,7 +1043,18 @@ mod windows {
             };
             (ok != 0 && info.VolumeSerialNumber != 0).then_some(info.VolumeSerialNumber)
         });
-        Ok(OutputVolumeId { location, serial })
+        // Windows 7 lacks FileIdInfo, and an SMB server may only support
+        // the older query even when the local drive supports both.
+        let legacy_serial = handle
+            .as_ref()
+            .and_then(|file| crate::metadata::volume_file_reference(file).ok())
+            .map(|(serial, _)| serial)
+            .filter(|&serial| serial != 0);
+        Ok(OutputVolumeId {
+            location,
+            serial,
+            legacy_serial,
+        })
     }
 
     fn is_recovery_partition(
@@ -1409,6 +1442,7 @@ mod tests {
         let local = |guid: &str| OutputVolumeId {
             location: VolumeLocation::Local(guid.into()),
             serial: Some(42),
+            legacy_serial: None,
         };
         let share = |host: &str, name: &str, loopback, serial| OutputVolumeId {
             location: VolumeLocation::Share {
@@ -1417,6 +1451,7 @@ mod tests {
                 loopback,
             },
             serial,
+            legacy_serial: None,
         };
         let c = local("volume-c");
         let a = share("nas-a", "evidence", false, Some(42));
@@ -1438,9 +1473,41 @@ mod tests {
             ),
             (&loopback, share("nas-a", "c$", false, Some(42)), false),
         ] {
-            assert_eq!(left.matches(&right), expected);
-            assert_eq!(right.matches(left), expected);
+            assert_eq!(left.matches(&right).unwrap(), expected);
+            assert_eq!(right.matches(left).unwrap(), expected);
         }
+    }
+
+    #[test]
+    fn loopback_volume_check_uses_the_best_common_serial_or_stops() {
+        let local = |serial, legacy_serial| OutputVolumeId {
+            location: VolumeLocation::Local("volume-c".into()),
+            serial,
+            legacy_serial,
+        };
+        let share = |serial, legacy_serial| OutputVolumeId {
+            location: VolumeLocation::Share {
+                host: "localhost".into(),
+                share: "c$".into(),
+                loopback: true,
+            },
+            serial,
+            legacy_serial,
+        };
+        let old_share = share(None, Some(17));
+        for disk in [local(None, Some(17)), local(Some(81), Some(17))] {
+            assert!(disk.matches(&old_share).unwrap());
+            assert!(old_share.matches(&disk).unwrap());
+            assert!(!disk.matches(&share(None, Some(18))).unwrap());
+            assert!(disk.matches(&share(None, None)).is_err());
+        }
+        // Two different full IDs take priority over colliding 32-bit IDs.
+        assert!(
+            !local(Some(81), Some(17))
+                .matches(&share(Some(82), Some(17)))
+                .unwrap()
+        );
+        assert!(local(Some(17), None).matches(&old_share).is_err());
     }
 
     #[cfg(windows)]
@@ -1460,13 +1527,17 @@ mod tests {
             // Administrative shares can be disabled or inaccessible to the test account.
             return;
         }
-        let local = windows::output_volume_id(&windows).unwrap();
-        let remote = windows::output_volume_id(&unc).unwrap();
+        let mut local = windows::output_volume_id(&windows).unwrap();
+        let mut remote = windows::output_volume_id(&unc).unwrap();
         assert!(
-            local.matches(&remote),
+            local.matches(&remote).unwrap(),
             "Expected {drive}: and {} to match",
             unc.display()
         );
+        // Exercise the Windows 7 path on newer Windows CI hosts too.
+        local.serial = None;
+        remote.serial = None;
+        assert!(local.matches(&remote).unwrap());
     }
 
     #[cfg(windows)]
