@@ -51,12 +51,12 @@ pub(super) struct Stats {
 pub(super) fn columns(fields: &str) -> Vec<String> {
     let header: Vec<_> = fields.split_ascii_whitespace().map(field_name).collect();
     let keys: HashSet<_> = header.iter().map(String::as_str).collect();
-    // HTTP Server API 2.0 declares a combined URI. Only accept an explicit,
-    // unambiguous error layout, never infer one from the filename or row width.
+    // HTTP.sys declares a combined URI. The client IP is optional in the
+    // reduced HTTP API 1.0 layout. Never guess from a filename or row width.
     let supported = if keys.contains("s-reason") {
         !keys.contains("cs-uri-stem")
             && !keys.contains("cs-uri-query")
-            && ["date", "time", "c-ip", "cs-method", "cs-uri", "sc-status"]
+            && ["date", "time", "cs-method", "cs-uri", "sc-status"]
                 .iter()
                 .all(|key| keys.contains(key))
     } else {

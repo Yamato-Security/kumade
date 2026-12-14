@@ -464,7 +464,7 @@ impl Table {
 struct NotW3c;
 impl std::fmt::Display for NotW3c {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("No W3C #Fields declaration in the first 4 KiB")
+        f.write_str("No supported IIS W3C or HTTPERR #Fields declaration in the first 4 KiB")
     }
 }
 impl std::error::Error for NotW3c {}
@@ -868,7 +868,7 @@ pub fn run(options: &Options) -> Result<u8> {
     }
     ensure!(
         totals.web_logs > 0,
-        "No IIS web logs were found. FTP, SMTP and NNTP logs are not supported. Results: {}",
+        "No IIS web logs were found. Supply IIS W3C or HTTPERR files with a supported #Fields header. FTP, SMTP and NNTP logs are not supported. Results: {}",
         output.display()
     );
     Ok(0)
