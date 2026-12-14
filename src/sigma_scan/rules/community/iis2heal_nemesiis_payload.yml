@@ -23,14 +23,33 @@ logsource:
   service: iis
 detection:
   code_uri:
-    c-uri|re: '(?i)#(?:const|if)[+\s]+\w+[+\s]*=|#end[+\s]*(?:if|externalsource)\b|shared[+\s]+sub[+\s]+new\b|\bsub[+\s]+r\(__ctrl\)|httpcontext\.current\.response|\(x\(a\)\)'
+    c-uri|re: '(?i)#(?:const|if)[+\s]+\w+[+\s]*=|#end[+\s]*if\b|shared[+\s]+sub[+\s]+new\b|\bsub[+\s]+r\(__ctrl\)|httpcontext\.current\.response|\(x\(a\)\)'
   code_decoded:
-    IISDecodedPath|re: '(?i)#(?:const|if)[+\s]+\w+[+\s]*=|#end[+\s]*(?:if|externalsource)\b|shared[+\s]+sub[+\s]+new\b|\bsub[+\s]+r\(__ctrl\)|httpcontext\.current\.response|\(x\(a\)\)'
+    IISDecodedPath|re: '(?i)#(?:const|if)[+\s]+\w+[+\s]*=|#end[+\s]*if\b|shared[+\s]+sub[+\s]+new\b|\bsub[+\s]+r\(__ctrl\)|httpcontext\.current\.response|\(x\(a\)\)'
   code_recovered:
-    IISRecoveredPath|re: '(?i)#(?:const|if)[+\s]+\w+[+\s]*=|#end[+\s]*(?:if|externalsource)\b|shared[+\s]+sub[+\s]+new\b|\bsub[+\s]+r\(__ctrl\)|httpcontext\.current\.response|\(x\(a\)\)'
+    IISRecoveredPath|re: '(?i)#(?:const|if)[+\s]+\w+[+\s]*=|#end[+\s]*if\b|shared[+\s]+sub[+\s]+new\b|\bsub[+\s]+r\(__ctrl\)|httpcontext\.current\.response|\(x\(a\)\)'
   path_start:
     IISDecodedPath|re: '^/:[^/]{0,3},\d+\)'
-  condition: 1 of code_* or path_start
+  # Keep the existing site-log checks. HTTP.sys may record an encoded
+  # directive in the query, where the decoded path cannot see it.
+  site_request:
+    IISLogType: IIS
+  external_uri:
+    c-uri|re: '(?i)#end[+\s]*externalsource\b'
+  external_decoded:
+    IISDecodedPath|re: '(?i)#end[+\s]*externalsource\b'
+  external_recovered:
+    IISRecoveredPath|re: '(?i)#end[+\s]*externalsource\b'
+  # A search for a VB directive alone is too weak in an HTTP error.
+  # Use the complete logged URI and emit only one payload alert per record.
+  error_directive:
+    IISLogType: HTTPERR
+    cs-uri|re: '(?i)(?:#|%23)end(?:[+\s]|%20|%09)*externalsource\b'
+    cs-uri|contains:
+      - 'HttpContext.Current'
+      - 'Response.Write'
+      - 'WScript.Shell'
+  condition: 1 of code_* or path_start or (site_request and 1 of external_*) or error_directive
 falsepositives:
   - Security testing and searches for Visual Basic code fragments
 level: high

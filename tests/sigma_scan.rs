@@ -257,11 +257,22 @@ fn offline_volume_scans_site_and_relocated_logs_and_reports_iis2bleed() {
     assert_eq!(
         statuses(&logs),
         [
-            ("httperr1.log".into(), "NotW3C".into(), 0),
+            ("httperr1.log".into(), "UnsupportedFormat".into(), 0),
             ("u_ex260101.log".into(), "Scanned".into(), 2),
             ("u_ex261210.log".into(), "NotWeb".into(), 0),
             ("u_ex261210.log".into(), "Scanned".into(), 10),
         ]
+    );
+
+    let unsupported = logs
+        .iter()
+        .find(|l| l["Status"] == "UnsupportedFormat")
+        .unwrap();
+    assert!(
+        unsupported["Reason"]
+            .as_str()
+            .unwrap()
+            .contains("HTTPERR #Fields")
     );
 
     // Results are never overwritten.
@@ -417,6 +428,7 @@ fn logs_folder_finds_any_layout_and_writes_csv() {
             "StreamID",
             "ClientPort",
             "HTTPVersion",
+            "LoggedURI",
         ]
     );
     let rows: Vec<csv::StringRecord> = alerts.records().map(Result::unwrap).collect();
@@ -460,10 +472,10 @@ fn logs_folder_finds_any_layout_and_writes_csv() {
     assert_eq!(
         listed,
         [
-            ("a4095.log".into(), "NotW3C".into()),
-            ("a4096.log".into(), "NotW3C".into()),
-            ("a5000.log".into(), "NotW3C".into()),
-            ("application.log".into(), "NotW3C".into()),
+            ("a4095.log".into(), "UnsupportedFormat".into()),
+            ("a4096.log".into(), "UnsupportedFormat".into()),
+            ("a5000.log".into(), "UnsupportedFormat".into()),
+            ("application.log".into(), "UnsupportedFormat".into()),
             ("frontend-access.log".into(), "Scanned".into()),
             ("u_ex260101.log".into(), "Scanned".into()),
         ]
@@ -664,7 +676,7 @@ fn iis_requires_a_log_file_and_uses_only_declared_fields() {
     assert_eq!(
         statuses(&jsonl(&root.join("out/ScannedLogs.jsonl"))),
         [
-            ("u_ex260102.log".into(), "NotW3C".into(), 0),
+            ("u_ex260102.log".into(), "UnsupportedFormat".into(), 0),
             ("u_ex260103.LoG".into(), "Scanned".into(), 2),
         ]
     );
@@ -699,7 +711,7 @@ fn custom_log_needs_a_complete_uri_field_in_the_first_four_kib() {
         statuses(&logs),
         [
             ("inside.log".into(), "Scanned".into(), 2),
-            ("outside.log".into(), "NotW3C".into(), 0),
+            ("outside.log".into(), "UnsupportedFormat".into(), 0),
         ]
     );
 }
@@ -935,7 +947,10 @@ fn reports_no_logs_unreadable_logs_and_rule_notices() {
     fs::create_dir_all(root.join("empty/Windows")).unwrap();
     let result = kumade(&["sigma-scan", "-q", "-d", "empty", "-o", "out"], root);
     assert_exit(&result, 2);
-    assert!(String::from_utf8_lossy(&result.stderr).contains("No IIS web logs were found"));
+    assert!(
+        String::from_utf8_lossy(&result.stderr)
+            .contains("No supported IIS W3C or HTTPERR logs were found")
+    );
 
     let notices = kumade(&["sigma-scan", "--rule-notices"], root);
     assert_exit(&notices, 0);
@@ -1249,6 +1264,7 @@ fn check_error_matches(alerts: &[Value]) {
     let first = selected[0];
     assert_eq!(first["LogType"], "HTTPERR");
     assert_eq!(first["Timestamp"], "2026-01-01T04:01:02Z");
+    assert_eq!(first["LoggedURI"], "/a%3Fb?k=one?two");
     assert_eq!(first["URIStem"], "/a%3Fb");
     assert_eq!(first["URIQuery"], "k=one?two");
     assert!(first["Status"].is_null() && first["Site"].is_null());
@@ -1259,6 +1275,8 @@ fn check_error_matches(alerts: &[Value]) {
     assert_eq!(first["ClientPort"], "51234");
     assert_eq!(first["HTTPVersion"], "HTTP/2");
     assert!(selected[1]["URIStem"].is_null() && selected[1]["URIQuery"].is_null());
+    assert!(selected[1]["LoggedURI"].is_null());
+    assert_eq!(selected[2]["LoggedURI"], "/info?");
     assert_eq!(selected[2]["URIQuery"], "");
     assert!(selected[2]["QueueName"].is_null());
     assert!(selected[3]["ClientIP"].is_null());
@@ -1271,7 +1289,7 @@ fn check_error_matches(alerts: &[Value]) {
     assert!(
         alerts
             .iter()
-            .any(|a| a["SourceLine"] == 12 && a["LogType"] == "IIS")
+            .any(|a| a["SourceLine"] == 12 && a["LogType"] == "IIS" && a["LoggedURI"].is_null())
     );
 }
 
@@ -1317,5 +1335,134 @@ fn httperr_is_scanned_in_a_volume_and_by_explicit_path() {
         .unwrap();
     assert_eq!(first["LogType"], "HTTPERR");
     assert_eq!(first["ErrorReason"], "QueueFull");
+    assert_eq!(first["LoggedURI"], "/a%3Fb?k=one?two");
     assert_eq!(first["URIQuery"], "k=one?two");
+}
+
+#[test]
+fn httperr_directive_filter_preserves_recovered_site_log_matches() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    // A UTF-8 line separator misread as Windows-1252 starts with a letter.
+    // Only the recovered view has a word boundary after ExternalSource.
+    let log = concat!(
+        "#Fields: date time c-ip cs-method cs-uri-stem sc-status\n",
+        "2026-01-01 01:01:01 192.0.2.3 GET /ref/#End+ExternalSource\u{e2}\u{20ac}\u{a8}note 400\n",
+    );
+    put(root, "site.log", log);
+    assert_exit(&scan_jsonl(root, &["--logs", "site.log"], "out"), 0);
+    let alerts = jsonl(&root.join("out/SigmaAlerts.jsonl"));
+    assert!(
+        alerts
+            .iter()
+            .any(|r| r["RuleID"] == NEMESIIS_PAYLOAD && r["LogType"] == "IIS"),
+        "{alerts:?}"
+    );
+}
+
+#[test]
+fn httperr_directives_need_context_and_do_not_imply_a_site_response() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    let log = concat!(
+        "#Fields: date time c-ip cs-method cs-uri sc-status s-reason\n",
+        "2026-01-01 01:01:01 192.0.2.3 GET /ref/#End+ExternalSource+HttpContext.Current 503 QueueFull\n",
+        "2026-01-01 01:01:02 192.0.2.3 GET /ref?x=%23End%20ExternalSource+Response.Write - Client_Reset\n",
+        "2026-01-01 01:01:03 192.0.2.3 GET /ref?x=WScript.Shell+%23END%09EXTERNALSOURCE 200 Client_Reset\n",
+        "2026-01-01 01:01:04 192.0.2.3 GET /docs?q=#End+ExternalSource 503 QueueFull\n",
+        "2026-01-01 01:01:05 192.0.2.3 GET /docs?term=Response.Write 200 Client_Reset\n",
+        "2026-01-01 01:01:06 192.0.2.3 GET /docs?q=%23End%20ExternalSource 200 Client_Reset\n",
+    );
+    fs::write(root.join("httperr1.log"), log).unwrap();
+    let result = scan_jsonl(root, &["--logs", "httperr1.log"], "out");
+    assert_exit(&result, 0);
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    let alerts = jsonl(&root.join("out").join("SigmaAlerts.jsonl"));
+    assert!(!stderr.contains("custom IIS correlations"), "{stderr}");
+    assert_eq!(alerts.len(), 3, "{alerts:?}");
+    for (i, row) in alerts.iter().enumerate() {
+        assert_eq!(row["SourceLine"], i + 2);
+        assert_eq!(row["RuleID"], NEMESIIS_PAYLOAD);
+        assert_eq!(row["Level"], "high");
+    }
+}
+
+#[test]
+fn httperr_custom_correlation_warns_once_and_respects_generate() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    let errors = concat!(
+        "#Fields: date time c-ip cs-method cs-uri sc-status s-reason\n",
+        "2026-01-01 01:01:01 192.0.2.3 GET /report 503 QueueFull\n",
+        "2026-01-01 01:01:02 192.0.2.3 GET /report 503 QueueFull\n",
+    );
+    let site = concat!(
+        "#Fields: date time c-ip cs-method cs-uri-stem sc-status\n",
+        "2026-01-01 01:01:03 192.0.2.3 GET /report 200\n",
+        "2026-01-01 01:01:04 192.0.2.3 GET /report 200\n",
+    );
+    let policy = r#"title: Report request
+name: report_get
+logsource: {category: webserver, service: iis}
+detection:
+  selection:
+    cs-uri-stem: /report
+  condition: selection
+level: low
+---
+title: Two reports
+correlation:
+  type: event_count
+  rules: [report_get]
+  group-by: c-ip
+  timespan: 5m
+  condition: {gte: 2}
+GENERATE
+level: medium
+"#;
+    for (dir, input, generate, excluded, hidden, count) in [
+        ("default", errors, "", true, true, 0),
+        ("retained", errors, "  generate: true", true, false, 2),
+        ("ordinary", site, "", false, false, 2),
+        (
+            "unrelated",
+            &errors.replace("/report", "/other"),
+            "",
+            false,
+            false,
+            0,
+        ),
+    ] {
+        fs::write(root.join("requests.log"), input).unwrap();
+        fs::write(root.join("rules.yml"), policy.replace("GENERATE", generate)).unwrap();
+        let result = scan_jsonl(
+            root,
+            &["--logs", "requests.log", "--rules", "rules.yml"],
+            dir,
+        );
+        assert_exit(&result, 0);
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        let alerts = jsonl(&root.join(dir).join("SigmaAlerts.jsonl"));
+        assert_eq!(
+            stderr.matches("custom IIS correlations").count(),
+            usize::from(excluded),
+            "{stderr}"
+        );
+        assert_eq!(stderr.contains("generate: true"), hidden, "{stderr}");
+        if excluded {
+            assert!(stderr.contains("base-rule matches: 2"), "{stderr}");
+            let suppressed = if hidden { 2 } else { 0 };
+            assert!(
+                stderr.contains(&format!("standalone alerts suppressed: {suppressed}")),
+                "{stderr}"
+            );
+        }
+        assert_eq!(alerts.len(), count, "{alerts:?}");
+        let title = if excluded {
+            "Report request"
+        } else {
+            "Two reports"
+        };
+        assert!(alerts.iter().all(|r| r["RuleTitle"] == title));
+    }
 }

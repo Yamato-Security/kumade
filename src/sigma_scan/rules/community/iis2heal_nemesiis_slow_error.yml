@@ -48,7 +48,10 @@ detection:
     c-uri|re: '(?i)x-marker|x-vultriggered|x-nemesiis|nemesiis-r|appendheader|\.write\(|headers\('
   test_decoded:
     IISDecodedPath|re: '(?i)x-marker|x-vultriggered|x-nemesiis|nemesiis-r|appendheader|\.write\(|headers\('
-  condition: 1 of exploit_* and redirect_or_error and not excluded_status and not fast and (1 of harm_* or not 1 of test_*)
+  # HTTP.sys can end a connection before IIS handles the request.
+  site_request:
+    IISLogType: IIS
+  condition: site_request and 1 of exploit_* and redirect_or_error and not excluded_status and not fast and (1 of harm_* or not 1 of test_*)
 falsepositives:
   - A slow error page on a server that was already patched
 level: high

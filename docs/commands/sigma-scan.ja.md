@@ -18,6 +18,12 @@ IIS のアクセスログには `cs-uri-stem` を含む `#Fields:` ヘッダー�
 
 Kumade は、`#Fields:` ヘッダーに `cs-uri` と `s-reason` がある HTTP.sys のエラーログにも対応しています。既定の保存先は `Windows/System32/LogFiles/HTTPERR` です。`LogType` を `HTTPERR` に絞り、`ErrorReason` と `QueueName` を確認してください。IIS に届く前にエラーが記録されることがあります。ステータスが空欄なら、応答の有無は判断できません。単一レコードの Sigma ルールを適用し、IIS の相関分析からは除外します。
 
+`LoggedURI` には HTTP.sys が記録した `cs-uri` の値全体が入ります。記録時にデコードや切り詰めが行われている場合があるため、最初の `?` を境に分けた `URIStem` と `URIQuery` は目安です。
+
+HTTPERR のレコードが独自の相関ルールの参照先に一致すると、スキャンごとに 1 回、抑制されたアラートの件数を含む警告が表示されます。個別のアラートを残すには、Sigma の `correlation` 内に `generate: true` を指定します。HTTPERR は引き続き相関分析の対象外です。
+
+HTTPERR の NemesIIS ペイロード検知では、URI 全体から `#End ExternalSource` と `Response.Write` などのコードの特徴を組み合わせて探します。ディレクティブだけなら、ドキュメントの検索にも現れます。IIS の成功応答や遅いエラー応答を判定するルールは、サイトのアクセスログだけに適用します。
+
 標準名 `httperr1.log` などのファイルでは、ヘッダーが先頭 4 KiB より後にあっても読み取ります。ヘッダーのないログには対応していません。`ScannedLogs` では、アクセスログの件数は `Requests`、HTTP.sys のエラー件数は `HTTPERRRecords` に分けて表示します。
 
 相関分析では、ログの `s-computername` を優先し、記録がなければライブ環境のコンピューター名またはオフライン入力の `--computer` で指定した名前を使います。名前が不明な場合は、同じフォルダー内でローテーションされたログをまとめ、別の収集元のログとは区別します。`--computer` はすべての入力が同じコンピューターのものである場合にのみ指定してください。パスに UTF-8 として解釈できないバイトが含まれる場合、`SourceFile` には先頭に `escaped:` を付けて、バイトをエスケープしたパスを表示します。
@@ -37,7 +43,7 @@ IIS2heal を基にしたルールでは、次の 3 種類のリクエストに�
 | ファイル | 内容 |
 |---|---|
 | `SigmaAlerts.csv` | ルールに一致するごとに 1 行です。リクエストの内容と、ルールのタイトル、ID、レベル、作成者、出典を記録します。1 つのリクエストに複数のルールが一致することがあります。相関ルールのアラートは、単一リクエストのアラートの後に続きます。 |
-| `ScannedLogs.csv` | 読み取った各ログの状態（`Scanned`、`Partial`、`ReadError`、`NotWeb`、`NotW3C`）、リクエスト数、不正な行の数を記録します。探索時のエラー（`Failed` または `Unsupported`）には、対象のパスと理由を記録します。 |
+| `ScannedLogs.csv` | 読み取った各ログの状態（`Scanned`、`Partial`、`ReadError`、`NotWeb`、`UnsupportedFormat`）、リクエスト数、不正な行の数を記録します。探索時のエラー（`Failed` または `Unsupported`）には、対象のパスと理由を記録します。 |
 
 `--format jsonl` を指定すると、同じ表を `.jsonl` ファイルとして出力します。ルールに一致しただけでは終了コードは変わりません。
 

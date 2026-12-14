@@ -74,8 +74,42 @@ pub(super) struct Detection {
     /// Whether a correlation refers to this rule, so its matches are kept for the correlation
     /// pass after the scan.
     pub referenced: bool,
+    /// Whether an active user-supplied correlation refers to this base rule.
+    pub used_by_custom_correlation: bool,
     /// The fields those correlations group or count by. A kept match holds only these.
     pub correlation_fields: Vec<String>,
+}
+
+/// Report only matches of base rules referenced by active custom correlations. Count
+/// each base-rule hit once even if several correlations refer to that rule.
+#[derive(Default)]
+pub(super) struct HttpErrorExclusions {
+    matches: u64,
+    suppressed: u64,
+}
+
+impl HttpErrorExclusions {
+    pub fn record(&mut self, detection: &Detection) {
+        if detection.used_by_custom_correlation {
+            self.matches += 1;
+            self.suppressed += u64::from(!detection.standalone);
+        }
+    }
+
+    pub fn warning(&self) -> Option<String> {
+        if self.matches == 0 {
+            return None;
+        }
+        let hint = if self.suppressed > 0 {
+            " Set generate: true on the correlation to keep individual alerts."
+        } else {
+            ""
+        };
+        Some(format!(
+            "HTTPERR is excluded from custom IIS correlations (base-rule matches: {}, standalone alerts suppressed: {}).{hint}",
+            self.matches, self.suppressed
+        ))
+    }
 }
 
 pub(super) struct Correlation {
@@ -518,6 +552,7 @@ fn resolve(rules: &mut RuleSet, pending: Vec<Pending>, custom: &mut usize) -> Re
         };
         let index = rules.correlations.len();
         for &t in &targets {
+            rules.detections[t].used_by_custom_correlation |= !p.bundled;
             if referenced[t].last() != Some(&index) {
                 referenced[t].push(index);
             }
@@ -678,6 +713,7 @@ fn add(
             standalone: true,
             correlation_fields: Vec::new(),
             referenced: false,
+            used_by_custom_correlation: false,
         });
         count += 1;
     }

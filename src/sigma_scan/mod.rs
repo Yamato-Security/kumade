@@ -385,6 +385,7 @@ const ALERT_COLUMNS: &[&str] = &[
     "StreamID",
     "ClientPort",
     "HTTPVersion",
+    "LoggedURI",
 ];
 const LOG_COLUMNS: &[&str] = &[
     "SourceFile",
@@ -459,20 +460,21 @@ impl Table {
     }
 }
 
-/// Stops reading a file that is not a W3C log.
+/// Stops reading a file without a supported IIS or HTTPERR header.
 #[derive(Debug)]
-struct NotW3c;
-impl std::fmt::Display for NotW3c {
+struct UnsupportedFormat;
+impl std::fmt::Display for UnsupportedFormat {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("No supported IIS W3C or HTTPERR #Fields declaration in the first 4 KiB")
     }
 }
-impl std::error::Error for NotW3c {}
+impl std::error::Error for UnsupportedFormat {}
 
 struct Scan<'a> {
     rules: &'a sigma::RuleSet,
     detections: Vec<(&'a sigma_rust::Rule, &'a sigma::Detection)>,
     alerts: Table,
+    excluded: sigma::HttpErrorExclusions,
     hits: BTreeMap<(String, String), u64>,
     /// Matches of rules that correlations refer to, and the alert columns of their requests.
     kept: Vec<sigma_rust::TimestampedEvent<'a>>,
@@ -550,8 +552,9 @@ impl<'a> Scan<'a> {
             }
             // HTTP.sys errors can describe connections that never reached a site.
             // Do not turn them into stages of an IIS request correlation.
-            if d.referenced
-                && !r.is_http_error()
+            if r.is_http_error() {
+                self.excluded.record(d);
+            } else if d.referenced
                 && let Some(timestamp) = r.datetime()
             {
                 let id = *request.get_or_insert_with(|| {
@@ -682,13 +685,13 @@ fn scan_log(
     };
     let read = match lines.finish(read.is_ok()) {
         Ok(()) => Some(read),
-        Err(e) if e.is::<NotW3c>() => None,
+        Err(e) if e.is::<UnsupportedFormat>() => None,
         // Results could not be written: stop the scan.
         Err(e) => return Err(e),
     };
     let (web, records) = (parser.is_web_log(), parser.records());
     Ok(match read {
-        None => outcome("NotW3C", &stats, NotW3c.to_string()),
+        None => outcome("UnsupportedFormat", &stats, UnsupportedFormat.to_string()),
         Some(Err(e)) => outcome(
             if records > 0 { "Partial" } else { "ReadError" },
             &stats,
@@ -701,7 +704,7 @@ fn scan_log(
             "FTP, SMTP and NNTP logs are not supported".into(),
         ),
         Some(Ok(())) => outcome(
-            "NotW3C",
+            "UnsupportedFormat",
             &stats,
             "No supported IIS W3C or HTTPERR #Fields declaration".into(),
         ),
@@ -761,6 +764,7 @@ pub fn run(options: &Options) -> Result<u8> {
         detections: rules.detections(),
         alerts: Table::create(output, "SigmaAlerts", options.format, ALERT_COLUMNS)?,
         hits: BTreeMap::new(),
+        excluded: sigma::HttpErrorExclusions::default(),
         kept: Vec::new(),
         kept_rows: Vec::new(),
     };
@@ -784,7 +788,10 @@ pub fn run(options: &Options) -> Result<u8> {
         totals.http_errors += outcome.http_errors;
         totals.rejected += outcome.rejected;
         // Other `.log` files under inetpub are web content, not evidence of a scan gap.
-        if outcome.status == "NotW3C" && options.logs.is_none() && !is_log_path(&log.scope) {
+        if outcome.status == "UnsupportedFormat"
+            && options.logs.is_none()
+            && !is_log_path(&log.scope)
+        {
             continue;
         }
         if matches!(outcome.status, "ReadError" | "Partial") {
@@ -815,6 +822,9 @@ pub fn run(options: &Options) -> Result<u8> {
             ("Status".into(), json!(issue.status)),
             ("Reason".into(), json!(issue.reason)),
         ]))?;
+    }
+    if let Some(warning) = scan.excluded.warning() {
+        crate::ui::diagnostic_field("Warning", &warning);
     }
     scan.correlations()?;
     let Scan { alerts, hits, .. } = scan;
@@ -868,7 +878,7 @@ pub fn run(options: &Options) -> Result<u8> {
     }
     ensure!(
         totals.web_logs > 0,
-        "No IIS web logs were found. Supply IIS W3C or HTTPERR files with a supported #Fields header. FTP, SMTP and NNTP logs are not supported. Results: {}",
+        "No supported IIS W3C or HTTPERR logs were found. Supply files with a supported #Fields header. FTP, SMTP and NNTP logs are not supported. Results: {}",
         output.display()
     );
     Ok(0)

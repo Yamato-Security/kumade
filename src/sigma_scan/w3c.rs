@@ -341,6 +341,9 @@ impl Record<'_> {
                 ("StreamID", "streamid"),
                 ("ClientPort", "c-port"),
                 ("HTTPVersion", "cs-version"),
+                // HTTP.sys may already have decoded a question mark in the path.
+                // Preserve the whole logged value alongside the best-effort split.
+                ("LoggedURI", "cs-uri"),
             ] {
                 row.insert(
                     out.into(),
@@ -657,8 +660,8 @@ impl<F: FnMut(&[u8], bool) -> Result<()>> io::Write for Lines<F> {
                 if declares_fields(&self.pending) {
                     self.probe_remaining = None;
                 } else if used == left {
-                    self.failed = Some(super::NotW3c.into());
-                    return Err(io::Error::other(super::NotW3c));
+                    self.failed = Some(super::UnsupportedFormat.into());
+                    return Err(io::Error::other(super::UnsupportedFormat));
                 } else {
                     self.probe_remaining = Some(left - used);
                 }
@@ -730,7 +733,7 @@ mod tests {
             lines
                 .finish(false)
                 .unwrap_err()
-                .is::<super::super::NotW3c>()
+                .is::<super::super::UnsupportedFormat>()
         );
 
         let prefix = b"#Version: 1.0\r\n#Fields: cs-uri-stem";

@@ -20,6 +20,10 @@ HTTP.sys records [HTTP Server API errors](https://learn.microsoft.com/en-us/wind
 
 `LogType` identifies `IIS` or `HTTPERR` rows. For HTTPERR check `ErrorReason` (`s-reason`), `QueueName` (`s-queuename`), `SiteID` (`s-siteid`), `StreamID` (`streamid`), `ClientPort` (`c-port`) and `HTTPVersion` (`cs-version`) where available. The timestamp belongs to the error. The connection may have ended before the request reached the site. Single-record rules apply, and access-log correlations exclude all HTTPERR records.
 
+`LoggedURI` preserves the complete `cs-uri` value recorded by HTTP.sys. [HTTP.sys](https://learn.microsoft.com/en-us/windows/win32/http/format-of-the-http-server-api-error-logs) may already have decoded or truncated it, so the split into `URIStem` and `URIQuery` at the first `?` is a best estimate.
+
+If an HTTPERR record matches a base rule used in a custom correlation, the scanner warns once per scan and counts suppressed alerts. Set `generate: true` in the [Sigma `correlation` block](https://sigmahq.io/sigma-specification/specification/sigma-correlation-rules-specification.html#generate) to keep individual alerts. HTTPERR records remain outside the correlation.
+
 Keep site directories and W3C headers with the evidence. The parser uses the recorded service and protocol to distinguish web traffic from FTP, SMTP and NNTP. In relocated logs with limited fields, command names provide a fallback. A `POST` record alone can represent HTTP or NNTP and is retained as a potential web request if its origin cannot be determined. IIS web sites can also use [custom W3C fields](https://learn.microsoft.com/en-us/iis/configuration/system.applicationhost/sites/site/logfile/customfields/).
 
 - Open `SigmaAlerts.csv` in the result directory. `SourceFile` and `SourceLine` locate the request in the original log. Several rules may match the same request. `ScannedLogs.csv` lists every log read, its status and its request count.
