@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Shirofune Security Co., Ltd.
 // SPDX-License-Identifier: RPL-1.5
-//! IIS W3C access-log records, ported from Juntei's IIS parser. Lines arrive in
+//! IIS W3C access records and HTTP.sys error records, ported from Juntei's IIS parser. Lines arrive in
 //! pieces from any Kumade reader (native, raw NTFS or disk image), so the parser
 //! keeps its header state between calls instead of owning a reader.
 
@@ -41,6 +41,7 @@ pub(super) fn site_service(name: &str) -> Option<Service> {
 #[derive(Default)]
 pub(super) struct Stats {
     pub requests: u64,
+    pub http_errors: u64,
     pub rejected: u64,
     /// FTP, SMTP and NNTP indicators seen in headers or individual records.
     pub non_web: u64,
@@ -49,18 +50,26 @@ pub(super) struct Stats {
 /// Normalize a W3C declaration before using it for discovery or row parsing.
 pub(super) fn columns(fields: &str) -> Vec<String> {
     let header: Vec<_> = fields.split_ascii_whitespace().map(field_name).collect();
-    if header.iter().any(|s| s == "cs-uri-stem")
-        && !header.iter().any(|s| s == "s-reason")
-        && header.iter().collect::<HashSet<_>>().len() == header.len()
-    {
+    let keys: HashSet<_> = header.iter().map(String::as_str).collect();
+    // HTTP Server API 2.0 declares a combined URI. Only accept an explicit,
+    // unambiguous error layout, never infer one from the filename or row width.
+    let supported = if keys.contains("s-reason") {
+        !keys.contains("cs-uri-stem")
+            && !keys.contains("cs-uri-query")
+            && ["date", "time", "c-ip", "cs-method", "cs-uri", "sc-status"]
+                .iter()
+                .all(|key| keys.contains(key))
+    } else {
+        keys.contains("cs-uri-stem")
+    };
+    if supported && keys.len() == header.len() {
         header
     } else {
         Vec::new()
     }
 }
 
-/// Like Juntei's IIS discovery, accept a header that already declares
-/// cs-uri-stem at the end of the sniff buffer, even if more fields follow.
+/// Accept a supported field layout even if more columns follow the sniff buffer.
 fn declares_fields(prefix: &[u8]) -> bool {
     let prefix = prefix.strip_prefix(b"\xef\xbb\xbf").unwrap_or(prefix);
     prefix.strip_prefix(b"#Fields:").is_some_and(|fields| {
@@ -131,7 +140,8 @@ fn is_non_web_request(record: &Record<'_>, web_folder: bool, ftp_columns: bool) 
     if non_web_protocol(protocol) {
         return true;
     }
-    if web_folder || protocol.eq_ignore_ascii_case("HTTP") {
+    // HTTP.sys can log a missing or unrecognized verb before a site sees it.
+    if web_folder || record.is_http_error() || protocol.eq_ignore_ascii_case("HTTP") {
         return false;
     }
     let method = record.get("cs-method");
@@ -294,6 +304,52 @@ impl Record<'_> {
     pub fn get(&self, s: &str) -> &str {
         self.fields.get(s).and_then(Value::as_str).unwrap_or("")
     }
+    pub fn is_http_error(&self) -> bool {
+        self.fields.contains_key("s-reason")
+    }
+
+    fn log_type(&self) -> &'static str {
+        if self.is_http_error() {
+            "HTTPERR"
+        } else {
+            "IIS"
+        }
+    }
+
+    // Split once on the literal delimiter. Never decode before splitting and
+    // keep the original cs-uri (including a trailing '?') for Sigma.
+    fn error_uri(&self) -> (Option<&str>, Option<&str>) {
+        match self.fields.get("cs-uri").and_then(Value::as_str) {
+            Some(uri) => match uri.split_once('?') {
+                Some((path, query)) => (Some(path), Some(query)),
+                None => (Some(uri), None),
+            },
+            None => (None, None),
+        }
+    }
+
+    pub fn add_log_fields(&self, row: &mut Map<String, Value>) {
+        row.insert("LogType".into(), self.log_type().into());
+        if self.is_http_error() {
+            let (stem, query) = self.error_uri();
+            row.insert("URIStem".into(), stem.into());
+            row.insert("URIQuery".into(), query.into());
+            for (out, key) in [
+                ("ErrorReason", "s-reason"),
+                ("QueueName", "s-queuename"),
+                ("SiteID", "s-siteid"),
+                ("StreamID", "streamid"),
+                ("ClientPort", "c-port"),
+                ("HTTPVersion", "cs-version"),
+            ] {
+                row.insert(
+                    out.into(),
+                    self.fields.get(key).cloned().unwrap_or_default(),
+                );
+            }
+        }
+    }
+
     pub fn datetime(&self) -> Option<DateTime<Utc>> {
         NaiveDateTime::parse_from_str(
             &format!("{} {}", self.get("date"), self.get("time")),
@@ -326,14 +382,30 @@ impl Record<'_> {
                 }
             }
         }
-        let stem = self.get("cs-uri-stem");
-        let query = self.get("cs-uri-query");
-        let uri = if query.is_empty() {
-            stem.into()
+        event.insert("IISLogType", self.log_type());
+        event.insert("IISRawRequest", self.raw);
+        let stem = if self.is_http_error() {
+            let (Some(stem), query) = self.error_uri() else {
+                // Timeouts and malformed requests can have no URI at all.
+                return event;
+            };
+            event.insert("cs-uri-stem", stem);
+            if let Some(query) = query {
+                event.insert("cs-uri-query", query);
+            }
+            event.insert("c-uri", self.get("cs-uri"));
+            stem
         } else {
-            format!("{stem}?{query}")
+            let stem = self.get("cs-uri-stem");
+            let query = self.get("cs-uri-query");
+            let uri = if query.is_empty() {
+                stem.into()
+            } else {
+                format!("{stem}?{query}")
+            };
+            event.insert("c-uri", uri);
+            stem
         };
-        event.insert("c-uri", uri);
         // A dash in a declared cs-username column is distinct from an absent
         // column. Neither tells us about authentication inside the application.
         if self.fields.get("cs-username") == Some(&Value::Null) {
@@ -362,7 +434,6 @@ impl Record<'_> {
                 event.insert("IISRecoveredPath", decoded_path(recovered));
             }
         }
-        event.insert("IISRawRequest", self.raw);
         event
     }
 }
@@ -377,7 +448,7 @@ pub(super) struct Parser {
     non_web_software: bool,
     ftp_columns: bool,
     saw_record: bool,
-    requests: u64,
+    records: u64,
 }
 
 impl Parser {
@@ -391,19 +462,19 @@ impl Parser {
             non_web_software: false,
             ftp_columns: false,
             saw_record: false,
-            requests: 0,
+            records: 0,
         }
     }
 
-    /// Web requests read from this file.
-    pub fn requests(&self) -> u64 {
-        self.requests
+    /// Site requests and HTTP.sys errors read from this file.
+    pub fn records(&self) -> u64 {
+        self.records
     }
 
     /// Whether the file is an IIS web log: it held a web request, or declared web fields
     /// and has no records yet.
     pub fn is_web_log(&self) -> bool {
-        self.requests > 0 || self.web_header && !self.saw_record
+        self.records > 0 || self.web_header && !self.saw_record
     }
 
     /// One line without its `\n`. `valid` is false for a line longer than [`MAX_LINE`].
@@ -493,8 +564,12 @@ impl Parser {
             stats.non_web += 1;
             return Ok(());
         }
-        stats.requests += 1;
-        self.requests += 1;
+        if record.is_http_error() {
+            stats.http_errors += 1;
+        } else {
+            stats.requests += 1;
+        }
+        self.records += 1;
         consume(record)
     }
 }
@@ -524,7 +599,7 @@ impl<F: FnMut(&[u8], bool) -> Result<()>> Lines<F> {
     }
 
     /// Stop on unrelated content even if the file has no newline. A field
-    /// header that straddles the limit must already identify cs-uri-stem in
+    /// header that straddles the limit must already identify a supported layout in
     /// the prefix. Pass the entire accepted line to the parser as usual.
     pub fn require_field_header(&mut self, bytes: usize) {
         assert!((1..=MAX_LINE).contains(&bytes) && self.pending.is_empty());
@@ -723,7 +798,7 @@ mod tests {
     }
 
     #[test]
-    fn ftp_and_httperr_layouts_are_not_web_logs() {
+    fn ftp_is_excluded_and_declared_httperr_layouts_are_recognized() {
         let ftp = b"#Software: Microsoft Internet Information Services 10.0\n\
 #Fields: date time c-ip cs-username s-ip s-port cs-method cs-uri-stem sc-status x-session x-fullpath\n\
 2026-12-10 01:02:03 10.0.0.5 - 10.0.0.1 21 USER bob 331 abc /\n";
@@ -731,7 +806,7 @@ mod tests {
         assert!(rows.is_empty() && !web);
         assert_eq!(stats.non_web, 2);
         let httperr = b"#Fields: date time c-ip c-port s-ip s-port cs-version cs-method cs-uri sc-status s-siteid s-reason s-queuename\n";
-        assert!(!parse(httperr, false).2);
+        assert!(parse(httperr, false).2);
     }
 
     #[test]

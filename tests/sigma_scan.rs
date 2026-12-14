@@ -187,7 +187,7 @@ fn offline_volume_scans_site_and_relocated_logs_and_reports_iis2bleed() {
         KEYWORD_LOG,
     );
     put(&volume, "WebLogs/W3SVC2/export.TXT", KEYWORD_LOG);
-    // FTP and HTTP.sys error logs share the format but are not web requests.
+    // Skip FTP and malformed HTTPERR headers with no method or status.
     put(
         &volume,
         "inetpub/logs/LogFiles/FTPSVC2/u_ex261210.log",
@@ -257,6 +257,7 @@ fn offline_volume_scans_site_and_relocated_logs_and_reports_iis2bleed() {
     assert_eq!(
         statuses(&logs),
         [
+            ("httperr1.log".into(), "NotW3C".into(), 0),
             ("u_ex260101.log".into(), "Scanned".into(), 2),
             ("u_ex261210.log".into(), "NotWeb".into(), 0),
             ("u_ex261210.log".into(), "Scanned".into(), 10),
@@ -409,6 +410,13 @@ fn logs_folder_finds_any_layout_and_writes_csv() {
             "Level",
             "RuleAuthor",
             "RuleSource",
+            "LogType",
+            "ErrorReason",
+            "QueueName",
+            "SiteID",
+            "StreamID",
+            "ClientPort",
+            "HTTPVersion",
         ]
     );
     let rows: Vec<csv::StringRecord> = alerts.records().map(Result::unwrap).collect();
@@ -1180,4 +1188,123 @@ fn independently_labelled_public_logs() {
             ),
         }
     }
+}
+
+// Modern HTTP.sys logs write a single cs-uri and can include a stream ID.
+// Simulate rotation, one damaged row and an invalid layout, then resume site logging.
+const HTTPERR: &str = concat!(
+    "\u{feff}#Software: Microsoft HTTP API 2.0\r\n",
+    "#Fields: date time c-ip c-port s-ip s-port cs-version cs-method cs-uri streamid sc-status s-siteid s-reason s-queuename\r\n",
+    "2026-01-01 04:01:02 192.0.2.3 51234 192.0.2.8 443 HTTP/2 GET /a%3Fb?k=one?two 7 - 12 QueueFull Pool+A\r\n",
+    "2026-01-01 04:01:03 ::1 51235 ::1 443 - - - - - - Timer_ConnectionIdle -\r\n",
+    "a short line\n",
+    "#Fields: time date cs-uri c-ip cs-method sc-status s-reason\n",
+    "04:01:04 2026-01-01 /page.aspx?tag=#End+ExternalSource?ref=HttpContext.Current 192.0.2.3 GET 503 Connection_Abandoned_By_ReqQueue\n",
+    "04:01:05 2026-01-01 /info? 192.0.2.3 GET 503 QueueFull\n",
+    "#Fields: date time cs-uri cs-uri-stem c-ip cs-method sc-status s-reason\n",
+    "2026-01-01 04:01:06 /bad /bad 192.0.2.3 GET 503 QueueFull\n",
+    "#Fields: date time c-ip cs-method cs-uri-stem sc-status sc-win32-status\n",
+    "2026-01-01 04:01:07 192.0.2.3 GET /WEB~1.CON 404 0\n",
+    "#Fields: date time c-ip cs-method cs-uri sc-status s-reason\n",
+    "2026-01-01 04:01:08 192.0.2.3 GET /x 206 Client_Reset\n",
+    "2026-01-01 04:01:09 192.0.2.3 GET /docs?q=#End+ExternalSource 503 QueueFull\n",
+);
+const ERROR_RULE: &str = r#"title: Inspect HTTP error URI
+logsource: {category: webserver, service: iis}
+detection:
+  uri:
+    IISLogType: HTTPERR
+    cs-uri|re: '^/a%3Fb\?k=one\?two$'
+    c-uri|re: '^/a%3Fb\?k=one\?two$'
+    cs-uri-stem: '/a%3Fb'
+    cs-uri-query|re: '^k=one\?two$'
+    s-reason: QueueFull
+  trailing:
+    c-uri|re: '^/info\?$'
+  idle:
+    s-reason: Timer_ConnectionIdle
+  condition: uri or trailing or idle
+level: low
+"#;
+
+fn check_error_matches(alerts: &[Value]) {
+    let selected: Vec<_> = alerts
+        .iter()
+        .filter(|a| a["RuleTitle"] == "Inspect HTTP error URI")
+        .collect();
+    assert_eq!(
+        selected
+            .iter()
+            .map(|a| a["SourceLine"].as_u64().unwrap())
+            .collect::<Vec<_>>(),
+        [3, 4, 8]
+    );
+    let first = selected[0];
+    assert_eq!(first["LogType"], "HTTPERR");
+    assert_eq!(first["Timestamp"], "2026-01-01T04:01:02Z");
+    assert_eq!(first["URIStem"], "/a%3Fb");
+    assert_eq!(first["URIQuery"], "k=one?two");
+    assert!(first["Status"].is_null() && first["Site"].is_null());
+    assert_eq!(first["ErrorReason"], "QueueFull");
+    assert_eq!(first["QueueName"], "Pool+A");
+    assert_eq!(first["SiteID"], "12");
+    assert_eq!(first["StreamID"], "7");
+    assert_eq!(first["ClientPort"], "51234");
+    assert_eq!(first["HTTPVersion"], "HTTP/2");
+    assert!(selected[1]["URIStem"].is_null() && selected[1]["URIQuery"].is_null());
+    assert_eq!(selected[2]["URIQuery"], "");
+    assert!(selected[2]["QueueName"].is_null());
+    // The HTTP.sys disconnect on line 14 must never complete the access-log
+    // staging request on line 12, even with the same client, time and directory.
+    assert!(alerts.iter().all(|a| a["RuleID"] != IIS2BLEED_CORRELATION));
+    assert!(
+        alerts
+            .iter()
+            .any(|a| a["SourceLine"] == 12 && a["LogType"] == "IIS")
+    );
+}
+
+#[test]
+fn httperr_is_scanned_in_a_volume_and_by_explicit_path() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    let log = "C/Windows/System32/LogFiles/HTTPERR/HTTPERR2.LOG";
+    put(root, log, HTTPERR);
+    put(root, "error.yml", ERROR_RULE);
+    for (opt, input, out) in [("-d", "C", "volume"), ("--logs", log, "explicit")] {
+        let result = scan_jsonl(root, &[opt, input, "--rules", "error.yml"], out);
+        assert_exit(&result, 0);
+        let logs = jsonl(&root.join(out).join("ScannedLogs.jsonl"));
+        assert_eq!(logs.len(), 1);
+        assert_eq!(logs[0]["Requests"], 1);
+        assert_eq!(logs[0]["HTTPERRRecords"], 6);
+        assert_eq!(logs[0]["MalformedRows"], 2);
+        let alerts = jsonl(&root.join(out).join("SigmaAlerts.jsonl"));
+        check_error_matches(&alerts);
+        assert!(alerts.iter().any(|a| a["RuleID"] == NEMESIIS_PAYLOAD
+            && a["SourceLine"] == 7
+            && a["Status"] == "503"));
+    }
+    let result = kumade(
+        &[
+            "sigma-scan",
+            "--logs",
+            "C",
+            "--rules",
+            "error.yml",
+            "-o",
+            "csv",
+        ],
+        root,
+    );
+    assert_exit(&result, 0);
+    let mut reader = csv::Reader::from_path(root.join("csv/SigmaAlerts.csv")).unwrap();
+    let first = reader
+        .deserialize::<std::collections::HashMap<String, String>>()
+        .next()
+        .unwrap()
+        .unwrap();
+    assert_eq!(first["LogType"], "HTTPERR");
+    assert_eq!(first["ErrorReason"], "QueueFull");
+    assert_eq!(first["URIQuery"], "k=one?two");
 }

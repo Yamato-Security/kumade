@@ -14,7 +14,11 @@ Kumade finds IIS logs in the same way as `collect`, including the log folders th
 
 Use `-d` for a mounted Windows volume or a collected drive folder, `--image` for a raw DD file or physical E01 segment set, and `--logs` for a `.log` file or a folder of logs. Kumade looks for IIS `.log` files with standard names (`u_ex*.log`) or in a `W3SVC<n>` folder. Other `.log` files must declare their W3C fields in the first 4 KiB. Kumade skips FTP, SMTP and NNTP logs.
 
-Kumade reads requests only after a supported `#Fields:` header containing `cs-uri-stem`. Preserve the headers when collecting logs so that changes in field order are recorded.
+Site access logs require a `#Fields:` header containing `cs-uri-stem`. Preserve the headers when collecting logs so that changes in field order are recorded.
+
+Kumade also reads HTTP.sys error logs with a `#Fields:` header declaring `cs-uri` and `s-reason`. Look in `Windows/System32/LogFiles/HTTPERR`. Filter `LogType` for `HTTPERR`, then check `ErrorReason` and `QueueName`. HTTP.sys can record an error before the request reaches IIS. A missing status does not establish the outcome. Single-record Sigma rules run on these errors. IIS correlations exclude them.
+
+Standard names such as `httperr1.log` also support headers after the first 4 KiB. Headerless logs are unsupported. In `ScannedLogs`, `Requests` counts site requests and `HTTPERRRecords` counts HTTP.sys errors separately.
 
 For correlation, Kumade uses the server name from `s-computername`, the live computer name or the offline label supplied with `--computer`. If the name is unknown, Kumade groups rotated logs in the same folder and keeps separate source directories apart. Use `--computer` only when all inputs belong to one computer. If a path contains invalid UTF-8 bytes, `SourceFile` shows the escaped bytes with an `escaped:` prefix.
 
@@ -72,7 +76,7 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
       -d, --source <DIR>           Offline Windows volume or directory tree to scan (repeatable)
           --image <FILE>           Scan a raw DD file or physical E01 segment set
           --volume <VOLUME>        Live volume to scan, such as C: (repeatable; default: all fixed volumes)
-          --logs <PATH>            IIS W3C .log file or folder of logs with #Fields headers
+          --logs <PATH>            IIS W3C or HTTPERR .log file or folder of logs with #Fields headers
           --computer <COMPUTER>    Computer name for offline evidence, used when a log does not record one
           --code-page <CODE_PAGE>  Windows ANSI code page for log lines that are not UTF-8 [default: 1252]
 
