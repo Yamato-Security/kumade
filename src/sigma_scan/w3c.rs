@@ -41,7 +41,6 @@ pub(super) fn site_service(name: &str) -> Option<Service> {
 #[derive(Default)]
 pub(super) struct Stats {
     pub requests: u64,
-    pub inferred: u64,
     pub rejected: u64,
     /// FTP, SMTP and NNTP indicators seen in headers or individual records.
     pub non_web: u64,
@@ -62,7 +61,7 @@ pub(super) fn columns(fields: &str) -> Vec<String> {
 
 /// Like Juntei's IIS discovery, accept a header that already declares
 /// cs-uri-stem at the end of the sniff buffer, even if more fields follow.
-pub(super) fn declares_fields(prefix: &[u8]) -> bool {
+fn declares_fields(prefix: &[u8]) -> bool {
     let prefix = prefix.strip_prefix(b"\xef\xbb\xbf").unwrap_or(prefix);
     prefix.strip_prefix(b"#Fields:").is_some_and(|fields| {
         let (fields, _) = encoding_rs::WINDOWS_1252.decode_without_bom_handling(fields);
@@ -121,55 +120,6 @@ fn registered_http_method(method: &str) -> bool {
         "VERSION-CONTROL",
     ];
     HTTP_METHODS.contains(&method)
-}
-
-// A copied section of an IIS log may start after its #Fields line. Recognize
-// only this common 15-column site layout. A real declaration always wins.
-const SITE_FIELDS: &str = "date time s-ip cs-method cs-uri-stem cs-uri-query s-port cs-username c-ip cs(User-Agent) cs(Referer) sc-status sc-substatus sc-win32-status time-taken";
-
-fn matches_site_layout(raw: &str) -> bool {
-    use std::net::IpAddr;
-
-    let mut parts = raw.split_ascii_whitespace();
-    let [
-        date,
-        time,
-        server,
-        method,
-        stem,
-        _,
-        port,
-        _,
-        client,
-        _,
-        _,
-        status,
-        sub,
-        win32,
-        elapsed,
-    ] = std::array::from_fn(|_| parts.next().unwrap_or_default());
-    // Validate every row, even after the first match. Do not accidentally
-    // map an unrelated record, a truncated line or an undeclared layout change.
-    parts.next().is_none()
-        && date.len() == 10
-        && time.len() == 8
-        && chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").is_ok()
-        && chrono::NaiveTime::parse_from_str(time, "%H:%M:%S").is_ok()
-        && server.parse::<IpAddr>().is_ok()
-        && client.parse::<IpAddr>().is_ok()
-        && registered_http_method(method)
-        && (stem.starts_with('/') || (method == "OPTIONS" && stem == "*"))
-        && [port, status, sub, win32, elapsed]
-            .iter()
-            .all(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
-        && port.parse::<u16>().is_ok_and(|p| p != 0)
-        && status.len() == 3
-        && status
-            .parse::<u16>()
-            .is_ok_and(|s| (100..=599).contains(&s))
-        && sub.parse::<u32>().is_ok()
-        && win32.parse::<u32>().is_ok()
-        && elapsed.parse::<u64>().is_ok()
 }
 
 fn is_non_web_request(record: &Record<'_>, web_folder: bool, ftp_columns: bool) -> bool {
@@ -422,40 +372,27 @@ pub(super) struct Parser {
     encoding: &'static encoding_rs::Encoding,
     web_folder: bool,
     header: Vec<String>,
-    infer_layout: bool,
     line: u64,
     web_header: bool,
     non_web_software: bool,
     ftp_columns: bool,
     saw_record: bool,
-    declared: bool,
     requests: u64,
 }
 
 impl Parser {
-    pub fn new(
-        encoding: &'static encoding_rs::Encoding,
-        web_folder: bool,
-        infer_layout: bool,
-    ) -> Self {
+    pub fn new(encoding: &'static encoding_rs::Encoding, web_folder: bool) -> Self {
         Self {
             encoding,
             web_folder,
             header: Vec::new(),
-            infer_layout,
             line: 0,
             web_header: false,
             non_web_software: false,
             ftp_columns: false,
             saw_record: false,
-            declared: false,
             requests: 0,
         }
-    }
-
-    /// Whether a `#Fields` line declared an access-log layout, web or not.
-    pub fn declared_fields(&self) -> bool {
-        self.declared
     }
 
     /// Web requests read from this file.
@@ -485,7 +422,6 @@ impl Parser {
                 .unwrap_or(buf)
                 .starts_with(b"#")
             {
-                self.infer_layout = false;
                 self.header.clear();
             }
             return Ok(());
@@ -501,7 +437,6 @@ impl Parser {
         };
         let raw = raw.trim_end_matches('\r');
         if let Some(software) = raw.strip_prefix("#Software:") {
-            self.infer_layout = false;
             self.non_web_software = software
                 .split(|c: char| !c.is_ascii_alphanumeric())
                 .any(|word| non_web_protocol(word) || site_service(word) == Some(Service::Other));
@@ -509,9 +444,7 @@ impl Parser {
             return Ok(());
         }
         if let Some(fields) = raw.strip_prefix("#Fields:") {
-            self.infer_layout = false;
             self.header = columns(fields);
-            self.declared |= !self.header.is_empty();
             self.ftp_columns = self.header.iter().any(|s| s == "x-session")
                 && self.header.iter().any(|s| s == "x-fullpath");
             if self.non_web_software {
@@ -525,16 +458,6 @@ impl Parser {
         }
         if raw.is_empty() || raw.starts_with('#') {
             return Ok(());
-        }
-        if self.infer_layout {
-            if !matches_site_layout(raw) {
-                stats.rejected += 1;
-                return Ok(());
-            }
-            if self.header.is_empty() {
-                self.header = columns(SITE_FIELDS);
-            }
-            stats.inferred += 1;
         }
         if self.header.is_empty() {
             if self.web_header && !self.non_web_software {
@@ -581,6 +504,8 @@ impl Parser {
 /// and marked invalid.
 pub(super) struct Lines<F: FnMut(&[u8], bool) -> Result<()>> {
     pending: Vec<u8>,
+    /// Bytes from the current line's start to the end of the discovery prefix.
+    probe_remaining: Option<usize>,
     oversized: bool,
     on_line: F,
     /// The first error from `on_line`. The reader only sees a generic I/O error.
@@ -591,10 +516,19 @@ impl<F: FnMut(&[u8], bool) -> Result<()>> Lines<F> {
     pub fn new(on_line: F) -> Self {
         Self {
             pending: Vec::new(),
+            probe_remaining: None,
             oversized: false,
             on_line,
             failed: None,
         }
+    }
+
+    /// Stop on unrelated content even if the file has no newline. A field
+    /// header that straddles the limit must already identify cs-uri-stem in
+    /// the prefix. Pass the entire accepted line to the parser as usual.
+    pub fn require_field_header(&mut self, bytes: usize) {
+        assert!((1..=MAX_LINE).contains(&bytes) && self.pending.is_empty());
+        self.probe_remaining = Some(bytes);
     }
 
     fn emit(&mut self) -> io::Result<()> {
@@ -627,13 +561,32 @@ impl<F: FnMut(&[u8], bool) -> Result<()>> io::Write for Lines<F> {
         }
         let written = bytes.len();
         while !bytes.is_empty() {
-            let end = bytes.iter().position(|c| *c == b'\n');
-            let n = end.unwrap_or(bytes.len());
+            // Stop at the prefix boundary even inside a line. If it is
+            // accepted the next iteration resumes on that same line.
+            let chunk = match self.probe_remaining {
+                Some(left) => &bytes[..bytes.len().min(left - self.pending.len())],
+                None => bytes,
+            };
+            let end = chunk.iter().position(|c| *c == b'\n');
+            let n = end.unwrap_or(chunk.len());
             if !self.oversized {
                 // Keep the start of an oversized line, which shows whether it was a header.
                 let room = MAX_LINE - self.pending.len();
                 self.pending.extend_from_slice(&bytes[..n.min(room)]);
                 self.oversized = n > room;
+            }
+            if let Some(left) = self.probe_remaining
+                && (end.is_some() || self.pending.len() == left)
+            {
+                let used = self.pending.len() + usize::from(end.is_some());
+                if declares_fields(&self.pending) {
+                    self.probe_remaining = None;
+                } else if used == left {
+                    self.failed = Some(super::NotW3c.into());
+                    return Err(io::Error::other(super::NotW3c));
+                } else {
+                    self.probe_remaining = Some(left - used);
+                }
             }
             bytes = &bytes[(n + usize::from(end.is_some())).min(bytes.len())..];
             if end.is_some() {
@@ -675,7 +628,7 @@ mod tests {
         web_folder: bool,
         chunk: usize,
     ) -> (Vec<(u64, String)>, Stats, bool) {
-        let mut parser = Parser::new(encoding_rs::WINDOWS_1252, web_folder, true);
+        let mut parser = Parser::new(encoding_rs::WINDOWS_1252, web_folder);
         let mut stats = Stats::default();
         let mut rows = Vec::new();
         let mut lines = Lines::new(|line, valid| {
@@ -690,6 +643,35 @@ mod tests {
         lines.finish(true).unwrap();
         let web = parser.is_web_log();
         (rows, stats, web)
+    }
+
+    #[test]
+    fn field_probe_is_bounded_even_without_newlines_and_preserves_split_headers() {
+        let mut lines = Lines::new(|_, _| panic!("unexpected line"));
+        lines.require_field_header(4096);
+        lines.write_all(&[b'x'; 4095]).unwrap();
+        assert!(lines.write_all(b"x").is_err());
+        assert!(
+            lines
+                .finish(false)
+                .unwrap_err()
+                .is::<super::super::NotW3c>()
+        );
+
+        let prefix = b"#Version: 1.0\r\n#Fields: cs-uri-stem";
+        let mut output = Vec::new();
+        let mut lines = Lines::new(|line, _| {
+            output.push(line.to_vec());
+            Ok(())
+        });
+        lines.require_field_header(prefix.len());
+        for byte in prefix {
+            lines.write_all(&[*byte]).unwrap();
+        }
+        lines.write_all(b" sc-status\n/page 200").unwrap();
+        lines.finish(true).unwrap();
+        assert_eq!(output[1], b"#Fields: cs-uri-stem sc-status");
+        assert_eq!(output[2], b"/page 200");
     }
 
     #[test]
@@ -784,7 +766,7 @@ mod tests {
 
     #[test]
     fn events_carry_typed_status_joined_uri_and_decoded_paths() {
-        let mut parser = Parser::new(encoding_rs::WINDOWS_1252, true, true);
+        let mut parser = Parser::new(encoding_rs::WINDOWS_1252, true);
         let mut stats = Stats::default();
         let mut events = Vec::new();
         for line in [
@@ -809,38 +791,5 @@ mod tests {
             event.get("IISDecodedPath").unwrap().value_to_string(),
             "/a.aspx"
         );
-    }
-
-    #[test]
-    fn inference_requires_all_fifteen_fields_in_order() {
-        let row =
-            "2026-01-02 01:02:03 192.0.2.10 GET /home - 443 - 192.0.2.11 TestAgent - 200 0 0 2";
-        assert!(matches_site_layout(row));
-        for (a, b) in [
-            ("01-02", "02-31"),
-            ("01:02:03", "25:00:00"),
-            ("192.0.2.10", "bad"),
-            ("GET", "RETR"),
-            ("/home", "relative"),
-            ("443", "70000"),
-            ("192.0.2.11", "-"),
-            ("200", "999"),
-            ("0 0 2", "0 0 -1"),
-            ("0 0 2", "0 0"),
-            ("0 0 2", "0 0 2 3"),
-        ] {
-            let invalid = row.replace(a, b);
-            assert!(!matches_site_layout(&invalid), "{invalid}");
-        }
-    }
-    #[test]
-    fn inferred_layout_survives_reader_boundaries() {
-        let raw = b"2026-01-02 01:02:03 192.0.2.10 GET /home - 443 - 192.0.2.11 TestAgent - 200 0 0 2\r\n2026-01-02 01:02:04 192.0.2.10 GET /end - 443 - 192.0.2.11 TestAgent - 200 0 0 2";
-        for chunk in [1, 7, 4096] {
-            let (rows, stats, web) = parse_in_chunks(raw, false, chunk);
-            assert!(web);
-            assert_eq!(stats.inferred, 2);
-            assert_eq!(rows, [(1, "/home".into()), (2, "/end".into())]);
-        }
     }
 }

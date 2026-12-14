@@ -66,7 +66,7 @@ pub struct Options {
     /// Live volume to scan, such as C: (repeatable; default: all fixed volumes)
     #[arg(help_heading = "Input", long = "volume", value_name = "VOLUME", conflicts_with_all = ["sources", "logs"])]
     pub volumes: Vec<String>,
-    /// IIS W3C log file, or a folder searched for IIS logs in any layout
+    /// IIS W3C .log file or folder of logs with #Fields headers
     #[arg(
         help_heading = "Input",
         long,
@@ -321,6 +321,10 @@ fn log_candidates(options: &Options, path: &Path) -> Result<Inputs> {
         });
     };
     if fs::metadata(&root)?.is_file() {
+        ensure!(
+            path.file_name().is_some_and(has_log_suffix),
+            "Expected an IIS W3C .log file with a #Fields header"
+        );
         add(path.to_owned(), root);
     } else {
         for item in WalkDir::new(path).sort_by_file_name() {
@@ -594,7 +598,6 @@ struct Outcome {
     status: &'static str,
     requests: u64,
     rejected: u64,
-    inferred: u64,
     reason: String,
 }
 
@@ -603,7 +606,6 @@ struct Totals {
     web_logs: u64,
     requests: u64,
     rejected: u64,
-    inferred: u64,
     non_web: u64,
     read_errors: u64,
 }
@@ -620,20 +622,7 @@ fn scan_log(
         status,
         requests: stats.requests,
         rejected: stats.rejected,
-        inferred: stats.inferred,
-        reason: if stats.inferred == 0 {
-            reason
-        } else {
-            let note = format!(
-                "Inferred 15-column IIS W3C layout for {} request(s) without #Fields",
-                stats.inferred
-            );
-            if reason.is_empty() {
-                note
-            } else {
-                format!("{reason}. {note}")
-            }
-        },
+        reason,
     };
     if in_non_web_folder(&log.scope) {
         return Ok(outcome(
@@ -643,22 +632,13 @@ fn scan_log(
         ));
     }
     let standard = is_log_path(&log.scope);
-    let mut parser = w3c::Parser::new(encoding, site(&log.scope).is_some(), standard);
-    let mut line_start = 0;
+    let mut parser = w3c::Parser::new(encoding, site(&log.scope).is_some());
     let mut lines = w3c::Lines::new(|line, valid| {
-        if !standard && !parser.declared_fields() {
-            // A header may straddle the limit. Only the prefix in the first
-            // 4 KiB counts for discovery, but parse the entire accepted line.
-            if let Some(prefix) = line.get(..SNIFF_BYTES.saturating_sub(line_start))
-                && !w3c::declares_fields(prefix)
-            {
-                return Err(NotW3c.into());
-            }
-            // The separator counts only if we actually receive another line.
-            line_start += line.len() + 1;
-        }
         parser.line(line, valid, &mut stats, &mut |r| scan.request(r, log))
     });
+    if !standard {
+        lines.require_field_header(SNIFF_BYTES);
+    }
     let read = match &log.location {
         Location::File(path) => File::open(path)
             .map_err(anyhow::Error::from)
@@ -779,7 +759,6 @@ pub fn run(options: &Options) -> Result<u8> {
         }
         totals.requests += outcome.requests;
         totals.rejected += outcome.rejected;
-        totals.inferred += outcome.inferred;
         // Other `.log` files under inetpub are web content, not evidence of a scan gap.
         if outcome.status == "NotW3C" && options.logs.is_none() && !is_log_path(&log.scope) {
             continue;
@@ -823,12 +802,6 @@ pub fn run(options: &Options) -> Result<u8> {
         crate::ui::field("IIS web logs", crate::ui::count(totals.web_logs));
         crate::ui::field("Requests", crate::ui::count(totals.requests));
         crate::ui::field("Malformed rows skipped", crate::ui::count(totals.rejected));
-        if totals.inferred > 0 {
-            crate::ui::field(
-                "Requests with inferred IIS fields",
-                crate::ui::count(totals.inferred),
-            );
-        }
         if totals.non_web > 0 {
             crate::ui::field("FTP/SMTP/NNTP logs skipped", totals.non_web);
         }

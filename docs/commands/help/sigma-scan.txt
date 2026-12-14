@@ -20,7 +20,7 @@ Input:
   -d, --source <DIR>           Offline Windows volume or directory tree to scan (repeatable)
       --image <FILE>           Scan a raw DD file or physical E01 segment set
       --volume <VOLUME>        Live volume to scan, such as C: (repeatable; default: all fixed volumes)
-      --logs <PATH>            IIS W3C log file, or a folder searched for IIS logs in any layout
+      --logs <PATH>            IIS W3C .log file or folder of logs with #Fields headers
       --computer <COMPUTER>    Computer name for offline evidence, used when a log does not record one
       --code-page <CODE_PAGE>  Windows ANSI code page for log lines that are not UTF-8 [default: 1252]
 
