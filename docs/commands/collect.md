@@ -46,11 +46,25 @@ Use `-u` or `--unsigned-pe` when hunting for a dropped executable that a YARA ru
 .\kumade.exe collect -w --image workstation.E01 -u -o E:\OfflineEvidence
 ```
 
-- Only filenames ending in `.exe` qualify, regardless of case. Kumade checks the PE header and skips images marked as DLLs, even if renamed to `.exe`. The summary counts those as `SkippedDLLs`.
-- Repeat `--unsigned-pe-pattern` to limit the scan to matching paths. Use quoted, volume-relative globs with `/`. Even `**/*` selects only EXEs. Other collection features keep their own selection rules.
-- For each volume, Kumade checks the embedded Authenticode signature and looks up unsigned images by SHA-1 or SHA-256 in signature-checked catalogs under `Windows/System32/CatRoot/*/*.cat`. It does not run the files, contact a certificate service or use the analyst's catalogs. The checks establish signature integrity only. They do not validate certificate trust, expiration or revocation.
-- `UnsignedCandidate` means no embedded signature and no matching entry in the catalogs that Kumade could read. `SignatureReview` preserves a file with a damaged, unsupported or unverifiable embedded signature. Review `CatalogCoverage` and `DiscoveryIssues.csv`. Missing catalogs, package signatures, locally generated .NET assemblies and ordinary utilities can all increase the number of candidates. A signature alone cannot establish whether a file is safe.
-- `UnsignedPE.csv` and `UnsignedPE.jsonl` list the same candidates. Use `SHA256` for grouping and `RelativePath` for location. `Machine` is the PE machine code. Check `IsManaged` and `CLRFlags` before inferring process bitness. `UnsignedPESummary.json` shows the counts by source, including extra files and bytes. Files already selected by another family are copied once. For collected files, check `HashMatchesAnalysis` before attributing the finding to the saved bytes.
+Repeat `--unsigned-pe-pattern` to narrow the scan to matching paths. Use quoted, volume-relative patterns with `/`. Even `**/*` selects only EXEs. Other collection features keep their own selection rules.
+
+### How Kumade filters EXE files
+
+1. Selects files ending in `.exe`, ignoring case.
+2. Validates the Portable Executable (PE) header and checks that the executable flag (`IMAGE_FILE_EXECUTABLE_IMAGE`) is set.
+3. Excludes files with the DLL flag (`IMAGE_FILE_DLL`) set, including .NET native image DLLs with names ending in `.ni.exe`.
+4. Checks the embedded Authenticode signature, if present, and verifies that the signed digest matches the file.
+5. For files without an embedded signature, checks for a matching SHA-1 or SHA-256 digest in the source volume's signed Windows security catalogs (`Windows/System32/CatRoot/*/*.cat`).
+6. Collects files with no embedded signature and no catalog match as `UnsignedCandidate`. It also collects files with unverifiable embedded signatures and reports them separately as `SignatureReview`.
+7. Reuses files already included in the normal collection so each source path is copied only once.
+
+### Reading the EXE reports
+
+- **Additional storage.** A file can appear in the report without adding a new copy. Check `AlreadyPlanned` in `UnsignedPE.csv` or `UnsignedPE.jsonl`. Both list the same candidates. In `UnsignedPESummary.json`, `AdditionalFiles` and `AdditionalBytes` show the number and combined size of new files for each source. `SkippedDLLs` counts files excluded in step 3.
+- **Signature coverage.** Review `CatalogCoverage` and `DiscoveryIssues.csv`. Missing catalogs, package signatures, locally generated .NET assemblies and ordinary utilities can all produce unsigned candidates. A damaged or unsupported embedded signature also requires review.
+- **File identity.** Group by `SHA256` and check `RelativePath` for each location. For collected files, check `HashMatchesAnalysis` to confirm that the saved bytes match the analyzed file. `Machine` is the PE machine code. Check `IsManaged` and `CLRFlags` before inferring process bitness.
+
+Kumade checks signature integrity offline. It never runs the files, contacts a certificate service or uses the analyst's catalogs. It does not verify certificate trust, expiration or revocation. Signature status alone cannot tell you whether a file is malicious.
 
 ## Reading the reduction figure
 
