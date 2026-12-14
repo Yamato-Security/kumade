@@ -23,35 +23,35 @@ Compare Windows DFIR triage collectors by the evidence they select and the workf
 
 **◎ Excellent · ○ Good · △ Partial or indirect · × Unavailable**
 
-| Capability | Kumade | Tool A | Tool B | Tool C | Tool D |
-|---|:---:|:---:|:---:|:---:|:---:|
-| Default collected artifacts | ≈54 | ≈20 | ≈37 | ≈13 | ≈23 |
-| Automatic collection in order of volatility across RAM, live system state, and disk artifacts | ◎ | △ | △ | △ | × |
-| Single-file Windows collector | ○ | ○ | △ | × | △ |
-| Native Linux binary for collecting evidence to a Linux machine | ◎ | × | × | × | ○ |
-| Customize collection without rebuilding | ○ | ○ | ◎ | △ | ○ |
-| Locked-file collection / raw NTFS reads | ○ | ○ | ○ | ○ | ○ |
-| VSS-backed artifact collection | ◎ | ○ | ○ | × | × |
-| RAM capture integration | ○ | ○ | ○ | ○ | × |
-| Paired RAM + pagefile workflow | ◎ | △ | △ | × | × |
-| `hiberfil.sys` acquisition | ○ | ○ | ○ | × | △ |
-| Structured live-system inventory | ◎ | × | △ | × | × |
-| YARA process memory scans | ◎ | × | △ | × | × |
-| YARA file scans | ◎ | ○ | △ | × | × |
-| Automatic YARA Forge Core / Extended / Full rules | ○ | × | × | × | × |
-| Persistence hunting | ◎ | ○ | △ | × | × |
-| IIS log evidence collection | ◎ | △ | ○ | × | △ |
-| Built-in IIS attack detection from W3C logs | ◎ | × | × | × | × |
-| High-entropy PE discovery and collection | ○ | × | × | × | × |
-| Remote evidence delivery over SFTP | ◎ | × | ○ | × | ○ |
-| Stream SFTP payloads without a local collection archive | ○ | × | × | × | × |
-| Built-in SFTP receiver | ◎ | × | ◎ | × | × |
-| NTFS VHDX output container | ○ | × | ○ | × | × |
-| Compressed E01 output container | ○ | × | × | × | × |
-| Free for commercial engagements | ○ | ○ | × | ○ | ○ |
-| Open-source collector | ○ | ○ | × | ○ | ○ |
-| Recent public development of the collector | ○ | △ | × | × | × |
-| Documentation | ◎ | ○ | ○ | △ | △ |
+| Capability | Kumade | Tool A | Tool B | Tool C | Tool D | MS Defender for Endpoint |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| Default collected artifacts | ≈54 | ≈20 | ≈37 | ≈13 | ≈23 | ≈4 |
+| Automatic collection in order of volatility across RAM, live system state, and disk artifacts | ◎ | △ | △ | △ | × | △ |
+| Single-file Windows collector | ○ | ○ | △ | × | △ | × |
+| Native Linux binary for collecting evidence to a Linux machine | ◎ | × | × | × | ○ | × |
+| Customize collection without rebuilding | ○ | ○ | ◎ | △ | ○ | ○ |
+| Locked-file collection / raw NTFS reads | ○ | ○ | ○ | ○ | ○ | △ |
+| VSS-backed artifact collection | ◎ | ○ | ○ | × | × | × |
+| RAM capture integration | ○ | ○ | ○ | ○ | × | △ |
+| Paired RAM + pagefile workflow | ◎ | △ | △ | × | × | × |
+| `hiberfil.sys` acquisition | ○ | ○ | ○ | × | △ | × |
+| Structured live-system inventory | ◎ | × | △ | × | × | ○ |
+| YARA process memory scans | ◎ | × | △ | × | × | × |
+| YARA file scans | ◎ | ○ | △ | × | × | × |
+| Automatic YARA Forge Core / Extended / Full rules | ○ | × | × | × | × | × |
+| Persistence hunting | ◎ | ○ | △ | × | × | ○ |
+| IIS log evidence collection | ◎ | △ | ○ | × | △ | △ |
+| Built-in IIS attack detection from W3C logs | ◎ | × | × | × | × | × |
+| High-entropy PE discovery and collection | ○ | × | × | × | × | × |
+| Remote evidence delivery over SFTP | ◎ | × | ○ | × | ○ | × |
+| Stream SFTP payloads without a local collection archive | ○ | × | × | × | × | × |
+| Built-in SFTP receiver | ◎ | × | ◎ | × | × | × |
+| NTFS VHDX output container | ○ | × | ○ | × | × | × |
+| Compressed E01 output container | ○ | × | × | × | × | × |
+| Free for commercial engagements | ○ | ○ | × | ○ | ○ | × |
+| Open-source collector | ○ | ○ | × | ○ | ○ | × |
+| Recent public development of the collector | ○ | △ | × | × | × | ○ |
+| Documentation | ◎ | ○ | ○ | △ | △ | ○ |
 
 See the **[comparison guide](https://yamato-security.github.io/kumade/tool-comparison/)**
 for what each rating covers and how it was reviewed, and the **[collection benchmarks](https://yamato-security.github.io/kumade/benchmarks/)**
