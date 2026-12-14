@@ -481,6 +481,31 @@ pub(crate) fn powershell() -> Result<PathBuf> {
     }
     anyhow::bail!("Windows PowerShell is unavailable")
 }
+/// Windows 7 and Server 2008 R2 ship Windows PowerShell 2.0, which lacks
+/// ConvertTo-Json and the CIM cmdlets. Report that once for every dataset.
+#[cfg(target_vendor = "win7")]
+fn require_powershell_3(exe: &Path) -> Result<()> {
+    let mut command = Command::new(exe);
+    command.args([
+        "-NoLogo",
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "$PSVersionTable.PSVersion.Major",
+    ]);
+    let capture = execute(command, Duration::from_secs(60))?;
+    // An unexpected answer leaves the decision to the individual datasets.
+    if let Ok(major) = String::from_utf8_lossy(&capture.stdout)
+        .trim()
+        .parse::<u32>()
+    {
+        ensure!(
+            major >= 3,
+            "Live response inventory needs Windows PowerShell 3.0 or later, and this system has {major}.0. Install Windows Management Framework 5.1 to collect it."
+        );
+    }
+    Ok(())
+}
 #[cfg(not(windows))]
 pub(crate) fn powershell() -> Result<PathBuf> {
     anyhow::bail!("Live response inventory requires Windows")
@@ -550,6 +575,8 @@ fn collect_with_prior(root: &Path, options: &Options, prior: Option<Outcome>) ->
     );
     specs.retain(|s| !previous.iter().any(|e| e.provider == s.name));
     let exe = powershell();
+    #[cfg(target_vendor = "win7")]
+    let exe = exe.and_then(|path| require_powershell_3(&path).map(|()| path));
     let directory = root.join("LiveInfo");
     if previous.is_empty() {
         fs::create_dir(&directory)?;

@@ -62,9 +62,11 @@ jobs:
         include:
           - { os: windows-latest, target: i686-pc-windows-msvc, platform: win-x86, native: true }
           - { os: windows-latest, target: x86_64-pc-windows-msvc, platform: win-x64, native: true }
-          # Windows 8.1 and Server 2012 R2. Rust's standard Windows targets need Windows 10, so this
-          # package uses the tier-3 Windows 7 target, which has no prebuilt standard library.
-          - { os: windows-latest, target: x86_64-win7-windows-msvc, platform: win-x64-2012r2, native: true, toolchain: nightly-2026-12-13, rustup_target: x86_64-pc-windows-msvc, components: rust-src, build_std: std, imports: windows-8.1-imports.txt }
+          # Windows 7 SP1, 8.1, Server 2008 R2 and 2012 R2. Rust's standard Windows targets need
+          # Windows 10, so these packages use the tier-3 Windows 7 targets, which have no
+          # prebuilt standard library.
+          - { os: windows-latest, target: x86_64-win7-windows-msvc, platform: win-x64-legacy, native: true, toolchain: nightly-2026-12-13, rustup_target: x86_64-pc-windows-msvc, components: rust-src, build_std: std, imports: windows-7-imports.txt }
+          - { os: windows-latest, target: i686-win7-windows-msvc, platform: win-x86-legacy, native: true, toolchain: nightly-2026-12-13, rustup_target: x86_64-pc-windows-msvc, components: rust-src, build_std: std, imports: windows-7-imports.txt }
           - { os: windows-latest, target: aarch64-pc-windows-msvc, platform: win-aarch64, native: false }
           # Static binaries for offline collection from mounted Windows volumes on any Linux.
           - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, platform: linux-x64-musl, native: true }
@@ -83,7 +85,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/yara-release-codex"
           cp scripts/package_release.py "$RUNNER_TEMP/kumade-package-release.py"
           cp scripts/check_windows_imports.py "$RUNNER_TEMP/kumade-check-windows-imports.py"
-          if [[ -f scripts/windows-8.1-imports.txt ]]; then cp scripts/windows-8.1-imports.txt "$RUNNER_TEMP/"; fi
+          if [[ -f scripts/windows-7-imports.txt ]]; then cp scripts/windows-7-imports.txt "$RUNNER_TEMP/"; fi
           cp scripts/package_release.py scripts/prepare_yara_bundle.py scripts/build_yara_packages.py "$RUNNER_TEMP/yara-release-codex/"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

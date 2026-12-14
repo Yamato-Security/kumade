@@ -7,9 +7,10 @@
 | コンピューター | パッケージ名 |
 |---|---|
 | 64 ビットの Intel／AMD 版 Windows | `win-x64` |
-| 64 ビット版 Windows 8.1、Windows Server 2012 R2 | `win-x64-2012r2` |
+| 64 ビット版 Windows 7 SP1、8.1、Server 2008 R2、2012 R2 | `win-x64-legacy` |
 | ARM64 版 Windows | `win-aarch64` |
 | 32 ビット版 Windows | `win-x86` |
+| 32 ビット版 Windows 7 SP1、8.1 | `win-x86-legacy` |
 | 64 ビットの Intel／AMD 版 Linux | `linux-x64-musl` |
 | ARM64 版 Linux | `linux-aarch64-musl` |
 | Apple Silicon の Mac | `macos-aarch64` |
@@ -25,14 +26,15 @@ Get-FileHash .\kumade-1.0.0-win-x64.exe -Algorithm SHA256
 
 このサイトの例に合わせて、実行ファイルの名前を `kumade.exe` に変更してください。収集ツール本体には、Python や .NET ランタイムのインストールは不要です。オプションの RAM 取得ツールは別途必要です。[RAM の取得の準備](../memory-acquisition.md)に従ってください。
 
-### Windows 8.1 と Server 2012 R2 { #windows-81-and-server-2012-r2 }
+### 古いバージョンの Windows { #older-windows-versions }
 
-Rust の標準の Windows 向けターゲットには Windows 10 が必要なため、Kumade は同じソースコードから Rust の Windows 7 向けターゲットで `win-x64-2012r2` パッケージをビルドしています。Windows は存在しない関数をインポートするプログラムを起動しないため、Windows 8.1 での動作を確認していない Windows の関数を実行ファイルがインポートしている場合、リリースのビルドは失敗します。
+Rust の標準の Windows 向けターゲットには Windows 10 が必要なため、Kumade は同じソースコードから Rust の Windows 7 向けターゲットで `win-x64-legacy` と `win-x86-legacy` の各パッケージをビルドしています。Windows 7 SP1、Windows 8.1、Windows Server 2008 R2、Windows Server 2012 R2 で動作します。Windows は存在しない関数をインポートするプログラムを起動しないため、Windows 7 での動作を確認していない Windows の関数をどちらかの実行ファイルがインポートしている場合、リリースのビルドは失敗します。
 
-- 64 ビット版 Windows 専用です。32 ビット版 Windows 8.1 用のパッケージはありません。
-- 稼働中のシステム情報の取得には Windows PowerShell 3.0 以降が必要です。Windows 8.1 と Server 2012 R2 には 4.0 が含まれています。Server 2012 R2 の Defender 関連のデータセットのように、必要なコマンドレットがない場合は未対応として報告します。
-- このパッケージは Windows Server 2025 で Kumade のテストに合格していますが、稼働中の Windows 8.1 や Server 2012 R2 ではまだテストしていません。
-- Windows 7 と Server 2008 R2 には対応していません。VHDX と E01 への出力には Windows 8 が、稼働中のシステム情報の取得に使うコマンドレットの多くには Windows 8 または Server 2012 が必要です。
+- VHDX と E01 への出力には Windows 8 または Windows Server 2012 が必要です。Windows 7 と Server 2008 R2 でこれらを選ぶと、Kumade は何も収集せずに停止します。代わりにディレクトリ、ZIP、SFTP、S3 への出力を使ってください。
+- 稼働中のシステム情報の取得には Windows PowerShell 3.0 以降が必要です。Windows 8.1 と Server 2012 R2 には 4.0 が含まれています。Windows 7 と Server 2008 R2 には 2.0 しか含まれていないため、先に Windows Management Framework 5.1 をインストールしてください。インストールしていない場合、Kumade は各データセットに理由を記録し、ディスクからの収集を続けます。
+- PowerShell が新しくても、ネットワーク、SMB、スケジュールタスク、ストレージ、ファイアウォール、Defender の各データセットには、Windows 8 と Windows Server 2012 以降のコマンドレットが必要です。コマンドレットがない場合は未対応として報告します。
+- これらのパッケージは Windows Server 2025 で Kumade のテストに合格していますが、稼働中の Windows 7、8.1、Server 2008 R2、2012 R2 ではまだテストしていません。
+- Windows Vista 以前には対応していません。
 
 ### Linux 版パッケージ { #linux-packages }
 

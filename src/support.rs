@@ -77,21 +77,24 @@ impl Checks {
         // Windows also preserves NTFS metadata when uploading an offline tree.
         // That path checks the four privileges but does not require an elevated token itself.
         let transport = Check::privileges(platform::METADATA_PRIVILEGES, false);
-        let container = transport.then(|| match vhdx::powershell() {
-            Err(e) => Check::Unavailable(e.to_string()),
-            Ok(shell) => {
-                let module = shell.with_file_name("Modules").join("Storage/Storage.psd1");
-                match module.try_exists() {
-                    Ok(true) => Check::Ready,
-                    Ok(false) => Check::Unknown(
-                        "check the Windows PowerShell Storage module installation".into(),
-                    ),
-                    Err(e) => Check::Unknown(format!(
-                        "cannot inspect the Windows PowerShell Storage module: {e}"
-                    )),
-                }
-            }
-        });
+        let container =
+            transport.then(
+                || match vhdx::require_native().and_then(|()| vhdx::powershell()) {
+                    Err(e) => Check::Unavailable(e.to_string()),
+                    Ok(shell) => {
+                        let module = shell.with_file_name("Modules").join("Storage/Storage.psd1");
+                        match module.try_exists() {
+                            Ok(true) => Check::Ready,
+                            Ok(false) => Check::Unknown(
+                                "check the Windows PowerShell Storage module installation".into(),
+                            ),
+                            Err(e) => Check::Unknown(format!(
+                                "cannot inspect the Windows PowerShell Storage module: {e}"
+                            )),
+                        }
+                    }
+                },
+            );
         Self {
             live,
             ram,

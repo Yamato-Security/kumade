@@ -8,9 +8,10 @@ Look for the matching version on the [GitHub Releases page](https://github.com/Y
 | Computer | Package name |
 |---|---|
 | 64-bit Intel/AMD Windows | `win-x64` |
-| 64-bit Windows 8.1 and Windows Server 2012 R2 | `win-x64-2012r2` |
+| 64-bit Windows 7 SP1, 8.1, Server 2008 R2 and 2012 R2 | `win-x64-legacy` |
 | ARM64 Windows | `win-aarch64` |
 | 32-bit Windows | `win-x86` |
+| 32-bit Windows 7 SP1 and 8.1 | `win-x86-legacy` |
 | 64-bit Intel/AMD Linux | `linux-x64-musl` |
 | ARM64 Linux | `linux-aarch64-musl` |
 | Apple Silicon Mac | `macos-aarch64` |
@@ -31,14 +32,15 @@ Rename your executable to `kumade.exe` for the examples in this site.
 No Python or .NET runtime installation is required for the collector itself.
 The optional RAM provider is separate; follow [RAM setup](../memory-acquisition.md).
 
-### Windows 8.1 and Server 2012 R2
+### Older Windows versions
 
-Rust's standard Windows targets require Windows 10, so Kumade builds the `win-x64-2012r2` package from the same source with Rust's Windows 7 target. Windows refuses to start a program that imports a missing function, so the release build fails if the executable imports a Windows function that hasn't been reviewed for Windows 8.1.
+Rust's standard Windows targets require Windows 10, so Kumade builds the `win-x64-legacy` and `win-x86-legacy` packages from the same source with Rust's Windows 7 targets. They run on Windows 7 SP1, Windows 8.1, Windows Server 2008 R2 and Windows Server 2012 R2. Windows refuses to start a program that imports a missing function, so the release build fails if either executable imports a Windows function that hasn't been reviewed for Windows 7.
 
-- The package is for 64-bit Windows only. There is no package for 32-bit Windows 8.1.
-- Live inventory needs Windows PowerShell 3.0 or later. Windows 8.1 and Server 2012 R2 include 4.0. Kumade reports a dataset as unsupported when its cmdlets are missing, such as the Defender datasets on Server 2012 R2.
-- The package passes Kumade's tests on Windows Server 2025, but it hasn't been tested on a live Windows 8.1 or Server 2012 R2 system yet.
-- Windows 7 and Server 2008 R2 aren't supported. VHDX and E01 output need Windows 8, and most live inventory cmdlets need Windows 8 or Server 2012.
+- VHDX and E01 output need Windows 8 or Windows Server 2012. On Windows 7 and Server 2008 R2, Kumade stops before collecting anything if you choose them. Use directory, ZIP, SFTP or S3 output instead.
+- Live inventory needs Windows PowerShell 3.0 or later. Windows 8.1 and Server 2012 R2 include 4.0. Windows 7 and Server 2008 R2 include 2.0, so install Windows Management Framework 5.1 first. Without it, Kumade records the reason for every live dataset and continues with disk collection.
+- Even with a newer PowerShell, the network, SMB, scheduled task, storage, firewall and Defender datasets use cmdlets from Windows 8 and Windows Server 2012 or later. Kumade reports them as unsupported where the cmdlets are missing.
+- The packages pass Kumade's tests on Windows Server 2025, but they haven't been tested on a live Windows 7, 8.1, Server 2008 R2 or 2012 R2 system yet.
+- Windows Vista and earlier aren't supported.
 
 ### Linux packages
 

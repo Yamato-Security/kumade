@@ -163,8 +163,8 @@ pub(crate) fn legacy_machines(wow64: bool, processor_architecture: u16) -> (u16,
 
 /// Return the process and native machine codes of the current process, as
 /// `IsWow64Process2` reports them. That function only exists on Windows 10 1511 and
-/// later, so it is looked up at run time and the Windows 8.1 and Server 2012 R2 build
-/// falls back to `IsWow64Process` and `GetNativeSystemInfo`.
+/// later, so it is looked up at run time. Older Windows, which the legacy builds
+/// support, falls back to `IsWow64Process` and `GetNativeSystemInfo`.
 #[cfg(windows)]
 pub fn process_machines() -> std::io::Result<(u16, u16)> {
     use windows_sys::Win32::Foundation::HANDLE;
@@ -194,7 +194,7 @@ pub fn process_machines() -> std::io::Result<(u16, u16)> {
     Ok((process, native))
 }
 
-/// The Windows 8.1 answer for [`process_machines`].
+/// The answer for [`process_machines`] on Windows before 10 1511.
 #[cfg(windows)]
 pub(crate) fn legacy_process_machines() -> std::io::Result<(u16, u16)> {
     use windows_sys::Win32::System::SystemInformation::{GetNativeSystemInfo, SYSTEM_INFO};
@@ -1386,7 +1386,7 @@ mod tests {
         assert_eq!(legacy_machines(false, 5), (0, 0x01c4));
         assert_eq!(legacy_machines(false, 12), (0, 0xaa64));
         assert_eq!(legacy_machines(false, 6), (0, 0));
-        // A Windows 8.1 x64 process passes the native-build check; a 32-bit one doesn't.
+        // On Windows 7 or 8.1, an x64 process passes the native-build check; a 32-bit one doesn't.
         let (process, native) = legacy_machines(false, 9);
         assert!(native_machine_matches(process, native, 0x8664));
         let (process, native) = legacy_machines(true, 9);
@@ -1395,9 +1395,9 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn windows_8_1_fallback_matches_iswow64process2() {
+    fn legacy_fallback_matches_iswow64process2() {
         let current = process_machines().unwrap();
-        // x64 emulation on ARM64 Windows 11 has no Windows 8.1 equivalent.
+        // x64 emulation on ARM64 Windows 11 has no equivalent on older Windows.
         if current.0 == 0 && current.1 == 0xaa64 && std::env::consts::ARCH != "aarch64" {
             return;
         }

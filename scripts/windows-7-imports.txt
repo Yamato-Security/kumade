@@ -1,8 +1,9 @@
-# Static imports of the win-x64-2012r2 package (x86_64-win7-windows-msvc), each checked
-# against Windows 8.1 and Windows Server 2012 R2. Windows refuses to start a program
-# whose imports are missing, so the release build fails on any import not listed here.
-# Before adding one, confirm in Microsoft's documentation that it exists on Windows 8.1
-# and Windows Server 2012 R2. Regenerate the full list with:
+# Static imports of the win-x64-legacy and win-x86-legacy packages
+# (x86_64-win7-windows-msvc and i686-win7-windows-msvc), each checked against
+# Windows 7 SP1 and Windows Server 2008 R2. Windows refuses to start a program whose
+# imports are missing, so the release build fails on any import not listed here.
+# Before adding one, confirm in Microsoft's documentation that it exists on Windows 7
+# SP1 and Windows Server 2008 R2. Regenerate the full list with:
 #   python3 scripts/check_windows_imports.py kumade.exe --list
 
 advapi32.dll!AdjustTokenPrivileges
@@ -243,7 +244,6 @@ virtdisk.dll!CreateVirtualDisk
 virtdisk.dll!DetachVirtualDisk
 virtdisk.dll!GetVirtualDiskPhysicalPath
 virtdisk.dll!OpenVirtualDisk
-virtdisk.dll!ResizeVirtualDisk
 ws2_32.dll!WSAGetLastError
 ws2_32.dll!WSAIoctl
 ws2_32.dll!WSASend

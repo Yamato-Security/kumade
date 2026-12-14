@@ -67,6 +67,17 @@ static HRESULT open_context(Client **output, LONG context) {
     // Delay-load VSS so normal acquisition still starts on unsupported systems.
     if (SUCCEEDED(hr)) {
         c->module = LoadLibraryExW(L"vssapi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        // Windows 7 without KB2533623 rejects the search flag. Load the
+        // System32 copy by its full path instead.
+        if (!c->module && GetLastError() == ERROR_INVALID_PARAMETER) {
+            WCHAR path[MAX_PATH];
+            UINT length = GetSystemDirectoryW(path, MAX_PATH);
+            if (length && length < MAX_PATH && SUCCEEDED(StringCchCatW(path, MAX_PATH, L"\\vssapi.dll"))) {
+                c->module = LoadLibraryExW(path, nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+            } else {
+                SetLastError(ERROR_INVALID_PARAMETER);
+            }
+        }
         if (!c->module) hr = HRESULT_FROM_WIN32(GetLastError());
     }
     if (SUCCEEDED(hr)) {

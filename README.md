@@ -29,7 +29,7 @@ Compare Windows DFIR triage collectors by the evidence they select and the workf
 | Automatic collection in order of volatility across RAM, live system state, and disk artifacts | ◎ | △ | △ | △ | × | △ |
 | Single-file Windows collector | ○ | ○ | △ | × | △ | × |
 | Native Linux binary for collecting evidence to a Linux machine | ◎ | × | × | × | ○ | × |
-| Windows 8.1 / Server 2012 R2 support | ○ | × | ○ | ○ | ○ | △ |
+| Windows 7 / 8.1 and Server 2008 R2 / 2012 R2 support | ○ | × | ○ | ○ | ○ | △ |
 | Customize collection without rebuilding | ○ | ○ | ◎ | △ | ○ | ○ |
 | Locked-file collection / raw NTFS reads | ○ | ○ | ○ | ○ | ○ | △ |
 | VSS-backed artifact collection | ◎ | ○ | ○ | × | × | × |

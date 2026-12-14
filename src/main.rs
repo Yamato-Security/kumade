@@ -1511,6 +1511,11 @@ fn run() -> Result<u8> {
     if options.zip.is_some() {
         kumade::zip_output::check_destination(&early_output)?;
     }
+    // Fail before RAM or live capture on Windows 7, where Windows cannot create VHDX files.
+    #[cfg(windows)]
+    if !plan_only && (options.vhdx.is_some() || options.e01.is_some()) {
+        kumade::vhdx::require_native()?;
+    }
     let early = if plan_only {
         None
     } else {
