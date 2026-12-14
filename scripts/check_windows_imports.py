@@ -4,12 +4,12 @@
 """Check that a Windows executable imports only reviewed functions.
 
 Windows refuses to start a program when one of its static imports is missing, so the
-Windows 8.1 and Server 2012 R2 package must not import anything newer. Every import is
+legacy Windows packages must not import anything newer than Windows 7 SP1. Every import is
 compared with a reviewed list. A new import fails the check until someone confirms that
 the function exists on the oldest supported Windows and adds it to the list.
 
 Usage:
-  check_windows_imports.py kumade.exe scripts/windows-8.1-imports.txt
+  check_windows_imports.py kumade.exe scripts/windows-7-imports.txt
   check_windows_imports.py kumade.exe --list
 """
 import argparse
@@ -91,7 +91,7 @@ def main():
     print(f"{args.binary.name}: {len(found)} imports, {len(new)} not yet reviewed for {args.allowed.name}")
     for name in new:
         print(f"::error::{args.binary.name} imports {name}, which is not in {args.allowed}. "
-              "Confirm that it exists on Windows 8.1 and Server 2012 R2, then add it.")
+              "Confirm that it exists on Windows 7 SP1 and Server 2008 R2, then add it.")
     return 1 if new else 0
 
 

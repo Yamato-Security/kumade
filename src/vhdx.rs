@@ -190,6 +190,13 @@ pub(crate) fn read_staged_disk<T>(
 #[cfg(windows)]
 pub(crate) use windows::powershell;
 
+/// Native VHDX creation needs Windows 8 or Windows Server 2012. Check before any
+/// evidence is captured, so that the Windows 7 build reports it up front.
+#[cfg(windows)]
+pub fn require_native() -> Result<()> {
+    windows::require_native()
+}
+
 #[cfg(windows)]
 mod windows {
     use super::*;
@@ -212,6 +219,39 @@ mod windows {
         Storage::{FileSystem::*, Vhd::*},
         System::{IO::DeviceIoControl, Ioctl::*},
     };
+
+    type ResizeVirtualDiskFn = unsafe extern "system" fn(
+        HANDLE,
+        RESIZE_VIRTUAL_DISK_FLAG,
+        *const RESIZE_VIRTUAL_DISK_PARAMETERS,
+        *const windows_sys::Win32::System::IO::OVERLAPPED,
+    ) -> WIN32_ERROR;
+
+    /// The VHDX format and ResizeVirtualDisk arrived in Windows 8. Look the function up
+    /// at run time so that the Windows 7 build still starts.
+    fn resize_function() -> Option<ResizeVirtualDiskFn> {
+        use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+        let name: Vec<u16> = "virtdisk.dll\0".encode_utf16().collect();
+        // SAFETY: NUL-terminated module name; virtdisk.dll is a static import of this program.
+        let module = unsafe { GetModuleHandleW(name.as_ptr()) };
+        if module.is_null() {
+            return None;
+        }
+        // SAFETY: valid module handle and a NUL-terminated ANSI export name.
+        let export = unsafe { GetProcAddress(module, c"ResizeVirtualDisk".as_ptr().cast()) }?;
+        // SAFETY: the virtdisk.dll export has the documented ResizeVirtualDisk signature.
+        Some(unsafe {
+            std::mem::transmute::<unsafe extern "system" fn() -> isize, ResizeVirtualDiskFn>(export)
+        })
+    }
+
+    pub(super) fn require_native() -> Result<()> {
+        ensure!(
+            resize_function().is_some(),
+            "VHDX and E01 output need Windows 8 or Windows Server 2012 or later. Use directory or ZIP output on this Windows."
+        );
+        Ok(())
+    }
 
     struct Image {
         handle: HANDLE,
@@ -421,11 +461,12 @@ mod windows {
                 .position(|c| *c == 0)
                 .context("Unterminated owned disk path")?;
             let number = physical_disk_number(&String::from_utf16(&path_buffer[..end])?)?;
+            let resize = resize_function().context("VHDX output needs Windows 8 or later")?;
             // SAFETY: increase only this run's owned VHDX, with bounded, versioned parameters.
             win(
                 // SAFETY: this newly created destination handle and valid versioned resize parameters.
                 unsafe {
-                    ResizeVirtualDisk(
+                    resize(
                         self.handle,
                         RESIZE_VIRTUAL_DISK_FLAG_NONE,
                         &parameters,
@@ -458,6 +499,7 @@ mod windows {
             Ok(())
         }
         fn create(path: &Path, bytes: u64) -> Result<Self> {
+            require_native()?;
             validate_new_image_path(path)?;
             ensure!(
                 !platform::is_remote_windows_path(&path.display().to_string()),

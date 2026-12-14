@@ -8,6 +8,10 @@ rustflags = ["-C", "target-feature=+crt-static"]
 [target.aarch64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]
 
-# Windows 8.1 and Server 2012 R2 package, built from source with nightly -Zbuild-std.
+# Windows 7 SP1 to 8.1 and Server 2008 R2 to 2012 R2 packages, built from source with
+# nightly -Zbuild-std.
 [target.x86_64-win7-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.i686-win7-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]

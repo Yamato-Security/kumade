@@ -239,18 +239,14 @@ fn volatile_plans(
             .find(|f| f.path == "LiveInfo/Manifest.json")
             .context("Missing live manifest")?;
         let mut meta: serde_json::Value = sealed_json(root, manifest)?;
-        let entries = serde_json::from_value(meta["Entries"].take())?;
-        let info = crate::live_info::Outcome {
-            entries,
-            files: vec![],
-        };
+        let entries: Vec<_> = serde_json::from_value(meta["Entries"].take())?;
         files.push(live_seal);
         queue(
             "live",
             &Plan {
                 directory: directory.clone(),
                 files,
-                partial: info.failures() > 0,
+                partial: crate::live_info::failure_count(&entries) > 0,
                 observations: vec![],
             },
         )?;
