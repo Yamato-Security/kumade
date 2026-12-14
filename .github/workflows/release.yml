@@ -62,6 +62,9 @@ jobs:
         include:
           - { os: windows-latest, target: i686-pc-windows-msvc, platform: win-x86, native: true }
           - { os: windows-latest, target: x86_64-pc-windows-msvc, platform: win-x64, native: true }
+          # Windows 8.1 and Server 2012 R2. Rust's standard Windows targets need Windows 10, so this
+          # package uses the tier-3 Windows 7 target, which has no prebuilt standard library.
+          - { os: windows-latest, target: x86_64-win7-windows-msvc, platform: win-x64-2012r2, native: true, toolchain: nightly-2026-12-13, rustup_target: x86_64-pc-windows-msvc, components: rust-src, build_std: std, imports: windows-8.1-imports.txt }
           - { os: windows-latest, target: aarch64-pc-windows-msvc, platform: win-aarch64, native: false }
           # Static binaries for offline collection from mounted Windows volumes on any Linux.
           - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, platform: linux-x64-musl, native: true }
@@ -79,6 +82,8 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/yara-release-codex"
           cp scripts/package_release.py "$RUNNER_TEMP/kumade-package-release.py"
+          cp scripts/check_windows_imports.py "$RUNNER_TEMP/kumade-check-windows-imports.py"
+          if [[ -f scripts/windows-8.1-imports.txt ]]; then cp scripts/windows-8.1-imports.txt "$RUNNER_TEMP/"; fi
           cp scripts/package_release.py scripts/prepare_yara_bundle.py scripts/build_yara_packages.py "$RUNNER_TEMP/yara-release-codex/"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -86,8 +91,15 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
-          toolchain: 1.100.0
-          targets: ${{ matrix.target }}
+          toolchain: ${{ matrix.toolchain || '1.100.0' }}
+          targets: ${{ matrix.rustup_target || matrix.target }}
+          components: ${{ matrix.components }}
+      - name: Build the standard library from source
+        if: matrix.build_std
+        shell: bash
+        env:
+          BUILD_STD: ${{ matrix.build_std }}
+        run: echo "CARGO_UNSTABLE_BUILD_STD=$BUILD_STD" >> "$GITHUB_ENV"
       - name: Install musl C toolchain
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y musl-tools
@@ -122,6 +134,14 @@ jobs:
           $runtime = $imports | Where-Object { $_ -match '^(vcruntime|msvcp|msvcr|ucrtbase|api-ms-win-crt-)' }
           if ($runtime) { throw "Unexpected C runtime DLL dependency: $runtime" }
           Write-Host "Windows system DLLs: $($imports -join ', ')"
+      # Windows refuses to start a program with a missing import, so new imports need review.
+      - name: Check imports for the oldest supported Windows
+        if: matrix.imports
+        shell: bash
+        env:
+          BUILD_TARGET: ${{ matrix.target }}
+          REVIEWED_IMPORTS: ${{ matrix.imports }}
+        run: python3 "$RUNNER_TEMP/kumade-check-windows-imports.py" "target/$BUILD_TARGET/release/kumade.exe" "$RUNNER_TEMP/$REVIEWED_IMPORTS"
       - name: Check static Linux executable
         if: runner.os == 'Linux'
         env:

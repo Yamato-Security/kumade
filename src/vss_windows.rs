@@ -280,7 +280,6 @@ pub(super) fn enumerate() -> Result<Vec<Snapshot>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use windows_sys::Win32::System::Threading::{GetCurrentProcess, IsWow64Process2};
     #[test]
     fn sdk_snapshot_layout_matches_rust() {
         assert_eq!(
@@ -291,12 +290,7 @@ mod tests {
     }
     #[test]
     fn emulated_requesters_are_rejected_before_creating_a_snapshot() {
-        let (mut p, mut n) = (0, 0);
-        assert_ne!(
-            // SAFETY: pseudo process handle and live output words.
-            unsafe { IsWow64Process2(GetCurrentProcess(), &mut p, &mut n) },
-            0
-        );
+        let (p, _) = crate::platform::process_machines().unwrap();
         if p != 0 {
             assert!(check_host().unwrap_err().to_string().contains("native"));
         }
