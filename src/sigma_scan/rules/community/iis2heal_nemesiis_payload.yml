@@ -8,7 +8,7 @@ description: |
   IIS logs spaces as '+', so both spellings match. Check the corresponding server events to
   determine what happened. Adapted from the request patterns in IIS2heal's Find-IISCompromise.ps1,
   which credits Huntress, Field Effect, Sophos, Elastic Security Labs and other responders.
-author: Axon Consulting Services (IIS2heal), Yamato Security (Sigma translation)
+author: Axon Consulting Services (IIS2heal), Zach Mathis (Sigma translation)
 date: 2026-12-13
 references:
   - https://github.com/axoncs/IIS2heal/blob/5d14ddf16cb3a239830ae890ebdc15ed6880b7aa/Find-IISCompromise.ps1

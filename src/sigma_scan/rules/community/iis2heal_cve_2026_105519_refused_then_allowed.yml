@@ -4,12 +4,12 @@ status: experimental
 description: |
   Correlates an ASP.NET redirect or denial (302, 401 or 403) and a 200 for an unusual
   spelling of the same canonical path from the same client and site within 30 minutes.
-  Kumade also checks the original cs-uri-stem values for a change within each matched
+  The scanner checks for a change in the original cs-uri-stem within each matched
   window. The query string does not count as a path change. The 200 must have a dash
   in a logged cs-username column. A 302 may be a normal redirect, and an application
   can authenticate users independently of IIS. Verify authorization and response content.
   Adapted from IIS2heal's Find-IISCompromise.ps1, which credits Equixly and ThreatDefence.
-author: Axon Consulting Services (IIS2heal), Yamato Security (Sigma translation)
+author: Axon Consulting Services (IIS2heal), Zach Mathis (Sigma translation)
 date: 2026-12-13
 references:
   - https://github.com/axoncs/IIS2heal/blob/5d14ddf16cb3a239830ae890ebdc15ed6880b7aa/Find-IISCompromise.ps1
@@ -42,7 +42,7 @@ description: |
   A 302, 401 or 403 response for an ASP.NET page (.aspx, .ashx, .asmx, .svc, .cshtml, .vbhtml,
   .xamlx, .rem, .soap or no extension). Sign-in redirects produce these all the time, so the rule
   is used by the CVE-2026-105519 correlation and not reported on its own.
-author: Axon Consulting Services (IIS2heal), Yamato Security (Sigma translation)
+author: Axon Consulting Services (IIS2heal), Zach Mathis (Sigma translation)
 date: 2026-12-13
 references:
   - https://github.com/axoncs/IIS2heal/blob/5d14ddf16cb3a239830ae890ebdc15ed6880b7aa/Find-IISCompromise.ps1
@@ -68,7 +68,7 @@ description: |
   Matches a 200 on an unusual ASP.NET path, including cookieless tokens and doubled slashes,
   when IIS recorded a dash for the username. Excludes requests with NemesIIS indicators.
   Used only as the second step of the path correlation.
-author: Axon Consulting Services (IIS2heal), Yamato Security (Sigma translation)
+author: Axon Consulting Services (IIS2heal), Zach Mathis (Sigma translation)
 date: 2026-12-13
 references:
   - https://github.com/axoncs/IIS2heal/blob/5d14ddf16cb3a239830ae890ebdc15ed6880b7aa/Find-IISCompromise.ps1

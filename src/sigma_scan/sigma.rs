@@ -719,3 +719,44 @@ fn add(
     }
     Ok(count)
 }
+
+// Every bundled YAML document, including hidden base rules in a multi-document
+// file, must actually reach the scanner. A file on disk alone is insufficient.
+#[test]
+fn every_bundled_iis_rule_is_loaded_once() -> Result<()> {
+    let mut packaged = BTreeSet::new();
+    for entry in WalkDir::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/sigma_scan/rules")) {
+        let entry = entry?;
+        let path = entry.path();
+        if !entry.file_type().is_file()
+            || !matches!(
+                path.extension().and_then(|ext| ext.to_str()),
+                Some("yml" | "yaml")
+            )
+        {
+            continue;
+        }
+        let contents = fs::read_to_string(path)?;
+        for doc in serde_yaml_ng::Deserializer::from_str(&contents) {
+            let rule = Value::deserialize(doc)?;
+            let id = rule["id"]
+                .as_str()
+                .with_context(|| format!("Missing rule ID in {}", path.display()))?;
+            ensure!(
+                !id.is_empty() && packaged.insert(id.to_owned()),
+                "Empty or duplicate rule ID in {}",
+                path.display()
+            );
+        }
+    }
+    let rules = load(None)?;
+    let registered: BTreeSet<_> = rules
+        .detections()
+        .into_iter()
+        .filter_map(|(rule, _)| rule.id.clone())
+        .chain(rules.correlations.iter().filter_map(|c| c.rule.id.clone()))
+        .collect();
+    assert_eq!(registered.len(), rules.len());
+    assert_eq!(packaged, registered);
+    Ok(())
+}

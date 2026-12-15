@@ -7,7 +7,7 @@ description: |
   The client supplies the user agent and can choose any value. Other rules cover requests
   with payload indicators. Requires the cs(User-Agent) field. Translated from IIS2heal's Find-IISCompromise.ps1,
   which reports these as context.
-author: Axon Consulting Services (IIS2heal), Yamato Security (Sigma translation)
+author: Axon Consulting Services (IIS2heal), Zach Mathis (Sigma translation)
 date: 2026-12-13
 references:
   - https://github.com/axoncs/IIS2heal/blob/5d14ddf16cb3a239830ae890ebdc15ed6880b7aa/Find-IISCompromise.ps1

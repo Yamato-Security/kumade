@@ -37,6 +37,12 @@ Keep site directories and W3C headers with the evidence. The parser uses the rec
 
 ## Repeating the offline check
 
+To compare the bundled rules from adjacent Juntei and Kumade checkouts, run this from their parent directory. An empty diff with exit code 0 means the rule files match. Each project's `every_bundled_iis_rule_is_loaded_once` test also checks the rule IDs compiled into the scanner.
+
+```sh
+git diff --no-index -- juntei/src/iis/rules kumade/src/sigma_scan/rules
+```
+
 Place the following five files in one directory, with the names shown. The regression test checks their SHA-256 hashes before scanning and checks original line numbers after scanning.
 
 | File | Provenance | Expected result |
