@@ -7,7 +7,11 @@ Artifacts:
   - Id: windows.registry.system
     Name: System registry hives and recovery files
     Category: Registry
-    Patterns: ['Windows/System32/config/**']
+    # The SYSTEM profile also lives under config. Its files belong to the profile selectors.
+    Patterns:
+      - 'Windows/System32/config/*'
+      - 'Windows/System32/config/RegBack/**'
+      - 'Windows/System32/config/TxR/**'
   - Id: windows.registry.profiles
     Name: All discovered user and service registry hives
     Category: Registry
@@ -258,16 +262,20 @@ Artifacts:
     Category: FileAndFolderOpening
     ProfilePatterns: ['AppData/Local/Microsoft/OneDrive/settings/**', 'AppData/Local/Microsoft/OneDrive/logs/**', 'AppData/Local/Google/DriveFS/*/metadata_sqlite_db*', 'AppData/Local/Google/DriveFS/Logs/**']
   - Id: windows.remoteaccess
-    Name: Remote support tool logs and connection records
+    Name: Remote support logs, connection records and selected client settings
     Category: Network
     Patterns:
-      - 'ProgramData/AnyDesk/**'
-      - 'Program Files/TeamViewer/*.log'
-      - 'Program Files/TeamViewer/Connections_incoming.txt'
-      - 'Program Files (x86)/TeamViewer/*.log'
-      - 'Program Files (x86)/TeamViewer/Connections_incoming.txt'
-      - 'Program Files (x86)/Splashtop/Splashtop Remote/Server/log/**'
-    ProfilePatterns: ['AppData/Roaming/AnyDesk/**', 'AppData/Roaming/TeamViewer/**', 'AppData/Roaming/RustDesk/log/**', 'AppData/Roaming/RustDesk/config/**']
+      - 'ProgramData/AnyDesk/{ad*.trace,ad*.trace.old,connection_trace.txt,file_transfer_trace.txt}'
+      - 'ProgramData/AnyDesk/ad_*/{ad*.trace,ad*.trace.old,connection_trace.txt,file_transfer_trace.txt}'
+      - 'Program Files/TeamViewer/{*.log,Connections_incoming.txt}'
+      - 'Program Files (x86)/TeamViewer/{*.log,Connections_incoming.txt}'
+      - 'Program Files (x86)/Splashtop/Splashtop Remote/Server/log/{*.log,SPLog*.txt,FTCLog*.txt}'
+    ProfilePatterns:
+      - 'AppData/Roaming/AnyDesk/{ad*.trace,ad*.trace.old,connection_trace.txt,file_transfer_trace.txt,user.conf}'
+      - 'AppData/Roaming/AnyDesk/ad_*/{ad*.trace,ad*.trace.old,connection_trace.txt,file_transfer_trace.txt,user.conf}'
+      - 'AppData/Roaming/TeamViewer/{*.log,Connections.txt,Connections_incoming.txt}'
+      - 'AppData/Roaming/RustDesk/log/**/*.log'
+      - 'AppData/Roaming/RustDesk/config/RustDesk_local.toml'
   - Id: windows.developer
     Name: Developer and AI-assistant local state
     Category: ProcessExecution

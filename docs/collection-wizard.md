@@ -109,6 +109,18 @@ architecture. Entropy scanning
 and file collection still work offline; Windows can also package offline inputs
 into a container.
 
+### Sensitive files
+
+The built-in catalog treats `systemprofile` as a profile. You can keep **Registry hives**
+and decline **DPAPI keys and saved credentials** to skip the DPAPI files for SYSTEM
+and other profiles. Choose **Process execution artifacts** to collect Windows Error Reporting
+(WER) reports and minidumps. The WER rule skips heap dumps.
+
+Under **Network**, `windows.remoteaccess` collects remote support logs, connection
+records and selected client settings. To skip the settings, remove AnyDesk
+`user.conf` and RustDesk `RustDesk_local.toml` from a copy of the
+[catalog](collection/catalogue.md) and pass that copy to `--catalog`.
+
 ## Example questions
 
 The wizard asks in the order Kumade acquires the evidence. The actual categories
@@ -174,6 +186,7 @@ never presented as known zero-byte transfers. Genuinely absent raw candidates
 contribute zero bytes.
 
 Category sizes may overlap because a file can match several artifact families.
+A file still qualifies if any selected family matches it.
 The final total counts each planned file or stream once. When you select live RAM
 capture, it also includes the estimated RAM dump size and shows the disk and RAM
 amounts separately. If Windows cannot report the physical memory size, the wizard

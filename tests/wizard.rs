@@ -285,6 +285,67 @@ fn explicit_artifact_scope_is_not_expanded_to_other_category_members() {
     let c = wizard::run(&mut io, |_| Ok(p.clone()), &r, c, false, false).unwrap();
     assert_eq!(c.artifacts, vec!["windows.prefetch"]);
 }
+#[test]
+fn declining_credentials_keeps_system_profile_secrets_out_of_registry_collection() {
+    let t = tempfile::tempdir().unwrap();
+    let config = Path::new("Windows/System32/config");
+    let registry = [
+        "SYSTEM",
+        "SOFTWARE.LOG1",
+        "RegBack/SAM",
+        "TxR/registry.regtrans-ms",
+        "systemprofile/NTUSER.DAT",
+        "systemprofile/AppData/Local/Microsoft/Windows/UsrClass.dat.LOG2",
+    ];
+    let credentials = [
+        "systemprofile/AppData/Local/Microsoft/Credentials/sample",
+        "systemprofile/AppData/Roaming/Microsoft/Protect/sample",
+        "systemprofile/AppData/Roaming/Microsoft/Vault/sample",
+    ];
+    let reports = [
+        "systemprofile/AppData/Local/Microsoft/Windows/WER/ReportQueue/App/mini.mdmp",
+        "systemprofile/AppData/Local/Microsoft/Windows/WER/ReportQueue/App/heap.hdmp",
+    ];
+    for path in registry.iter().chain(&credentials).chain(&reports) {
+        let file = t.path().join(config).join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, b"fixture").unwrap();
+    }
+    let source = discovery::directory_source(t.path(), "C", "HOST").unwrap();
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let preview = discovery::build_plan(vec![source], &rules, &[], false).unwrap();
+    let initial = Choices {
+        artifacts: wizard::default_artifacts(&rules, &[]),
+        persistence: false,
+        ..choices()
+    };
+    // Accept Registry, decline Process Execution (WER) and Credentials, then accept defaults.
+    let answers = format!("y\nn\nn\n{}", "\n".repeat(10));
+    let mut prompt = Prompt::new(Cursor::new(answers), Vec::new());
+    let preflight = |_: &Choices| Ok(preview.clone());
+    let selected = wizard::run(&mut prompt, preflight, &rules, initial, false, false).unwrap();
+    let plan = wizard::build_plan(preview.sources, &rules, &selected.artifacts, false).unwrap();
+    assert!(
+        plan.coverage
+            .iter()
+            .any(|c| c.artifact_id == "windows.dpapi" && c.status == "Excluded")
+    );
+    let paths = |files: &[PlannedFile]| {
+        files
+            .iter()
+            .map(|f| f.relative_path.clone())
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    let expected = registry.map(|p| config.join(p));
+    assert_eq!(paths(&plan.files), expected.clone().into());
+    // The default preview still includes DPAPI and WER minidumps, and always skips heap dumps.
+    let all = expected
+        .into_iter()
+        .chain(credentials.map(|p| config.join(p)))
+        .chain([config.join(reports[0])]);
+    assert_eq!(paths(&preview.files), all.collect());
+}
+
 fn cli(t: &Path, args: &[&str], answers: &str) -> std::process::Output {
     let source = t.join("source");
     let output = t.join("results");

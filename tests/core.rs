@@ -290,6 +290,60 @@ fn default_catalog_collects_incident_files_with_bounded_scope() {
 }
 
 #[test]
+fn remote_support_collects_logs_and_selected_settings_only() {
+    let root = TempDir::new().unwrap();
+    let included = [
+        "ProgramData/AnyDesk/ad_svc.trace",
+        "ProgramData/AnyDesk/file_transfer_trace.txt",
+        "ProgramData/AnyDesk/ad_brand_msi/ad_brand_msi_svc.trace",
+        "Users/test/AppData/Roaming/AnyDesk/ad.trace",
+        "Users/test/AppData/Roaming/AnyDesk/ad.trace.old",
+        "Users/test/AppData/Roaming/AnyDesk/ad_brand/connection_trace.txt",
+        "Users/test/AppData/Roaming/AnyDesk/user.conf",
+        "Program Files/TeamViewer/Connections_incoming.txt",
+        "Program Files (x86)/TeamViewer/TeamViewer15_Logfile_OLD.log",
+        "Users/test/AppData/Roaming/TeamViewer/Connections.txt",
+        "Program Files (x86)/Splashtop/Splashtop Remote/Server/log/SPLog.txt",
+        "Users/test/AppData/Roaming/RustDesk/log/RustDesk_rCURRENT.log",
+        "Windows/ServiceProfiles/LocalService/AppData/Roaming/RustDesk/log/server/RustDesk_rCURRENT.LOG",
+        "Users/test/AppData/Roaming/RustDesk/config/RustDesk_local.toml",
+    ];
+    let excluded = [
+        "ProgramData/AnyDesk/service.conf",
+        "ProgramData/AnyDesk/backup/arbitrary.zip",
+        "Users/test/AppData/Roaming/AnyDesk/unrelated.bin",
+        "Users/test/AppData/Roaming/TeamViewer/other.exe",
+        "Program Files/TeamViewer/TeamViewer.exe",
+        "Users/test/AppData/Roaming/TeamViewer/unrelated.txt",
+        "Program Files (x86)/Splashtop/Splashtop Remote/Server/log/SPLog.txt.exe",
+        "Users/test/AppData/Roaming/RustDesk/config/RustDesk.toml",
+        "Users/test/AppData/Roaming/RustDesk/config/peers/123.toml",
+        "Users/test/AppData/Roaming/RustDesk/log/server/archive.zip",
+    ];
+    for path in included.iter().chain(&excluded) {
+        let file = root.path().join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, b"fixture").unwrap();
+    }
+    let p = plan(discovery::directory_source(root.path(), "C", "HOST01").unwrap());
+    for path in included {
+        assert!(
+            p.files
+                .iter()
+                .any(|f| f.relative_path == Path::new(path)
+                    && f.artifacts == ["windows.remoteaccess"]),
+            "Missing {path}"
+        );
+    }
+    for path in excluded {
+        assert!(
+            p.files.iter().all(|f| f.relative_path != Path::new(path)),
+            "Unexpected {path}"
+        );
+    }
+}
+
+#[test]
 fn malformed_catalog_is_rejected() {
     for text in [
         "SchemaVersion: 99\nArtifacts: []",

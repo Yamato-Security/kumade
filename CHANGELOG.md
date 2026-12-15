@@ -8,10 +8,12 @@
   - PowerShell ISE autosave files (added to `windows.powershell`);
   - Windows Notepad tab and window state;
   - OneDrive and Google Drive sync metadata and logs;
-  - AnyDesk, TeamViewer, Splashtop and RustDesk logs and connection records;
+  - AnyDesk, TeamViewer, Splashtop and RustDesk logs and connection records, plus AnyDesk `user.conf` and RustDesk `RustDesk_local.toml`;
   - Avast, AVG, ESET, Malwarebytes, McAfee, Sophos and Symantec logs and scan results;
   - DPAPI master keys, saved credentials and vaults for the system and every profile;
   - Windows Error Reporting reports and minidumps. Heap dumps are left out because they can be very large.
+
+  Registry collection now covers files directly under `Windows/System32/config` and the `RegBack` and `TxR` trees. Separate profile rules handle `systemprofile`, so selecting Registry alone no longer pulls in SYSTEM's DPAPI files or Windows Error Reporting dumps.
 
   The catalog now has 59 definitions. Use `-a` to collect only the definitions you choose, or deselect a category in the wizard.
 
