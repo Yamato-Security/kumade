@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Shirofune Security Co., Ltd.
 // SPDX-License-Identifier: RPL-1.5
 //! `kumade sigma-scan`: Sigma rules over artifacts that are not Windows event logs.
-//! It currently scans IIS W3C web logs found by the same discovery as `collect`
+//! It scans IIS W3C and HTTPERR logs found by the same discovery as `collect`
 //! (catalog paths plus the folders that applicationHost.config names), so live
 //! volumes, offline directories and disk images all work. The parser and rule
 //! engine are ported from Juntei's `parse-file iis --sigma`.
@@ -66,7 +66,7 @@ pub struct Options {
     /// Live volume to scan, such as C: (repeatable; default: all fixed volumes)
     #[arg(help_heading = "Input", long = "volume", value_name = "VOLUME", conflicts_with_all = ["sources", "logs"])]
     pub volumes: Vec<String>,
-    /// IIS W3C .log file or folder of logs with #Fields headers
+    /// IIS W3C or HTTPERR .log file or folder of logs with #Fields headers
     #[arg(
         help_heading = "Input",
         long,
@@ -160,7 +160,15 @@ fn is_log_path(path: &Path) -> bool {
         Some((_, service)) => service == w3c::Service::Web,
         None => {
             let name = name.as_encoded_bytes();
-            name.get(..4)
+            // Standard HTTPERR logs may have a long preamble. The parser still
+            // requires a supported #Fields declaration before reading any rows.
+            let stem = &name[..name.len() - 4];
+            stem.split_at_checked(7).is_some_and(|(kind, n)| {
+                kind.eq_ignore_ascii_case(b"httperr")
+                    && !n.is_empty()
+                    && n.iter().all(u8::is_ascii_digit)
+            }) || name
+                .get(..4)
                 .is_some_and(|s| s.eq_ignore_ascii_case(b"u_ex"))
                 || name.get(..2).is_some_and(|s| s.eq_ignore_ascii_case(b"ex"))
                     && name.get(2).is_some_and(u8::is_ascii_digit)
@@ -323,7 +331,7 @@ fn log_candidates(options: &Options, path: &Path) -> Result<Inputs> {
     if fs::metadata(&root)?.is_file() {
         ensure!(
             path.file_name().is_some_and(has_log_suffix),
-            "Expected an IIS W3C .log file with a #Fields header"
+            "Expected an IIS W3C or HTTPERR .log file with a #Fields header"
         );
         add(path.to_owned(), root);
     } else {
@@ -370,6 +378,14 @@ const ALERT_COLUMNS: &[&str] = &[
     "Level",
     "RuleAuthor",
     "RuleSource",
+    "LogType",
+    "ErrorReason",
+    "QueueName",
+    "SiteID",
+    "StreamID",
+    "ClientPort",
+    "HTTPVersion",
+    "LoggedURI",
 ];
 const LOG_COLUMNS: &[&str] = &[
     "SourceFile",
@@ -377,6 +393,7 @@ const LOG_COLUMNS: &[&str] = &[
     "Requests",
     "MalformedRows",
     "Reason",
+    "HTTPERRRecords",
 ];
 
 enum Writer {
@@ -443,20 +460,21 @@ impl Table {
     }
 }
 
-/// Stops reading a file that is not a W3C log.
+/// Stops reading a file without a supported IIS or HTTPERR header.
 #[derive(Debug)]
-struct NotW3c;
-impl std::fmt::Display for NotW3c {
+struct UnsupportedFormat;
+impl std::fmt::Display for UnsupportedFormat {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("No W3C #Fields declaration in the first 4 KiB")
+        f.write_str("No supported IIS W3C or HTTPERR #Fields declaration in the first 4 KiB")
     }
 }
-impl std::error::Error for NotW3c {}
+impl std::error::Error for UnsupportedFormat {}
 
 struct Scan<'a> {
     rules: &'a sigma::RuleSet,
     detections: Vec<(&'a sigma_rust::Rule, &'a sigma::Detection)>,
     alerts: Table,
+    excluded: sigma::HttpErrorExclusions,
     hits: BTreeMap<(String, String), u64>,
     /// Matches of rules that correlations refer to, and the alert columns of their requests.
     kept: Vec<sigma_rust::TimestampedEvent<'a>>,
@@ -505,7 +523,8 @@ impl<'a> Scan<'a> {
         ] {
             row.insert(out.into(), r.fields.get(key).cloned().unwrap_or_default());
         }
-        if row["Site"].is_null() {
+        r.add_log_fields(&mut row);
+        if !r.is_http_error() && row["Site"].is_null() {
             row.insert("Site".into(), json!(web_site));
         }
         let comp = r
@@ -531,7 +550,11 @@ impl<'a> Scan<'a> {
             if !rule.is_match(&event) {
                 continue;
             }
-            if d.referenced
+            // HTTP.sys errors can describe connections that never reached a site.
+            // Do not turn them into stages of an IIS request correlation.
+            if r.is_http_error() {
+                self.excluded.record(d);
+            } else if d.referenced
                 && let Some(timestamp) = r.datetime()
             {
                 let id = *request.get_or_insert_with(|| {
@@ -597,6 +620,7 @@ impl<'a> Scan<'a> {
 struct Outcome {
     status: &'static str,
     requests: u64,
+    http_errors: u64,
     rejected: u64,
     reason: String,
 }
@@ -605,6 +629,7 @@ struct Outcome {
 struct Totals {
     web_logs: u64,
     requests: u64,
+    http_errors: u64,
     rejected: u64,
     non_web: u64,
     read_errors: u64,
@@ -621,6 +646,7 @@ fn scan_log(
     let outcome = |status, stats: &w3c::Stats, reason: String| Outcome {
         status,
         requests: stats.requests,
+        http_errors: stats.http_errors,
         rejected: stats.rejected,
         reason,
     };
@@ -659,15 +685,15 @@ fn scan_log(
     };
     let read = match lines.finish(read.is_ok()) {
         Ok(()) => Some(read),
-        Err(e) if e.is::<NotW3c>() => None,
+        Err(e) if e.is::<UnsupportedFormat>() => None,
         // Results could not be written: stop the scan.
         Err(e) => return Err(e),
     };
-    let (web, requests) = (parser.is_web_log(), parser.requests());
+    let (web, records) = (parser.is_web_log(), parser.records());
     Ok(match read {
-        None => outcome("NotW3C", &stats, NotW3c.to_string()),
+        None => outcome("UnsupportedFormat", &stats, UnsupportedFormat.to_string()),
         Some(Err(e)) => outcome(
-            if requests > 0 { "Partial" } else { "ReadError" },
+            if records > 0 { "Partial" } else { "ReadError" },
             &stats,
             format!("{e:#}"),
         ),
@@ -678,9 +704,9 @@ fn scan_log(
             "FTP, SMTP and NNTP logs are not supported".into(),
         ),
         Some(Ok(())) => outcome(
-            "NotW3C",
+            "UnsupportedFormat",
             &stats,
-            "No IIS W3C #Fields declaration with cs-uri-stem".into(),
+            "No supported IIS W3C or HTTPERR #Fields declaration".into(),
         ),
     })
 }
@@ -738,6 +764,7 @@ pub fn run(options: &Options) -> Result<u8> {
         detections: rules.detections(),
         alerts: Table::create(output, "SigmaAlerts", options.format, ALERT_COLUMNS)?,
         hits: BTreeMap::new(),
+        excluded: sigma::HttpErrorExclusions::default(),
         kept: Vec::new(),
         kept_rows: Vec::new(),
     };
@@ -758,9 +785,13 @@ pub fn run(options: &Options) -> Result<u8> {
             _ => {}
         }
         totals.requests += outcome.requests;
+        totals.http_errors += outcome.http_errors;
         totals.rejected += outcome.rejected;
         // Other `.log` files under inetpub are web content, not evidence of a scan gap.
-        if outcome.status == "NotW3C" && options.logs.is_none() && !is_log_path(&log.scope) {
+        if outcome.status == "UnsupportedFormat"
+            && options.logs.is_none()
+            && !is_log_path(&log.scope)
+        {
             continue;
         }
         if matches!(outcome.status, "ReadError" | "Partial") {
@@ -773,6 +804,7 @@ pub fn run(options: &Options) -> Result<u8> {
             ("SourceFile".into(), json!(log.display)),
             ("Status".into(), json!(outcome.status)),
             ("Requests".into(), json!(outcome.requests)),
+            ("HTTPERRRecords".into(), json!(outcome.http_errors)),
             ("MalformedRows".into(), json!(outcome.rejected)),
             ("Reason".into(), json!(outcome.reason)),
         ]))?;
@@ -791,6 +823,9 @@ pub fn run(options: &Options) -> Result<u8> {
             ("Reason".into(), json!(issue.reason)),
         ]))?;
     }
+    if let Some(warning) = scan.excluded.warning() {
+        crate::ui::diagnostic_field("Warning", &warning);
+    }
     scan.correlations()?;
     let Scan { alerts, hits, .. } = scan;
     alerts.finish()?;
@@ -799,8 +834,16 @@ pub fn run(options: &Options) -> Result<u8> {
     if !options.quiet {
         crate::ui::blank_line();
         crate::ui::heading("Results Summary:");
-        crate::ui::field("IIS web logs", crate::ui::count(totals.web_logs));
+        let label = if totals.http_errors > 0 {
+            "IIS and HTTPERR logs"
+        } else {
+            "IIS web logs"
+        };
+        crate::ui::field(label, crate::ui::count(totals.web_logs));
         crate::ui::field("Requests", crate::ui::count(totals.requests));
+        if totals.http_errors > 0 {
+            crate::ui::field("HTTPERR records", crate::ui::count(totals.http_errors));
+        }
         crate::ui::field("Malformed rows skipped", crate::ui::count(totals.rejected));
         if totals.non_web > 0 {
             crate::ui::field("FTP/SMTP/NNTP logs skipped", totals.non_web);
@@ -835,7 +878,7 @@ pub fn run(options: &Options) -> Result<u8> {
     }
     ensure!(
         totals.web_logs > 0,
-        "No IIS web logs were found. FTP, SMTP and NNTP logs are not supported. Results: {}",
+        "No supported IIS W3C or HTTPERR logs were found. Supply files with a supported #Fields header. FTP, SMTP and NNTP logs are not supported. Results: {}",
         output.display()
     );
     Ok(0)

@@ -74,8 +74,42 @@ pub(super) struct Detection {
     /// Whether a correlation refers to this rule, so its matches are kept for the correlation
     /// pass after the scan.
     pub referenced: bool,
+    /// Whether an active user-supplied correlation refers to this base rule.
+    pub used_by_custom_correlation: bool,
     /// The fields those correlations group or count by. A kept match holds only these.
     pub correlation_fields: Vec<String>,
+}
+
+/// Report only matches of base rules referenced by active custom correlations. Count
+/// each base-rule hit once even if several correlations refer to that rule.
+#[derive(Default)]
+pub(super) struct HttpErrorExclusions {
+    matches: u64,
+    suppressed: u64,
+}
+
+impl HttpErrorExclusions {
+    pub fn record(&mut self, detection: &Detection) {
+        if detection.used_by_custom_correlation {
+            self.matches += 1;
+            self.suppressed += u64::from(!detection.standalone);
+        }
+    }
+
+    pub fn warning(&self) -> Option<String> {
+        if self.matches == 0 {
+            return None;
+        }
+        let hint = if self.suppressed > 0 {
+            " Set generate: true on the correlation to keep individual alerts."
+        } else {
+            ""
+        };
+        Some(format!(
+            "HTTPERR is excluded from custom IIS correlations (base-rule matches: {}, standalone alerts suppressed: {}).{hint}",
+            self.matches, self.suppressed
+        ))
+    }
 }
 
 pub(super) struct Correlation {
@@ -524,6 +558,7 @@ fn resolve(rules: &mut RuleSet, pending: Vec<Pending>, custom: &mut usize) -> Re
         };
         let index = rules.correlations.len();
         for &t in &targets {
+            rules.detections[t].used_by_custom_correlation |= !p.bundled;
             if referenced[t].last() != Some(&index) {
                 referenced[t].push(index);
             }
@@ -684,8 +719,50 @@ fn add(
             standalone: true,
             correlation_fields: Vec::new(),
             referenced: false,
+            used_by_custom_correlation: false,
         });
         count += 1;
     }
     Ok(count)
+}
+
+// Every bundled YAML document, including hidden base rules in a multi-document
+// file, must actually reach the scanner. A file on disk alone is insufficient.
+#[test]
+fn every_bundled_iis_rule_is_loaded_once() -> Result<()> {
+    let mut packaged = BTreeSet::new();
+    for entry in WalkDir::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/sigma_scan/rules")) {
+        let entry = entry?;
+        let path = entry.path();
+        if !entry.file_type().is_file()
+            || !matches!(
+                path.extension().and_then(|ext| ext.to_str()),
+                Some("yml" | "yaml")
+            )
+        {
+            continue;
+        }
+        let contents = fs::read_to_string(path)?;
+        for doc in serde_yaml_ng::Deserializer::from_str(&contents) {
+            let rule = Value::deserialize(doc)?;
+            let id = rule["id"]
+                .as_str()
+                .with_context(|| format!("Missing rule ID in {}", path.display()))?;
+            ensure!(
+                !id.is_empty() && packaged.insert(id.to_owned()),
+                "Empty or duplicate rule ID in {}",
+                path.display()
+            );
+        }
+    }
+    let rules = load(None)?;
+    let registered: BTreeSet<_> = rules
+        .detections()
+        .into_iter()
+        .filter_map(|(rule, _)| rule.id.clone())
+        .chain(rules.correlations.iter().filter_map(|c| c.rule.id.clone()))
+        .collect();
+    assert_eq!(registered.len(), rules.len());
+    assert_eq!(packaged, registered);
+    Ok(())
 }

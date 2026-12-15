@@ -33,7 +33,10 @@ detection:
   response_2xx:
     sc-status|gte: 200
     sc-status|lt: 300
-  condition: 1 of exploit_* and response_2xx
+  # HTTP.sys can end a connection before IIS handles the request.
+  site_request:
+    IISLogType: IIS
+  condition: site_request and 1 of exploit_* and response_2xx
 falsepositives:
   - Authorized security scans
   - A generic success page or fallback route that handles unknown URLs

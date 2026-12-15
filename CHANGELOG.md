@@ -6,6 +6,7 @@
 
 - Add opt-in `-u` (`--unsigned-pe`) to `collect` and `collect-test` for checking `.exe` files against embedded signatures and Windows catalogs, including on DD and E01 images. Skip DLLs, report unverifiable signatures separately and narrow the scan with repeatable `--unsigned-pe-pattern` globs.
 - Add `win-x64-legacy` and `win-x86-legacy` packages for Windows 7 SP1, Windows 8.1, Windows Server 2008 R2 and Windows Server 2012 R2. Rust's standard Windows targets require Windows 10, so these packages are built with Rust's Windows 7 targets. The release build fails if either executable imports a Windows function that hasn't been reviewed for Windows 7. Kumade now looks up `IsWow64Process2` and `ResizeVirtualDisk` when it runs, because Windows refuses to start a program with a missing import. On Windows 7 and Server 2008 R2, VHDX and E01 output stop before collection starts, and live inventory reports once that it needs Windows PowerShell 3.0 or later. See [Older Windows versions](docs/getting-started/index.md#older-windows-versions).
+- Read HTTP.sys error logs with declared fields in `sigma-scan`. Preserve `LoggedURI`, reasons and queue names. Warn when HTTPERR matches are excluded from custom IIS correlations. `ScannedLogs` now reports unsupported headers as `UnsupportedFormat` (previously `NotW3C`).
 
 ## 1.0.0 — Official Release — 2026-12-12
 
