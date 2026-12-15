@@ -1,8 +1,13 @@
 """Check local HTML targets/fragments, project-prefix routing and search assets."""
+from collections import Counter
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
+import re
 import sys
 from urllib.parse import unquote, urlsplit
+
+import yaml
 
 PREFIX = '/kumade/'
 
@@ -22,6 +27,26 @@ class Page(HTMLParser):
             self.links.append(attrs['src'])
 
 
+def check_catalogue(root):
+    # Markdown emphasis can consume wildcards even inside inline HTML code tags.
+    source = Path(__file__).resolve().parents[2] / 'artifacts/default.yaml'
+    catalogue = yaml.safe_load(source.read_text(encoding='utf-8'))
+    expected = Counter(
+        path
+        for item in catalogue['Artifacts']
+        for field in ('Patterns', 'ProfilePatterns', 'RawPaths')
+        for path in item.get(field, [])
+    )
+    for language in ('', 'ja'):
+        page = root / language / 'collection/catalogue/index.html'
+        rendered = Counter(unescape(value) for value in re.findall(
+            r'<code>([^<]*)</code>', page.read_text(encoding='utf-8')
+        ))
+        missing = expected - rendered
+        assert not missing, f'{page}: {missing.total()} missing or changed paths, e.g. {next(iter(missing))}'
+    print(f'Checked {expected.total()} literal catalog paths in English and Japanese.')
+
+
 def main():
     root = Path(sys.argv[1]if len(sys.argv)>1 else 'website/site').resolve()
     pages = {}
@@ -30,6 +55,7 @@ def main():
         parser.feed(path.read_text())
         pages[path] = parser
     assert pages,'No built HTML'
+    check_catalogue(root)
     errors = []
     for source, page in pages.items():
         for link in page.links:

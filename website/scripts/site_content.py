@@ -12,8 +12,12 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 
 
+# Inline HTML still passes through Markdown emphasis and table parsing.
+PATH_ESCAPES = str.maketrans({'*': '&#42;', '_': '&#95;', '|': '&#124;'})
+
+
 def code(value):
-    return '<code>' + html.escape(str(value)).replace('|', '&#124;') + '</code>'
+    return '<code>' + html.escape(str(value)).translate(PATH_ESCAPES) + '</code>'
 
 
 def checklist_coverage(lang):
