@@ -1,6 +1,6 @@
 # 収集ツールの比較 { #collector-comparison }
 
-最初の行は、各ツールの収集対象となる Windows アーティファクトの種類数の概算です。2 行目以降はオプションを含む機能を比較しています。
+最初の行では、ディスク上の証拠を 64 種類に分け、各ツールが既定で何種類を収集対象とするかを比較しています。2 行目以降はオプションを含む機能の比較です。
 
 <div class="km-comparison-legend" markdown>
 
@@ -15,7 +15,7 @@
 
 | 機能 | Kumade | ツール A | ツール B | ツール C | ツール D | MS Defender<br>for Endpoint |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| 既定で収集するアーティファクトの種類数¹ | ≈54 | ≈20 | ≈37† | ≈13 | ≈23 | ≈4 |
+| 既定の収集対象（ディスク上の 64 種類）¹ | 54/64 | 20/64 | 37/64† | 13/64 | 23/64 | 4/64 |
 | RAM、稼働中のシステム情報、ディスク上のアーティファクトを揮発性の高い順に自動収集² | <span class="km-support km-support-excellent" role="img" aria-label="特に優れている" title="特に優れている">◎</span> | <span class="km-support km-support-partial" role="img" aria-label="一部対応・間接対応" title="一部対応・間接対応">△</span> | <span class="km-support km-support-partial" role="img" aria-label="一部対応・間接対応" title="一部対応・間接対応">△</span> | <span class="km-support km-support-partial" role="img" aria-label="一部対応・間接対応" title="一部対応・間接対応">△</span> | <span class="km-support km-support-no" role="img" aria-label="未対応" title="未対応">×</span> | <span class="km-support km-support-partial" role="img" aria-label="一部対応・間接対応" title="一部対応・間接対応">△</span> |
 | Windows で実行ファイル 1 つで基本収集³ | <span class="km-support km-support-yes" role="img" aria-label="良好" title="良好">○</span> | <span class="km-support km-support-yes" role="img" aria-label="良好" title="良好">○</span> | <span class="km-support km-support-partial" role="img" aria-label="一部対応・間接対応" title="一部対応・間接対応">△</span> | <span class="km-support km-support-no" role="img" aria-label="未対応" title="未対応">×</span> | <span class="km-support km-support-partial" role="img" aria-label="一部対応・間接対応" title="一部対応・間接対応">△</span> | <span class="km-support km-support-no" role="img" aria-label="未対応" title="未対応">×</span> |
 | Linux マシンを証拠の収集先にできる Linux 版バイナリ⁴ | <span class="km-support km-support-excellent" role="img" aria-label="特に優れている" title="特に優れている">◎</span> | <span class="km-support km-support-no" role="img" aria-label="未対応" title="未対応">×</span> | <span class="km-support km-support-no" role="img" aria-label="未対応" title="未対応">×</span> | <span class="km-support km-support-no" role="img" aria-label="未対応" title="未対応">×</span> | <span class="km-support km-support-yes" role="img" aria-label="良好" title="良好">○</span> | <span class="km-support km-support-no" role="img" aria-label="未対応" title="未対応">×</span> |
@@ -50,7 +50,7 @@
 
 ## アーティファクトの数え方 { #how-we-counted-artifacts }
 
-[64 種類のチェックリスト（CSV）](collector-artifact-coverage.csv)には、各種類のパスの例と 6 製品の判定結果を記載しています。**1** は収集対象、**0** は対象外です。表の数値は Windows で収集対象になり得る種類数を表します。実際に取得できるファイルは、端末上のファイルの有無やアクセス権、読み取りエラーによって変わります。
+[64 種類のチェックリスト（CSV）](collector-artifact-coverage.csv)には、各種類のパスの例と 6 製品の判定結果、対応する Kumade の収集定義 ID を記載しています。**1** は収集対象、**0** は対象外です。表の数値は Windows で収集対象になり得る種類数を表します。実際に取得できるファイルは、端末上のファイルの有無やアクセス権、読み取りエラーによって変わります。
 
 | 分類 | 種類数 | Kumade | ツール A | ツール B† | ツール C | ツール D | MS Defender<br>for Endpoint |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -66,7 +66,7 @@
 
 各製品が公開している Windows 向けの収集設定とソースコードを確認しました。Defender for Endpoint については Microsoft のドキュメントを確認しました。稼働中のシステムへの問い合わせ、任意のスキャン、独自に追加した定義、追加のスナップショットは集計から除外しています。調査での用途を基準に、イベントログは全チャネルをまとめて 1 種類、Chromium 系ブラウザーもまとめて 1 種類としました。最近使ったファイルのショートカットとジャンプリストは、記録するユーザー操作が異なるため別々に数えています。
 
-- **Kumade** の[既定のカタログ](collection/catalogue.md)には 50 項目あります。NTFS のブートセクターと割り当てビットマップのように、1 項目で複数の種類を対象にする場合があります。収集対象を調べるテストでは 64 種類のサンプルパスのうち、54 種類が対象になりました。[稼働中のシステムから取得する 59 のデータセット](live-info.md)はディスク上の証拠の集計には含めていません。
+- **Kumade** の[内蔵カタログ](collection/catalogue.md#checklist-coverage)には 50 個の収集定義があります。各種類につき 1 件のサンプルパスを用意し、`collect-test` で検証しました。46 個の定義が各 1 種類、4 個の定義が各 2 種類に一致し、合計で **64 種類中 54 種類**が収集対象になりました。このテストでは、NTFS の名前付きストリーム 2 種類をエクスポートしたファイル名で再現し、パスの選択を確認しました。[稼働中のシステムから取得する 59 種類のデータセット](live-info.md)は含めていません。
 - **ツール A** は内蔵の基本定義を使用します。イベントログのチャネルや WMI リポジトリのファイルを個別に指定しています。任意で追加できるページングファイルやメールの定義は除外しました。
 - **ツール B** は収集対象の指定が必要です。今回選んだプロファイルは 18 グループをまとめたものです。リモートサポート、ウイルス対策、クラウド同期については、多数の製品に対応していてもそれぞれ 1 種類として数えました。サーバーログやメモリ関連ファイルには、別の収集対象を追加できます。
 - **ツール C** は同梱の Windows 向け設定を使用します。ブラウザー関連の設定 1 項目で複数のデータ保存先を対象としています。

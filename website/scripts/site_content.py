@@ -1,5 +1,6 @@
 """Build reference pages from versioned definitions, without duplicating sources."""
 from collections import defaultdict
+import csv
 import html
 import json
 from pathlib import Path
@@ -15,6 +16,38 @@ def code(value):
     return '<code>' + html.escape(str(value)).replace('|', '&#124;') + '</code>'
 
 
+def checklist_coverage(lang):
+    by_id = defaultdict(list)
+    with (ROOT / 'docs/collector-artifact-coverage.csv').open(encoding='utf-8-sig', newline='') as stream:
+        examples = list(csv.DictReader(stream))
+    for example in examples:
+        if example['Kumade'] == '1':
+            label = example['アーティファクトの種類' if lang == 'ja' else 'Artifact family']
+            by_id[example['Kumade catalog ID']].append(html.escape(label).replace('|', '&#124;'))
+    hits = sum(map(len, by_id.values()))
+    if lang == 'ja':
+        lines = [
+            '## 比較表の数え方 { #checklist-coverage }', '',
+            '[収集ツールの比較](../tool-comparison.md#how-we-counted-artifacts)では、各ツールの収集定義数ではなく、'
+            '共通の[チェックリスト（CSV）](../collector-artifact-coverage.csv)でディスク上の証拠が何種類対象になるかを調べます。'
+            f'Kumade の既定設定では **{len(examples)} 種類中 {hits} 種類**が収集対象です。次の定義はそれぞれ複数の種類に対応します。', '',
+            '| 収集定義 ID | 対応するチェック項目 |', '|---|---|',
+        ]
+    else:
+        lines = [
+            '## How the comparison counts artifacts { #checklist-coverage }', '',
+            'The [collector comparison](../tool-comparison.md#how-we-counted-artifacts) uses the same '
+            '[checklist](../collector-artifact-coverage.csv) for every tool. By default Kumade targets '
+            f'**{hits} of {len(examples)} disk artifact types**. Each definition below covers more than one type.', '',
+            '| Catalog ID | Separate checklist items |', '|---|---|',
+        ]
+    separator = "、" if lang == "ja" else ", "
+    for family, names in sorted(by_id.items()):
+        if len(names) > 1:
+            lines.append(f'| `{family}` | {separator.join(names)} |')
+    return lines + ['']
+
+
 def catalogue(lang='en'):
     data = yaml.safe_load((ROOT / 'artifacts/default.yaml').read_text())
     groups = defaultdict(list)
@@ -22,32 +55,36 @@ def catalogue(lang='en'):
         groups[item['Category']].append(item)
     if lang == 'ja':
         lines = ['# アーティファクト一覧', '',
-                 f"Kumade には現在 **{len(data['Artifacts'])} 種類の取得ファミリー**があります。このページは、ドキュメントをビルドするたびに"
+                 f"Kumade の内蔵カタログには **{len(data['Artifacts'])} 個の収集定義**があります。このページは、ドキュメントをビルドするたびに"
                  '[組み込みのカタログ](https://github.com/Yamato-Security/kumade/blob/main/artifacts/default.yaml)から生成されます。', '',
-                 'ファミリーは収集するパスの集まりです。パーサーではなく、すべてのホストにそのファイルがあることを示すものでもありません。'
-                 '該当するディスクのファミリーは既定ですべて選択されます。使用中のページファイルは `-m` を指定したときに稼働中の RAM と一緒に取得します。RAM の取得、稼働中のシステム情報、エントロピーによる検出、YARA は別の機能です。', '',
+                 '収集定義は、1 つの ID にまとめたパスの検索条件です。既定では該当する定義をすべて使用します。'
+                 '実際に取得できるファイルは端末によって異なります。'
+                 '稼働中のシステム情報や永続化の調査、オプションのスキャンは別に集計します。使用中のページファイルは `-m` で RAM と一緒に取得します。', '',
+                 *checklist_coverage(lang),
                  '## パスの読み方 { #how-to-read-the-paths }', '',
                  '- **Volume** のパスは、選択した各ボリュームのルートからの相対パスです（例: `Windows/Prefetch/**`）。',
                  '- **Profile** のパスは、検出した各プロファイルからの相対パスです。該当するサービスのプロファイルも含み、ログオン中のユーザーに限りません。',
                  '- **Raw NTFS** のパスは、ロック中のファイルや NTFS を直接読み取るときのメタファイルまたは名前付きストリームを示します。`:$J` は名前付きデータストリームを表します。',
                  '- 大文字と小文字は区別しません。`**` は配下のすべてのパスに一致します。標準のカタログの場所では、独自のアプリケーションのデータ、アクセスできないディレクトリ、リモートやクラウドにしかないデータを見逃すことがあります。',
-                 '- データベースのファミリーは、ディレクトリのパターンが一致する場合はトランザクションログなども含みます。復旧に対応したパーサーのために、これらのファイルはまとめて保管してください。', '',
+                 '- データベースの収集定義では、ディレクトリのパターンが一致する場合はトランザクションログなども含みます。復旧に対応したパーサーのために、これらのファイルはまとめて保管してください。', '',
                  '```powershell', '.\\kumade.exe list-artifacts --builtin', '.\\kumade.exe collect --no-wizard --artifact windows.prefetch --artifact windows.srum -o E:\\Evidence', '```', '',
                  '`--artifact` を明示すると、ディスクの収集範囲を絞り込みます。稼働中のホストでは、`--no-live-info` を指定しない限り稼働中のシステム情報も収集します。'
                  '見つからなかったもの、スキップしたもの、一部だけのもの、失敗したものは `Coverage.csv`、`DiscoveryIssues.csv`、`Errors.csv` に記録されます。'
                  '[収集ガイド](index.md)と[検証](../output/verification.md)を参照してください。', '']
     else:
         lines = ['# Artifact catalogue', '',
-                 f"Kumade currently ships **{len(data['Artifacts'])} acquisition families**. This reference is generated from "
+                 f"Kumade ships **{len(data['Artifacts'])} collection definitions** in its built-in catalog. This reference is generated from "
                  '[the embedded catalogue](https://github.com/Yamato-Security/kumade/blob/main/artifacts/default.yaml) on every documentation build.', '',
-                 'A family is a set of collection paths, not a parser or a promise that every host contains those files. '
-                 'All applicable disk families are selected by default. Active pagefiles are captured alongside live RAM with `-m`. RAM capture, live inventory, entropy discovery and YARA are separate features.', '',
+                 'Each definition groups path patterns under one artifact ID. Kumade uses all applicable definitions by default. '
+                 'Which files it can recover depends on the host. Live inventory, persistence hunting and optional scans '
+                 'are counted separately. Use `-m` to acquire active pagefiles alongside RAM.', '',
+                 *checklist_coverage(lang),
                  '## How to read the paths', '',
                  '- **Volume** paths are relative to each selected volume root, for example `Windows/Prefetch/**`.',
                  '- **Profile** paths are relative to each discovered profile, including applicable service profiles. They are not restricted to the logged-on user.',
                  '- **Raw NTFS** paths identify metafiles or named streams for the locked-file/raw reader. `:$J` identifies a named data stream.',
                  '- Matching is case-insensitive. `**` covers descendant paths. Standard catalogue locations can miss custom application stores, inaccessible directories or remote/cloud-only data.',
-                 '- Database families include companion logs where the directory patterns match them. Retain those files together for recovery-aware parsers.', '',
+                 '- Database definitions include companion logs where the directory patterns match them. Retain those files together for recovery-aware parsers.', '',
                  '```powershell', '.\\kumade.exe list-artifacts --builtin', '.\\kumade.exe collect --no-wizard --artifact windows.prefetch --artifact windows.srum -o E:\\Evidence', '```', '',
                  'An explicit `--artifact` narrows disk scope. Live inventory still runs on a live host unless `--no-live-info` is supplied. '
                  '`Coverage.csv`, `DiscoveryIssues.csv` and `Errors.csv` explain missing, skipped, partial and failed collection. '

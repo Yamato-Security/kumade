@@ -1,4 +1,5 @@
 """Check command/catalogue coverage and readable documentation source."""
+import csv
 import json
 from pathlib import Path
 import re
@@ -7,6 +8,32 @@ import tomllib
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def check_coverage(catalogue):
+    with (ROOT / 'docs/collector-artifact-coverage.csv').open(encoding='utf-8-sig', newline='') as f:
+        reader = csv.DictReader(f)
+        columns = reader.fieldnames
+        tools = columns[columns.index('Kumade'):columns.index('Kumade catalog ID')]
+        rows = list(reader)
+    ids = {item['Id'] for item in catalogue}
+    assert len({r['Example Windows path'].casefold() for r in rows}) == len(rows), 'Duplicate example path'
+    for row in rows:
+        assert all(row[t] in ('0', '1') for t in tools), row
+        entry = row['Kumade catalog ID']
+        assert (entry in ids if row['Kumade'] == '1' else entry == ''), row
+    # One catalog ID can account for several different forensic uses.
+    totals = [sum(int(row[t]) for row in rows) for t in tools]
+    scores = [f'{hits}/{len(rows)}' for hits in totals]
+    definition_count = rf'\b{len(ids)} (?:catalog definitions|collection definitions|個の収集定義)'
+    for source in ('README.md', 'README-Japanese.md', 'docs/tool-comparison.md', 'docs/tool-comparison.ja.md'):
+        text = (ROOT / source).read_text(encoding='utf-8')
+        tables = (line for line in text.splitlines() if line.startswith('|'))
+        assert any(re.findall(r'\b\d+/\d+\b', line) == scores for line in tables), (
+            f'{source}: expected coverage {scores}'
+        )
+        assert re.search(definition_count, text), f'{source}: expected {len(ids)} collection definitions'
+    print(f'Checked {totals[0]}/{len(rows)} default types against the catalog and comparison tables.')
 
 
 def main():
@@ -24,12 +51,13 @@ def main():
         assert re.search(r'^Usage: kumade(?:\.exe)? '+re.escape(name)+r'\b', help_path.read_text(encoding='utf-8'), re.M), name
     catalogue = yaml.safe_load((ROOT/'artifacts/default.yaml').read_text())['Artifacts']
     assert len({a['Id']for a in catalogue}) == len(catalogue)
+    check_coverage(catalogue)
     datasets = json.loads((ROOT/'src/live_info/datasets.json').read_text())
     assert len({d['Name']for d in datasets}) == len(datasets)
     for path in (ROOT/'docs').rglob('*.md'):
         value = path.read_text()
         assert not any(ord(c)<32 and c not in '\n\r\t'for c in value),path
-    print(f'Checked {len(names)} commands, {len(catalogue)} artifact families and {len(datasets)} live datasets.')
+    print(f'Checked {len(names)} commands, {len(catalogue)} collection definitions and {len(datasets)} live datasets.')
 
 
 if __name__ == '__main__':
