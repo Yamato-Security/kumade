@@ -307,11 +307,11 @@ pub fn print_lists(
         let mut line = format!(" - {name} [{id}] ( {summary} )");
         if group == RowGroup::Excluded {
             let action = if persistence_off {
-                "remove --no-persistence-files".to_owned()
+                "remove -P or --no-persistence-files".to_owned()
             } else if pe_off {
                 "enable with -u or --unsigned-pe".to_owned()
             } else if yara_off {
-                "enable with --scan-files".to_owned()
+                "enable with -f or --scan-files".to_owned()
             } else if entropy_off && metadata_only {
                 "select a full volume source with -d or --source and enable -e or --high-entropy"
                     .to_owned()
@@ -332,7 +332,7 @@ pub fn print_lists(
                         format!("remove --no-{flag}; use --{flag} in a restricted selection")
                     }
                     Some(flag) => format!("enable with --{flag}"),
-                    None => format!("enable with --artifact {id}"),
+                    None => format!("enable with -a {id} or --artifact {id}"),
                 }
             };
             line.push_str(&format!(" — {action}"));
@@ -374,7 +374,7 @@ pub fn print_lists(
                 "Live response inventory",
                 live.live_info,
                 if live.live_source {
-                    "remove --no-live-info"
+                    "remove -L or --no-live-info"
                 } else {
                     "enabled by default"
                 },

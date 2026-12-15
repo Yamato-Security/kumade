@@ -18,7 +18,7 @@ use std::{
 pub struct Args {
     /// Save RAM as a compressed DumpIt Memory.zdmp (convert it with Comae Z2Dmp before analysis)
     #[cfg_attr(target_os = "linux", arg(hide = true))]
-    #[arg(long, requires = "memory")]
+    #[arg(short = 'M', long, requires = "memory")]
     pub memory_compress: bool,
     /// Do not copy active pagefiles during RAM capture (default: copy)
     #[cfg_attr(target_os = "linux", arg(hide = true))]

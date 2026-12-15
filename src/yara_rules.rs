@@ -408,7 +408,7 @@ pub fn load(path: Option<&Path>, set: RuleSet, release: &str) -> Result<Loaded> 
 #[derive(Args, Debug)]
 pub struct UpdateOptions {
     /// YARA Forge ruleset to download
-    #[arg(long, value_enum, default_value_t)]
+    #[arg(short = 'R', long, value_enum, default_value_t)]
     pub ruleset: RuleSet,
     /// Forge release tag YYYYMMDD or latest
     #[arg(long, default_value = "latest", value_parser = parse_release)]

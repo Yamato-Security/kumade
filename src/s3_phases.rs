@@ -36,7 +36,7 @@ pub struct ResumeArgs {
     #[arg(long)]
     pub workspace: PathBuf,
     /// Original s3://BUCKET/PREFIX supplied to collect
-    #[arg(long)]
+    #[arg(short = 'B', long)]
     pub s3: Location,
     #[command(flatten)]
     pub connection: ConnectionArgs,

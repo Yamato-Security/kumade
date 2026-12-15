@@ -38,7 +38,7 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
 
     Options:
       -a, --all              List snapshots from all local volumes
-          --volume <VOLUME>  Filter by local source volume; repeat for multiple volumes
+      -D, --volume <VOLUME>  Filter by local source volume; repeat for multiple volumes
       -o, --output <FILE>    Write a fresh CSV/JSON/JSONL file (otherwise display a table)
       -t, --format <FORMAT>  Structured output format; without -o write structured rows to stdout [possible values: csv, json, jsonl]
       -q, --quiet            Hide the banner and summary

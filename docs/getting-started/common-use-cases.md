@@ -2,6 +2,8 @@
 
 Run the live Windows examples in an elevated PowerShell with the native Kumade binary. Here, `E:` is an external evidence drive and `E:\Evidence` is an existing directory. Substitute your own paths. For direct disk-image input, use a build that lists `--image` in `collect -h`. [Build from source](build.md) if your binary predates that option.
 
+[Short option reference and examples](#short-options)
+
 ## 1. Collect Windows artifacts to a USB drive { #usb }
 
 **With the wizard.** Choose a directory or an NTFS VHDX. Run one of these commands. At the RAM prompt, choose **No** for disk artifacts and live inventory, or **Yes** to capture physical memory first. For RAM, place the supported DumpIt toolkit under `tools/DumpIt/` beside Kumade so the wizard can offer it.
@@ -119,3 +121,44 @@ On the analyst machine, choose the input format below. Kumade reads the NTFS vol
 ```
 
 For segmented E01, select the first `.E01` and keep the remaining segments beside it with their original names. Raw input accepts a single DD file. BitLocker volumes must be decrypted first. Check the reported collection directory for `Manifest.csv` and `Errors.csv`. On Linux and macOS, use `./kumade` and native paths with the same options. [Offline images and supported filesystems](../collection/offline.md)
+
+## Short option reference { #short-options }
+
+Short options are case-sensitive. The long forms still work. Run `kumade <COMMAND> -h` to see the options available for that command on your platform.
+
+For example, select Windows event logs and Prefetch, skip live inventory and persistence hunting, then preview the plan as CSV before saving the evidence to a ZIP archive.
+
+```powershell
+.\kumade.exe collect-test -D C: -a windows.eventlogs -a windows.prefetch -L -P -t csv -o E:\Plans\HOST01
+.\kumade.exe collect -w -D C: -a windows.eventlogs -a windows.prefetch -L -P -z E:\Evidence
+```
+
+**Check the case of `-x` and `-X`.** Lowercase `-x` selects VHDX output. Uppercase `-X` allows writing to a source volume. Prefer a separate volume to avoid overwriting recoverable evidence.
+
+| Task | Short and long forms | Commands |
+|---|---|---|
+| Choose a drive | `-D`, `--volume` | `collect`, `collect-test`, `list-vss`, `scan-files`, `hunt-persistence`, `sigma-scan` |
+| Read a disk image | `-i`, `--image` | `collect`, `collect-test`, `hunt-persistence`, `sigma-scan` |
+| Name the offline host | `-c`, `--computer` | `collect`, `collect-test`, `hunt-persistence`, `scan-files`, `sigma-scan` |
+| Load a catalog | `-C`, `--catalog` | `collect`, `collect-test`, `list-artifacts` |
+| Select artifact families (repeatable) | `-a`, `--artifact` | `collect`, `collect-test` |
+| Skip live inventory | `-L`, `--no-live-info` | `collect`, `collect-test` |
+| Skip persistence hunting and its associated files | `-P`, `--no-persistence-files` | `collect`, `collect-test` |
+| Allow same-volume output | `-X`, `--allow-same-volume-output` | `collect`, `collect-test`, `scan-files`, `hunt-persistence` |
+| Set the plan format | `-t`, `--plan-format` | `collect-test` |
+| Write a ZIP archive | `-z`, `--zip` | `collect` |
+| Write a VHDX or E01 | `-x`, `--vhdx`<br>`-E`, `--e01` | `collect`, `verify-delivery` |
+| Compress RAM (requires `-m`) | `-M`, `--memory-compress` | `collect`, `collect-test` |
+| Read from a new snapshot | `-S`, `--create-vss-snapshot` | `collect`, `forensic-copy` |
+| Include historical snapshots | `-H`, `--vss-snapshots` | `collect`, `collect-test` |
+| Scan files with YARA | `-f`, `--scan-files` | `collect`, `collect-test` |
+| Use local YARA rules or a Forge package | `-r`, `--yara-rules`<br>`-R`, `--yara-ruleset` | `collect`, `collect-test` |
+| Use local rules | `-r`, `--rules` | `scan-files`, `scan-processes`, `sigma-scan` |
+| Select a Forge package | `-R`, `--ruleset` | `scan-files`, `scan-processes`, `update-rules` |
+| Select a process (repeatable) | `-p`, `--pid` | `scan-processes` |
+| Read IIS or HTTPERR logs | `-l`, `--logs` | `sigma-scan` |
+| Set the results format | `-t`, `--format` | `sigma-scan`, `hunt-persistence`, `scan-files`, `scan-processes`, `live-info`, `list-vss` |
+| List or select datasets | `-l`, `--list`<br>`-d`, `--dataset` | `live-info` |
+| Set the SFTP listener address | `-l`, `--listen` | `receive-sftp` |
+| Set the SFTP server | `-F`, `--sftp` | `collect`, `forensic-copy` |
+| Specify the S3 URI | `-B`, `--s3` | `collect`, `resume-s3`, `verify-s3` |

@@ -70,7 +70,7 @@ enum Command {
         #[arg(long, conflicts_with = "catalog")]
         builtin: bool,
         /// Load an acquisition catalog from this file
-        #[arg(long)]
+        #[arg(short = 'C', long)]
         catalog: Option<PathBuf>,
     },
     /// List local Volume Shadow Copies
@@ -84,7 +84,7 @@ enum Command {
         #[command(flatten)]
         options: CollectionArgs,
         /// Format of the discovery plan
-        #[arg(long, value_enum, default_value_t = collect::PlanFormat::Json, help_heading = "Local Output")]
+        #[arg(short = 't', long, value_enum, default_value_t = collect::PlanFormat::Json, help_heading = "Local Output")]
         plan_format: collect::PlanFormat,
     },
     /// Receive evidence through a temporary upload-only SFTP account
@@ -177,7 +177,7 @@ struct CollectionArgs {
     )]
     sources: Vec<PathBuf>,
     /// Read NTFS volumes directly from an E01 segment set or a raw DD image
-    #[arg(help_heading = "Input", long, value_name = "FILE",
+    #[arg(help_heading = "Input", short = 'i', long, value_name = "FILE",
         conflicts_with_all = ["sources", "profile_roots", "volumes", "include_recovery_partitions",
             "memory", "scan_processes", "create_vss_snapshot", "vss_snapshots", "vss_options",
             "scan_options", "scan_files", "file_scan_options", "EntropyArgs", "DumpItMemoryOptions", "vhdx", "e01", "vhdx_options", "e01_options"])]
@@ -186,6 +186,7 @@ struct CollectionArgs {
     #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(
         help_heading = "Input",
+        short = 'D',
         long = "volume",
         value_name = "VOLUME",
         conflicts_with = "sources"
@@ -196,14 +197,14 @@ struct CollectionArgs {
     #[arg(help_heading = "Input", long, conflicts_with = "sources")]
     include_recovery_partitions: bool,
     /// Computer name for offline evidence
-    #[arg(help_heading = "Input", long)]
+    #[arg(help_heading = "Input", short = 'c', long)]
     computer: Option<String>,
     /// Additional local profile root under a selected source
     #[arg(help_heading = "Input", long = "profile-root", value_name = "DIR")]
     profile_roots: Vec<PathBuf>,
 
     /// Explicit acquisition catalog; executable-directory configs are never auto-loaded
-    #[arg(help_heading = "Artifact Selection", long)]
+    #[arg(help_heading = "Artifact Selection", short = 'C', long)]
     catalog: Option<PathBuf>,
     /// Limit disk collection to these artifact families (repeatable). Live inventory runs unless --no-live-info is set
     #[cfg_attr(
@@ -212,6 +213,7 @@ struct CollectionArgs {
     )]
     #[arg(
         help_heading = "Artifact Selection",
+        short = 'a',
         long = "artifact",
         value_name = "ID"
     )]
@@ -227,18 +229,19 @@ struct CollectionArgs {
     #[arg(help_heading = "Local Output", short, long, value_name = "DIR", required_unless_present_any = ["zip", "vhdx", "e01", "sftp", "s3"])]
     output: Option<PathBuf>,
     /// Permit collection output or staging on a selected source volume (may overwrite recoverable evidence)
-    #[arg(help_heading = "Local Output", long)]
+    #[arg(help_heading = "Local Output", short = 'X', long)]
     allow_same_volume_output: bool,
     /// Keep this much destination space free (MiB)
     #[arg(help_heading = "Local Output", long, default_value_t = 2048)]
     reserve_mib: u64,
     /// Save a verified ZIP archive (directory or filename; default: Kumade-Results beside the executable)
-    #[arg(help_heading = "Local Output", long, value_name = "FILE_OR_DIR", conflicts_with_all = ["output", "vhdx", "e01", "sftp", "s3"])]
+    #[arg(help_heading = "Local Output", short = 'z', long, value_name = "FILE_OR_DIR", conflicts_with_all = ["output", "vhdx", "e01", "sftp", "s3"])]
     zip: Option<Option<PathBuf>>,
     /// Save to an NTFS VHDX; a directory (or no value: Kumade-Results beside the executable) names it by hostname and UTC start time
     #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(
         help_heading = "Local Output",
+        short = 'x',
         long,
         value_name = "FILE_OR_DIR",
         conflicts_with_all = ["output", "sftp"]
@@ -250,7 +253,7 @@ struct CollectionArgs {
     vhdx_size_gib: Option<u64>,
     /// Save to compressed E01 segments; a directory (or no value: Kumade-Results beside the executable) names them by hostname and UTC start time
     #[cfg_attr(target_os = "linux", arg(hide = true))]
-    #[arg(help_heading = "Local Output", long, value_name = "FILE_OR_DIR", conflicts_with_all = ["output", "vhdx", "sftp"])]
+    #[arg(help_heading = "Local Output", short = 'E', long, value_name = "FILE_OR_DIR", conflicts_with_all = ["output", "vhdx", "sftp"])]
     e01: Option<Option<PathBuf>>,
     /// Virtual volume capacity in GiB before E01 compression (default: automatic)
     #[cfg_attr(target_os = "linux", arg(hide = true))]
@@ -310,7 +313,7 @@ struct CollectionArgs {
 
     /// Skip the automatic live-response inventory (offline sources always skip it)
     #[cfg_attr(target_os = "linux", arg(hide = true))]
-    #[arg(help_heading = "Live Response", long)]
+    #[arg(help_heading = "Live Response", short = 'L', long)]
     no_live_info: bool,
     /// Live-response inventory output format
     #[cfg_attr(target_os = "linux", arg(hide = true))]
@@ -330,13 +333,14 @@ struct CollectionArgs {
     #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(
         help_heading = "Volume Shadow Copies",
+        short = 'S',
         long,
         conflicts_with = "sources"
     )]
     create_vss_snapshot: bool,
     /// Also collect from existing VSS snapshots. Omit SELECTION for all, or specify newest, a count per volume, or a GUID
     #[cfg_attr(target_os = "linux", arg(hide = true))]
-    #[arg(help_heading = "Volume Shadow Copies", long, num_args = 0..=1, default_missing_value = "all", value_name = "SELECTION", conflicts_with = "sources")]
+    #[arg(help_heading = "Volume Shadow Copies", short = 'H', long, num_args = 0..=1, default_missing_value = "all", value_name = "SELECTION", conflicts_with = "sources")]
     vss_snapshots: Option<kumade::vss_history::Selection>,
     /// VSS snapshot creation deadline in seconds
     #[cfg_attr(target_os = "linux", arg(hide = true))]
@@ -353,7 +357,7 @@ struct CollectionArgs {
     )]
     scan_processes: bool,
     /// Scan files after catalog acquisition and collect every matching file (default: off)
-    #[arg(help_heading = "YARA File Scanning", long)]
+    #[arg(help_heading = "YARA File Scanning", short = 'f', long)]
     scan_files: bool,
     /// Skip and report larger files during file scanning (default: 256 MiB)
     #[arg(help_heading="YARA File Scanning",long,value_name="MIB",requires="scan_files",value_parser=file_yara::parse_mib)]
@@ -372,13 +376,14 @@ struct CollectionArgs {
     /// YARA Forge package for file or process scans (bundled selection by default, otherwise core)
     #[arg(
         help_heading = "YARA Rules",
+        short = 'R',
         long,
         value_enum,
         conflicts_with = "yara_rules"
     )]
     yara_ruleset: Option<kumade::yara_scan::RuleSet>,
     /// Use a local Forge ZIP, YARA file or directory for file or process scans
-    #[arg(help_heading = "YARA Rules", long, value_name = "PATH")]
+    #[arg(help_heading = "YARA Rules", short = 'r', long, value_name = "PATH")]
     yara_rules: Option<PathBuf>,
     /// YARA Forge release tag for file or process scans (default: latest)
     #[arg(
@@ -390,7 +395,7 @@ struct CollectionArgs {
     yara_release: Option<String>,
 
     /// Do not hunt persistence or collect the files that persistence entries are or start
-    #[arg(help_heading = "Persistence", long)]
+    #[arg(help_heading = "Persistence", short = 'P', long)]
     no_persistence_files: bool,
     /// Collect the files of persistence entries at or above this severity (default: low)
     #[arg(
@@ -488,7 +493,7 @@ struct ForensicCopyArgs {
 
     /// Create a temporary VSS snapshot and image the partition from it
     #[cfg_attr(target_os = "linux", arg(hide = true))]
-    #[arg(help_heading = "Volume Shadow Copies", long)]
+    #[arg(help_heading = "Volume Shadow Copies", short = 'S', long)]
     create_vss_snapshot: bool,
     /// VSS snapshot creation deadline in seconds
     #[cfg_attr(target_os = "linux", arg(hide = true))]
@@ -512,10 +517,15 @@ struct LiveInfoArgs {
     quiet: bool,
 
     /// List the embedded inventory data sets without querying the system
-    #[arg(help_heading = "Data Sets", long)]
+    #[arg(help_heading = "Data Sets", short = 'l', long)]
     list: bool,
     /// Select a named data set; repeat (default: all)
-    #[arg(help_heading = "Data Sets", long = "dataset", value_name = "NAME")]
+    #[arg(
+        help_heading = "Data Sets",
+        short = 'd',
+        long = "dataset",
+        value_name = "NAME"
+    )]
     datasets: Vec<String>,
 
     /// New output directory (existing directories are refused)
@@ -586,10 +596,10 @@ impl CollectionArgs {
                 "Live S3 recovery requires a separate volume. Choose --s3-hybrid-dir or --s3-recovery-dir on external storage.".to_owned()
             } else if let Some(option) = staging {
                 format!(
-                    "Choose a directory on another volume with {option}, or pass --allow-same-volume-output to accept this risk."
+                    "Choose a directory on another volume with {option}. To accept this risk, pass -X or --allow-same-volume-output."
                 )
             } else {
-                "Choose a different destination volume, or pass --allow-same-volume-output to accept this risk.".to_owned()
+                "Choose a different destination volume. To accept this risk, pass -X or --allow-same-volume-output.".to_owned()
             };
             anyhow::bail!(
                 "Output '{}' is on the same volume as source '{}'. Writing here can change filesystem metadata and overwrite recoverable evidence. {advice}",
@@ -1362,7 +1372,7 @@ fn run() -> Result<u8> {
             || options.scan_files
             || options.memory
             || (options.live_input() && !options.no_live_info),
-        "Nothing selected for collection; use --hibernation or --artifact to select evidence"
+        "Nothing selected for collection. Select evidence with -a or --artifact, or use --hibernation."
     );
     ensure!(
         !options.memory
@@ -1934,16 +1944,8 @@ mod tests {
         assert_eq!(bare.vss_snapshots, Some(Selection::All));
         assert!(!bare.create_vss_snapshot);
 
-        let cli = parse_args([
-            "kumade",
-            "collect",
-            "--create-vss-snapshot",
-            "--vss-snapshots",
-            "3",
-            "--vss-timeout",
-            "30",
-        ])
-        .unwrap();
+        let cli =
+            parse_args(["kumade", "collect", "-S", "-H", "3", "--vss-timeout", "30"]).unwrap();
         let Some(Command::Collect(options)) = cli.command else {
             panic!("expected collect")
         };
@@ -2141,6 +2143,100 @@ mod tests {
                 .options
                 .no_wizard
         );
+    }
+
+    #[test]
+    fn collection_short_flags_work_with_or_without_an_explicit_command() {
+        for command in [None, Some("collect"), Some("collect-test")] {
+            let args = ["kumade"].into_iter().chain(command).chain([
+                "-XLP",
+                "-a",
+                "windows.prefetch",
+                "-a",
+                "windows.iis",
+            ]);
+            let cli = parse_args(args).unwrap();
+            let options = match cli.command {
+                None => cli.options,
+                Some(Command::Collect(args) | Command::CollectTest { options: args, .. }) => args,
+                _ => unreachable!(),
+            };
+            assert!(options.allow_same_volume_output);
+            assert!(options.vhdx.is_none());
+            assert!(options.no_live_info && options.no_persistence_files);
+            assert!(!options.scan_processes);
+            assert_eq!(options.artifacts, ["windows.prefetch", "windows.iis"]);
+        }
+    }
+
+    #[test]
+    fn common_short_flags_select_the_same_arguments_across_commands() {
+        let cli = Cli::command();
+        for command in std::iter::once(&cli).chain(cli.get_subcommands()) {
+            for arg in command.get_arguments() {
+                let Some(long) = arg.get_long() else { continue };
+                let expected = match long {
+                    "artifact" => 'a',
+                    "allow-same-volume-output" => 'X',
+                    "no-live-info" => 'L',
+                    "no-persistence-files" => 'P',
+                    "image" => 'i',
+                    "volume" => 'D',
+                    "computer" => 'c',
+                    "catalog" => 'C',
+                    "zip" => 'z',
+                    "vhdx" => 'x',
+                    "e01" => 'E',
+                    "sftp" => 'F',
+                    "s3" => 'B',
+                    "create-vss-snapshot" => 'S',
+                    "vss-snapshots" => 'H',
+                    "memory-compress" => 'M',
+                    "scan-files" => 'f',
+                    "rules" | "yara-rules" => 'r',
+                    "ruleset" | "yara-ruleset" => 'R',
+                    "format" | "plan-format" => 't',
+                    "listen" | "logs" | "list" => 'l',
+                    "pid" => 'p',
+                    "dataset" => 'd',
+                    _ => continue,
+                };
+                assert_eq!(
+                    arg.get_short(),
+                    Some(expected),
+                    "{} --{long}",
+                    command.get_name()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn short_flags_keep_existing_conflicts() {
+        for command in ["scan-files", "hunt-persistence"] {
+            let cli = parse_args(["kumade", command, "-X"]).unwrap();
+            match cli.command.unwrap() {
+                Command::ScanFiles(args) => assert!(args.allow_same_volume_output),
+                Command::HuntPersistence(args) => assert!(args.allow_same_volume_output),
+                _ => unreachable!(),
+            }
+            let error = parse_args(["kumade", command, "-X", "-d", "offline"])
+                .err()
+                .unwrap();
+            assert_eq!(error.kind(), clap::error::ErrorKind::ArgumentConflict);
+        }
+        for command in ["collect", "collect-test"] {
+            let error = parse_args([
+                "kumade",
+                command,
+                "-P",
+                "--persistence-profile",
+                "profile.yml",
+            ])
+            .err()
+            .unwrap();
+            assert_eq!(error.kind(), clap::error::ErrorKind::ArgumentConflict);
+        }
     }
 
     #[test]
@@ -2495,8 +2591,9 @@ mod tests {
         assert_eq!(cli.options.vhdx, Some(None));
         assert!(default_results_dir().ends_with("Kumade-Results"));
         assert!(default_results_dir().is_absolute() || std::env::current_exe().is_err());
-        let cli = parse_args(["kumade", "--vhdx", "-v"]).unwrap();
+        let cli = Cli::try_parse_from(["kumade", "-x", "-v"]).unwrap();
         assert_eq!(cli.options.vhdx, Some(None));
+        assert!(!cli.options.allow_same_volume_output);
         assert!(cli.options.verbose);
         let cli = parse_args(["kumade", "--e01", "output"]).unwrap();
         assert_eq!(cli.options.e01, Some(Some(PathBuf::from("output"))));

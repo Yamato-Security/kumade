@@ -46,6 +46,7 @@ pub struct Options {
     /// Limit scanning to a PID; repeat (default: all except this collector)
     #[arg(
         help_heading = "Process Selection and Scan Limits",
+        short = 'p',
         long = "pid",
         value_name = "PID"
     )]
@@ -63,6 +64,7 @@ pub struct Options {
     /// YARA Forge package (bundled selection by default, otherwise core)
     #[arg(
         help_heading = "YARA Rules",
+        short = 'R',
         long,
         value_enum,
         default_value_t,
@@ -79,7 +81,7 @@ pub struct Options {
     )]
     pub rules_release: String,
     /// Use a local Forge ZIP, YARA file or directory of .yar/.yara files offline
-    #[arg(help_heading = "YARA Rules", long, value_name = "PATH")]
+    #[arg(help_heading = "YARA Rules", short = 'r', long, value_name = "PATH")]
     pub rules: Option<PathBuf>,
 
     /// New result directory (existing directories are refused)

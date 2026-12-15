@@ -60,6 +60,7 @@ pub struct Options {
         target_pointer_width = "64",
         arg(
             help_heading = "Output and Restore",
+            short = 'x',
             long,
             value_name = "FILE",
             conflicts_with = "restore"
@@ -68,7 +69,7 @@ pub struct Options {
     #[cfg_attr(not(target_pointer_width = "64"), arg(skip))]
     pub vhdx: Option<PathBuf>,
     /// Export the verified delivery to a new compressed E01 segment set on the receiver
-    #[cfg_attr(target_pointer_width = "64", arg(help_heading = "Output and Restore", long, value_name = "FILE", conflicts_with_all = ["restore", "vhdx"]))]
+    #[cfg_attr(target_pointer_width = "64", arg(help_heading = "Output and Restore", short = 'E', long, value_name = "FILE", conflicts_with_all = ["restore", "vhdx"]))]
     #[cfg_attr(not(target_pointer_width = "64"), arg(skip))]
     pub e01: Option<PathBuf>,
     /// Maximum uncompressed GiB to verify, including sparse zero ranges

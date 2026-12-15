@@ -34,7 +34,7 @@ use uuid::Uuid;
 #[derive(clap::Args, Clone)]
 pub struct S3Args {
     /// Collect to s3://BUCKET/PREFIX using hybrid delivery by default
-    #[arg(long, conflicts_with_all = ["output", "e01", "vhdx", "sftp"])]
+    #[arg(short = 'B', long, conflicts_with_all = ["output", "e01", "vhdx", "sftp"])]
     pub s3: Option<Location>,
     /// Stream directly without a restartable workspace
     #[arg(long, requires = "s3", conflicts_with_all = ["s3_hybrid_dir", "s3_recovery_dir"])]
@@ -99,7 +99,7 @@ pub struct ConnectionArgs {
 #[derive(clap::Args)]
 pub struct VerifyArgs {
     /// Full s3:// URI of the delivery or phase manifest printed by the collector
-    #[arg(help_heading = "Delivery Verification", long)]
+    #[arg(help_heading = "Delivery Verification", short = 'B', long)]
     pub s3: Location,
     /// SHA-256 recorded independently from the collector
     #[arg(help_heading = "Delivery Verification", long)]

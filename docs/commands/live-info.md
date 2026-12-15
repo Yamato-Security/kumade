@@ -45,8 +45,8 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
       -h, --help               Print help
 
     Data Sets:
-          --list            List the embedded inventory data sets without querying the system
-          --dataset <NAME>  Select a named data set; repeat (default: all)
+      -l, --list            List the embedded inventory data sets without querying the system
+      -d, --dataset <NAME>  Select a named data set; repeat (default: all)
 
     Output:
       -o, --output <DIR>     New output directory (existing directories are refused)

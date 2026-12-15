@@ -80,9 +80,9 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
 
     Input:
       -d, --source <DIR>         Mounted Windows volume directory; repeat for additional volumes
-          --image <FILE>         Read a raw .dd image or the first .E01 segment without mounting it
-          --volume <VOLUME>      Select a live Windows volume such as C: (repeatable, default: local fixed volumes)
-          --computer <COMPUTER>  Computer name for offline evidence
+      -i, --image <FILE>         Read a raw .dd image or the first .E01 segment without mounting it
+      -D, --volume <VOLUME>      Select a live Windows volume such as C: (repeatable, default: local fixed volumes)
+      -c, --computer <COMPUTER>  Computer name for offline evidence
 
     Analysis:
           --profile <FILE>               Replace the built-in allow/block profile with a YAML profile
@@ -94,7 +94,7 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
     Output:
       -o, --output <DIR>              New result directory (its parent must exist)
       -t, --format <FORMAT>           Findings table format [default: csv] [possible values: csv, jsonl]
-          --allow-same-volume-output  Permit writing the results on a live volume being hunted
+      -X, --allow-same-volume-output  Permit writing the results on a live volume being hunted
     ```
 
 [Windows help](help/hunt-persistence.txt) · [Linux offline help](help/hunt-persistence-linux.txt).

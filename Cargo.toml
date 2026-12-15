@@ -16,12 +16,12 @@ bundled-yara-extended = []
 bundled-yara-full = []
 
 [build-dependencies]
-cc = "1.13.0"
+cc = "1.14.0"
 sha2 = "0.11.3"
 
 [dependencies]
 anyhow = "1.0.105"
-aws-sdk-s3 = { version = "1.163.0", default-features = false, features = ["rt-tokio"] }
+aws-sdk-s3 = { version = "1.166.0", default-features = false, features = ["rt-tokio"] }
 aws-smithy-http-client = { version = "1.5", default-features = false, features = ["rustls-ring"] }
 url = "2.5"
 tokio-util = { version = "0.7", features = ["io-util"] }
@@ -29,11 +29,11 @@ base64 = "0.23.1"
 bytes = "1"
 boreal = { version = "=1.4.0", default-features = false, features = ["hash", "object", "authenticode"] }
 ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
-rustls = { version = "0.23.48", default-features = false, features = ["ring"] }
+rustls = { version = "0.23.49", default-features = false, features = ["ring"] }
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 chrono = { version = "0.4", features = ["serde"] }
 clap = { version = "4.6.10", features = ["derive"] }
-console = "0.16.7"
+console = "0.16.8"
 # CRC-32 of DumpIt's compressed RAM dump blocks.
 crc32fast = "1.5.6"
 csv = "1.4"
@@ -46,7 +46,7 @@ ys-vhdx-mount = { git = "https://github.com/Yamato-Security/ys-vhdx-parser", rev
 rayon = "1.12"
 serde = { version = "1.0", features = ["derive"] }
 # Keep the same JSON field order regardless of the selected EVTX reader.
-serde_json = { version = "1.0.156", features = ["preserve_order"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
 serde_yaml_ng = "0.10"
 # Sigma rules and correlations for `sigma-scan`, shared with Juntei.
 sigma-rust = { git = "https://github.com/Yamato-Security/sigma-rust", tag = "v0.7.4" }
@@ -57,7 +57,7 @@ unicode-width = "0.2"
 uuid = { version = "1.29.3", features = ["v4", "serde"] }
 walkdir = "2.5.1"
 # IIS log folders named in applicationHost.config.
-roxmltree = { version = "0.21.1", default-features = false, features = ["std"] }
+roxmltree = { version = "0.21.3", default-features = false, features = ["std"] }
 # Native EWF1 encoding/verification of the staged NTFS disk.
 # Cargo.lock pins the reviewed parser revision.
 ewf-image = { package = "ys-e01-parser", git = "https://github.com/Yamato-Security/ys-e01-parser", branch = "main", features = ["writer", "parallel"] }
@@ -98,14 +98,14 @@ subtle = "2.6"
 
 # The receiver-side VHDX writer uses 64-bit bit arrays. 32-bit collectors can still stream to a 64-bit receiver.
 [target.'cfg(target_pointer_width = "64")'.dependencies]
-fstool = { version = "0.5.4", default-features = false, features = ["ntfs"] }
+fstool = { version = "0.6.1", default-features = false, features = ["ntfs"] }
 vhdx-rs = "0.2.0"
 same-file = "1"
 
 # Persistence change times from System, Security, Task Scheduler and Sysmon event logs.
 # evtx's sonic-rs dependency does not compile for 32-bit x86 (cloudwego/sonic-rs#228).
 [target.'cfg(not(target_arch = "x86"))'.dependencies]
-evtx = { version = "0.16.1", default-features = false }
+evtx = { version = "0.17.0", default-features = false }
 
 # Hayabusa's parser uses serde_json and works on i686 without x86_64 intrinsics.
 [target.'cfg(target_arch = "x86")'.dependencies]

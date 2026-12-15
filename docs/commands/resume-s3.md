@@ -27,7 +27,7 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
 
     Options:
           --workspace <WORKSPACE>      Protected run workspace printed by collect
-          --s3 <S3>                    Original s3://BUCKET/PREFIX supplied to collect
+      -B, --s3 <S3>                    Original s3://BUCKET/PREFIX supplied to collect
           --s3-region <S3_REGION>      AWS region (default: AWS_REGION, AWS_DEFAULT_REGION or us-east-1)
           --s3-endpoint <S3_ENDPOINT>  Explicit S3-compatible HTTPS endpoint (HTTP allowed on loopback for testing)
       -h, --help                       Print help

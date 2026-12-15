@@ -84,19 +84,19 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
 
     Input:
       -d, --source <DIR>           Offline Windows volume or directory tree to scan (repeatable)
-          --image <FILE>           Scan a raw DD file or physical E01 segment set
-          --volume <VOLUME>        Live volume to scan, such as C: (repeatable; default: all fixed volumes)
-          --logs <PATH>            IIS W3C or HTTPERR .log file or folder of logs with #Fields headers
-          --computer <COMPUTER>    Computer name for offline evidence, used when a log does not record one
+      -i, --image <FILE>           Scan a raw DD file or physical E01 segment set
+      -D, --volume <VOLUME>        Live volume to scan, such as C: (repeatable; default: all fixed volumes)
+      -l, --logs <PATH>            IIS W3C or HTTPERR .log file or folder of logs with #Fields headers
+      -c, --computer <COMPUTER>    Computer name for offline evidence, used when a log does not record one
           --code-page <CODE_PAGE>  Windows ANSI code page for log lines that are not UTF-8 [default: 1252]
 
     Sigma Rules:
-          --rules <PATH>  Also load webserver Sigma rules from a YAML file or directory
+      -r, --rules <PATH>  Also load webserver Sigma rules from a YAML file or directory
           --rule-notices  Print the sources and licenses of the built-in rules
 
     Output:
       -o, --output <DIR>     New result directory (existing directories are refused)
-          --format <FORMAT>  Result table format [default: csv] [possible values: csv, jsonl]
+      -t, --format <FORMAT>  Result table format [default: csv] [possible values: csv, jsonl]
     ```
 
 [Download plain-text help](help/sigma-scan.txt).
