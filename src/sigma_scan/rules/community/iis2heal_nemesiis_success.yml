@@ -8,7 +8,7 @@ description: |
   A 2xx response can come from a catch-all page or an asynchronous handler. Confirm execution
   with independent ASP.NET, worker-process or file evidence before concluding compromise.
   Adapted from the outcome checks in IIS2heal's Find-IISCompromise.ps1.
-author: Axon Consulting Services (IIS2heal), Yamato Security (Sigma translation)
+author: Axon Consulting Services (IIS2heal), Zach Mathis (Sigma translation)
 date: 2026-12-13
 references:
   - https://github.com/axoncs/IIS2heal/blob/5d14ddf16cb3a239830ae890ebdc15ed6880b7aa/Find-IISCompromise.ps1

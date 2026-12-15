@@ -161,6 +161,61 @@ fn statuses(rows: &[Value]) -> Vec<(String, String, u64)> {
 }
 
 #[test]
+fn path_query_confusion_is_independent_of_status_and_preserves_the_w3c_boundary() {
+    const PATH_QUERY: &str = "7600fe76-4616-4cff-882a-5c8908da88a9";
+    const NEMESIIS: &str = "6e0d62a8-4a46-4216-980f-49575ab1705b";
+    let log = r"#Fields: cs-method cs-uri-stem cs-uri-query cs-username sc-status
+GET /docs/guide - - 302
+GET /docs/guide/ - - 200
+GET /docs/guide/?\..\\ ref=home - 200
+GET /docs/guide/ %5c..%5C%5C?ref=home - 404
+GET /docs/guide/ %5c%2E.%5c\ analyst 403
+GET /docs/guide%252f%253F%255C%252e%252E%255C%255c - - 500
+GET /docs/guide/ %u005c.%u002e%u005c%u005C - 200
+GET /docs/search next=/docs/guide/?%5c..%5c%5c - 200
+GET /docs/guide/ ref=%5c..%5c%5c - 200
+GET /docs/guide/ %5c.%5c%5c - 200
+GET /docs/guide/ %5c..sibling%5c%5c - 200
+GET /WebResource.axd d=abc - 200
+GET /docs/guide\..\folder - - 404
+GET /aspnet_webadmin/?\..\\ - - 404
+#Fields: cs-uri-stem cs-method
+/docs/guide/?\..\\ GET
+/docs/..a\ GET
+/docs/..?\ GET
+/docs/?\..\.. GET
+/docs\..\guide/?\..\\ GET
+/docs/?\..\\notes\..\guide GET
+/docs\..\guide/?%5c..%5c%5c GET
+/docs/?\..\%5C GET
+/docs/?\..\\..\guide GET
+/docs/?\..\\only GET
+";
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("sample.log"), log).unwrap();
+    let result = scan_jsonl(root, &["--logs", "sample.log"], "out");
+    assert_exit(&result, 0);
+    let alerts = jsonl(&root.join("out/SigmaAlerts.jsonl"));
+    let hits = alert_lines(&alerts, "sample.log");
+    // Backslash traversal alone should not misattribute this pattern to NemesIIS.
+    // Keep independent indicators before or after the boundary, even when
+    // the two sequences share a separator or use different encodings.
+    assert_eq!(
+        hits,
+        expected(&[
+            (PATH_QUERY, &[4, 5, 6, 7, 8, 15, 17, 21, 22, 23, 24, 25, 26]),
+            (NEMESIIS, &[14, 15, 19, 20, 21, 22, 23, 25]),
+        ])
+    );
+    let split = alerts.iter().find(|a| a["SourceLine"] == 5).unwrap();
+    assert_eq!(split["URIStem"], "/docs/guide/");
+    assert_eq!(split["URIQuery"], "%5c..%5C%5C?ref=home");
+    assert_eq!(split["Status"], "404");
+    assert_eq!(split["Level"], "high");
+}
+
+#[test]
 fn offline_volume_scans_site_and_relocated_logs_and_reports_iis2bleed() {
     let temp = tempdir().unwrap();
     let root = temp.path();

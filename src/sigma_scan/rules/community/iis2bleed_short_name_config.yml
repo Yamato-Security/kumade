@@ -14,7 +14,7 @@ references:
   - https://github.com/BLuef0x27/IIS2Bleed-Nemesiis-detection-kit/blob/88268efe13fc3190a711c7ef5cc1c6c15e90278f/detections/siem-edr/sigma-iis2bleed.yml
   - https://equixly.com/blog/2026/12/08/iis2bleed-cve-2026-145705-how-an-http-sys-crash-became-rce-on-iis/
   - https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-145705
-author: nemesiis-detection-kit contributors, Yamato Security (case-insensitive match)
+author: nemesiis-detection-kit contributors, Zach Mathis (case-insensitive match)
 date: 2026-12-09
 modified: 2026-12-12
 tags:

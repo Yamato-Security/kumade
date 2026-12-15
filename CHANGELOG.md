@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Detect CVE-2026-105519 attempts across IIS path and query fields in `sigma-scan`, including failed requests. Avoid duplicate path-variant alerts and keep independent NemesIIS indicators.
+
 - Add opt-in `-u` (`--unsigned-pe`) to `collect` and `collect-test` for checking `.exe` files against embedded signatures and Windows catalogs, including on DD and E01 images. Skip DLLs, report unverifiable signatures separately and narrow the scan with repeatable `--unsigned-pe-pattern` globs.
 - Add `win-x64-legacy` and `win-x86-legacy` packages for Windows 7 SP1, Windows 8.1, Windows Server 2008 R2 and Windows Server 2012 R2. Rust's standard Windows targets require Windows 10, so these packages are built with Rust's Windows 7 targets. The release build fails if either executable imports a Windows function that hasn't been reviewed for Windows 7. Kumade now looks up `IsWow64Process2` and `ResizeVirtualDisk` when it runs, because Windows refuses to start a program with a missing import. On Windows 7 and Server 2008 R2, VHDX and E01 output stop before collection starts, and live inventory reports once that it needs Windows PowerShell 3.0 or later. See [Older Windows versions](docs/getting-started/index.md#older-windows-versions).
 

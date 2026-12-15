@@ -12,7 +12,7 @@ references:
   - https://equixly.com/blog/2026/12/08/iis2bleed-cve-2026-145705-how-an-http-sys-crash-became-rce-on-iis/
   - https://www.elastic.co/security-labs/threat-command/nemesiis-iis2bleed-detection
   - https://github.com/elastic/detection-rules/blob/main/rules/windows/initial_access_iis_http_sys_iis2bleed_memory_disclosure.toml
-author: Yamato Security, from the detection logic of Equixly (iis2bleed.com) and Elastic Security Labs
+author: Zach Mathis (@yamatosecurity), from the detection logic of Equixly (iis2bleed.com) and Elastic Security Labs
 date: 2026-12-12
 tags:
   - attack.initial-access
@@ -44,7 +44,7 @@ description: |
 references:
   - https://iis2bleed.com/
   - https://www.elastic.co/security-labs/threat-command/nemesiis-iis2bleed-detection
-author: Yamato Security, from the detection logic of Equixly (iis2bleed.com) and Elastic Security Labs
+author: Zach Mathis (@yamatosecurity), from the detection logic of Equixly (iis2bleed.com) and Elastic Security Labs
 date: 2026-12-12
 logsource:
   category: webserver
@@ -68,7 +68,7 @@ description: |
 references:
   - https://iis2bleed.com/
   - https://equixly.com/blog/2026/12/08/iis2bleed-cve-2026-145705-how-an-http-sys-crash-became-rce-on-iis/
-author: Yamato Security, from the detection logic of Equixly (iis2bleed.com) and Elastic Security Labs
+author: Zach Mathis (@yamatosecurity), from the detection logic of Equixly (iis2bleed.com) and Elastic Security Labs
 date: 2026-12-12
 logsource:
   category: webserver

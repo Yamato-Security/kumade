@@ -371,12 +371,18 @@ pub(super) fn load(extra: Option<&Path>) -> Result<RuleSet> {
         "iis2heal_nemesiis_scanner_agent",
         "iis2heal_cve_2026_105519_odd_spelling"
     );
+    let path_query = bundled!(
+        "yamato",
+        "https://github.com/Yamato-Security/kumade/blob/main/src/sigma_scan/rules/yamato/iis_path_query_confusion.yml",
+        "iis_path_query_confusion"
+    );
     for (source, data) in upstream
         .into_iter()
         .chain(community)
         .chain(iis2bleed_kit)
         .chain(offseq)
         .chain(ostmann)
+        .chain(path_query)
         .chain(iis2heal)
     {
         ensure!(
