@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 — Arashi Release — 2026-12-15
 
-- Collect 10 more artifact types by default, so Kumade now targets all 64 types on the [comparison checklist](docs/tool-comparison.md#how-we-counted-artifacts):
+- Collect more artifact types by default:
   - the Transactional NTFS operations stream (`$Extend/$RmMetadata/$TxfLog/$Tops:$T`), read through raw NTFS;
   - packaged app settings hives (`settings.dat`) and the Syscache hive, with their recovery files;
   - PowerShell ISE autosave files (added to `windows.powershell`);
@@ -14,8 +14,6 @@
   - Windows Error Reporting reports and minidumps. Heap dumps are left out because they can be very large.
 
   The catalog now has 59 definitions. Use `-a` to collect only the definitions you choose, or deselect a category in the wizard.
-
-## 1.1.0 — Arashi Release — 2026-12-15
 
 - Add `-a` (`--artifact`), `-L` (`--no-live-info`), `-P` (`--no-persistence-files`) and `-X` (`--allow-same-volume-output`) to `collect` and `collect-test`. Live `scan-files` and `hunt-persistence` also accept `-X`.
 - Add short options for common inputs, output formats, S3 and SFTP transfers, RAM compression, new and historical VSS snapshots, YARA, IIS logs and live inventory. All long options and defaults remain available.
