@@ -622,7 +622,6 @@ fn missing_partition_in_truncated_dd_makes_readable_collection_partial() {
     assert_eq!(summary["Completeness"], "Partial");
 }
 
-#[cfg(target_pointer_width = "64")]
 #[test]
 fn wof_and_app_aliases_in_raw_and_segmented_images() {
     let temp = tempdir().unwrap();
@@ -787,6 +786,7 @@ Artifacts:
     }
 }
 
+#[cfg(target_pointer_width = "64")]
 #[test]
 fn image_reparse_point_is_reported_without_creating_an_empty_payload() {
     use fstool::{

@@ -9791,7 +9791,7 @@ SOFTWARE.
 MIT License (MIT)
 
 Used by:
-- fuser 0.19.0 (https://github.com/cberner/fuser)
+- fuser 0.20.0 (https://github.com/cberner/fuser)
 
 The MIT License (MIT)
 =====================

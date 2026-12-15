@@ -1568,15 +1568,15 @@ checksum = "e6d5a32815ae3f33302d95fdcb2ce17862f8c65363dcfd29360480ba1001fc9c"
 
 [[package]]
 name = "fuser"
-version = "0.19.0"
+version = "0.20.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "94a147f6d231dc1eddfe6e2ad35d6c3676a5bd6776d3975c8703ea4679f90cc3"
+checksum = "efe7e145c6082bf40f47d61d2e287c20f6c7e5014ebb5414cb04af36ef9fb610"
 dependencies = [
  "bitflags 2.13.2",
  "libc",
  "log",
  "memchr",
- "nix 0.31.4",
+ "nix 0.32.0",
  "num_enum",
  "page_size",
  "parking_lot",
@@ -2548,7 +2548,6 @@ dependencies = [
  "cfg-if",
  "cfg_aliases",
  "libc",
- "memoffset",
 ]
 
 [[package]]
@@ -2561,6 +2560,7 @@ dependencies = [
  "cfg-if",
  "cfg_aliases",
  "libc",
+ "memoffset",
 ]
 
 [[package]]
@@ -5025,7 +5025,7 @@ source = "git+https://github.com/Yamato-Security/ys-registry-parser#fac82de04441
 [[package]]
 name = "ys-vhdx-mount"
 version = "1.3.0"
-source = "git+https://github.com/Yamato-Security/ys-vhdx-parser?rev=4400009fe6318884137f25411ac5c9f0ca895845#4400009fe6318884137f25411ac5c9f0ca895845"
+source = "git+https://github.com/Yamato-Security/ys-vhdx-parser?rev=689d020e546d8920de3e51a1823fd9d183eb615f#689d020e546d8920de3e51a1823fd9d183eb615f"
 dependencies = [
  "ctrlc",
  "fuser",
@@ -5036,7 +5036,7 @@ dependencies = [
 [[package]]
 name = "ys-vhdx-parser"
 version = "1.3.0"
-source = "git+https://github.com/Yamato-Security/ys-vhdx-parser?rev=4400009fe6318884137f25411ac5c9f0ca895845#4400009fe6318884137f25411ac5c9f0ca895845"
+source = "git+https://github.com/Yamato-Security/ys-vhdx-parser?rev=689d020e546d8920de3e51a1823fd9d183eb615f#689d020e546d8920de3e51a1823fd9d183eb615f"
 dependencies = [
  "thiserror 2.0.21",
 ]
