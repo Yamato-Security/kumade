@@ -54,7 +54,7 @@
 
 ## コマンドヘルプ全文 { #full-command-help }
 
-`kumade 1.0.0` 時点のスナップショットです。別のバージョンでは、お使いのバイナリの `--help` を確認してください。
+`kumade 1.1.0` 時点のスナップショットです。別のバージョンでは、お使いのバイナリの `--help` を確認してください。
 
 ??? info "Windows 版のヘルプを表示"
 
@@ -67,7 +67,7 @@
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.0.0
+    Version: 1.1.0
 
     Find persistence entries, rate how suspicious they are and save them as CSV
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 — Arashi Release — 2026-12-15
 
 - Add `-a` (`--artifact`), `-L` (`--no-live-info`), `-P` (`--no-persistence-files`) and `-X` (`--allow-same-volume-output`) to `collect` and `collect-test`. Live `scan-files` and `hunt-persistence` also accept `-X`.
 - Add short options for common inputs, output formats, S3 and SFTP transfers, RAM compression, new and historical VSS snapshots, YARA, IIS logs and live inventory. All long options and defaults remain available.
