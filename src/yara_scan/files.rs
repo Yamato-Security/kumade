@@ -52,18 +52,28 @@ pub struct Options {
     pub file: Option<PathBuf>,
     /// Select a live Windows volume such as C: (repeatable, default: local fixed volumes)
     #[cfg_attr(not(windows), arg(hide = true))]
-    #[arg(help_heading = "Input", long = "volume", value_name = "VOLUME")]
+    #[arg(
+        help_heading = "Input",
+        short = 'D',
+        long = "volume",
+        value_name = "VOLUME"
+    )]
     pub volumes: Vec<String>,
     /// Include Windows recovery partitions in live discovery
     #[cfg_attr(not(windows), arg(hide = true))]
     #[arg(help_heading = "Input", long)]
     pub include_recovery_partitions: bool,
     /// Identify the computer for an explicit file or directory
-    #[arg(help_heading = "Input", long, requires = "path_input")]
+    #[arg(help_heading = "Input", short = 'c', long, requires = "path_input")]
     pub computer: Option<String>,
     /// Permit writing reports on a live volume being scanned
     #[cfg_attr(not(windows), arg(hide = true))]
-    #[arg(help_heading = "Output", long, conflicts_with = "path_input")]
+    #[arg(
+        help_heading = "Output",
+        short = 'X',
+        long,
+        conflicts_with = "path_input"
+    )]
     pub allow_same_volume_output: bool,
     /// Use a local Forge ZIP, YARA file or directory of .yar/.yara files offline
     #[arg(help_heading = "YARA Rules", short = 'r', long, value_name = "PATH")]
@@ -71,6 +81,7 @@ pub struct Options {
     /// YARA Forge package (bundled selection by default, otherwise core)
     #[arg(
         help_heading = "YARA Rules",
+        short = 'R',
         long,
         value_enum,
         default_value_t,
@@ -822,7 +833,7 @@ fn targets(options: &Options, output: &Path) -> Result<(SourceDiscovery, Option<
             && let Some(source) = platform::source_on_output_volume(output, &discovered.sources)?
         {
             anyhow::bail!(
-                "Results would be written on source {}. Choose another drive or pass --allow-same-volume-output to accept the risk",
+                "Results would be written on source {}. Choose another drive. To accept the risk, pass -X or --allow-same-volume-output.",
                 source.id
             );
         }

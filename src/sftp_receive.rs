@@ -46,6 +46,7 @@ pub struct Options {
     /// Bind address (explicitly select a network interface for remote collection)
     #[arg(
         help_heading = "Listener and Access",
+        short = 'l',
         long,
         default_value = "127.0.0.1:2222"
     )]

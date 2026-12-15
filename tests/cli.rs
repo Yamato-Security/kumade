@@ -189,6 +189,14 @@ fn collection_help_keeps_provider_options_with_their_acquisition_method() {
         let help = String::from_utf8(output.stdout).unwrap();
         let windows_help = !cfg!(target_os = "linux");
         let collect = command == "collect";
+        for flag in [
+            "-a, --artifact <ID>",
+            "-X, --allow-same-volume-output",
+            "-P, --no-persistence-files",
+        ] {
+            assert!(help.contains(flag), "{command} should show {flag}");
+        }
+        assert_eq!(help.contains("-L, --no-live-info"), windows_help);
         for (heading, options, visible) in [
             ("Options", &["--quiet", "--verbose"][..], true),
             ("Input", &["--source"], true),
@@ -578,9 +586,9 @@ Artifacts:
         "HOST",
         "--catalog",
         arg(&catalog),
-        "--artifact",
+        "-a",
         "one",
-        "--artifact",
+        "-a",
         "two",
         "--artifact",
         "three",
@@ -619,10 +627,10 @@ Artifacts:
             " - First [one] ( 4 B / 1 file/stream )",
             " - Files that persistence entries start [windows.persistence.files] ( found during collection )",
             " - Third [three] ( no matches )",
-            " - Fourth [four] ( excluded ) — enable with --artifact four",
+            " - Fourth [four] ( excluded ) — enable with -a four or --artifact four",
             " - High-entropy binaries [windows.binaries.high_entropy] ( excluded ) — enable with -e or --high-entropy",
             " - Unsigned EXE candidates [windows.binaries.unsigned_pe] ( excluded ) — enable with -u or --unsigned-pe",
-            " - YARA-matched files [windows.files.yara] ( excluded ) — enable with --scan-files",
+            " - YARA-matched files [windows.files.yara] ( excluded ) — enable with -f or --scan-files",
         ]
     );
     let colored = Command::new(env!("CARGO_BIN_EXE_kumade"))
@@ -1454,7 +1462,7 @@ fn collection_refuses_same_volume_output_before_creating_any_files() {
         let error = String::from_utf8_lossy(&result.stderr);
         for detail in [
             "same volume",
-            "--allow-same-volume-output",
+            "-X or --allow-same-volume-output",
             "recoverable evidence",
             "uncreated",
             "source",

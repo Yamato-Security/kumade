@@ -42,7 +42,7 @@ use zeroize::Zeroizing;
 #[derive(clap::Args, Clone, Debug, Default)]
 pub struct Args {
     /// Stream evidence to this SFTP host (no local payload copies)
-    #[arg(long, value_name = "HOST", conflicts_with = "output")]
+    #[arg(short = 'F', long, value_name = "HOST", conflicts_with = "output")]
     pub sftp: Option<String>,
     /// Temporary upload-only account name
     #[arg(long, requires = "sftp")]

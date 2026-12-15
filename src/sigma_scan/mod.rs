@@ -61,27 +61,28 @@ pub struct Options {
     )]
     pub sources: Vec<PathBuf>,
     /// Scan a raw DD file or physical E01 segment set
-    #[arg(help_heading = "Input", long, value_name = "FILE", conflicts_with_all = ["sources", "volumes", "logs"])]
+    #[arg(help_heading = "Input", short = 'i', long, value_name = "FILE", conflicts_with_all = ["sources", "volumes", "logs"])]
     pub image: Option<PathBuf>,
     /// Live volume to scan, such as C: (repeatable; default: all fixed volumes)
-    #[arg(help_heading = "Input", long = "volume", value_name = "VOLUME", conflicts_with_all = ["sources", "logs"])]
+    #[arg(help_heading = "Input", short = 'D', long = "volume", value_name = "VOLUME", conflicts_with_all = ["sources", "logs"])]
     pub volumes: Vec<String>,
     /// IIS W3C or HTTPERR .log file or folder of logs with #Fields headers
     #[arg(
         help_heading = "Input",
+        short = 'l',
         long,
         value_name = "PATH",
         conflicts_with = "sources"
     )]
     pub logs: Option<PathBuf>,
     /// Computer name for offline evidence, used when a log does not record one
-    #[arg(help_heading = "Input", long)]
+    #[arg(help_heading = "Input", short = 'c', long)]
     pub computer: Option<String>,
     /// Windows ANSI code page for log lines that are not UTF-8
     #[arg(help_heading = "Input", long, default_value_t = 1252)]
     pub code_page: u16,
     /// Also load webserver Sigma rules from a YAML file or directory
-    #[arg(help_heading = "Sigma Rules", long, value_name = "PATH")]
+    #[arg(help_heading = "Sigma Rules", short = 'r', long, value_name = "PATH")]
     pub rules: Option<PathBuf>,
     /// Print the sources and licenses of the built-in rules
     #[arg(help_heading = "Sigma Rules", long, exclusive = true)]
@@ -96,7 +97,7 @@ pub struct Options {
     )]
     pub output: Option<PathBuf>,
     /// Result table format
-    #[arg(help_heading = "Output", long, value_enum, default_value_t = Format::Csv)]
+    #[arg(help_heading = "Output", short = 't', long, value_enum, default_value_t = Format::Csv)]
     pub format: Format,
 }
 

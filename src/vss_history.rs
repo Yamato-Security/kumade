@@ -217,7 +217,7 @@ pub struct ListOptions {
     #[arg(short = 'a', long, conflicts_with = "volumes")]
     pub all: bool,
     /// Filter by local source volume; repeat for multiple volumes
-    #[arg(long = "volume", value_name = "VOLUME")]
+    #[arg(short = 'D', long = "volume", value_name = "VOLUME")]
     pub volumes: Vec<String>,
     /// Write a fresh CSV/JSON/JSONL file (otherwise display a table)
     #[arg(short, long, value_name = "FILE")]

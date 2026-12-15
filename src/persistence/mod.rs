@@ -61,6 +61,7 @@ pub struct Options {
     /// Read a raw .dd image or the first .E01 segment without mounting it
     #[arg(
         help_heading = "Input",
+        short = 'i',
         long,
         value_name = "FILE",
         conflicts_with = "volumes"
@@ -68,10 +69,15 @@ pub struct Options {
     pub image: Option<PathBuf>,
     /// Select a live Windows volume such as C: (repeatable, default: local fixed volumes)
     #[cfg_attr(not(windows), arg(hide = true))]
-    #[arg(help_heading = "Input", long = "volume", value_name = "VOLUME")]
+    #[arg(
+        help_heading = "Input",
+        short = 'D',
+        long = "volume",
+        value_name = "VOLUME"
+    )]
     pub volumes: Vec<String>,
     /// Computer name for offline evidence
-    #[arg(help_heading = "Input", long, requires = "offline")]
+    #[arg(help_heading = "Input", short = 'c', long, requires = "offline")]
     pub computer: Option<String>,
     /// Replace the built-in allow/block profile with a YAML profile
     #[arg(help_heading = "Analysis", long, value_name = "FILE")]
@@ -112,7 +118,7 @@ pub struct Options {
     pub format: crate::yara_scan::Format,
     /// Permit writing the results on a live volume being hunted
     #[cfg_attr(not(windows), arg(hide = true))]
-    #[arg(help_heading = "Output", long, conflicts_with = "offline")]
+    #[arg(help_heading = "Output", short = 'X', long, conflicts_with = "offline")]
     pub allow_same_volume_output: bool,
 }
 
@@ -495,7 +501,7 @@ pub fn run(options: &Options) -> Result<u8> {
             && let Some(source) = platform::source_on_output_volume(&output, &discovered.sources)?
         {
             anyhow::bail!(
-                "Results would be written on source {}. Choose another drive or pass --allow-same-volume-output to accept the risk",
+                "Results would be written on source {}. Choose another drive. To accept the risk, pass -X or --allow-same-volume-output.",
                 source.id
             );
         }

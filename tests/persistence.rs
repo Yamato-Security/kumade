@@ -319,14 +319,14 @@ fn collect_test_lists_the_persistence_step_without_running_it() {
             "C",
             "--artifact",
             "windows.prefetch",
-            "--no-persistence-files",
-            "--allow-same-volume-output",
+            "-P",
+            "-X",
             "-o",
             "plan2",
         ],
     );
     assert_eq!(code, 0, "{text}");
-    assert!(text.contains("( excluded ) — remove --no-persistence-files"));
+    assert!(text.contains("( excluded ) — remove -P or --no-persistence-files"));
 }
 
 /// The real hunt on the CI runner: staged live hives, Windows catalogs and the WMI query.
