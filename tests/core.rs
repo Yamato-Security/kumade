@@ -344,6 +344,69 @@ fn remote_support_collects_logs_and_selected_settings_only() {
 }
 
 #[test]
+fn system_profile_downloads_certificates_and_temp_files_stay_collected() {
+    let root = TempDir::new().unwrap();
+    let system = "Windows/System32/config/systemprofile";
+    let included = [
+        (
+            "windows.cryptnet",
+            format!("{system}/AppData/LocalLow/Microsoft/CryptnetUrlCache/Content/0AB73D4E"),
+        ),
+        (
+            "windows.cryptnet",
+            format!("{system}/AppData/LocalLow/Microsoft/CryptnetUrlCache/MetaData/0AB73D4E"),
+        ),
+        (
+            "windows.cryptnet",
+            format!(
+                "{system}/AppData/Roaming/Microsoft/SystemCertificates/My/Certificates/4F91F9A4"
+            ),
+        ),
+        (
+            "windows.cryptnet",
+            "Users/test/AppData/LocalLow/Microsoft/CryptnetUrlCache/Content/77EC63BD".into(),
+        ),
+        (
+            "windows.staging",
+            format!("{system}/AppData/Local/Temp/tool.exe"),
+        ),
+        (
+            "windows.staging",
+            format!("{system}/AppData/Local/Temp/nested/payload.bin"),
+        ),
+        (
+            "windows.staging",
+            "Windows/SysWOW64/config/systemprofile/AppData/Local/Temp/run.ps1".into(),
+        ),
+    ];
+    let excluded = [
+        // Other profiles keep the narrower Temp selection.
+        "Users/test/AppData/Local/Temp/tool.exe".to_string(),
+        format!("{system}/AppData/Local/D3DSCache/0/shader.dxcache"),
+    ];
+    for path in included.iter().map(|(_, path)| path).chain(&excluded) {
+        let file = root.path().join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, b"fixture").unwrap();
+    }
+    let p = plan(discovery::directory_source(root.path(), "C", "HOST01").unwrap());
+    for (family, path) in &included {
+        assert!(
+            p.files
+                .iter()
+                .any(|f| f.relative_path == Path::new(path) && f.artifacts == [*family]),
+            "Missing {path} as {family}"
+        );
+    }
+    for path in &excluded {
+        assert!(
+            p.files.iter().all(|f| f.relative_path != Path::new(path)),
+            "Unexpected {path}"
+        );
+    }
+}
+
+#[test]
 fn malformed_catalog_is_rejected() {
     for text in [
         "SchemaVersion: 99\nArtifacts: []",
