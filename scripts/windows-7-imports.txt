@@ -204,6 +204,7 @@ kernel32.dll!TlsSetValue
 kernel32.dll!TryAcquireSRWLockExclusive
 kernel32.dll!UnhandledExceptionFilter
 kernel32.dll!UnlockFile
+kernel32.dll!UnlockFileEx
 kernel32.dll!VirtualLock
 kernel32.dll!VirtualProtect
 kernel32.dll!VirtualQueryEx
