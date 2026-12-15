@@ -28,7 +28,7 @@ The default includes live response and a persistence hunt. The hunt selected 33 
 
 A complete collection can still have blind spots. The default persistence report marked 124 checks complete, 4 partial and 5 without collected inputs. It raised 40 alerts. These are leads for review. The [scan counts](Windows-11-Scans.csv) separate the overall hunt status from the outcome of each check.
 
-**Why can the counts differ?** In run `a3-default`, 36 of the [50 catalog definitions](../collection/catalogue.md#checklist-coverage) yielded files. Fourteen returned no matching files in that run, including definitions for IIS and domain controller data. The persistence hunt added a separate `windows.persistence.files` row to `Coverage.csv`. That explains the 51 report rows. The comparison counts 54 targeted artifact types across 64 examples. The 59 live inventory datasets are counted separately.
+**Why can the counts differ?** In run `a3-default`, 36 of the 50 [catalog definitions](../collection/catalogue.md#checklist-coverage) in that build yielded files. Fourteen returned no matching files in that run, including definitions for IIS and domain controller data. The persistence hunt added a separate `windows.persistence.files` row to `Coverage.csv`. That explains the 51 report rows. At the time, the comparison counted 54 targeted artifact types. The 59 live inventory datasets are counted separately.
 
 ## Unsigned executables { #unsigned-executables }
 

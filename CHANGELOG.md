@@ -2,6 +2,22 @@
 
 ## 1.1.0 — Arashi Release — 2026-12-15
 
+- Collect more artifact types by default:
+  - the Transactional NTFS operations stream (`$Extend/$RmMetadata/$TxfLog/$Tops:$T`), read through raw NTFS;
+  - packaged app settings hives (`settings.dat`) and the Syscache hive, with their recovery files;
+  - PowerShell ISE autosave files (added to `windows.powershell`);
+  - Windows Notepad tab and window state;
+  - OneDrive and Google Drive sync metadata and logs;
+  - AnyDesk, TeamViewer, Splashtop and RustDesk logs and connection records, plus AnyDesk `user.conf` and RustDesk `RustDesk_local.toml`;
+  - Avast, AVG, ESET, Malwarebytes, McAfee, Sophos and Symantec logs and scan results;
+  - DPAPI master keys, saved credentials and vaults for the system and every profile;
+  - Windows Error Reporting reports and minidumps. Heap dumps are left out because they can be very large;
+  - the certificate URL cache (`CryptnetUrlCache`), which keeps files downloaded with `certutil -urlcache`, and the certificate stores of every profile.
+
+  `windows.registry.system` no longer collects the whole SYSTEM profile under `Windows/System32/config/systemprofile`. It keeps the files directly in `config` and the `RegBack` and `TxR` trees. SYSTEM's profile is now collected by the same definitions as other profiles, so selecting Registry alone no longer pulls in SYSTEM's DPAPI files or Windows Error Reporting dumps. SYSTEM's `AppData/Local/Temp` folders are still collected in full, now by `windows.staging`. A few other SYSTEM files, such as shader and Windows Store caches, are no longer collected.
+
+  The catalog now has 60 definitions. Use `-a` to collect only the definitions you choose, or deselect a category in the wizard.
+
 - Add `-a` (`--artifact`), `-L` (`--no-live-info`), `-P` (`--no-persistence-files`) and `-X` (`--allow-same-volume-output`) to `collect` and `collect-test`. Live `scan-files` and `hunt-persistence` also accept `-X`.
 - Add short options for common inputs, output formats, S3 and SFTP transfers, RAM compression, new and historical VSS snapshots, YARA, IIS logs and live inventory. All long options and defaults remain available.
 - Update Rust dependencies, including the S3 SDK, EVTX reader and NTFS image writer.

@@ -76,8 +76,12 @@ def check_catalogue_examples(binary, work):
     checklist = pathlib.Path(__file__).resolve().parents[1] / "docs/collector-artifact-coverage.csv"
     source = work / "checklist" / "C"
     output = work / "checklist-plan"
-    # Represent the two supported raw NTFS streams by their exported filenames.
-    exports = {r"$Extend\$UsnJrnl:$J": "$J", "$Secure:$SDS": "$SDS"}
+    # Represent the supported raw NTFS streams by their exported filenames.
+    exports = {
+        r"$Extend\$UsnJrnl:$J": "$J",
+        "$Secure:$SDS": "$SDS",
+        r"$Extend\$RmMetadata\$TxfLog\$Tops:$T": "$T",
+    }
     expected = {}
     with checklist.open(encoding="utf-8-sig", newline="") as f:
         for row in csv.DictReader(f):

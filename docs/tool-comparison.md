@@ -1,6 +1,6 @@
 # Collector comparison
 
-The first row compares how many of the same 64 disk artifact types each configuration targets. The ratings below it include optional features.
+The first row counts the disk artifact types on a shared checklist that each configuration targets by default. The ratings below it include optional features.
 
 <div class="km-comparison-legend" markdown>
 
@@ -15,7 +15,7 @@ The first row compares how many of the same 64 disk artifact types each configur
 
 | Capability | Kumade | Tool A | Tool B | Tool C | Tool D | MS Defender<br>for Endpoint |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Default disk coverage (64 artifact types)¹ | 54 | 20 | 37† | 13 | 23 | 4 |
+| Default disk artifact types¹ | 64 | 20 | 37† | 13 | 23 | 4 |
 | Automatic collection in order of volatility across RAM, live system state, and disk artifacts² | <span class="km-support km-support-excellent" role="img" aria-label="Excellent" title="Excellent">◎</span> | <span class="km-support km-support-partial" role="img" aria-label="Partial or indirect" title="Partial or indirect">△</span> | <span class="km-support km-support-partial" role="img" aria-label="Partial or indirect" title="Partial or indirect">△</span> | <span class="km-support km-support-partial" role="img" aria-label="Partial or indirect" title="Partial or indirect">△</span> | <span class="km-support km-support-no" role="img" aria-label="Unavailable" title="Unavailable">×</span> | <span class="km-support km-support-partial" role="img" aria-label="Partial or indirect" title="Partial or indirect">△</span> |
 | Single-file Windows collector³ | <span class="km-support km-support-yes" role="img" aria-label="Good" title="Good">○</span> | <span class="km-support km-support-yes" role="img" aria-label="Good" title="Good">○</span> | <span class="km-support km-support-partial" role="img" aria-label="Partial or indirect" title="Partial or indirect">△</span> | <span class="km-support km-support-no" role="img" aria-label="Unavailable" title="Unavailable">×</span> | <span class="km-support km-support-partial" role="img" aria-label="Partial or indirect" title="Partial or indirect">△</span> | <span class="km-support km-support-no" role="img" aria-label="Unavailable" title="Unavailable">×</span> |
 | Native Linux binary for collecting evidence to a Linux machine⁴ | <span class="km-support km-support-excellent" role="img" aria-label="Excellent" title="Excellent">◎</span> | <span class="km-support km-support-no" role="img" aria-label="Unavailable" title="Unavailable">×</span> | <span class="km-support km-support-no" role="img" aria-label="Unavailable" title="Unavailable">×</span> | <span class="km-support km-support-no" role="img" aria-label="Unavailable" title="Unavailable">×</span> | <span class="km-support km-support-yes" role="img" aria-label="Good" title="Good">○</span> | <span class="km-support km-support-no" role="img" aria-label="Unavailable" title="Unavailable">×</span> |
@@ -50,23 +50,23 @@ The first row compares how many of the same 64 disk artifact types each configur
 
 ## How we counted artifacts
 
-[Download the comparison checklist (CSV)](collector-artifact-coverage.csv) for all 64 example paths, the six targeting decisions and the corresponding Kumade catalog IDs. A **1** means the configuration targets that type. A **0** means it falls outside the selection. What you recover depends on which files exist, permissions and read errors.
+[Download the comparison checklist (CSV)](collector-artifact-coverage.csv) for the example paths, the six targeting decisions and the corresponding Kumade catalog IDs. A **1** means the configuration targets that type. A **0** means it falls outside the selection. What you recover depends on which files exist, permissions and read errors.
 
-| Evidence group | Types | Kumade | Tool A | Tool B† | Tool C | Tool D | MS Defender<br>for Endpoint |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| NTFS | 7 | 6 | 3 | 6 | 3 | 2 | 0 |
-| Windows activity and registry | 11 | 8 | 6 | 11 | 5 | 7 | 2 |
-| Persistence and management | 6 | 6 | 3 | 2 | 1 | 2 | 0 |
-| User activity | 8 | 7 | 4 | 5 | 0 | 5 | 0 |
-| Applications and security | 12 | 8 | 3 | 8 | 3 | 3 | 1 |
-| Systems and networking | 6 | 6 | 1 | 3 | 1 | 3 | 1 |
-| Servers | 7 | 7 | 0 | 0 | 0 | 1 | 0 |
-| Incident and recovery files | 7 | 6 | 0 | 2 | 0 | 0 | 0 |
-| **Total** | **64** | **54** | **20** | **37** | **13** | **23** | **4** |
+| Evidence group | Kumade | Tool A | Tool B† | Tool C | Tool D | MS Defender<br>for Endpoint |
+|---|---:|---:|---:|---:|---:|---:|
+| NTFS | 7 | 3 | 6 | 3 | 2 | 0 |
+| Windows activity and registry | 11 | 6 | 11 | 5 | 7 | 2 |
+| Persistence and management | 6 | 3 | 2 | 1 | 2 | 0 |
+| User activity | 8 | 4 | 5 | 0 | 5 | 0 |
+| Applications and security | 12 | 3 | 8 | 3 | 3 | 1 |
+| Systems and networking | 6 | 1 | 3 | 1 | 3 | 1 |
+| Servers | 7 | 0 | 0 | 0 | 1 | 0 |
+| Incident and recovery files | 7 | 0 | 2 | 0 | 0 | 0 |
+| **Total** | **64** | **20** | **37** | **13** | **23** | **4** |
 
 We reviewed the published configurations and source code for Windows collection, and Microsoft's documentation for Defender for Endpoint. We excluded live queries, optional scans, custom definitions and extra snapshots. The checklist groups related sources by forensic use. All event log channels count once, as do all Chromium browsers. Recent shortcuts and Jump Lists count separately because they record different user activity.
 
-- **Kumade** has [50 catalog definitions](collection/catalogue.md#checklist-coverage). In a `collect-test` run using one example per type, 46 definitions matched one type each and four matched two each, for **54 of 64 types**. This test checks path selection using the exported filenames for two NTFS streams. It excludes the [59 live inventory datasets](live-info.md).
+- **Kumade** has [60 catalog definitions](collection/catalogue.md#checklist-coverage). In a `collect-test` run using one example per type, 54 definitions matched one type each and five matched two each. The remaining definition, `windows.cryptnet`, collects files the checklist doesn't list. This test checks path selection using the exported filenames for three NTFS streams. It excludes the [59 live inventory datasets](live-info.md).
 - **Tool A** uses its embedded core set. It includes individual event channels and separate WMI repository files. Optional definitions for paging files and email stay outside the estimate.
 - **Tool B** requires an explicit selection. The reviewed profile combines 18 groups. Its broad coverage of remote support, antivirus and cloud applications counts once per family. An analyst can select other targets for server logs or memory files.
 - **Tool C** uses the supplied Windows collection settings. The web setting covers several browser stores.
