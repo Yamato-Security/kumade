@@ -110,8 +110,16 @@ def catalogue(lang='en'):
                 if item.get(key):
                     lines.append('| '+label+' | '+'<br>'.join(code(p)for p in item[key])+' |')
             if item['Id'] == 'windows.staging':
-                lines += ['', 'これらのパターンは指定フォルダーの直下だけを対象とし、正規のインストーラーやログも収集することがあります。一致したファイルを評価するときは、パス、タイムスタンプ、ファイルの内容を確認してください。'
-                          if lang == 'ja' else 'These nonrecursive patterns can also collect legitimate installers and logs. Review the path, timestamps and file contents when assessing a match.']
+                if lang == 'ja':
+                    lines += ['', '`System32` と `SysWOW64` 配下の SYSTEM プロファイルでは、`AppData/Local/Temp` とそのサブフォルダーにあるすべてのファイルを収集します。'
+                              'その他のプロファイルでは、この定義の対象は同じフォルダーの直下にある `.txt` と `.log` ファイルだけです。'
+                              '`Windows`、`Windows/Temp`、`Users/Public` では、各フォルダーの直下にあるファイルのうち、表に示した拡張子のものだけを収集します。', '',
+                              '正規のインストーラーやログも対象になるため、不審なファイルかどうかを判断する際は、パス、タイムスタンプ、ファイルの内容を確認してください。']
+                else:
+                    lines += ['', 'For the SYSTEM profiles under `System32` and `SysWOW64`, Kumade collects all files in `AppData/Local/Temp` and its subfolders. '
+                              'For other profiles, this definition matches only `.txt` and `.log` files directly in that folder. '
+                              'In `Windows`, `Windows/Temp` and `Users/Public`, it matches only files directly in each folder with the extensions listed above.', '',
+                              'Legitimate installers and logs can also match. Check the path, timestamps and contents before treating a file as suspicious.']
             if item['Id'] == 'windows.ransomware':
                 lines += ['', 'Documents 直下のファイルを名前と拡張子で選びます。別の拡張子や保存場所が判明した場合はカスタムカタログに追加してください。'
                           if lang == 'ja' else 'Selection uses the filename and extension directly under Documents. Add incident-specific extensions or directories to a custom catalog when known.']
