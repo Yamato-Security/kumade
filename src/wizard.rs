@@ -358,6 +358,7 @@ fn display_category(s: &str) -> &str {
         "ProcessExecution" => "Process execution artifacts",
         "FileAndFolderOpening" => "File and folder opening artifacts",
         "SecurityProducts" => "Security product artifacts",
+        "Credentials" => "DPAPI keys and saved credentials",
         "BrowserActivity" => "Browser artifacts",
         "ServerRoles" => "Server role artifacts",
         "OperatingSystem" => "Operating system logs",

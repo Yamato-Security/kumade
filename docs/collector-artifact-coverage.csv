@@ -5,18 +5,18 @@ NTFS,NTFS,USN journal,USN ジャーナル,C:\$Extend\$UsnJrnl:$J,1,1,1,1,0,0,win
 NTFS,NTFS,$Secure security descriptors,$Secure のセキュリティ記述子,C:\$Secure:$SDS,1,1,1,1,0,0,windows.ntfs.security
 NTFS,NTFS,Boot sector,ブートセクター,C:\$Boot,1,0,1,0,0,0,windows.ntfs.volume
 NTFS,NTFS,Allocation bitmap,クラスタ割り当てビットマップ,C:\$Bitmap,1,0,0,0,0,0,windows.ntfs.volume
-NTFS,NTFS,Transactional NTFS ($Tops:$T),トランザクション NTFS（$Tops:$T）,C:\$Extend\$RmMetadata\$TxfLog\$Tops:$T,0,0,1,0,0,0,
+NTFS,NTFS,Transactional NTFS ($Tops:$T),トランザクション NTFS（$Tops:$T）,C:\$Extend\$RmMetadata\$TxfLog\$Tops:$T,1,0,1,0,0,0,windows.ntfs.txf
 Windows activity and registry,Windows の動作とレジストリ,Windows event logs,Windows イベントログ,C:\Windows\System32\winevt\Logs\Security.evtx,1,1,1,1,1,1,windows.eventlogs
 Windows activity and registry,Windows の動作とレジストリ,System hives,システムハイブ,C:\Windows\System32\config\SYSTEM,1,1,1,1,1,0,windows.registry.system
 Windows activity and registry,Windows の動作とレジストリ,User hives,ユーザーハイブ,C:\Users\Example\NTUSER.DAT,1,1,1,1,1,0,windows.registry.profiles
-Windows activity and registry,Windows の動作とレジストリ,Packaged app hives,パッケージアプリのハイブ,C:\Users\Example\AppData\Local\Packages\Sample\Settings\settings.dat,0,0,1,0,0,0,
+Windows activity and registry,Windows の動作とレジストリ,Packaged app hives,パッケージアプリのハイブ,C:\Users\Example\AppData\Local\Packages\Sample\Settings\settings.dat,1,0,1,0,0,0,windows.registry.packages
 Windows activity and registry,Windows の動作とレジストリ,Amcache,Amcache,C:\Windows\AppCompat\Programs\Amcache.hve,1,1,1,1,1,0,windows.amcache
-Windows activity and registry,Windows の動作とレジストリ,Syscache,Syscache,C:\System Volume Information\Syscache.hve,0,0,1,0,0,0,
+Windows activity and registry,Windows の動作とレジストリ,Syscache,Syscache,C:\System Volume Information\Syscache.hve,1,0,1,0,0,0,windows.registry.syscache
 Windows activity and registry,Windows の動作とレジストリ,RecentFileCache,RecentFileCache,C:\Windows\AppCompat\Programs\RecentFileCache.bcf,1,0,1,0,1,0,windows.amcache
 Windows activity and registry,Windows の動作とレジストリ,Program Compatibility Assistant,プログラム互換性アシスタント,C:\Windows\AppCompat\PCA\PcaAppLaunchDic.txt,1,0,1,0,0,0,windows.pca
 Windows activity and registry,Windows の動作とレジストリ,Prefetch,Prefetch,C:\Windows\Prefetch\PROGRAM.EXE-12345678.pf,1,1,1,1,1,1,windows.prefetch
 Windows activity and registry,Windows の動作とレジストリ,PowerShell history,PowerShell の履歴,C:\Users\Example\AppData\Roaming\Microsoft\Windows\PowerShell\PSReadLine\ConsoleHost_history.txt,1,1,1,0,1,0,windows.powershell
-Windows activity and registry,Windows の動作とレジストリ,PowerShell ISE recovery,PowerShell ISE の自動保存,C:\Users\Example\AppData\Local\Microsoft_Corporation\powershell_ise.exe_StrongName_example\1.0\AutoSaveFiles\Test.ps1,0,0,1,0,0,0,
+Windows activity and registry,Windows の動作とレジストリ,PowerShell ISE recovery,PowerShell ISE の自動保存,C:\Users\Example\AppData\Local\Microsoft_Corporation\powershell_ise.exe_StrongName_example\1.0\AutoSaveFiles\Test.ps1,1,0,1,0,0,0,windows.powershell
 Persistence and management,永続化と管理,Scheduled tasks,スケジュールされたタスク,C:\Windows\System32\Tasks\Folder\Example,1,1,1,0,1,0,windows.tasks
 Persistence and management,永続化と管理,Startup folders,スタートアップフォルダー,C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Startup\Example.lnk,1,1,0,0,1,0,windows.startup
 Persistence and management,永続化と管理,WMI repository,WMI リポジトリ,C:\Windows\System32\wbem\Repository\OBJECTS.DATA,1,1,1,1,0,0,windows.wmi
@@ -30,7 +30,7 @@ User activity,ユーザー操作,Windows Timeline,Windows タイムライン,C:\
 User activity,ユーザー操作,Windows Search,Windows Search,C:\ProgramData\Microsoft\Search\Data\Applications\Windows\Windows.edb,1,0,0,0,0,0,windows.search
 User activity,ユーザー操作,Notifications,通知,C:\Users\Example\AppData\Local\Microsoft\Windows\Notifications\wpndatabase.db,1,0,0,0,0,0,windows.notifications
 User activity,ユーザー操作,Recycle Bin metadata,ごみ箱のメタデータ,C:\$Recycle.Bin\S-1-5-21-123\$I123456.txt,1,1,1,0,1,0,windows.recycle
-User activity,ユーザー操作,Notepad sessions,メモ帳のセッション,C:\Users\Example\AppData\Local\Packages\Microsoft.WindowsNotepad_8wekyb3d8bbwe\LocalState\TabState\test.bin,0,0,1,0,0,0,
+User activity,ユーザー操作,Notepad sessions,メモ帳のセッション,C:\Users\Example\AppData\Local\Packages\Microsoft.WindowsNotepad_8wekyb3d8bbwe\LocalState\TabState\test.bin,1,0,1,0,0,0,windows.notepad
 Applications and security,アプリとセキュリティ,Chromium browser data,Chromium 系ブラウザーのデータ,C:\Users\Example\AppData\Local\Google\Chrome\User Data\Default\History,1,1,1,1,1,0,windows.browsers.chromium
 Applications and security,アプリとセキュリティ,Firefox profiles,Firefox プロファイル,C:\Users\Example\AppData\Roaming\Mozilla\Firefox\Profiles\test.default\places.sqlite,1,1,1,1,1,0,windows.browsers.firefox
 Applications and security,アプリとセキュリティ,IE and legacy Edge WebCache,IE と旧 Edge の WebCache,C:\Users\Example\AppData\Local\Microsoft\Windows\WebCache\WebCacheV01.dat,1,1,1,1,1,0,windows.browsers.webcache
@@ -38,11 +38,11 @@ Applications and security,アプリとセキュリティ,Outlook,Outlook,C:\User
 Applications and security,アプリとセキュリティ,Thunderbird,Thunderbird,C:\Users\Example\AppData\Roaming\Thunderbird\Profiles\example\prefs.js,1,0,0,0,0,0,windows.thunderbird
 Applications and security,アプリとセキュリティ,Chat apps,チャットアプリ,C:\Users\Example\AppData\Roaming\Slack\storage\root-state.json,1,0,0,0,0,0,windows.collaboration
 Applications and security,アプリとセキュリティ,Developer tools and assistant history,開発ツールと AI アシスタントの履歴,C:\Users\Example\.bash_history,1,0,0,0,0,0,windows.developer
-Applications and security,アプリとセキュリティ,Cloud sync metadata,クラウド同期メタデータ,C:\Users\Example\AppData\Local\Microsoft\OneDrive\settings\Business1\SyncEngineDatabase.db,0,0,1,0,0,0,
-Applications and security,アプリとセキュリティ,Remote support applications,リモートサポートアプリ,C:\ProgramData\AnyDesk\ad_svc.trace,0,0,1,0,0,0,
+Applications and security,アプリとセキュリティ,Cloud sync metadata,クラウド同期メタデータ,C:\Users\Example\AppData\Local\Microsoft\OneDrive\settings\Business1\SyncEngineDatabase.db,1,0,1,0,0,0,windows.cloudsync
+Applications and security,アプリとセキュリティ,Remote support applications,リモートサポートアプリ,C:\ProgramData\AnyDesk\ad_svc.trace,1,0,1,0,0,0,windows.remoteaccess
 Applications and security,アプリとセキュリティ,Defender data files,Defender のデータファイル,C:\ProgramData\Microsoft\Windows Defender\Support\MPLog-example.log,1,0,1,0,0,1,windows.defender
-Applications and security,アプリとセキュリティ,Third-party antivirus logs,他社製ウイルス対策ソフトのログ,C:\ProgramData\Avast Software\Avast\Log\example.log,0,0,1,0,0,0,
-Applications and security,アプリとセキュリティ,User DPAPI files,ユーザーの DPAPI ファイル,C:\Users\Example\AppData\Roaming\Microsoft\Protect\S-1-5-21-123\Preferred,0,0,1,0,0,0,
+Applications and security,アプリとセキュリティ,Third-party antivirus logs,他社製ウイルス対策ソフトのログ,C:\ProgramData\Avast Software\Avast\Log\example.log,1,0,1,0,0,0,windows.antivirus
+Applications and security,アプリとセキュリティ,User DPAPI files,ユーザーの DPAPI ファイル,C:\Users\Example\AppData\Roaming\Microsoft\Protect\S-1-5-21-123\Preferred,1,0,1,0,0,0,windows.dpapi
 Systems and networking,システムとネットワーク,SRUM,SRUM,C:\Windows\System32\sru\SRUDB.dat,1,1,1,1,1,0,windows.srum
 Systems and networking,システムとネットワーク,User Access Logging,ユーザーアクセスログ（UAL）,C:\Windows\System32\LogFiles\SUM\Current.mdb,1,0,1,0,0,0,windows.sum
 Systems and networking,システムとネットワーク,RDP client cache,RDP クライアントキャッシュ,C:\Users\Example\AppData\Local\Microsoft\Terminal Server Client\Cache\Cache0000.bin,1,0,1,0,0,0,windows.rdp
@@ -62,4 +62,4 @@ Incident and recovery files,インシデントと復旧関連のファイル,Hib
 Incident and recovery files,インシデントと復旧関連のファイル,Swap file,スワップファイル,C:\swapfile.sys,1,0,0,0,0,0,windows.swapfile
 Incident and recovery files,インシデントと復旧関連のファイル,System crash dumps,システムのクラッシュダンプ,C:\Windows\MEMORY.DMP,1,0,1,0,0,0,windows.crashdump
 Incident and recovery files,インシデントと復旧関連のファイル,Windows minidumps,Windows ミニダンプ,C:\Windows\Minidump\test.dmp,1,0,0,0,0,0,windows.minidumps
-Incident and recovery files,インシデントと復旧関連のファイル,Windows Error Reporting,Windows エラー報告,C:\ProgramData\Microsoft\Windows\WER\ReportArchive\Example\Report.wer,0,0,1,0,0,0,
+Incident and recovery files,インシデントと復旧関連のファイル,Windows Error Reporting,Windows エラー報告,C:\ProgramData\Microsoft\Windows\WER\ReportArchive\Example\Report.wer,1,0,1,0,0,0,windows.wer

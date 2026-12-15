@@ -30,11 +30,15 @@ def checklist_coverage(lang):
             by_id[example['Kumade catalog ID']].append(html.escape(label).replace('|', '&#124;'))
     hits = sum(map(len, by_id.values()))
     if lang == 'ja':
+        target = f'全 {len(examples)} 種類' if hits == len(examples) else f'{len(examples)} 種類中 {hits} 種類'
+    else:
+        target = f'all {len(examples)}' if hits == len(examples) else f'{hits} of {len(examples)}'
+    if lang == 'ja':
         lines = [
             '## 比較表の数え方 { #checklist-coverage }', '',
             '[収集ツールの比較](../tool-comparison.md#how-we-counted-artifacts)では、各ツールの収集定義数ではなく、'
             '共通の[チェックリスト（CSV）](../collector-artifact-coverage.csv)でディスク上の証拠が何種類対象になるかを調べます。'
-            f'Kumade の既定設定では **{len(examples)} 種類中 {hits} 種類**が収集対象です。次の定義はそれぞれ複数の種類に対応します。', '',
+            f'Kumade の既定設定では **{target}**が収集対象です。次の定義はそれぞれ複数の種類に対応します。', '',
             '| 収集定義 ID | 対応するチェック項目 |', '|---|---|',
         ]
     else:
@@ -42,7 +46,7 @@ def checklist_coverage(lang):
             '## How the comparison counts artifacts { #checklist-coverage }', '',
             'The [collector comparison](../tool-comparison.md#how-we-counted-artifacts) uses the same '
             '[checklist](../collector-artifact-coverage.csv) for every tool. By default Kumade targets '
-            f'**{hits} of {len(examples)} disk artifact types**. Each definition below covers more than one type.', '',
+            f'**{target} disk artifact types**. Each definition below covers more than one type.', '',
             '| Catalog ID | Separate checklist items |', '|---|---|',
         ]
     separator = "、" if lang == "ja" else ", "

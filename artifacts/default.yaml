@@ -12,6 +12,14 @@ Artifacts:
     Name: All discovered user and service registry hives
     Category: Registry
     ProfilePatterns: ['NTUSER.DAT*', 'ntuser.dat*', 'AppData/Local/Microsoft/Windows/UsrClass.dat*']
+  - Id: windows.registry.packages
+    Name: Packaged app settings hives and recovery files
+    Category: Registry
+    ProfilePatterns: ['AppData/Local/Packages/*/Settings/settings.dat*']
+  - Id: windows.registry.syscache
+    Name: Syscache hive and recovery files
+    Category: Registry
+    Patterns: ['System Volume Information/Syscache.hve*']
   - Id: windows.amcache
     Name: Amcache stores and recovery files
     Category: FileExistence
@@ -41,6 +49,11 @@ Artifacts:
     Category: FileSystem
     Patterns: ['$Boot', '$Bitmap', '$Volume']
     RawPaths: ['$Boot', '$Bitmap']
+  - Id: windows.ntfs.txf
+    Name: Transactional NTFS (TxF) operations stream
+    Category: FileSystem
+    Patterns: ['$T']
+    RawPaths: ['$Extend/$RmMetadata/$TxfLog/$Tops:$T']
   - Id: windows.prefetch
     Name: Prefetch files and supporting metadata
     Category: ProcessExecution
@@ -95,10 +108,23 @@ Artifacts:
     Name: Original Defender history, logs and quarantine resources
     Category: SecurityProducts
     Patterns: ['ProgramData/Microsoft/Windows Defender/**', 'ProgramData/Microsoft/Windows Defender Advanced Threat Protection/**']
+  - Id: windows.antivirus
+    Name: Third-party antivirus logs and scan results
+    Category: SecurityProducts
+    Patterns:
+      - 'ProgramData/Avast Software/Avast/Log/**'
+      - 'ProgramData/AVG/Antivirus/log/**'
+      - 'ProgramData/ESET/*/Logs/**'
+      - 'ProgramData/Malwarebytes/MBAMService/logs/**'
+      - 'ProgramData/Malwarebytes/MBAMService/ScanResults/**'
+      - 'ProgramData/McAfee/Endpoint Security/Logs/**'
+      - 'ProgramData/McAfee/DesktopProtection/*.txt'
+      - 'ProgramData/Sophos/Sophos Anti-Virus/logs/**'
+      - 'ProgramData/Symantec/Symantec Endpoint Protection/*/Data/Logs/**'
   - Id: windows.powershell
-    Name: PowerShell and PowerShell Core histories
+    Name: PowerShell and PowerShell Core histories and ISE autosave files
     Category: ProcessExecution
-    ProfilePatterns: ['AppData/Roaming/Microsoft/Windows/PowerShell/**', 'AppData/Roaming/Microsoft/PowerShell/**']
+    ProfilePatterns: ['AppData/Roaming/Microsoft/Windows/PowerShell/**', 'AppData/Roaming/Microsoft/PowerShell/**', 'AppData/Local/Microsoft_Corporation/powershell_ise.exe_*/**']
   - Id: windows.browsers.chromium
     Name: Chromium profile stores including database companions
     Category: BrowserActivity
@@ -128,6 +154,10 @@ Artifacts:
     Name: Windows notification databases
     Category: ProcessExecution
     ProfilePatterns: ['AppData/Local/Microsoft/Windows/Notifications/**']
+  - Id: windows.notepad
+    Name: Windows Notepad tab and window state
+    Category: FileAndFolderOpening
+    ProfilePatterns: ['AppData/Local/Packages/Microsoft.WindowsNotepad_*/LocalState/**']
   - Id: windows.recycle
     Name: Recycle Bin metadata and content
     Category: FileSystem
@@ -141,6 +171,11 @@ Artifacts:
     Category: Network
     Patterns: ['ProgramData/ssh/**']
     ProfilePatterns: ['.ssh/**']
+  - Id: windows.dpapi
+    Name: DPAPI master keys, saved credentials and vaults
+    Category: Credentials
+    Patterns: ['Windows/System32/Microsoft/Protect/**', 'ProgramData/Microsoft/Vault/**']
+    ProfilePatterns: ['AppData/Roaming/Microsoft/Protect/**', 'AppData/Roaming/Microsoft/Credentials/**', 'AppData/Local/Microsoft/Credentials/**', 'AppData/Roaming/Microsoft/Vault/**', 'AppData/Local/Microsoft/Vault/**']
   - Id: windows.iis
     Name: IIS and HTTP.sys logs, configuration and web content
     Category: ServerRoles
@@ -192,6 +227,11 @@ Artifacts:
     Name: Existing Windows minidumps (Windows/Minidump)
     Category: Minidumps
     Patterns: ['Windows/Minidump/**']
+  - Id: windows.wer
+    Name: Windows Error Reporting reports and minidumps (no heap dumps)
+    Category: ProcessExecution
+    Patterns: ['ProgramData/Microsoft/Windows/WER/**/*.{wer,xml,txt,csv,mdmp}']
+    ProfilePatterns: ['AppData/Local/Microsoft/Windows/WER/**/*.{wer,xml,txt,csv,mdmp}']
   - Id: windows.swapfile
     Name: Disk swapfile (swapfile.sys)
     Category: Swapfile
@@ -213,6 +253,21 @@ Artifacts:
     Name: Teams and common chat application local stores
     Category: Collaboration
     ProfilePatterns: ['AppData/Roaming/Microsoft/Teams/**', 'AppData/Local/Packages/MSTeams_*/**', 'AppData/Roaming/Slack/**', 'AppData/Roaming/discord/**']
+  - Id: windows.cloudsync
+    Name: OneDrive and Google Drive sync metadata and logs
+    Category: FileAndFolderOpening
+    ProfilePatterns: ['AppData/Local/Microsoft/OneDrive/settings/**', 'AppData/Local/Microsoft/OneDrive/logs/**', 'AppData/Local/Google/DriveFS/*/metadata_sqlite_db*', 'AppData/Local/Google/DriveFS/Logs/**']
+  - Id: windows.remoteaccess
+    Name: Remote support tool logs and connection records
+    Category: Network
+    Patterns:
+      - 'ProgramData/AnyDesk/**'
+      - 'Program Files/TeamViewer/*.log'
+      - 'Program Files/TeamViewer/Connections_incoming.txt'
+      - 'Program Files (x86)/TeamViewer/*.log'
+      - 'Program Files (x86)/TeamViewer/Connections_incoming.txt'
+      - 'Program Files (x86)/Splashtop/Splashtop Remote/Server/log/**'
+    ProfilePatterns: ['AppData/Roaming/AnyDesk/**', 'AppData/Roaming/TeamViewer/**', 'AppData/Roaming/RustDesk/log/**', 'AppData/Roaming/RustDesk/config/**']
   - Id: windows.developer
     Name: Developer and AI-assistant local state
     Category: ProcessExecution

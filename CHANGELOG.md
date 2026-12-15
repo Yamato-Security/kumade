@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Collect 10 more artifact types by default, so Kumade now targets all 64 types on the [comparison checklist](docs/tool-comparison.md#how-we-counted-artifacts):
+  - the Transactional NTFS operations stream (`$Extend/$RmMetadata/$TxfLog/$Tops:$T`), read through raw NTFS;
+  - packaged app settings hives (`settings.dat`) and the Syscache hive, with their recovery files;
+  - PowerShell ISE autosave files (added to `windows.powershell`);
+  - Windows Notepad tab and window state;
+  - OneDrive and Google Drive sync metadata and logs;
+  - AnyDesk, TeamViewer, Splashtop and RustDesk logs and connection records;
+  - Avast, AVG, ESET, Malwarebytes, McAfee, Sophos and Symantec logs and scan results;
+  - DPAPI master keys, saved credentials and vaults for the system and every profile;
+  - Windows Error Reporting reports and minidumps. Heap dumps are left out because they can be very large.
+
+  The catalog now has 59 definitions. Use `-a` to collect only the definitions you choose, or deselect a category in the wizard.
+
 ## 1.1.0 — Arashi Release — 2026-12-15
 
 - Add `-a` (`--artifact`), `-L` (`--no-live-info`), `-P` (`--no-persistence-files`) and `-X` (`--allow-same-volume-output`) to `collect` and `collect-test`. Live `scan-files` and `hunt-persistence` also accept `-X`.

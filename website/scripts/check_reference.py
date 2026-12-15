@@ -41,8 +41,11 @@ def check_coverage(catalogue):
         ), f'{source}: expected coverage {scores}'
         assert re.search(definition_count, text), f'{source}: expected {len(ids)} collection definitions'
         japanese = 'Japanese' in source or source.endswith('.ja.md')
-        coverage = (f'{len(rows)} 種類中 {totals[0]} 種類' if japanese
-                    else f'{totals[0]} of {len(rows)}')
+        if totals[0] == len(rows):
+            coverage = f'全 {len(rows)} 種類' if japanese else f'all {len(rows)}'
+        else:
+            coverage = (f'{len(rows)} 種類中 {totals[0]} 種類' if japanese
+                        else f'{totals[0]} of {len(rows)}')
         assert coverage in text, f'{source}: expected {coverage} in the explanation'
         if source.startswith('docs/'):
             category = '分類' if japanese else 'Category'
