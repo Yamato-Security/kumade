@@ -624,6 +624,170 @@ fn missing_partition_in_truncated_dd_makes_readable_collection_partial() {
 
 #[cfg(target_pointer_width = "64")]
 #[test]
+fn wof_and_app_aliases_in_raw_and_segmented_images() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    let mut disk = NTFS.to_vec();
+    // The fixture's MFT starts at cluster 32 (512-byte clusters).
+    // Replace record 65's data and give the empty record 64 an alias tag.
+    let file_at = 32 * 512 + 65 * 1024;
+    let alias_at = file_at - 1024;
+    let data_at = 352;
+    let alias_rp = 344 + 24;
+
+    // A sparse 4 KiB file, a resident WofCompressedData stream compressed
+    // by wimlib (LZX, "regf" and 4092 zeros), and its WOF file-provider tag.
+    let file = &mut disk[file_at..file_at + 1024];
+    assert_eq!(&file[..4], b"FILE");
+    assert_eq!(file[data_at], 0x80);
+    let fixup = [file[510], file[511]];
+    let a = &mut file[data_at..data_at + 256];
+    a.fill(0);
+    a[..16].copy_from_slice(&[128, 0, 0, 0, 80, 0, 0, 0, 1, 0, 0, 0, 0, 128, 2, 0]);
+    a[24] = 8 - 1;
+    a[32] = 72;
+    for i in [40, 48, 56] {
+        a[i..i + 8].copy_from_slice(&4096u64.to_le_bytes());
+    }
+    a[72..75].copy_from_slice(&[1, 8, 0]);
+    a[80..104].copy_from_slice(&[
+        128, 0, 0, 0, 120, 0, 0, 0, 0, 17, 24, 0, 0, 0, 4, 0, 56, 0, 0, 0, 64, 0, 0, 0,
+    ]);
+    let name: Vec<_> = "WofCompressedData"
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    a[104..104 + name.len()].copy_from_slice(&name);
+    let packed = [
+        0, 33, 0, 0, 0, 0, 0, 0, 50, 0, 49, 0, 251, 12, 187, 186, 190, 79, 0, 152, 0, 0, 0, 0, 0,
+        0, 16, 1, 115, 134, 190, 239, 0, 249, 0, 0, 0, 0, 0, 0, 2, 0, 31, 2, 255, 255, 160, 241,
+        179, 111, 85, 149, 85, 85, 0, 0,
+    ];
+    a[144..200].copy_from_slice(&packed);
+    a[200..224].copy_from_slice(&[
+        192, 0, 0, 0, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 24, 0, 0, 0, 24, 0, 0, 0,
+    ]);
+    a[224..248].copy_from_slice(&[
+        23, 0, 0, 128, 16, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0,
+    ]);
+    a[248..252].fill(255);
+    file[24..28].copy_from_slice(&((data_at + 256) as u32).to_le_bytes());
+    file.copy_within(510..512, 50);
+    file[510..512].copy_from_slice(&fixup);
+    let alias = &mut disk[alias_at..alias_at + 1024];
+    assert_eq!(&alias[..4], b"FILE");
+    assert_eq!(alias[alias_rp], 255);
+    let raw = [27, 0, 0, 128, 4, 0, 0, 0, 3, 0, 0, 0];
+    // A separate, explicitly requested named stream on the alias is data.
+    let extra = &mut alias[alias_rp..alias_rp + 40];
+    extra.fill(0);
+    extra[..24].copy_from_slice(&[
+        128, 0, 0, 0, 40, 0, 0, 0, 0, 3, 24, 0, 0, 0, 3, 0, 4, 0, 0, 0, 32, 0, 0, 0,
+    ]);
+    extra[24..30].copy_from_slice(b"t\0a\0g\0");
+    extra[32..36].copy_from_slice(b"note");
+    let attr = &mut alias[alias_rp + 40..alias_rp + 88];
+    attr.fill(0);
+    attr[..24].copy_from_slice(&[
+        192, 0, 0, 0, 40, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 12, 0, 0, 0, 24, 0, 0, 0,
+    ]);
+    attr[24..36].copy_from_slice(&raw);
+    attr[40..44].fill(255);
+    alias[24..28].copy_from_slice(&((alias_rp + 88) as u32).to_le_bytes());
+
+    fs::write(root.join("case.dd"), &disk).unwrap();
+    let mut options = SequentialOptions::new(disk.len() as u64);
+    options.chunks_per_segment = 8;
+    options.write.format = ewf_image::WriteFormat::Ewf1Physical;
+    options.write.compression = ewf_image::WriteCompression::Zlib;
+    let mut writer = SequentialWriter::create(root.join("case.E01"), options).unwrap();
+    writer.write_all(&disk).unwrap();
+    writer.finish().unwrap();
+    fs::write(
+        root.join("catalog.yaml"),
+        r#"
+SchemaVersion: 1
+Artifacts:
+  - Id: test.content
+    Name: Content
+    Category: Test
+    Patterns: ['file-with-12345', 'empty-file']
+    RawPaths: ['empty-file:tag', 'file-with-12345:WofCompressedData']
+"#,
+    )
+    .unwrap();
+    for (image, dest) in [("case.dd", "raw"), ("case.E01", "ewf")] {
+        success(
+            root,
+            &[
+                "collect",
+                "-w",
+                "--image",
+                image,
+                "--catalog",
+                "catalog.yaml",
+                "--reserve-mib",
+                "0",
+                "-P",
+                "-o",
+                dest,
+            ],
+        );
+        let run = fs::read_dir(root.join(dest))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        success(root, &["verify", run.to_str().unwrap()]);
+        let plan: Plan = serde_json::from_slice(&fs::read(run.join("Plan.json")).unwrap()).unwrap();
+        assert!(plan.issues.is_empty());
+        assert_eq!(plan.files.iter().filter(|f| f.app_exec_link).count(), 1);
+        assert!(!run.join("Volume-1/empty-file").exists());
+        let mut expected = vec![0; 4096];
+        expected[..4].copy_from_slice(b"regf");
+        assert_eq!(
+            fs::read(run.join("Volume-1/file-with-12345")).unwrap(),
+            expected
+        );
+        let rows = fs::read_to_string(run.join("Manifest.jsonl")).unwrap();
+        let rows: Vec<_> = rows
+            .lines()
+            .map(|s| serde_json::from_str::<Record>(s).unwrap())
+            .collect();
+        assert_eq!(rows.len(), 4);
+        for (name, bytes) in [
+            ("tag", b"note".as_slice()),
+            ("WofCompressedData", packed.as_slice()),
+        ] {
+            let stream = rows
+                .iter()
+                .find(|r| r.stream_name.as_deref() == Some(name))
+                .unwrap();
+            assert_eq!(stream.method, "ImageNTFS");
+            assert!(
+                stream
+                    .relative_output_path
+                    .as_ref()
+                    .unwrap()
+                    .starts_with("_KumadeStreams/")
+            );
+            assert_eq!(
+                fs::read(run.join(stream.relative_output_path.as_ref().unwrap())).unwrap(),
+                bytes
+            );
+        }
+        let row = rows
+            .into_iter()
+            .find(|r| r.method == "ImageAppExecLink")
+            .unwrap();
+        let output = row.relative_output_path.unwrap();
+        assert!(output.starts_with("ReparsePoints/") && output.ends_with(".appexeclink.bin"));
+        assert_eq!(fs::read(run.join(output)).unwrap(), raw);
+    }
+}
+
+#[test]
 fn image_reparse_point_is_reported_without_creating_an_empty_payload() {
     use fstool::{
         block::{BlockDevice, FileBackend},

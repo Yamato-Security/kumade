@@ -18,7 +18,18 @@ Preview [unsigned EXE candidates](../commands/collect.md#collect-unsigned-exe-fi
 
 Image input supports directory, ZIP, SFTP and S3 output. The manifest records the bytes collected, their SHA-256 and available NTFS timestamps. File ACLs and arbitrary alternate streams are outside the scope of image extraction. To scan for high-entropy files, use a read-only mounted volume with `-d`. Kumade can't read BitLocker-encrypted or ReFS volumes. Each one it finds is listed as a discovery error and the collection is marked `Partial`. Use a decrypted image for a BitLocker volume.
 
-Kumade reports missing or truncated partitions and keeps artifacts it can still read. It supports native 4 KiB-sector NTFS. Selected files backed by reparse points are listed as `Unsupported` in the plan and make the collection `Partial`. Directory junctions are skipped. Kumade never follows them into another location.
+Kumade reports missing or truncated partitions and keeps artifacts it can still read. It supports native 4 KiB-sector NTFS.
+
+### Compressed files and reparse points
+
+For NTFS inside a DD or E01 image, Kumade checks what each reparse point represents.
+
+- Windows Overlay Filter (WOF) files with local `WofCompressedData` use XPRESS4K, XPRESS8K, XPRESS16K or LZX. Kumade reads the logical bytes on demand for collection, hashing, configuration discovery and the optional `-u` signature check. The unnamed stream alone can look like an empty sparse file.
+- If a custom catalog selects a named stream on a reparse point in `RawPaths`, Kumade exports that stream separately under `_KumadeStreams/`. You can request both a file and its original `WofCompressedData` stream.
+- An application execution alias selected by the catalog is metadata. The manifest records `ImageAppExecLink` and the original path. Its inert buffer is saved as `ReparsePoints/<id>.appexeclink.bin`. The logical size can be zero while the saved buffer has a positive size. An alias is never an unsigned EXE candidate.
+- Directory junctions are excluded from traversal. An unsupported file provider, missing backing stream or decoding error on a selected file is reported and can make the collection `Partial`. Kumade never resolves a target path or fetches external content.
+
+An NTFS range beyond the initialized length reads as zeros, even on an LZNT1-compressed file. These are the logical bytes Windows exposes. Retain the disk image if you also need the on-disk allocation or compressed stream.
 
 ## Mounted volumes
 
