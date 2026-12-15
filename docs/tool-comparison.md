@@ -1,6 +1,6 @@
 # Collector comparison
 
-The first row estimates the number of Windows artifact families each configuration selects. The ratings below it compare capabilities, including optional features.
+The first row compares how many of the same 64 disk artifact types each configuration targets. The ratings below it include optional features.
 
 <div class="km-comparison-legend" markdown>
 
@@ -15,7 +15,7 @@ The first row estimates the number of Windows artifact families each configurati
 
 | Capability | Kumade | Tool A | Tool B | Tool C | Tool D | MS Defender<br>for Endpoint |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Default collected artifacts¹ | ≈54 | ≈20 | ≈37† | ≈13 | ≈23 | ≈4 |
+| Default disk coverage (64 artifact types)¹ | 54/64 | 20/64 | 37/64† | 13/64 | 23/64 | 4/64 |
 | Automatic collection in order of volatility across RAM, live system state, and disk artifacts² | <span class="km-support km-support-excellent" role="img" aria-label="Excellent" title="Excellent">◎</span> | <span class="km-support km-support-partial" role="img" aria-label="Partial or indirect" title="Partial or indirect">△</span> | <span class="km-support km-support-partial" role="img" aria-label="Partial or indirect" title="Partial or indirect">△</span> | <span class="km-support km-support-partial" role="img" aria-label="Partial or indirect" title="Partial or indirect">△</span> | <span class="km-support km-support-no" role="img" aria-label="Unavailable" title="Unavailable">×</span> | <span class="km-support km-support-partial" role="img" aria-label="Partial or indirect" title="Partial or indirect">△</span> |
 | Single-file Windows collector³ | <span class="km-support km-support-yes" role="img" aria-label="Good" title="Good">○</span> | <span class="km-support km-support-yes" role="img" aria-label="Good" title="Good">○</span> | <span class="km-support km-support-partial" role="img" aria-label="Partial or indirect" title="Partial or indirect">△</span> | <span class="km-support km-support-no" role="img" aria-label="Unavailable" title="Unavailable">×</span> | <span class="km-support km-support-partial" role="img" aria-label="Partial or indirect" title="Partial or indirect">△</span> | <span class="km-support km-support-no" role="img" aria-label="Unavailable" title="Unavailable">×</span> |
 | Native Linux binary for collecting evidence to a Linux machine⁴ | <span class="km-support km-support-excellent" role="img" aria-label="Excellent" title="Excellent">◎</span> | <span class="km-support km-support-no" role="img" aria-label="Unavailable" title="Unavailable">×</span> | <span class="km-support km-support-no" role="img" aria-label="Unavailable" title="Unavailable">×</span> | <span class="km-support km-support-no" role="img" aria-label="Unavailable" title="Unavailable">×</span> | <span class="km-support km-support-yes" role="img" aria-label="Good" title="Good">○</span> | <span class="km-support km-support-no" role="img" aria-label="Unavailable" title="Unavailable">×</span> |
@@ -46,13 +46,13 @@ The first row estimates the number of Windows artifact families each configurati
 
 </div>
 
-† Tool B requires a target. Its estimate uses the compound triage profile (v4.2). MS Defender for Endpoint's estimate counts its investigation package. All six counts use the same 64 on-disk artifact families. Each family counts once, regardless of the number of files or products covered.
+† Tool B requires a target. Its estimate uses the compound triage profile (v4.2). MS Defender for Endpoint's estimate counts its investigation package. All six counts use the same checklist. Each type counts once, regardless of the number of files or products covered.
 
 ## How we counted artifacts
 
-[Download the 64-family checklist (CSV)](collector-artifact-coverage.csv) to see the example path and the six decisions for each family. A **1** means the configuration targets that source. A **0** means it falls outside the selection. The counts describe potential coverage on Windows. The files present, permissions and read errors determine what an examiner actually receives.
+[Download the comparison checklist (CSV)](collector-artifact-coverage.csv) for all 64 example paths, the six targeting decisions and the corresponding Kumade catalog IDs. A **1** means the configuration targets that type. A **0** means it falls outside the selection. What you recover depends on which files exist, permissions and read errors.
 
-| Evidence group | Families | Kumade | Tool A | Tool B† | Tool C | Tool D | MS Defender<br>for Endpoint |
+| Evidence group | Types | Kumade | Tool A | Tool B† | Tool C | Tool D | MS Defender<br>for Endpoint |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | NTFS | 7 | 6 | 3 | 6 | 3 | 2 | 0 |
 | Windows activity and registry | 11 | 8 | 6 | 11 | 5 | 7 | 2 |
@@ -66,7 +66,7 @@ The first row estimates the number of Windows artifact families each configurati
 
 We reviewed the published configurations and source code for Windows collection, and Microsoft's documentation for Defender for Endpoint. We excluded live queries, optional scans, custom definitions and extra snapshots. The checklist groups related sources by forensic use. All event log channels count once, as do all Chromium browsers. Recent shortcuts and Jump Lists count separately because they record different user activity.
 
-- **Kumade** selects 50 entries in the [default catalog](collection/catalogue.md). Some cover multiple checklist items, including the NTFS boot sector and allocation bitmap. Kumade selected 54 of the 64 sample paths in a discovery test. The estimate excludes the [59 live inventory datasets](live-info.md).
+- **Kumade** has [50 catalog definitions](collection/catalogue.md#checklist-coverage). In a `collect-test` run using one example per type, 46 definitions matched one type each and four matched two each, for **54 of 64 types**. This test checks path selection using the exported filenames for two NTFS streams. It excludes the [59 live inventory datasets](live-info.md).
 - **Tool A** uses its embedded core set. It includes individual event channels and separate WMI repository files. Optional definitions for paging files and email stay outside the estimate.
 - **Tool B** requires an explicit selection. The reviewed profile combines 18 groups. Its broad coverage of remote support, antivirus and cloud applications counts once per family. An analyst can select other targets for server logs or memory files.
 - **Tool C** uses the supplied Windows collection settings. The web setting covers several browser stores.
@@ -77,7 +77,7 @@ We reviewed the published configurations and source code for Windows collection,
 
 ◎ marks a documented advantage for a specific task. ○ means the tool supports the task well. △ indicates limited coverage or a separate integration. × indicates no support in the reviewed configuration. Licensing and open-source availability are yes-or-no questions. We haven't run a speed test across the six tools.
 
-1. **Default collection.** Counts above use the same [checklist](collector-artifact-coverage.csv). A family can qualify even when a tool selects only some of its files. For example, Tool A selects specific event channels while Kumade selects the entire event log directory.
+1. **Default collection.** Counts above use the same [checklist](collector-artifact-coverage.csv). A type can qualify even when a tool selects only some of its files. For example, Tool A selects specific event channels while Kumade selects the entire event log directory.
 2. **Order of volatility.** Kumade captures requested RAM first, then time-sensitive live state. It finishes the USN journal, NTFS `$LogFile` and `$MFT` stages in that order before copying bulk files. Tools A and C can capture RAM first. Tool B allows manual sequencing and deferral. Tool D expands paths and archives the matches. MS Defender for Endpoint runs live response commands in the order the analyst enters them and has no built-in RAM capture. See [acquisition order](acquisition-order.md).
 3. **Single executable.** Kumade and Tool A embed their base definitions. Tool B needs external target files and .NET Framework. Tool C requires additional DLLs. Tool D unpacks a bundled runtime into a cache. Optional RAM utilities and rule packs are separate. MS Defender for Endpoint needs no collector on the device, but the device must be onboarded and licensed, and the analyst works through the Defender portal or API.
 4. **Linux.** Kumade's [x64 and ARM64 Linux builds](https://github.com/Yamato-Security/kumade/actions/workflows/release.yml) can receive SFTP uploads. You can also boot a live Linux USB drive, mount a Windows partition read-only and run `kumade collect -d` with its mount point. Tool D provides a Linux x64 collector. Tools B and D can send files to a Linux SFTP server. MS Defender for Endpoint has no Linux collector for Windows evidence. Its live response also runs on Linux devices, but only to investigate those devices.
@@ -111,21 +111,9 @@ These ratings cover [live response](https://learn.microsoft.com/defender-endpoin
 
 ## Kumade's measured speed
 
-The default C:-only benchmark median was **41s**, with **3.460 GiB allocated
-output**, on a four-vCPU, 4 GiB Windows 11 ARM64 VM. These were warm-system
-measurements, and the live collections reported partial source coverage.
-This is an observation for that source and configuration, not a promise that
-every machine finishes in under a minute or that Kumade is faster than the other tools.
+The default Windows 11 ARM64 collection took **1m 06s** and occupied **5.10 GiB** on disk (medians across 7 runs). Adding the unsigned EXE check (`-u`) brought the time to **1m 33s** and selected 567 extra files on this VM. Other collectors were not timed on this machine.
 
-Adding features changes the work. RAM plus pagefile, VSS and VHDX output took
-**2m 12s**. Adding entropy discovery and a YARA Forge Full process memory scan took **7m 19s**. The
-corresponding maximum-feature SFTP case took **8m 14s** for collection/upload
-and **8m 24s** through receiver verification. These modes do not acquire
-identical payloads, so compare the configurations and coverage as well as time.
-
-[Benchmark overview](benchmarks/index.md) ·
-[Configuration measurements](benchmarks/2026-11-25/README.md) ·
-[Combined scans and SFTP](benchmarks/2026-11-25/Kumade-Combined-Scans-SFTP-Benchmarks.md)
+[Benchmark overview](benchmarks/index.md) · [Windows 11 results](benchmarks/windows-11.md) · [SFTP delivery](benchmarks/windows-11.md#remote-transfer)
 
 ## Choose the workflow you need
 

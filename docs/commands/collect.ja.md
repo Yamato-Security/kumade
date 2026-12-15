@@ -14,7 +14,7 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
 .\kumade.exe collect -w --volume C: --hibernation -o E:\Evidence
 ```
 
-可能な限り、収集元とは別のボリュームに保存してください。`-X`（`--allow-same-volume-output`）を指定すると収集元のボリュームに書き込めますが、復元可能な証拠を上書きするおそれがあります。ライブ収集時の S3 復旧用ワークスペースには、引き続き別のボリュームが必要です。
+可能な限り、収集元とは別のボリュームに保存してください。`-X`（`--allow-same-volume-output`）を指定すると収集元のボリュームに書き込めますが、復元可能な証拠を上書きするおそれがあります。ドライブに空きがあっても、シャドウコピーの保存領域が上限に達すると、[以前のスナップショットが削除される](../benchmarks/windows-11.md#snapshot-history)ことがあります。ライブ収集時の S3 復旧用ワークスペースには、引き続き別のボリュームが必要です。
 
 `-w`（`--no-wizard`）を指定すると、質問を省略し、既定の設定に明示したオプションを加えて収集します。`-b`（`--background`）も質問を省略し、標準出力には何も書き込みません。[スクリプト](../collection-wizard.md#running-from-a-script)から実行する場合に使います。ディスクからの既定の収集には、スワップファイル、休止状態ファイル、既存のクラッシュダンプとミニダンプが含まれます。個別に切り替えられる項目は、[ウィザードの既定値](../collection-wizard.md#defaults)に一覧があります。`-m` を指定すると、稼働中の RAM、使用中のページファイル、システムのスワップファイルをまとめて取得します。RAM に付随するこの 2 つのファイルは、`--no-memory-pagefile` と `--no-memory-swapfile` で個別に除外できます。`--memory-compress` を追加すると、RAM をサイズの小さい[圧縮ダンプ](../memory-acquisition.md#compressed-ram-dumps)（`Memory.zdmp`）として保存します。新しいスナップショットには `--create-vss-snapshot`、既存のスナップショットには `--vss-snapshots`、プロセスメモリの YARA スキャンには `-p` または `--scan-processes`、PE のエントロピースキャンには `-e` または `--high-entropy` を使います。ディレクトリ（`-o`）、[ZIP](../output/zip.md)、VHDX、E01、SFTP、S3 は択一の出力先で、いずれか 1 つを指定する必要があります。出力先を指定すると、`--no-wizard` または `--background` を付けない限り、`collect` はウィザードを起動します。[ウィザード](../collection-wizard.md)、[収集ガイド](../collection/index.md)、[RAM の取得](../memory-acquisition.md)、[休止状態ファイル](../hibernation-acquisition.md)、[S3 への転送と復旧](../S3.md)、[出力ガイド](../output/index.md)を参照してください。
 
@@ -50,7 +50,9 @@ YARA ルールやエントロピーのしきい値で検出できない実行フ
 
 - **追加の容量**　レポートに記載されたファイルがすべて追加でコピーされるわけではありません。`UnsignedPE.csv` または `UnsignedPE.jsonl` の `AlreadyPlanned` を確認してください。どちらにも同じ候補が記録されます。`UnsignedPESummary.json` の `AdditionalFiles` と `AdditionalBytes` は、収集元ごとに新たに追加するファイルの件数と合計バイト数を示します。`SkippedDLLs` は手順 3 で除外したファイルの件数です。
 - **署名の確認範囲**　`CatalogCoverage` と `DiscoveryIssues.csv` を確認してください。カタログの不足やパッケージ単位の署名により、署名が見つからないことがあります。端末上で生成された .NET アセンブリや正規のツールも候補に含まれます。埋め込み署名が破損している場合や、未対応の形式の場合も確認が必要です。
-- **ファイルの特定**　`SHA256` でグループ化し、`RelativePath` で各ファイルの保存場所を確認します。収集したファイルは `HashMatchesAnalysis` で解析時と取得時の内容が一致するか確認してください。`Machine` は PE のマシンコードです。実行時のビット数を推定する際は `IsManaged` と `CLRFlags` も確認してください。
+- **ファイルの特定**　`SHA256` でグループ化し、`RelativePath` で各ファイルの保存場所を確認します。`HashMatchesAnalysis` は、取得時と解析時に記録したハッシュ値を比較します。`CollectionStatus` を確認し、出力も検証してください。ハッシュ値が一致していても、保存後にセキュリティ製品がファイルを隔離したかどうかは分かりません。`Machine` は PE のマシンコードです。実行時のビット数を推定する際は `IsManaged` と `CLRFlags` も確認してください。
+
+[Windows 11 の測定結果](../benchmarks/windows-11.md#unsigned-executables)では、ドライブ全体とユーザープロファイル配下だけを検査した場合の所要時間、追加ファイル数、容量を比較しています。
 
 Kumade は署名の整合性をオフラインで検証します。ファイルの実行や外部の証明書サービスへの問い合わせは行わず、解析端末のカタログも使いません。証明書の信頼性、有効期限、失効状態は確認しません。署名の有無だけでファイルが悪意のあるものかどうかは判断できません。
 

@@ -40,7 +40,7 @@ On live Windows, the wizard starts with RAM capture. To image an entire partitio
 .\kumade.exe collect -w --volume C: --hibernation -o E:\Evidence
 ```
 
-Write to a separate volume whenever possible. `-X` (`--allow-same-volume-output`) permits writing to a source volume, which can overwrite recoverable evidence. Live S3 recovery still requires a separate volume.
+Write to a separate volume whenever possible. `-X` (`--allow-same-volume-output`) permits writing to a source volume, which can overwrite recoverable evidence. Even with space left on the drive, Windows can [delete older snapshots](../benchmarks/windows-11.md#snapshot-history) when the shadow storage quota fills. Live S3 recovery still requires a separate volume.
 
 `-w` (`--no-wizard`) skips the questions and uses your explicit flags alongside the defaults.
 `-b` (`--background`) also skips them and leaves stdout empty, for [scripts](../collection-wizard.md#running-from-a-script).
@@ -88,7 +88,9 @@ Repeat `--unsigned-pe-pattern` to narrow the scan to matching paths. Use quoted,
 
 - **Additional storage.** A file can appear in the report without adding a new copy. Check `AlreadyPlanned` in `UnsignedPE.csv` or `UnsignedPE.jsonl`. Both list the same candidates. In `UnsignedPESummary.json`, `AdditionalFiles` and `AdditionalBytes` show the number and combined size of new files for each source. `SkippedDLLs` counts files excluded in step 3.
 - **Signature coverage.** Review `CatalogCoverage` and `DiscoveryIssues.csv`. Missing catalogs, package signatures, locally generated .NET assemblies and ordinary utilities can all produce unsigned candidates. A damaged or unsupported embedded signature also requires review.
-- **File identity.** Group by `SHA256` and check `RelativePath` for each location. For collected files, check `HashMatchesAnalysis` to confirm that the saved bytes match the analyzed file. `Machine` is the PE machine code. Check `IsManaged` and `CLRFlags` before inferring process bitness.
+- **File identity.** Group by `SHA256` and check `RelativePath` for each location. `HashMatchesAnalysis` compares the hash recorded during acquisition with the hash recorded during analysis. Check `CollectionStatus` and verify the output as well. A matching hash cannot tell you if endpoint protection later quarantined the saved copy. `Machine` is the PE machine code. Check `IsManaged` and `CLRFlags` before inferring process bitness.
+
+Compare the time, extra files and storage needed for a whole drive or just user profiles in the [Windows 11 benchmarks](../benchmarks/windows-11.md#unsigned-executables).
 
 Kumade checks signature integrity offline. It never runs the files, contacts a certificate service or uses the analyst's catalogs. It does not verify certificate trust, expiration or revocation. Signature status alone cannot tell you whether a file is malicious.
 

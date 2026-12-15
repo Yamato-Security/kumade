@@ -19,6 +19,7 @@ the Python standard library and no network access.
 """
 
 import argparse
+import csv
 import hashlib
 import json
 import pathlib
@@ -70,6 +71,37 @@ def check_collection(binary, root, label):
     print(f"{label}: {len(rows)} files collected and verified")
 
 
+def check_catalogue_examples(binary, work):
+    """Check the published path-selection comparison, including examples outside the catalog."""
+    checklist = pathlib.Path(__file__).resolve().parents[1] / "docs/collector-artifact-coverage.csv"
+    source = work / "checklist" / "C"
+    output = work / "checklist-plan"
+    # Represent the two supported raw NTFS streams by their exported filenames.
+    exports = {r"$Extend\$UsnJrnl:$J": "$J", "$Secure:$SDS": "$SDS"}
+    expected = {}
+    with checklist.open(encoding="utf-8-sig", newline="") as f:
+        for row in csv.DictReader(f):
+            original = pathlib.PureWindowsPath(row["Example Windows path"])
+            if original.anchor != "C:\\" or len(original.parts) < 2 or ".." in original.parts:
+                raise ValueError(f"Expected a path under C:\\ in the checklist: {original}")
+            relative = original.relative_to(original.anchor)
+            target = source / exports.get(str(relative), relative.as_posix())
+            if not target.resolve().is_relative_to(source.resolve()):
+                raise ValueError(f"Example path escapes the test volume: {original}")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open("xb") as sample:
+                sample.write(b"example")
+            if row["Kumade"] == "1":
+                expected[target.relative_to(source).as_posix()] = [row["Kumade catalog ID"]]
+    run(binary, "collect-test", "-w", "-X", "-d", source, "-o", output)
+    plan = json.loads((output / "Plan.json").read_text(encoding="utf-8"))
+    actual = {entry["RelativePath"].replace("\\", "/"): entry["Artifacts"] for entry in plan["Files"]}
+    if actual != expected or len(actual) != len(plan["Files"]):
+        changed = sorted(k for k in actual.keys() | expected.keys() if actual.get(k) != expected.get(k))
+        raise SystemExit(f"Checklist differs from the default plan or has duplicate entries: {changed}")
+    print(f"Checked {len(actual)} default disk matches and catalog IDs against the comparison checklist")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", required=True, type=pathlib.Path)
@@ -83,6 +115,7 @@ def main():
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
         print(run(binary, "--version").strip())
+        check_catalogue_examples(binary, work)
         common = ["--no-wizard", "--quiet", "-d", volume, "--computer", "HOST01"]
 
         run(binary, "collect-test", "--allow-same-volume-output", "-d", volume, "--computer", "HOST01", "-o", work / "plan")

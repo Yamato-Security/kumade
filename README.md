@@ -19,13 +19,13 @@ installation, command reference, collection guides, output formats and benchmark
 
 ## Collector comparison
 
-Compare Windows DFIR triage collectors by the evidence they select and the workflows they support.
+Kumade’s [built-in catalog](https://yamato-security.github.io/kumade/collection/catalogue/) has **50 collection definitions**. By default, Kumade targets **54 of 64 disk artifact types** on our [comparison checklist](docs/collector-artifact-coverage.csv). For example, one definition (`windows.recent`) covers both shortcuts and Jump Lists.
 
 **◎ Excellent · ○ Good · △ Partial or indirect · × Unavailable**
 
 | Capability | Kumade | Tool A | Tool B | Tool C | Tool D | MS Defender for Endpoint |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Default collected artifacts | ≈54 | ≈20 | ≈37 | ≈13 | ≈23 | ≈4 |
+| Default disk coverage (64 artifact types) | 54/64 | 20/64 | 37/64 | 13/64 | 23/64 | 4/64 |
 | Automatic collection in order of volatility across RAM, live system state, and disk artifacts | ◎ | △ | △ | △ | × | △ |
 | Single-file Windows collector | ○ | ○ | △ | × | △ | × |
 | Native Linux binary for collecting evidence to a Linux machine | ◎ | × | × | × | ○ | × |
@@ -76,9 +76,7 @@ for Kumade's measurements.
 
 8. **[Live-response inventory](docs/live-info.md)**: 59 structured Windows data sets in CSV, JSON or JSONL, with UTC observation times, PascalCase fields and sealed provenance. Included automatically in live collections; inventory-only `live-info` is also available.
 
-9. **Embedded acquisition catalog** with 50 artifact families, including event logs,
-  registry, Prefetch, Jump Lists, SRUM recovery families, browsers, Outlook,
-  local GPO/SYSVOL, Defender, standard paging-file locations, etc...
+9. **Built-in collection catalog** for event logs, registry hives, Prefetch, Jump Lists, SRUM, IIS logs and more. Run `kumade list-artifacts --builtin` to list the 50 definitions.
 
 10.  **Offline collection** of a read-only mounted Windows volume on a live Linux bootup or remote collection to a Linux machine.
 

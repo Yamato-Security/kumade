@@ -1,44 +1,50 @@
 # ベンチマーク { #benchmarks }
 
-公開している測定結果は、仮想 CPU 4 個、RAM 4 GiB の Windows 11 ARM64 仮想マシンで、
-収集対象を `C:` に限定して取得したものです。Kumade はソースコードのコミット `aa86395` に固定しました。
-時間はすべて中央値です。所要時間は分と秒で表示し、正確な秒数は
-ダウンロードできる CSV ファイルに残しています。
+**2026-12-15** · Windows 11 Pro ARM64 · 4 vCPU · メモリ 4 GiB · Kumade [`4158bae`](https://github.com/Yamato-Security/kumade/commit/4158bae06588e29a751343cee34131aaa2fa1e78)
+
+`C:` を既定の設定で 7 回収集したところ、所要時間の中央値は **1m 06s** でした。ファイルの長さの合計は **7.60 GiB**、NTFS 上の使用量は **5.10 GiB** でした。差の主な要因はスパースファイルです。
+
+EXE の署名検査（`-u`）を加えた収集には **1m 33s** かかりました。すでに収集予定のパスを除くと、**567 ファイル**（2.24 GiB）が追加の収集対象になりました。[対象を絞った場合の比較](windows-11.md#unsigned-executables)も参考にしてください。
 
 ## 測定内容 { #what-was-measured }
 
-| セット | 実行回数 | 測定対象 |
-|---|---:|---|
-| [収集オプション](2026-11-25/README.md) | 30 | 既定設定の対照、RAM／ページファイル、VSS、ディレクトリ／VHDX／E01、エントロピー、YARA ルールパック、ワーカー数、稼働中のシステム情報 |
-| [スキャンの組み合わせと SFTP](2026-11-25/Kumade-Combined-Scans-SFTP-Benchmarks.md) | 8 | RAM／ページファイル／VSS にエントロピー + YARA Full を加えたローカルの構成と、3 種類の SFTP 構成 |
+**63 回の収集**のうち 62 回が保存後の検証に合格しました。表には、1 回のみの測定ではその値、複数回では中央値を示します。右端の列は、実行回数に対して Kumade が完全と判定した回数を示します。出力形式を比較する際は[検証に失敗したケース](windows-11.md#verification)も確認してください。
 
-当初の組み合わせ（**2m 12s**）は、RAM、対になるページファイル、VSS、VHDX を含み、
-エントロピーと YARA は無効でした。これらのスキャンを有効にしたローカルの組み合わせは
-**7m 19s** でした。すべてを組み合わせた SFTP の構成では、収集とアップロードに **8m 14s**、
-受信サーバーでの検証完了までに **8m 24s** かかりました。繰り返し回数、時間の範囲、
-収集できなかった項目、正確なオプションの組み合わせは、各レポートを参照してください。
+<div class="km-bench" markdown>
+
+| 構成 | 時間 | 使用量 (GiB) | 完全 / 実行数 |
+|---|---:|---:|---:|
+| [既定（C ドライブ）](windows-11.md#default-collection) | 1m 06s<span class="km-bar" aria-hidden="true" style="--width: 28.1%"></span> | 5.10<span class="km-bar" aria-hidden="true" style="--width: 49.9%"></span> | 7/7 |
+| [ライブ情報と永続化調査を省略](windows-11.md#default-collection) | 37s<span class="km-bar" aria-hidden="true" style="--width: 15.8%"></span> | 5.00<span class="km-bar" aria-hidden="true" style="--width: 49.0%"></span> | 2/2 |
+| [未署名 EXE](windows-11.md#unsigned-executables) | 1m 33s<span class="km-bar" aria-hidden="true" style="--width: 39.6%"></span> | 7.24<span class="km-bar" aria-hidden="true" style="--width: 70.9%"></span> | 1/1 |
+| [Users 配下の未署名 EXE](windows-11.md#unsigned-executables) | 1m 17s<span class="km-bar" aria-hidden="true" style="--width: 32.7%"></span> | 6.59<span class="km-bar" aria-hidden="true" style="--width: 64.6%"></span> | 1/1 |
+| [高エントロピー](windows-11.md#unsigned-executables) | 3m 20s<span class="km-bar" aria-hidden="true" style="--width: 85.0%"></span> | 5.22<span class="km-bar" aria-hidden="true" style="--width: 51.1%"></span> | 1/1 |
+| [未署名 EXE と高エントロピー](windows-11.md#unsigned-executables) | 3m 30s<span class="km-bar" aria-hidden="true" style="--width: 89.1%"></span> | 7.53<span class="km-bar" aria-hidden="true" style="--width: 73.8%"></span> | 1/1 |
+| [YARA プロセススキャン（Core）](windows-11.md#yara-scans) | 1m 37s<span class="km-bar" aria-hidden="true" style="--width: 41.1%"></span> | 5.07<span class="km-bar" aria-hidden="true" style="--width: 49.6%"></span> | 0/2 |
+| [RAM とページング関連ファイル](windows-11.md#ram-and-shadow-copies) | 2m 27s<span class="km-bar" aria-hidden="true" style="--width: 62.4%"></span> | 10.21<span class="km-bar" aria-hidden="true" style="--width: 100.0%"></span> | 2/2 |
+| [圧縮 RAM とページング関連ファイル](windows-11.md#ram-and-shadow-copies) | 2m 11s<span class="km-bar" aria-hidden="true" style="--width: 55.4%"></span> | 7.37<span class="km-bar" aria-hidden="true" style="--width: 72.2%"></span> | 2/2 |
+| [新規 VSS スナップショット](windows-11.md#ram-and-shadow-copies) | 1m 36s<span class="km-bar" aria-hidden="true" style="--width: 40.9%"></span> | 5.05<span class="km-bar" aria-hidden="true" style="--width: 49.4%"></span> | 0/2 |
+| [VHDX](windows-11.md#output-formats) | 1m 31s<span class="km-bar" aria-hidden="true" style="--width: 38.6%"></span> | 5.25<span class="km-bar" aria-hidden="true" style="--width: 51.4%"></span> | 0/2 |
+| [ZIP](windows-11.md#output-formats) | 2m 57s<span class="km-bar" aria-hidden="true" style="--width: 75.3%"></span> | 2.17<span class="km-bar" aria-hidden="true" style="--width: 21.2%"></span> | 0/2 |
+| [E01](windows-11.md#output-formats) | 3m 02s<span class="km-bar" aria-hidden="true" style="--width: 77.1%"></span> | 2.31<span class="km-bar" aria-hidden="true" style="--width: 22.6%"></span> | 0/4 |
+| [SFTP（既定）](windows-11.md#remote-transfer) | 2m 51s<span class="km-bar" aria-hidden="true" style="--width: 72.5%"></span> | 2.60<span class="km-bar" aria-hidden="true" style="--width: 25.5%"></span> | 0/2 |
+| [SFTP、RAM、VSS](windows-11.md#remote-transfer) | 3m 56s<span class="km-bar" aria-hidden="true" style="--width: 100.0%"></span> | 5.12<span class="km-bar" aria-hidden="true" style="--width: 50.2%"></span> | 0/2 |
+
+</div>
+
+棒の長さは 0 から各列の最大値までを示します。構成を選択すると、収集範囲を確認できます。SFTP の時間は送信側の処理が終わるまで、使用量は受信側で測定しました。転送完了の目安には[受信側の検証を含む時間](windows-11.md#remote-transfer)を使ってください。
+
+**[全構成の測定結果、コマンドオプション、収集漏れ、リソース使用量](windows-11.md)**
 
 ## 測定データのダウンロード { #download-the-measurements }
 
-| 実験 | サマリー CSV | 個別の実行結果 |
-|---|---|---|
-| RAM、VSS、VHDX、E01、YARA ルールパックを含む収集オプション | [オプションごとの中央値と差分](2026-11-25/Benchmark-Summary.csv) | [30 回分](2026-11-25/Benchmark-Runs.csv) |
-| スキャンの組み合わせと SFTP 転送 | [収集時間と検証完了までの時間](2026-11-25/Benchmark-Extended-Summary.csv) | [8 回分](2026-11-25/Benchmark-Extended-Runs.csv) |
-
-C: だけを対象にした既定の収集は **41 秒**でした。ファイルの論理サイズの合計は
-**5.180 GiB** で、一部のストリームがスパースだったため、ディスク上の使用量は **3.460 GiB** でした。
-これらのテストの時点で、仮想マシンはすでに起動していました。測定の間、キャッシュはクリアせず、
-温まった状態のままにしています。
+[集計 CSV](Windows-11-Summary.csv) · [実行ごとの CSV](Windows-11-Runs.csv) · [スキャン件数 CSV](Windows-11-Scans.csv) · [測定環境 JSON](Windows-11-Environment.json) · [ファイルスキャン CSV](Windows-11-FileScans.csv)
 
 ## 数値の読み方 { #how-to-interpret-the-numbers }
 
-- 機能同士は影響し合います。個別の時間を足し合わせて、組み合わせた場合の時間を予測しないでください。
-- ファイルの長さ、ディスク上の割り当て容量、圧縮後のサイズ、仮想容量、一時領域のピーク使用量は、それぞれ異なります。
-- SFTP の送信側の完了は、受信サーバーでの検証とは別です。両方の時点までの時間を示しています。
-- 受信サーバーは、非公開の仮想マシン LAN 上で、ホストの共有ストレージに置いた ext4 のループイメージを使用しました。WAN や専用サーバーでのスループットを示すものではありません。
-- RAM のサイズ、使用中のページファイル、アーティファクトの量、バックグラウンドの書き込み、キャッシュ、セキュリティ製品、ハードウェアが結果に影響します。
-- 保存したバイトの確認に成功しても、部分的な取得や収集元の変更の報告が消えるわけではありません。
+- 開発用の仮想マシン 1 台を、キャッシュを消去せずに使用しました。アプリケーション、バックグラウンドでの書き込み、セキュリティ製品、ディスク速度、空きメモリなどによって結果は変わります。
+- 検証環境では保存先と一時ファイルの置き場所にシステムボリュームを使いました。実際の調査では別の保存先を使い、最終結果に加えて[一時ファイルの領域](windows-11.md#resources)も確保してください。
+- 複数のスキャンが同じパスを選択する場合があります。個別の時間や容量を足し合わせず、組み合わせたときの実測値を使ってください。
+- 測定したのは Kumade のみです。[収集ツールの比較](../tool-comparison.md)では機能の対応状況を比較しています。
 
-非公開の生データは公開していません。レポートには、機密情報を取り除いた測定ファイルと、
-固定した環境の詳細が含まれます。速度とは別の正しさの確認については、
-[検証履歴](../testing.md)を参照してください。
+[検証の履歴](../testing.md)

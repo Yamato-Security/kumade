@@ -145,7 +145,6 @@ recoverable evidence after an interruption and `verify-s3` for independent
 readback. `--s3-recovery-dir` stages the full case. `--s3-direct` streams a
 collection without a restartable workspace.
 
-The [published benchmarks](benchmarks/index.md) include 38 measured runs on
-Windows 11 ARM64, including RAM/pagefiles, VSS, containers, entropy, YARA and
-SFTP. These are qualified observations on that VM, not universal completeness
-or performance claims.
+The [Windows 11 ARM64 benchmarks](benchmarks/index.md) compare the defaults
+with unsigned EXE checks, persistence hunting, RAM and paging files, VSS,
+output formats, entropy, YARA and SFTP. Timing and coverage reflect one VM.
