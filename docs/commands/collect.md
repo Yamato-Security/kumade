@@ -81,7 +81,7 @@ Directory output uses the sum of saved file lengths. ZIP and VHDX use the finish
 
 ## Full command help
 
-Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a different source/release revision.
+Snapshot from `kumade 1.1.0`. Check your binary's `--help` when using a different source/release revision.
 
 ??? info "Show Windows help"
 
@@ -94,7 +94,7 @@ Snapshot from `kumade 1.0.0`. Check your binary's `--help` when using a differen
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.0.0
+    Version: 1.1.0
 
     Collect DFIR artifacts
 

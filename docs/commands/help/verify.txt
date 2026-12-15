@@ -6,7 +6,7 @@
 ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
     by Yamato Security
 
-Version: 1.0.0
+Version: 1.1.0
 
 Verify the integrity of a local Kumade collection
 

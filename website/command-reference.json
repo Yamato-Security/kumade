@@ -1,5 +1,5 @@
 {
-  "Version": "kumade 1.0.0",
+  "Version": "kumade 1.1.0",
   "Commands": [
     "check-support",
     "collect",

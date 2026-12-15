@@ -52,8 +52,39 @@
 
 /* Shape and accessible labels carry meaning as well as color. */
 .km-support { display: inline-block; font-size: 1.35em; font-weight: 750; line-height: 1.1; }
+/* Fonts draw ○ and ◎ at different sizes and weights, so a font's ○ can look
+   heavier than its ◎. Draw both circles here: ◎ is larger with two bold rings,
+   ○ is smaller with one thin ring. The hidden glyph stays for copying. */
+.km-support-excellent, .km-support-yes {
+  position: relative;
+  box-sizing: border-box;
+  border: solid currentColor;
+  border-radius: 50%;
+  overflow: hidden;
+  text-indent: 200%;
+  white-space: nowrap;
+}
+.km-support-excellent {
+  width: .82em;
+  height: .82em;
+  border-width: .1em;
+  vertical-align: -.1em;
+}
+.km-support-excellent::after {
+  content: "";
+  position: absolute;
+  inset: .11em;
+  border: .1em solid currentColor;
+  border-radius: 50%;
+}
+.km-support-yes {
+  width: .72em;
+  height: .72em;
+  border-width: .065em;
+  vertical-align: -.06em;
+}
 .km-support-excellent { color: #006238; }
-.km-support-yes { color: #18794e; transform: scale(1.35); }
+.km-support-yes { color: #18794e; }
 .km-support-partial { color: #a34b00; }
 .km-support-no { color: #c32636; }
 [data-md-color-scheme="slate"] .km-support-excellent { color: #92ffc3; }

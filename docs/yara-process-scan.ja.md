@@ -27,7 +27,7 @@ ZIP のメンバーは **RAM 上で**展開され、Boreal でコンパイルさ
 
 ```powershell
 # Offline collection with a bundled binary:
-.\kumade-1.0.0-win-aarch64-yara-core.exe collect --no-wizard --scan-processes -o E:\Evidence
+.\kumade-1.1.0-win-aarch64-yara-core.exe collect --no-wizard --scan-processes -o E:\Evidence
 
 # Download the latest selected pack as one versioned ZIP:
 .\kumade.exe update-rules --ruleset core -o E:\YaraRules

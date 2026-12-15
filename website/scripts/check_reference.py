@@ -24,14 +24,21 @@ def check_coverage(catalogue):
         assert (entry in ids if row['Kumade'] == '1' else entry == ''), row
     # One catalog ID can account for several different forensic uses.
     totals = [sum(int(row[t]) for row in rows) for t in tools]
-    scores = [f'{hits}/{len(rows)}' for hits in totals]
+    scores = [str(hits) for hits in totals]
+    # The row label names the checklist size, so the cells hold only each tool's count.
+    checklist_label = rf'(?:\b{len(rows)} artifact types|ディスク上の {len(rows)} 種類)'
     definition_count = rf'\b{len(ids)} (?:catalog definitions|collection definitions|個の収集定義)'
     for source in ('README.md', 'README-Japanese.md', 'docs/tool-comparison.md', 'docs/tool-comparison.ja.md'):
         text = (ROOT / source).read_text(encoding='utf-8')
         tables = [line for line in text.splitlines() if line.startswith('|')]
-        assert any(re.findall(r'\b\d+/\d+\b', line) == scores for line in tables), (
-            f'{source}: expected coverage {scores}'
-        )
+        coverage_rows = [
+            [cell.strip() for cell in line.strip('|').split('|')]
+            for line in tables
+        ]
+        assert any(
+            re.search(checklist_label, cells[0]) and [cell.rstrip('†') for cell in cells[1:]] == scores
+            for cells in coverage_rows
+        ), f'{source}: expected coverage {scores}'
         assert re.search(definition_count, text), f'{source}: expected {len(ids)} collection definitions'
         japanese = 'Japanese' in source or source.endswith('.ja.md')
         coverage = (f'{len(rows)} 種類中 {totals[0]} 種類' if japanese
