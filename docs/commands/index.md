@@ -2,6 +2,8 @@
 
 Run `kumade.exe` or `kumade.exe -h` for the command list. Run `kumade.exe check-support` for the support report. Add `-h` to any command to see its usage and options. Collection flags also work without writing the `collect` subcommand.
 
+[Short option reference and examples](../getting-started/common-use-cases.md#short-options)
+
 | Command | Purpose |
 |---|---|
 | [`check-support`](check-support.md) | Check platform support and acquisition prerequisites |

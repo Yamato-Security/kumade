@@ -4,20 +4,23 @@ DFIR アーティファクトを収集します。
 
 E01 または DD のファイルを直接開くには `--image FILE` を指定します。[ディスクイメージからの収集](../collection/offline.md#disk-images)を参照してください。
 
-ライブ収集や NTFS の直接読み取りが必要な証拠には、Windows ネイティブのビルドを管理者として実行してください。収集元を指定しない場合、Kumade は固定ボリュームを検出し、アーティファクトのカタログに従って証拠を選択します。Windows の回復パーティション（WinRE）も含めるには `--include-recovery-partitions` を指定するか、`--volume` で明示的に指定します。稼働中の端末で `--artifact` を指定するとディスク上の収集対象だけを絞り込みます。ライブインベントリも省略するには `--no-live-info` を追加します。`-d` でオフラインの収集元を指定できます。稼働中の Windows では、ウィザードは RAM の取得から始まります。パーティション全体のイメージを取得するには、[`forensic-copy`](forensic-copy.md) を使ってください。
+ライブ収集や NTFS の直接読み取りが必要な証拠には、Windows ネイティブのビルドを管理者として実行してください。収集元を指定しない場合、Kumade は固定ボリュームを検出し、アーティファクトのカタログに従って証拠を選択します。Windows の回復パーティション（WinRE）も含めるには `--include-recovery-partitions` を指定するか、`--volume` で明示的に指定します。オフラインの収集元は `-d` で指定します。ディスク上のアーティファクトを種類ごとに選ぶには、`-a`（`--artifact`）を繰り返し指定します。稼働中の端末では、`-L`（`--no-live-info`）を付けるとライブインベントリの取得を省略できます。稼働中の Windows では、ウィザードは RAM の取得から始まります。パーティション全体のイメージを取得するには、[`forensic-copy`](forensic-copy.md) を使ってください。
 
 ```powershell
 .\kumade.exe collect -o E:\Evidence
 .\kumade.exe collect -w --zip E:\Evidence
+.\kumade.exe collect -w -L -P -a windows.eventlogs -a windows.prefetch -o E:\Evidence
 .\kumade.exe collect --no-wizard --volume C: --create-vss-snapshot --vhdx E:\Evidence
 .\kumade.exe collect -w --volume C: --hibernation -o E:\Evidence
 ```
+
+可能な限り、収集元とは別のボリュームに保存してください。`-X`（`--allow-same-volume-output`）を指定すると収集元のボリュームに書き込めますが、復元可能な証拠を上書きするおそれがあります。ライブ収集時の S3 復旧用ワークスペースには、引き続き別のボリュームが必要です。
 
 `-w`（`--no-wizard`）を指定すると、質問を省略し、既定の設定に明示したオプションを加えて収集します。`-b`（`--background`）も質問を省略し、標準出力には何も書き込みません。[スクリプト](../collection-wizard.md#running-from-a-script)から実行する場合に使います。ディスクからの既定の収集には、スワップファイル、休止状態ファイル、既存のクラッシュダンプとミニダンプが含まれます。個別に切り替えられる項目は、[ウィザードの既定値](../collection-wizard.md#defaults)に一覧があります。`-m` を指定すると、稼働中の RAM、使用中のページファイル、システムのスワップファイルをまとめて取得します。RAM に付随するこの 2 つのファイルは、`--no-memory-pagefile` と `--no-memory-swapfile` で個別に除外できます。`--memory-compress` を追加すると、RAM をサイズの小さい[圧縮ダンプ](../memory-acquisition.md#compressed-ram-dumps)（`Memory.zdmp`）として保存します。新しいスナップショットには `--create-vss-snapshot`、既存のスナップショットには `--vss-snapshots`、プロセスメモリの YARA スキャンには `-p` または `--scan-processes`、PE のエントロピースキャンには `-e` または `--high-entropy` を使います。ディレクトリ（`-o`）、[ZIP](../output/zip.md)、VHDX、E01、SFTP、S3 は択一の出力先で、いずれか 1 つを指定する必要があります。出力先を指定すると、`--no-wizard` または `--background` を付けない限り、`collect` はウィザードを起動します。[ウィザード](../collection-wizard.md)、[収集ガイド](../collection/index.md)、[RAM の取得](../memory-acquisition.md)、[休止状態ファイル](../hibernation-acquisition.md)、[S3 への転送と復旧](../S3.md)、[出力ガイド](../output/index.md)を参照してください。
 
 取得のワーカー数は、既定で利用可能な論理 CPU の数（最大 4）です。`-T` には 1～128 を指定できますが、作業項目の数を超えることはありません。`--reserve-mib` の既定値は 2048 です。ディスクやネットワークの速度に制約がある場合、ワーカーを増やしても速くなるとは限りません。
 
-既定では、`collect` は選択したアーティファクトを保存した後に[永続化を調査](hunt-persistence.md)し、評価が `LOW` 以上の永続化エントリについて、エントリそのもののファイルやエントリが起動するファイルを収集します。基準は `--persistence-min-severity` で変更でき、`--no-persistence-files` を指定するとこの処理を行いません。収集結果のルートには `Persistence.csv`、`PersistenceCoverage.csv`、`PersistenceSummary.json` を保存し、WMI による永続化が見つかった場合は `WmiSubscriptions.txt` も保存します。
+既定では、`collect` は選択したアーティファクトを保存した後に[永続化を調査](hunt-persistence.md)し、評価が `LOW` 以上の永続化エントリについて、エントリそのもののファイルやエントリが起動するファイルを収集します。基準は `--persistence-min-severity` で変更でき、`-P`（`--no-persistence-files`）を指定するとこの処理を行いません。収集結果のルートには `Persistence.csv`、`PersistenceCoverage.csv`、`PersistenceSummary.json` を保存し、WMI による永続化が見つかった場合は `WmiSubscriptions.txt` も保存します。
 
 [`--scan-files`](scan-files.md) を追加すると、カタログの収集後に選択した収集元をスキャンし、YARA ルールに一致したファイルを保全します。ローカルのルールファイル、ディレクトリ、または Forge の ZIP は `--yara-rules` で指定します。ファイルスキャンは既定で無効です。収集対象に選択したアーティファクト以外のファイルも調べます。
 
@@ -90,15 +93,15 @@ Kumade は署名の整合性をオフラインで検証します。ファイル�
 
     Input:
       -d, --source <DIR>                 Mounted Windows volume directory; repeat for additional volumes
-          --image <FILE>                 Read NTFS volumes directly from an E01 segment set or a raw DD image
-          --volume <VOLUME>              Select a specific live volume such as C: (repeatable)
+      -i, --image <FILE>                 Read NTFS volumes directly from an E01 segment set or a raw DD image
+      -D, --volume <VOLUME>              Select a specific live volume such as C: (repeatable)
           --include-recovery-partitions  Include Windows recovery partitions (WinRE) in automatic live volume discovery
-          --computer <COMPUTER>          Computer name for offline evidence
+      -c, --computer <COMPUTER>          Computer name for offline evidence
           --profile-root <DIR>           Additional local profile root under a selected source
 
     Artifact Selection:
-          --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded
-          --artifact <ID>      Limit disk collection to these artifact families (repeatable). Live inventory runs unless --no-live-info is set
+      -C, --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded
+      -a, --artifact <ID>      Limit disk collection to these artifact families (repeatable). Live inventory runs unless --no-live-info is set
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition
           --hibernation        Include hiberfil.sys in disk collection (default: on)
@@ -110,17 +113,17 @@ Kumade は署名の整合性をオフラインで検証します。ファイル�
 
     Local Output:
       -o, --output <DIR>               Output parent directory (required unless --zip, --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
-          --allow-same-volume-output   Permit collection output or staging on a selected source volume (may overwrite recoverable evidence)
+      -X, --allow-same-volume-output   Permit collection output or staging on a selected source volume (may overwrite recoverable evidence)
           --reserve-mib <RESERVE_MIB>  Keep this much destination space free (MiB) [default: 2048]
-          --zip [<FILE_OR_DIR>]        Save a verified ZIP archive (directory or filename; default: Kumade-Results beside the executable)
-          --vhdx [<FILE_OR_DIR>]       Save to an NTFS VHDX; a directory (or no value: Kumade-Results beside the executable) names it by hostname and UTC start time
+      -z, --zip [<FILE_OR_DIR>]        Save a verified ZIP archive (directory or filename; default: Kumade-Results beside the executable)
+      -x, --vhdx [<FILE_OR_DIR>]       Save to an NTFS VHDX; a directory (or no value: Kumade-Results beside the executable) names it by hostname and UTC start time
           --vhdx-size-gib <GIB>        Virtual capacity in GiB (default: automatic, dynamically allocated)
-          --e01 [<FILE_OR_DIR>]        Save to compressed E01 segments; a directory (or no value: Kumade-Results beside the executable) names them by hostname and UTC start time
+      -E, --e01 [<FILE_OR_DIR>]        Save to compressed E01 segments; a directory (or no value: Kumade-Results beside the executable) names them by hostname and UTC start time
           --e01-volume-size-gib <GIB>  Virtual volume capacity in GiB before E01 compression (default: automatic)
 
     RAM Acquisition:
       -m, --memory                           Acquire physical RAM first with a separately supplied DumpIt toolkit
-          --memory-compress                  Save RAM as a compressed DumpIt Memory.zdmp (convert it with Comae Z2Dmp before analysis)
+      -M, --memory-compress                  Save RAM as a compressed DumpIt Memory.zdmp (convert it with Comae Z2Dmp before analysis)
           --no-memory-pagefile               Do not copy active pagefiles during RAM capture (default: copy) [alias: --no-pagefile]
           --no-memory-swapfile               Skip swapfile.sys during RAM capture (default: copy if present)
           --dumpit <FILE_OR_DIR>             DumpIt toolkit directory or executable (otherwise tools/DumpIt beside Kumade)
@@ -129,31 +132,31 @@ Kumade は署名の整合性をオフラインで検証します。ファイル�
           --memory-staging-dir <DIR>         Explicit RAM staging parent (required with --memory and remote delivery; prefer external storage)
 
     Live Response:
-          --no-live-info                           Skip the automatic live-response inventory (offline sources always skip it)
+      -L, --no-live-info                           Skip the automatic live-response inventory (offline sources always skip it)
           --live-info-format <LIVE_INFO_FORMAT>    Live-response inventory output format [default: csv] [possible values: csv, json, jsonl]
           --live-info-timeout <LIVE_INFO_TIMEOUT>  Per-provider live-response deadline in seconds [default: 90]
 
     Volume Shadow Copies:
-          --create-vss-snapshot          Create a temporary VSS snapshot and collect from it
-          --vss-snapshots [<SELECTION>]  Also collect from existing VSS snapshots. Omit SELECTION for all, or specify newest, a count per volume, or a GUID
+      -S, --create-vss-snapshot          Create a temporary VSS snapshot and collect from it
+      -H, --vss-snapshots [<SELECTION>]  Also collect from existing VSS snapshots. Omit SELECTION for all, or specify newest, a count per volume, or a GUID
           --vss-timeout <SECONDS>        VSS snapshot creation deadline in seconds
 
     YARA Process Scanning:
       -p, --scan-processes  Scan live process memory after hot disk artifacts (default: off)
 
     YARA File Scanning:
-          --scan-files                   Scan files after catalog acquisition and collect every matching file (default: off)
+      -f, --scan-files                   Scan files after catalog acquisition and collect every matching file (default: off)
           --yara-max-file-mib <MIB>      Skip and report larger files during file scanning (default: 256 MiB)
           --yara-file-timeout <SECONDS>  YARA evaluation deadline per file (default: 60 seconds)
           --yara-exclude <GLOB>          Skip a source-relative path glob during file scanning (repeatable)
 
     YARA Rules:
-          --yara-ruleset <YARA_RULESET>  YARA Forge package for file or process scans (bundled selection by default, otherwise core) [possible values: core, extended, full]
-          --yara-rules <PATH>            Use a local Forge ZIP, YARA file or directory for file or process scans
+      -R, --yara-ruleset <YARA_RULESET>  YARA Forge package for file or process scans (bundled selection by default, otherwise core) [possible values: core, extended, full]
+      -r, --yara-rules <PATH>            Use a local Forge ZIP, YARA file or directory for file or process scans
           --yara-release <YARA_RELEASE>  YARA Forge release tag for file or process scans (default: latest)
 
     Persistence:
-          --no-persistence-files                 Do not hunt persistence or collect the files that persistence entries are or start
+      -P, --no-persistence-files                 Do not hunt persistence or collect the files that persistence entries are or start
           --persistence-min-severity <SEVERITY>  Collect the files of persistence entries at or above this severity (default: low) [possible values: info, low, medium, high]
           --persistence-profile <FILE>           Replace the built-in persistence allow/block profile with a YAML profile
 
@@ -176,7 +179,7 @@ Kumade は署名の整合性をオフラインで検証します。ファイル�
 
     SFTP Upload:
           --sftp-staging-dir <SFTP_STAGING_DIR>  Parent for private metadata-only staging (default: system temporary directory)
-          --sftp <HOST>                          Stream evidence to this SFTP host (no local payload copies)
+      -F, --sftp <HOST>                          Stream evidence to this SFTP host (no local payload copies)
           --sftp-user <SFTP_USER>                Temporary upload-only account name
           --sftp-host-key <SFTP_HOST_KEY>        Required pinned SSH host-key fingerprint, e.g. SHA256:... from the server administrator
           --sftp-port <SFTP_PORT>                SFTP port (default: 22)
@@ -187,7 +190,7 @@ Kumade は署名の整合性をオフラインで検証します。ファイル�
           --sftp-no-compression                  Disable gzip payload compression (sparse zero ranges will use network bandwidth)
 
     S3 Upload:
-          --s3 <S3>                            Collect to s3://BUCKET/PREFIX using hybrid delivery by default
+      -B, --s3 <S3>                            Collect to s3://BUCKET/PREFIX using hybrid delivery by default
           --s3-direct                          Stream directly without a restartable workspace
           --s3-recovery-dir <S3_RECOVERY_DIR>  Stage the entire collection here for restartable delivery
           --s3-hybrid-dir <S3_HYBRID_DIR>      Hybrid workspace parent (default: beside the executable on a separate volume)

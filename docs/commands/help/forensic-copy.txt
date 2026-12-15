@@ -26,7 +26,7 @@ Output:
       --reserve-mib <RESERVE_MIB>  Keep this much destination space free (MiB) [default: 2048]
 
 SFTP Upload:
-      --sftp <HOST>                      Stream evidence to this SFTP host (no local payload copies)
+  -F, --sftp <HOST>                      Stream evidence to this SFTP host (no local payload copies)
       --sftp-user <SFTP_USER>            Temporary upload-only account name
       --sftp-host-key <SFTP_HOST_KEY>    Required pinned SSH host-key fingerprint, e.g. SHA256:... from the server administrator
       --sftp-port <SFTP_PORT>            SFTP port (default: 22)
@@ -37,5 +37,5 @@ SFTP Upload:
       --sftp-no-compression              Disable gzip payload compression (sparse zero ranges will use network bandwidth)
 
 Volume Shadow Copies:
-      --create-vss-snapshot        Create a temporary VSS snapshot and image the partition from it
+  -S, --create-vss-snapshot        Create a temporary VSS snapshot and image the partition from it
       --vss-timeout <VSS_TIMEOUT>  VSS snapshot creation deadline in seconds

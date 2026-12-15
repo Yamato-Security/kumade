@@ -95,18 +95,18 @@ Windows のローカル固定ボリュームをスキャンするには管理者
     Input:
       -d, --directory <DIR>              Scan a directory recursively
       -f, --file <FILE>                  Scan one regular file
-          --volume <VOLUME>              Select a live Windows volume such as C: (repeatable, default: local fixed volumes)
+      -D, --volume <VOLUME>              Select a live Windows volume such as C: (repeatable, default: local fixed volumes)
           --include-recovery-partitions  Include Windows recovery partitions in live discovery
-          --computer <COMPUTER>          Identify the computer for an explicit file or directory
+      -c, --computer <COMPUTER>          Identify the computer for an explicit file or directory
 
     Output:
-          --allow-same-volume-output  Permit writing reports on a live volume being scanned
+      -X, --allow-same-volume-output  Permit writing reports on a live volume being scanned
       -o, --output <DIR>              New result directory outside the input
       -t, --format <FORMAT>           Result table format [default: csv] [possible values: csv, jsonl]
 
     YARA Rules:
       -r, --rules <PATH>                   Use a local Forge ZIP, YARA file or directory of .yar/.yara files offline
-          --ruleset <RULESET>              YARA Forge package (bundled selection by default, otherwise core) [default: core] [possible values: core, extended, full]
+      -R, --ruleset <RULESET>              YARA Forge package (bundled selection by default, otherwise core) [default: core] [possible values: core, extended, full]
           --rules-release <RULES_RELEASE>  Forge release tag YYYYMMDD, or latest [default: latest]
 
     Scan Limits:

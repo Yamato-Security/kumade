@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add `-a` (`--artifact`), `-L` (`--no-live-info`), `-P` (`--no-persistence-files`) and `-X` (`--allow-same-volume-output`) to `collect` and `collect-test`. Live `scan-files` and `hunt-persistence` also accept `-X`.
+- Add short options for common inputs, output formats, S3 and SFTP transfers, RAM compression, new and historical VSS snapshots, YARA, IIS logs and live inventory. All long options and defaults remain available.
+- Update Rust dependencies, including the S3 SDK, EVTX reader and NTFS image writer.
+
 - Detect CVE-2026-105519 attempts across IIS path and query fields in `sigma-scan`, including failed requests. Avoid duplicate path-variant alerts and keep independent NemesIIS indicators.
 
 - Add opt-in `-u` (`--unsigned-pe`) to `collect` and `collect-test` for checking `.exe` files against embedded signatures and Windows catalogs, including on DD and E01 images. Skip DLLs, report unverifiable signatures separately and narrow the scan with repeatable `--unsigned-pe-pattern` globs.

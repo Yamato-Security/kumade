@@ -29,7 +29,7 @@ S3 上の収集結果を転送時のハッシュで検証し、必要に応じ�
       -h, --help  Print help
 
     Delivery Verification:
-          --s3 <S3>          Full s3:// URI of the delivery or phase manifest printed by the collector
+      -B, --s3 <S3>          Full s3:// URI of the delivery or phase manifest printed by the collector
           --sha256 <SHA256>  SHA-256 recorded independently from the collector
 
     S3 Connection:

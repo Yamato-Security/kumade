@@ -22,13 +22,13 @@ Options:
 
 Input:
   -d, --source <DIR>         Mounted Windows volume directory; repeat for additional volumes
-      --image <FILE>         Read NTFS volumes directly from an E01 segment set or a raw DD image
-      --computer <COMPUTER>  Computer name for offline evidence
+  -i, --image <FILE>         Read NTFS volumes directly from an E01 segment set or a raw DD image
+  -c, --computer <COMPUTER>  Computer name for offline evidence
       --profile-root <DIR>   Additional local profile root under a selected source
 
 Artifact Selection:
-      --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded
-      --artifact <ID>      Limit the disk artifacts included in the plan (repeatable)
+  -C, --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded
+  -a, --artifact <ID>      Limit the disk artifacts included in the plan (repeatable)
       --swapfile           Include swapfile.sys in disk collection (default: on)
       --no-swapfile        Exclude swapfile.sys from disk collection
       --hibernation        Include hiberfil.sys in disk collection (default: on)
@@ -40,23 +40,23 @@ Artifact Selection:
 
 Local Output:
   -o, --output <DIR>               Directory for the discovery plan
-      --allow-same-volume-output   Permit collection output or staging on a selected source volume (may overwrite recoverable evidence)
+  -X, --allow-same-volume-output   Permit collection output or staging on a selected source volume (may overwrite recoverable evidence)
       --reserve-mib <RESERVE_MIB>  Keep this much destination space free (MiB) [default: 2048]
-      --plan-format <PLAN_FORMAT>  Format of the discovery plan [default: json] [possible values: json, csv]
+  -t, --plan-format <PLAN_FORMAT>  Format of the discovery plan [default: json] [possible values: json, csv]
 
 YARA File Scanning:
-      --scan-files                   Scan files after catalog acquisition and collect every matching file (default: off)
+  -f, --scan-files                   Scan files after catalog acquisition and collect every matching file (default: off)
       --yara-max-file-mib <MIB>      Skip and report larger files during file scanning (default: 256 MiB)
       --yara-file-timeout <SECONDS>  YARA evaluation deadline per file (default: 60 seconds)
       --yara-exclude <GLOB>          Skip a source-relative path glob during file scanning (repeatable)
 
 YARA Rules:
-      --yara-ruleset <YARA_RULESET>  YARA Forge package for file or process scans (bundled selection by default, otherwise core) [possible values: core, extended, full]
-      --yara-rules <PATH>            Use a local Forge ZIP, YARA file or directory for file or process scans
+  -R, --yara-ruleset <YARA_RULESET>  YARA Forge package for file or process scans (bundled selection by default, otherwise core) [possible values: core, extended, full]
+  -r, --yara-rules <PATH>            Use a local Forge ZIP, YARA file or directory for file or process scans
       --yara-release <YARA_RELEASE>  YARA Forge release tag for file or process scans (default: latest)
 
 Persistence:
-      --no-persistence-files                 Do not hunt persistence or collect the files that persistence entries are or start
+  -P, --no-persistence-files                 Do not hunt persistence or collect the files that persistence entries are or start
       --persistence-min-severity <SEVERITY>  Collect the files of persistence entries at or above this severity (default: low) [possible values: info, low, medium, high]
       --persistence-profile <FILE>           Replace the built-in persistence allow/block profile with a YAML profile
 

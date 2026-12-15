@@ -43,15 +43,15 @@
       -h, --help        Print help
 
     Process Selection and Scan Limits:
-          --pid <PID>              Limit scanning to a PID; repeat (default: all except this collector)
+      -p, --pid <PID>              Limit scanning to a PID; repeat (default: all except this collector)
       -T, --threads <THREADS>      Concurrent processes (default: 2 to limit live-system pressure) [default: 2]
           --timeout <TIMEOUT>      Deadline per process in seconds; expired scans retain partial matches [default: 60]
           --chunk-mib <CHUNK_MIB>  Memory read chunk size in MiB; patterns crossing chunks may be missed [default: 16]
 
     YARA Rules:
-          --ruleset <RULESET>              YARA Forge package (bundled selection by default, otherwise core) [default: core] [possible values: core, extended, full]
+      -R, --ruleset <RULESET>              YARA Forge package (bundled selection by default, otherwise core) [default: core] [possible values: core, extended, full]
           --rules-release <RULES_RELEASE>  Forge release tag YYYYMMDD, or latest [default: latest]
-          --rules <PATH>                   Use a local Forge ZIP, YARA file or directory of .yar/.yara files offline
+      -r, --rules <PATH>                   Use a local Forge ZIP, YARA file or directory of .yar/.yara files offline
 
     Output:
       -o, --output <DIR>     New result directory (existing directories are refused)

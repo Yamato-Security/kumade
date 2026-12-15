@@ -21,7 +21,7 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
 事前確認を再実行すると、選択した形式のレポートが更新されます。形式を切り替えても、以前の形式のファイルはそのまま残ります。`collect` は、証拠の検証用に常に JSON を書き出します。`--high-entropy` を指定した場合は、エントロピーのレポートも更新されます。永続化のエントリが起動するファイルは、収集時に見つかるものとして一覧に表示されます。`collect-test` はレジストリハイブをコピーしないため、これらは調査しません。エントリを事前に確認するには [`hunt-persistence`](hunt-persistence.md) を実行します。既存の証拠の収集結果と並行して作業する場合は、計画用に別のディレクトリを使ってください。計画は、探索した時点に存在したファイルを表します。`collect-test` は VSS スナップショットを作成しません。
 
 ```powershell
-.\kumade.exe collect-test --volume C: --artifact windows.prefetch -o E:\Plans\Prefetch
+.\kumade.exe collect-test --volume C: -a windows.prefetch -o E:\Plans\Prefetch
 .\kumade.exe collect-test -d D:\Case\C --computer HOST01 -o E:\Plans\Offline
 .\kumade.exe collect-test --plan-format csv -o E:\Plans\Spreadsheet
 ```
@@ -63,15 +63,15 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
 
     Input:
       -d, --source <DIR>                 Mounted Windows volume directory; repeat for additional volumes
-          --image <FILE>                 Read NTFS volumes directly from an E01 segment set or a raw DD image
-          --volume <VOLUME>              Select a specific live volume such as C: (repeatable)
+      -i, --image <FILE>                 Read NTFS volumes directly from an E01 segment set or a raw DD image
+      -D, --volume <VOLUME>              Select a specific live volume such as C: (repeatable)
           --include-recovery-partitions  Include Windows recovery partitions (WinRE) in automatic live volume discovery
-          --computer <COMPUTER>          Computer name for offline evidence
+      -c, --computer <COMPUTER>          Computer name for offline evidence
           --profile-root <DIR>           Additional local profile root under a selected source
 
     Artifact Selection:
-          --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded
-          --artifact <ID>      Limit the disk artifacts included in the plan (repeatable)
+      -C, --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded
+      -a, --artifact <ID>      Limit the disk artifacts included in the plan (repeatable)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition
           --hibernation        Include hiberfil.sys in disk collection (default: on)
@@ -83,13 +83,13 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
 
     Local Output:
       -o, --output <DIR>               Directory for the discovery plan
-          --allow-same-volume-output   Permit collection output or staging on a selected source volume (may overwrite recoverable evidence)
+      -X, --allow-same-volume-output   Permit collection output or staging on a selected source volume (may overwrite recoverable evidence)
           --reserve-mib <RESERVE_MIB>  Keep this much destination space free (MiB) [default: 2048]
-          --plan-format <PLAN_FORMAT>  Format of the discovery plan [default: json] [possible values: json, csv]
+      -t, --plan-format <PLAN_FORMAT>  Format of the discovery plan [default: json] [possible values: json, csv]
 
     RAM Acquisition:
       -m, --memory                           Acquire physical RAM first with a separately supplied DumpIt toolkit
-          --memory-compress                  Plan a compressed RAM dump (Memory.zdmp) with --memory
+      -M, --memory-compress                  Plan a compressed RAM dump (Memory.zdmp) with --memory
           --no-memory-pagefile               Do not copy active pagefiles during RAM capture (default: copy) [alias: --no-pagefile]
           --no-memory-swapfile               Skip swapfile.sys during RAM capture (default: copy if present)
           --dumpit <FILE_OR_DIR>             DumpIt toolkit directory or executable (otherwise tools/DumpIt beside Kumade)
@@ -98,29 +98,29 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
           --memory-staging-dir <DIR>         Explicit RAM staging parent (required with --memory and remote delivery; prefer external storage)
 
     Live Response:
-          --no-live-info                           Skip the automatic live-response inventory (offline sources always skip it)
+      -L, --no-live-info                           Skip the automatic live-response inventory (offline sources always skip it)
           --live-info-format <LIVE_INFO_FORMAT>    Live-response inventory output format [default: csv] [possible values: csv, json, jsonl]
           --live-info-timeout <LIVE_INFO_TIMEOUT>  Per-provider live-response deadline in seconds [default: 90]
 
     Volume Shadow Copies:
-          --vss-snapshots [<SELECTION>]  Also collect from existing VSS snapshots. Omit SELECTION for all, or specify newest, a count per volume, or a GUID
+      -H, --vss-snapshots [<SELECTION>]  Also collect from existing VSS snapshots. Omit SELECTION for all, or specify newest, a count per volume, or a GUID
 
     YARA Process Scanning:
       -p, --scan-processes  Scan live process memory after hot disk artifacts (default: off)
 
     YARA File Scanning:
-          --scan-files                   Scan files after catalog acquisition and collect every matching file (default: off)
+      -f, --scan-files                   Scan files after catalog acquisition and collect every matching file (default: off)
           --yara-max-file-mib <MIB>      Skip and report larger files during file scanning (default: 256 MiB)
           --yara-file-timeout <SECONDS>  YARA evaluation deadline per file (default: 60 seconds)
           --yara-exclude <GLOB>          Skip a source-relative path glob during file scanning (repeatable)
 
     YARA Rules:
-          --yara-ruleset <YARA_RULESET>  YARA Forge package for file or process scans (bundled selection by default, otherwise core) [possible values: core, extended, full]
-          --yara-rules <PATH>            Use a local Forge ZIP, YARA file or directory for file or process scans
+      -R, --yara-ruleset <YARA_RULESET>  YARA Forge package for file or process scans (bundled selection by default, otherwise core) [possible values: core, extended, full]
+      -r, --yara-rules <PATH>            Use a local Forge ZIP, YARA file or directory for file or process scans
           --yara-release <YARA_RELEASE>  YARA Forge release tag for file or process scans (default: latest)
 
     Persistence:
-          --no-persistence-files                 Do not hunt persistence or collect the files that persistence entries are or start
+      -P, --no-persistence-files                 Do not hunt persistence or collect the files that persistence entries are or start
           --persistence-min-severity <SEVERITY>  Collect the files of persistence entries at or above this severity (default: low) [possible values: info, low, medium, high]
           --persistence-profile <FILE>           Replace the built-in persistence allow/block profile with a YAML profile
 

@@ -2,6 +2,8 @@
 
 `kumade.exe` または `kumade.exe -h` を実行すると、コマンドの一覧が表示されます。`kumade.exe check-support` を実行すると、対応状況のレポートが表示されます。各コマンドに `-h` を付けると、使い方とオプションを確認できます。収集用のオプションは、`collect` サブコマンドを省略しても使えます。
 
+[短縮オプション一覧と使用例](../getting-started/common-use-cases.md#short-options)
+
 | コマンド | 用途 |
 |---|---|
 | [`check-support`](check-support.md) | プラットフォームの対応状況と取得の前提条件を確認する |

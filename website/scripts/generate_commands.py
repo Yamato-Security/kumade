@@ -29,15 +29,18 @@ Use the native package for the host architecture. See
 
 Use an elevated, native Windows build for live/raw evidence. With no source,
 Kumade discovers fixed volumes and uses its artifact catalog to select evidence. Add `--include-recovery-partitions` to include Windows recovery partitions (WinRE), or name one explicitly with `--volume`.
-Use `--artifact` to narrow the disk artifacts or `-d` to specify an offline source. On a live host, inventory still runs unless you add `--no-live-info`.
+Use `-d` to specify an offline source. Repeat `-a` (`--artifact`) to select multiple disk artifact families. On a live host, `-L` (`--no-live-info`) skips the live inventory.
 On live Windows, the wizard starts with RAM capture. To image an entire partition, use [`forensic-copy`](forensic-copy.md).
 
 ```powershell
 .\kumade.exe collect -o E:\Evidence
 .\kumade.exe collect -w --zip E:\Evidence
+.\kumade.exe collect -w -L -P -a windows.eventlogs -a windows.prefetch -o E:\Evidence
 .\kumade.exe collect --no-wizard --volume C: --create-vss-snapshot --vhdx E:\Evidence
 .\kumade.exe collect -w --volume C: --hibernation -o E:\Evidence
 ```
+
+Write to a separate volume whenever possible. `-X` (`--allow-same-volume-output`) permits writing to a source volume, which can overwrite recoverable evidence. Live S3 recovery still requires a separate volume.
 
 `-w` (`--no-wizard`) skips the questions and uses your explicit flags alongside the defaults.
 `-b` (`--background`) also skips them and leaves stdout empty, for [scripts](../collection-wizard.md#running-from-a-script).
@@ -51,7 +54,7 @@ unless `--no-wizard` or `--background` is given. Read [the wizard](../collection
 [hibernation](../hibernation-acquisition.md), [S3 delivery and recovery](../S3.md)
 and [output guide](../output/index.md).
 
-By default, `collect` also [hunts persistence](hunt-persistence.md) after the selected artifacts are saved and collects the files that define or are launched by persistence entries, at `LOW` severity and above. Use `--persistence-min-severity` to change the threshold or `--no-persistence-files` to turn the step off. The collection root then holds `Persistence.csv`, `PersistenceCoverage.csv`, `PersistenceSummary.json` and, when WMI persistence is found, `WmiSubscriptions.txt`.
+By default, `collect` also [hunts persistence](hunt-persistence.md) after the selected artifacts are saved and collects the files that define or are launched by persistence entries, at `LOW` severity and above. Use `--persistence-min-severity` to change the threshold or `-P` (`--no-persistence-files`) to turn the step off. The collection root then holds `Persistence.csv`, `PersistenceCoverage.csv`, `PersistenceSummary.json` and, when WMI persistence is found, `WmiSubscriptions.txt`.
 
 Add [`--scan-files`](scan-files.md) to scan the selected sources after catalog acquisition and collect YARA matches. Use `--yara-rules` for a local rule file, directory or Forge ZIP. The file scan is off by default. It can find files outside the selected artifact families.
 
@@ -244,7 +247,7 @@ Use a separate plan directory when working alongside an existing evidence collec
 The plan describes the files present at discovery time. `collect-test` does not create VSS snapshots.
 
 ```powershell
-.\kumade.exe collect-test --volume C: --artifact windows.prefetch -o E:\Plans\Prefetch
+.\kumade.exe collect-test --volume C: -a windows.prefetch -o E:\Plans\Prefetch
 .\kumade.exe collect-test -d D:\Case\C --computer HOST01 -o E:\Plans\Offline
 .\kumade.exe collect-test --plan-format csv -o E:\Plans\Spreadsheet
 ```
@@ -519,6 +522,7 @@ def main():
              'Run `kumade.exe` or `kumade.exe -h` for the command list. '
              'Run `kumade.exe check-support` for the support report. Add `-h` to any command to see its usage and options. '
              'Collection flags also work without writing the `collect` subcommand.', '',
+             '[Short option reference and examples](../getting-started/common-use-cases.md#short-options)', '',
              '| Command | Purpose |', '|---|---|']
     for name, (title, _) in sorted(PAGES.items()):
         index.append('| [`'+name+'`]('+name+'.md) | '+title+' |')

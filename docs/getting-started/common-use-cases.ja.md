@@ -2,6 +2,8 @@
 
 稼働中の Windows では、管理者として PowerShell を開き、端末のアーキテクチャに合った Kumade を使う。以下の例では、`E:` は証拠保存用の外付けドライブ、`E:\Evidence` は作成済みのディレクトリを指す。実際の環境に合わせて読み替える。ディスクイメージを直接指定するには、`collect -h` に `--image` が表示されるビルドが必要になる。古いバイナリを使っている場合は[ソースからビルド](build.md)する。
 
+[短縮オプション一覧と使用例](#short-options)
+
 ## 1. Windows のアーティファクトを USB ドライブに収集する { #usb }
 
 **ウィザードを使う場合。** 保存形式に応じて次のいずれかを実行する。RAM 取得の質問では、ディスク上のアーティファクトと稼働中のシステム情報を収集する場合は **No**、先に物理メモリも取得する場合は **Yes** を選ぶ。RAM を選択するには、対応する DumpIt ツールキットを Kumade と同じ場所の `tools/DumpIt/` に配置しておく。
@@ -119,3 +121,44 @@ $rules = Read-Host 'Path to the downloaded rules ZIP on this host'
 ```
 
 分割 E01 では先頭の `.E01` を指定し、後続のセグメントは元の名前のまま同じディレクトリに置く。RAW 入力には単一の DD ファイルを使う。BitLocker ボリュームは先に復号する。表示された収集先で `Manifest.csv` と `Errors.csv` を確認する。Linux と macOS では `./kumade` と各 OS のパス表記で同じオプションを使う。[オフラインイメージと対応ファイルシステム](../collection/offline.md)
+
+## 短縮オプション一覧 { #short-options }
+
+短縮オプションは大文字と小文字を区別する。従来の長い形式も引き続き使える。利用できるオプションは OS とコマンドによって異なるため、手元のバイナリで `kumade <COMMAND> -h` を確認する。
+
+例えば、Windows イベントログと Prefetch だけを選び、ライブインベントリと永続化の調査を省略する場合は、まず CSV で収集計画を確認し、次に ZIP に保存する。
+
+```powershell
+.\kumade.exe collect-test -D C: -a windows.eventlogs -a windows.prefetch -L -P -t csv -o E:\Plans\HOST01
+.\kumade.exe collect -w -D C: -a windows.eventlogs -a windows.prefetch -L -P -z E:\Evidence
+```
+
+**`-x` と `-X` は別の指定。** `-x` は VHDX 出力を選ぶ。`-X` は収集元と同じボリュームへの書き込みを許可する。復元できる証拠を上書きするおそれがあるため、原則として別のボリュームを使う。
+
+| 用途 | 短縮形と長い形式 | 対象コマンド |
+|---|---|---|
+| ドライブ指定 | `-D`, `--volume` | `collect`, `collect-test`, `list-vss`, `scan-files`, `hunt-persistence`, `sigma-scan` |
+| ディスクイメージの読み取り | `-i`, `--image` | `collect`, `collect-test`, `hunt-persistence`, `sigma-scan` |
+| オフラインのホスト名指定 | `-c`, `--computer` | `collect`, `collect-test`, `hunt-persistence`, `scan-files`, `sigma-scan` |
+| カタログ指定 | `-C`, `--catalog` | `collect`, `collect-test`, `list-artifacts` |
+| アーティファクトの選択（複数指定可） | `-a`, `--artifact` | `collect`, `collect-test` |
+| ライブインベントリを省略 | `-L`, `--no-live-info` | `collect`, `collect-test` |
+| 永続化の調査と関連ファイルの収集を省略 | `-P`, `--no-persistence-files` | `collect`, `collect-test` |
+| 同一ボリュームへの出力を許可 | `-X`, `--allow-same-volume-output` | `collect`, `collect-test`, `scan-files`, `hunt-persistence` |
+| 計画の出力形式 | `-t`, `--plan-format` | `collect-test` |
+| ZIP 出力 | `-z`, `--zip` | `collect` |
+| VHDX または E01 出力 | `-x`, `--vhdx`<br>`-E`, `--e01` | `collect`, `verify-delivery` |
+| RAM の圧縮（`-m` が必要） | `-M`, `--memory-compress` | `collect`, `collect-test` |
+| 新規スナップショットから読み取る | `-S`, `--create-vss-snapshot` | `collect`, `forensic-copy` |
+| 過去のスナップショットも対象にする | `-H`, `--vss-snapshots` | `collect`, `collect-test` |
+| YARA でファイルをスキャン | `-f`, `--scan-files` | `collect`, `collect-test` |
+| ローカルの YARA ルールまたは Forge パッケージの選択 | `-r`, `--yara-rules`<br>`-R`, `--yara-ruleset` | `collect`, `collect-test` |
+| ローカルルールの指定 | `-r`, `--rules` | `scan-files`, `scan-processes`, `sigma-scan` |
+| Forge パッケージの選択 | `-R`, `--ruleset` | `scan-files`, `scan-processes`, `update-rules` |
+| プロセスの指定（複数指定可） | `-p`, `--pid` | `scan-processes` |
+| IIS または HTTPERR ログの読み取り | `-l`, `--logs` | `sigma-scan` |
+| 結果の出力形式 | `-t`, `--format` | `sigma-scan`, `hunt-persistence`, `scan-files`, `scan-processes`, `live-info`, `list-vss` |
+| データセットの一覧表示または指定 | `-l`, `--list`<br>`-d`, `--dataset` | `live-info` |
+| SFTP の待ち受けアドレス指定 | `-l`, `--listen` | `receive-sftp` |
+| SFTP サーバーの指定 | `-F`, `--sftp` | `collect`, `forensic-copy` |
+| S3 URI の指定 | `-B`, `--s3` | `collect`, `resume-s3`, `verify-s3` |

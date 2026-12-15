@@ -16,7 +16,7 @@ Options:
   -h, --help  Print help
 
 Listener and Access:
-      --listen <LISTEN>                    Bind address (explicitly select a network interface for remote collection) [default: 127.0.0.1:2222]
+  -l, --listen <LISTEN>                    Bind address (explicitly select a network interface for remote collection) [default: 127.0.0.1:2222]
       --collectors <COUNT>                 Number of independent collectors to issue temporary credentials to [default: 1]
       --expires <EXPIRES>                  Credential lifetime: seconds, or a suffix s/m/h (maximum: 7 days) [default: 2h]
       --allow-ip <ALLOW_IPS>               Accept connections only from these exact IP addresses; repeat
