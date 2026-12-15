@@ -1466,3 +1466,35 @@ level: medium
         assert!(alerts.iter().all(|r| r["RuleTitle"] == title));
     }
 }
+
+#[test]
+fn regeorg_requires_two_logged_nulls_not_omitted_columns() {
+    const RULE_ID: &str = "2ea44a60-cfda-11ea-87d0-0242ac130003";
+    // The null checks belong to the upstream rule. Keep the distinction
+    // between a logged dash and a field the site never recorded.
+    let log = concat!(
+        "#Fields: cs-method cs-uri-stem cs-uri-query cs(User-Agent) cs(Referer) sc-status\n",
+        "POST /test cmd=read - - 200\n",
+        "POST /test cmd=read Browser - 200\n",
+        "POST /test cmd=read - intranet 200\n",
+        "GET /test cmd=read - - 200\n",
+        "POST /test action=view - - 200\n",
+        "#Fields: cs-method cs-uri-stem cs-uri-query cs(User-Agent) sc-status\n",
+        "POST /test cmd=read - 200\n",
+        "#Fields: cs-method cs-uri-stem cs-uri-query sc-status\n",
+        "POST /test cmd=read 200\n",
+        "#Fields: cs-referrer cs-user-agent cs-method cs-uri-stem cs-uri-query sc-status\n",
+        "- - POST /test cmd=read 200\n",
+    );
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    put(root, "logs/W3SVC1/u_ex261215.log", log);
+    assert_exit(&scan_jsonl(root, &["--logs", "logs"], "results"), 0);
+    let alerts = jsonl(&root.join("results/SigmaAlerts.jsonl"));
+    let lines = alerts
+        .iter()
+        .filter(|r| r["RuleID"] == RULE_ID)
+        .map(|r| r["SourceLine"].as_u64().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(lines, [2, 12]);
+}

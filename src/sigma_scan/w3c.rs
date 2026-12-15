@@ -368,7 +368,11 @@ impl Record<'_> {
     pub fn event(&self) -> Event {
         let mut event = Event::new();
         for (key, v) in &self.fields {
-            if let Some(s) = v.as_str() {
+            if v.is_null() {
+                // A W3C dash is an explicit null (e.g. ReGeorg's two header checks).
+                // A column absent from #Fields stays absent from the Sigma event.
+                event.insert(key, None);
+            } else if let Some(s) = v.as_str() {
                 if matches!(
                     key.as_str(),
                     "sc-status"
