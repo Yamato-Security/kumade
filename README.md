@@ -19,7 +19,7 @@ installation, command reference, collection guides, output formats and benchmark
 
 ## Collector comparison
 
-Kumade’s [built-in catalog](https://yamato-security.github.io/kumade/collection/catalogue/) has **50 collection definitions**. By default they target **54 of the 64 disk artifact types** on our [comparison checklist](docs/collector-artifact-coverage.csv). For example, one definition (`windows.recent`) covers both shortcuts and Jump Lists.
+Kumade’s [built-in catalog](https://yamato-security.github.io/kumade/collection/catalogue/) has **50 collection definitions**. By default, Kumade targets **54 of 64 disk artifact types** on our [comparison checklist](docs/collector-artifact-coverage.csv). For example, one definition (`windows.recent`) covers both shortcuts and Jump Lists.
 
 **◎ Excellent · ○ Good · △ Partial or indirect · × Unavailable**
 

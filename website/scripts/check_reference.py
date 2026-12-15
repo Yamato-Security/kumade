@@ -28,11 +28,25 @@ def check_coverage(catalogue):
     definition_count = rf'\b{len(ids)} (?:catalog definitions|collection definitions|個の収集定義)'
     for source in ('README.md', 'README-Japanese.md', 'docs/tool-comparison.md', 'docs/tool-comparison.ja.md'):
         text = (ROOT / source).read_text(encoding='utf-8')
-        tables = (line for line in text.splitlines() if line.startswith('|'))
+        tables = [line for line in text.splitlines() if line.startswith('|')]
         assert any(re.findall(r'\b\d+/\d+\b', line) == scores for line in tables), (
             f'{source}: expected coverage {scores}'
         )
         assert re.search(definition_count, text), f'{source}: expected {len(ids)} collection definitions'
+        japanese = 'Japanese' in source or source.endswith('.ja.md')
+        coverage = (f'{len(rows)} 種類中 {totals[0]} 種類' if japanese
+                    else f'{totals[0]} of {len(rows)}')
+        assert coverage in text, f'{source}: expected {coverage} in the explanation'
+        if source.startswith('docs/'):
+            category = '分類' if japanese else 'Category'
+            groups = {}
+            for row in rows:
+                groups.setdefault(row[category], []).append(row)
+            groups['合計' if japanese else 'Total'] = rows
+            cells = [[cell.strip(' *') for cell in line.strip('|').split('|')] for line in tables]
+            for label, group in groups.items():
+                expected = [label, str(len(group)), *(str(sum(int(r[t]) for r in group)) for t in tools)]
+                assert expected in cells, f'{source}: expected {expected}'
     print(f'Checked {totals[0]}/{len(rows)} default types against the catalog and comparison tables.')
 
 

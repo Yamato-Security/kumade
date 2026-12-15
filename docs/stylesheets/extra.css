@@ -84,3 +84,42 @@
     box-shadow: 1px 0 var(--md-default-fg-color--lightest);
   }
 }
+
+/* The two benchmark scales start at zero. Keep the exact text readable without colors. */
+.km-bench .md-typeset__table { display: block; width: 100%; }
+.md-typeset .km-bench table:not([class]) {
+  width: 100%;
+  display: table;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+.md-typeset .km-bench table:not([class]) :is(th, td) {
+  padding: .48rem .7rem;
+  vertical-align: middle;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.km-bench th:first-child { width: 34%; }
+.km-bench :is(th, td):is(:nth-child(2), :nth-child(3)) { width: 21%; }
+.km-bench td:not(:first-child) { white-space: nowrap; }
+.km-bench tr:first-child td { font-weight: 700; }
+.km-bar {
+  display: block;
+  height: .23rem;
+  margin-top: .2rem;
+  border-radius: .12rem;
+  background: var(--md-default-fg-color--lightest);
+}
+.km-bar::before {
+  display: block;
+  content: "";
+  height: 100%;
+  width: var(--width);
+  background: var(--md-typeset-a-color);
+  border-radius: inherit;
+}
+.km-bench td:nth-child(3) .km-bar::before { background: #a56015; }
+[data-md-color-scheme="slate"] .km-bench td:nth-child(3) .km-bar::before { background: #f0b75b; }
+@media screen and (max-width: 40em) {
+  .md-typeset .km-bench table:not([class]) :is(th, td) { padding: .42rem .25rem; }
+}

@@ -111,21 +111,9 @@ These ratings cover [live response](https://learn.microsoft.com/defender-endpoin
 
 ## Kumade's measured speed
 
-The default C:-only benchmark median was **41s**, with **3.460 GiB allocated
-output**, on a four-vCPU, 4 GiB Windows 11 ARM64 VM. These were warm-system
-measurements, and the live collections reported partial source coverage.
-This is an observation for that source and configuration, not a promise that
-every machine finishes in under a minute or that Kumade is faster than the other tools.
+The default Windows 11 ARM64 collection took **1m 06s** and occupied **5.10 GiB** on disk (medians across 7 runs). Adding the unsigned EXE check (`-u`) brought the time to **1m 33s** and selected 567 extra files on this VM. Other collectors were not timed on this machine.
 
-Adding features changes the work. RAM plus pagefile, VSS and VHDX output took
-**2m 12s**. Adding entropy discovery and a YARA Forge Full process memory scan took **7m 19s**. The
-corresponding maximum-feature SFTP case took **8m 14s** for collection/upload
-and **8m 24s** through receiver verification. These modes do not acquire
-identical payloads, so compare the configurations and coverage as well as time.
-
-[Benchmark overview](benchmarks/index.md) ·
-[Configuration measurements](benchmarks/2026-11-25/README.md) ·
-[Combined scans and SFTP](benchmarks/2026-11-25/Kumade-Combined-Scans-SFTP-Benchmarks.md)
+[Benchmark overview](benchmarks/index.md) · [Windows 11 results](benchmarks/windows-11.md) · [SFTP delivery](benchmarks/windows-11.md#remote-transfer)
 
 ## Choose the workflow you need
 

@@ -45,7 +45,15 @@ def checklist_coverage(lang):
     for family, names in sorted(by_id.items()):
         if len(names) > 1:
             lines.append(f'| `{family}` | {separator.join(names)} |')
-    return lines + ['']
+    lines += ['', (
+        '端末ごとの収集状況は `Coverage.csv` で確認できます。[Windows 11 での測定例](../benchmarks/windows-11.md#default-collection)では、'
+        '該当ファイルがなかった定義や、永続化の調査で追加された行について説明しています。'
+        if lang == 'ja' else
+        'Check `Coverage.csv` to see what was collected on a particular computer. '
+        'The [Windows 11 example](../benchmarks/windows-11.md#default-collection) explains definitions with no matches '
+        'and the extra row from persistence hunting.'
+    ), '']
+    return lines
 
 
 def catalogue(lang='en'):

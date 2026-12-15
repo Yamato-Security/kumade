@@ -1,7 +1,7 @@
 # Local validation
 
 This page retains dated validation history for version `0.1.0`, beginning on
-18 November 2026. Later live tests and [38 measured benchmark runs](benchmarks/index.md)
+18 November 2026. Later live tests and the [Windows 11 benchmarks](benchmarks/index.md)
 cover additional capabilities. Treat the initial results below as historical
 scope, not a statement that subsequently implemented features are still absent.
 
