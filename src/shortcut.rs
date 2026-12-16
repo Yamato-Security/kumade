@@ -95,9 +95,9 @@ process. With No, right-click the shortcut and choose Run as administrator.";
 kumade.exe or kumade-1.1.0-win-x64.exe. Use the Windows build that matches the
 computers you will collect from (x64, x86 or ARM64).";
     pub const CREATE: &str =
-        "Write a Windows shortcut (.lnk) that runs the command above. Keep it beside
-the trusted Kumade program. Distribute a fresh shortcut before first use because
-Windows may remember the resolved program path. The shortcut stores no password.";
+        "Write a read-only Windows shortcut (.lnk) that runs the command above.
+Keep it beside the trusted Kumade program. Keep the shortcut read-only so
+Windows cannot save a machine-specific program path. It stores no password.";
     pub const SAVE_AS: &str =
         "Where to write the .lnk file. Save it in the folder that holds the Kumade program,
 for example on the collection drive. An existing file is replaced only after you
@@ -665,36 +665,138 @@ fn default_shortcut_path() -> PathBuf {
         .join("Kumade-Collect.lnk")
 }
 
-/// Publish a complete file beside the program. Replacing a directory entry
-/// avoids truncating an existing shortcut or writing through links to other files.
-fn save_link<R: BufRead, W: Write>(
+// MoveFileExW cannot replace a read-only shortcut. Rename the new file by
+// handle instead of clearing attributes on the old file or any of its links.
+#[cfg(windows)]
+fn replace_readonly(parent: &Path, path: &Path, link: &[u8]) -> std::io::Result<std::fs::File> {
+    use std::os::windows::{ffi::OsStrExt, fs::OpenOptionsExt, io::AsRawHandle};
+    use windows_sys::{
+        Wdk::Storage::FileSystem::{
+            FILE_RENAME_IGNORE_READONLY_ATTRIBUTE, FILE_RENAME_REPLACE_IF_EXISTS,
+        },
+        Win32::Storage::FileSystem::{
+            DELETE, FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_RENAME_INFO, FileRenameInfoEx,
+            SetFileInformationByHandle,
+        },
+    };
+
+    let name: Vec<u16> = std::path::absolute(path)?
+        .as_os_str()
+        .encode_wide()
+        .collect();
+    if name.len() >= 32_767 || name.contains(&0) {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    let mut temp = tempfile::Builder::new().make_in(parent, |name| {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .access_mode(FILE_GENERIC_READ | FILE_GENERIC_WRITE | DELETE)
+            .open(name)
+    })?;
+    temp.write_all(link)?;
+    temp.as_file().sync_all()?;
+
+    let name_bytes = size_of_val(name.as_slice());
+    let bytes = std::mem::offset_of!(FILE_RENAME_INFO, FileName) + name_bytes + size_of::<u16>();
+    let mut info = vec![0usize; bytes.div_ceil(size_of::<usize>())];
+    let ptr = info.as_mut_ptr().cast::<FILE_RENAME_INFO>();
+    // SAFETY: the aligned, zeroed allocation covers the header, the entire
+    // UTF-16 path and a terminator. The handle and buffer live through the call.
+    let ok = unsafe {
+        (*ptr).Anonymous.Flags =
+            FILE_RENAME_REPLACE_IF_EXISTS | FILE_RENAME_IGNORE_READONLY_ATTRIBUTE;
+        (*ptr).FileNameLength = name_bytes as u32;
+        std::ptr::copy_nonoverlapping(
+            name.as_ptr(),
+            std::ptr::addr_of_mut!((*ptr).FileName).cast::<u16>(),
+            name.len(),
+        );
+        SetFileInformationByHandle(
+            temp.as_file().as_raw_handle(),
+            FileRenameInfoEx,
+            ptr.cast(),
+            bytes as u32,
+        )
+    };
+    if ok == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    temp.disable_cleanup(true);
+    Ok(temp.into_file())
+}
+
+fn publish_link(
+    parent: &Path,
+    path: &Path,
+    link: &[u8],
+    existing: Option<std::fs::Metadata>,
+) -> std::io::Result<std::fs::File> {
+    #[cfg(windows)]
+    if existing
+        .as_ref()
+        .is_some_and(|m| m.permissions().readonly())
+    {
+        return replace_readonly(parent, path, link);
+    }
+    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+    temp.write_all(link)?;
+    temp.as_file().sync_all()?;
+    // No overwrite if a file appeared after the check.
+    if existing.is_some() {
+        temp.persist(path)
+    } else {
+        temp.persist_noclobber(path)
+    }
+    .map_err(|e| e.error)
+}
+
+/// Publish a complete shortcut without writing through a link to another file.
+/// Keep it read-only so Explorer cannot cache the first kit's absolute path.
+pub fn save_link<R: BufRead, W: Write>(
     prompt: &mut Prompt<R, W>,
     path: &Path,
     link: &[u8],
 ) -> Result<()> {
-    let parent = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    let mut temp = tempfile::NamedTempFile::new_in(parent)
-        .with_context(|| format!("Cannot stage shortcut in {}", parent.display()))?;
-    temp.write_all(link)?;
-    temp.as_file().sync_all()?;
-    match temp.persist_noclobber(path) {
-        Ok(_) => Ok(()),
-        Err(error) if error.error.kind() == ErrorKind::AlreadyExists => {
+    ensure!(
+        path.extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("lnk")),
+        "The shortcut file name must end in .lnk"
+    );
+    let existing = match path.symlink_metadata() {
+        Ok(meta) => {
+            ensure!(
+                !meta.is_dir(),
+                "Cannot replace a folder: {}",
+                path.display()
+            );
             ensure!(
                 prompt.yes(&format!("Replace {}", path.display()), false, help::REPLACE)?,
                 wizard::Cancelled::SHORTCUT
             );
-            error
-                .file
-                .persist(path)
-                .with_context(|| format!("Cannot replace {}", path.display()))?;
-            Ok(())
+            Some(meta)
         }
-        Err(error) => Err(error.error).with_context(|| format!("Cannot create {}", path.display())),
-    }
+        Err(e) if e.kind() == ErrorKind::NotFound => None,
+        Err(e) => return Err(e).with_context(|| format!("Cannot check {}", path.display())),
+    };
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let file = publish_link(parent, path, link, existing)
+        .with_context(|| format!("Cannot save {}. Try another shortcut name.", path.display()))?;
+    // tempfile resets attributes during Windows publication. Use the handle
+    // returned by the rename, never reopen a potentially replaced path.
+    let mut permissions = file.metadata()?.permissions();
+    permissions.set_readonly(true);
+    file.set_permissions(permissions)
+        .with_context(|| format!("Saved {}, but could not mark it read-only", path.display()))?;
+    ensure!(
+        file.metadata()?.permissions().readonly(),
+        "Saved {}, but this filesystem did not preserve the read-only flag",
+        path.display()
+    );
+    Ok(())
 }
 
 /// Ask the wizard's questions, then the shortcut's, and save the .lnk file. `check` parses the
@@ -759,13 +861,12 @@ pub fn run<R: BufRead, W: Write>(
             help::SAVE_AS,
         )?),
     };
-    ensure!(
-        path.extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("lnk")),
-        "The shortcut file name must end in .lnk"
-    );
     save_link(prompt, &path, &link)?;
     prompt.say(&format!("Shortcut saved: {}", path.display()), GREEN)?;
+    prompt.say(
+        "Keep the shortcut read-only so Windows cannot save a machine-specific path.",
+        WHITE,
+    )?;
     let folder = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -1085,6 +1186,67 @@ mod tests {
         assert!(!args.contains(&"--sftp-staging-dir".into()));
         s.choices.memory = true;
         assert!(collect_arguments(&rules, &s).is_err());
+    }
+
+    #[test]
+    fn read_only_shortcuts_can_be_replaced_after_confirmation() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("改訂 Run.lnk");
+        let mut p = Prompt::new(std::io::Cursor::new(b"n\ny\n"), Vec::new());
+        save_link(&mut p, &path, b"first").unwrap();
+        assert!(path.metadata().unwrap().permissions().readonly());
+        let other = temp.path().join("archive.lnk");
+        std::fs::hard_link(&path, &other).unwrap();
+        assert!(save_link(&mut p, &path, b"second").is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"first");
+        save_link(&mut p, &path, b"second").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"second");
+        assert!(path.metadata().unwrap().permissions().readonly());
+        assert_eq!(std::fs::read(&other).unwrap(), b"first");
+        assert!(other.metadata().unwrap().permissions().readonly());
+        assert_eq!(temp.path().read_dir().unwrap().count(), 2);
+    }
+
+    #[test]
+    fn a_file_that_appears_while_saving_is_not_overwritten() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("Run.lnk");
+        std::fs::write(&path, b"other file").unwrap();
+        assert!(publish_link(temp.path(), &path, b"shortcut", None).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"other file");
+        assert_eq!(temp.path().read_dir().unwrap().count(), 1);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn blocked_replacement_leaves_the_previous_shortcut_intact() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("Run.lnk");
+        let mut p = Prompt::new(std::io::Cursor::new(b"y\n"), Vec::new());
+        save_link(&mut p, &path, b"first").unwrap();
+        let locked = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&path)
+            .unwrap();
+        assert!(save_link(&mut p, &path, b"second").is_err());
+        drop(locked);
+        assert_eq!(std::fs::read(&path).unwrap(), b"first");
+        assert!(path.metadata().unwrap().permissions().readonly());
+        assert_eq!(temp.path().read_dir().unwrap().count(), 1);
+    }
+
+    #[test]
+    fn shortcut_cannot_replace_a_directory() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("directory.lnk");
+        std::fs::create_dir(&path).unwrap();
+        std::fs::write(path.join("existing"), b"keep").unwrap();
+        let mut p = Prompt::new(std::io::Cursor::new(b"y\n"), Vec::new());
+        assert!(save_link(&mut p, &path, b"link").is_err());
+        assert_eq!(std::fs::read(path.join("existing")).unwrap(), b"keep");
+        assert_eq!(temp.path().read_dir().unwrap().count(), 1);
     }
 
     #[test]

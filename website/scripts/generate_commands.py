@@ -121,7 +121,7 @@ The shortcut runs `collect --no-wizard --pause-on-exit` with the flags for your 
 - **Run as administrator** is on by default. Verify the program and its location before approving elevation. If you turn this off, right-click the shortcut and choose **Run as administrator**.
 - **Program name** must be a valid Windows executable name such as `kumade.exe`, using up to 255 ASCII characters. Use the Windows build for the computer being collected.
 
-Keep the shortcut beside the trusted program. Distribute a fresh copy before first use, as Windows may remember the resolved path. RAM capture also requires DumpIt in `tools\DumpIt` beside the program. See [RAM acquisition](../memory-acquisition.md).
+Kumade saves the shortcut as **read-only** so Windows cannot replace the relative target with the path it used on the first computer. Keep the shortcut beside the trusted program. If a copy or archive tool drops the read-only attribute, restore it in Windows Properties before the first launch. If you already opened a writable copy, generate a fresh shortcut before moving it. RAM capture also requires DumpIt in `tools\DumpIt` beside the program. See [RAM acquisition](../memory-acquisition.md).
 
 Kumade asks before replacing an existing shortcut. It writes the new shortcut separately, then replaces the directory entry so other files linked to the original keep their contents.
 '''),

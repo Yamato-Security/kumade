@@ -15,7 +15,10 @@
 //! Windows opens a `create-shortcut` link and starts the program beside it.
 #![cfg(windows)]
 
-use kumade::shortcut::{command_line, shell_link};
+use kumade::{
+    shortcut::{command_line, save_link, shell_link},
+    wizard::Prompt,
+};
 use std::{
     fs,
     path::Path,
@@ -45,7 +48,8 @@ fn windows_starts_the_program_beside_a_moved_shortcut() {
     fs::create_dir(&kit).unwrap();
     fs::copy(env!("CARGO_BIN_EXE_kumade"), kit.join("kumade.exe")).unwrap();
     let link = shell_link("kumade.exe", &arguments, "Kumade shortcut test", false).unwrap();
-    fs::write(kit.join("Run.lnk"), link).unwrap();
+    let mut prompt = Prompt::new(std::io::empty(), Vec::new());
+    save_link(&mut prompt, &kit.join("Run.lnk"), &link).unwrap();
     // Only the relative path beside the link can find the program in its new folder.
     let moved = temp.path().join("moved kit");
     fs::rename(&kit, &moved).unwrap();
@@ -113,9 +117,12 @@ fn copied_kit_uses_its_own_executable_while_the_original_still_exists() {
     fs::create_dir(&original).unwrap();
     fs::copy(env!("CARGO_BIN_EXE_kumade"), original.join("kumade.exe")).unwrap();
     let link = shell_link("kumade.exe", &arguments, "Kumade shortcut test", false).unwrap();
-    fs::write(original.join("Run.lnk"), link).unwrap();
+    let mut prompt = Prompt::new(std::io::empty(), Vec::new());
+    save_link(&mut prompt, &original.join("Run.lnk"), &link).unwrap();
     let run = |kit: &Path| {
-        launch(&kit.join("Run.lnk"), &arguments);
+        let path = kit.join("Run.lnk");
+        assert!(path.metadata().unwrap().permissions().readonly());
+        launch(&path, &arguments);
         wait_for(
             || {
                 kit.join("Kumade-Results")
@@ -126,6 +133,10 @@ fn copied_kit_uses_its_own_executable_while_the_original_still_exists() {
                     .any(|f| f.path().extension().is_some_and(|ext| ext == "zip"))
             },
             kit,
+        );
+        assert!(
+            fs::read(path).unwrap() == link,
+            "Windows rewrote the shortcut"
         );
     };
     run(&original);

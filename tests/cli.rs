@@ -1664,6 +1664,7 @@ fn create_shortcut_saves_an_unattended_collection_and_never_overwrites_silently(
     assert!(stdout.contains("RAM capture? (y/N/?): "));
     assert!(stdout.contains("Run as administrator? (Y/n/?): "));
     assert!(stdout.contains("kumade.exe collect --no-wizard --pause-on-exit --zip"));
+    assert!(path.metadata().unwrap().permissions().readonly());
     let link = fs::read(&path).unwrap();
     assert_eq!(
         link_arguments(&link),
