@@ -4925,7 +4925,7 @@ dependencies = [
 [[package]]
 name = "ys-e01-parser"
 version = "1.0.0"
-source = "git+https://github.com/Yamato-Security/ys-e01-parser?branch=main#c132e6ea6f32bf2b771312cb2d435cee36524838"
+source = "git+https://github.com/Yamato-Security/ys-e01-parser?tag=v1.0.0#9c48972923556400f80f8440adc0169ab98b23ed"
 dependencies = [
  "aes",
  "bzip2",
@@ -4947,7 +4947,7 @@ dependencies = [
 [[package]]
 name = "ys-lnk-parser"
 version = "1.0.0"
-source = "git+https://github.com/Yamato-Security/ys-lnk-parser#8a5e1729a6314c3131cdf8dc5e576f9ea01776f3"
+source = "git+https://github.com/Yamato-Security/ys-lnk-parser?tag=v1.0.0#359e7518f796ff8f49a9fb730848ee6d92740706"
 dependencies = [
  "codepage",
  "encoding_rs",
@@ -4956,7 +4956,7 @@ dependencies = [
 [[package]]
 name = "ys-ntfs-parser"
 version = "1.0.0"
-source = "git+https://github.com/Yamato-Security/ys-ntfs-parser?branch=main#3feab00acf57ca51c74a2ba86138f973fd090ffd"
+source = "git+https://github.com/Yamato-Security/ys-ntfs-parser?tag=v1.0.0#bd1a8d21d53835b5b95b8b3857e4e0265ac1003f"
 dependencies = [
  "ys-ntfs-parser-boot",
  "ys-ntfs-parser-logfile",
@@ -4968,17 +4968,17 @@ dependencies = [
 [[package]]
 name = "ys-ntfs-parser-boot"
 version = "1.0.0"
-source = "git+https://github.com/Yamato-Security/ys-ntfs-parser?branch=main#3feab00acf57ca51c74a2ba86138f973fd090ffd"
+source = "git+https://github.com/Yamato-Security/ys-ntfs-parser?tag=v1.0.0#bd1a8d21d53835b5b95b8b3857e4e0265ac1003f"
 
 [[package]]
 name = "ys-ntfs-parser-common"
 version = "1.0.0"
-source = "git+https://github.com/Yamato-Security/ys-ntfs-parser?branch=main#3feab00acf57ca51c74a2ba86138f973fd090ffd"
+source = "git+https://github.com/Yamato-Security/ys-ntfs-parser?tag=v1.0.0#bd1a8d21d53835b5b95b8b3857e4e0265ac1003f"
 
 [[package]]
 name = "ys-ntfs-parser-logfile"
 version = "1.0.0"
-source = "git+https://github.com/Yamato-Security/ys-ntfs-parser?branch=main#3feab00acf57ca51c74a2ba86138f973fd090ffd"
+source = "git+https://github.com/Yamato-Security/ys-ntfs-parser?tag=v1.0.0#bd1a8d21d53835b5b95b8b3857e4e0265ac1003f"
 dependencies = [
  "ys-ntfs-parser-common",
 ]
@@ -4986,7 +4986,7 @@ dependencies = [
 [[package]]
 name = "ys-ntfs-parser-mft"
 version = "1.0.0"
-source = "git+https://github.com/Yamato-Security/ys-ntfs-parser?branch=main#3feab00acf57ca51c74a2ba86138f973fd090ffd"
+source = "git+https://github.com/Yamato-Security/ys-ntfs-parser?tag=v1.0.0#bd1a8d21d53835b5b95b8b3857e4e0265ac1003f"
 dependencies = [
  "bitflags 2.13.2",
  "byteorder",
@@ -5006,12 +5006,12 @@ dependencies = [
 [[package]]
 name = "ys-ntfs-parser-secure"
 version = "1.0.0"
-source = "git+https://github.com/Yamato-Security/ys-ntfs-parser?branch=main#3feab00acf57ca51c74a2ba86138f973fd090ffd"
+source = "git+https://github.com/Yamato-Security/ys-ntfs-parser?tag=v1.0.0#bd1a8d21d53835b5b95b8b3857e4e0265ac1003f"
 
 [[package]]
 name = "ys-ntfs-parser-usn"
 version = "1.0.0"
-source = "git+https://github.com/Yamato-Security/ys-ntfs-parser?branch=main#3feab00acf57ca51c74a2ba86138f973fd090ffd"
+source = "git+https://github.com/Yamato-Security/ys-ntfs-parser?tag=v1.0.0#bd1a8d21d53835b5b95b8b3857e4e0265ac1003f"
 dependencies = [
  "ys-ntfs-parser-common",
  "ys-ntfs-parser-mft",
@@ -5020,7 +5020,7 @@ dependencies = [
 [[package]]
 name = "ys-registry-parser"
 version = "1.0.0"
-source = "git+https://github.com/Yamato-Security/ys-registry-parser#fac82de044415d369ae7b80061c59c6f277c1eb0"
+source = "git+https://github.com/Yamato-Security/ys-registry-parser?tag=v1.0.0#1dac636b66f58fa4b3e582bda6a035d3d2d3001c"
 
 [[package]]
 name = "ys-vhdx-mount"
