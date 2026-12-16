@@ -874,6 +874,30 @@ fn plan_help_arg(arg: clap::Arg) -> clap::Arg {
     }
 }
 
+// Parsing failed, so there is no CollectionArgs. Respect background even in
+// a short option group (-wb) but don't mistake an attached value (-obackup)
+// for a switch. Ask clap which options actually take values.
+fn pause_after_parse_error(args: &[std::ffi::OsString]) -> bool {
+    let mut options = args.iter().skip(1).take_while(|arg| *arg != "--");
+    if !options.clone().any(|arg| arg == "--pause-on-exit") {
+        return false;
+    }
+    let command = Cli::command();
+    let is_switch = |c| {
+        command
+            .get_arguments()
+            .any(|arg| arg.get_short() == Some(c) && !arg.get_action().takes_values())
+    };
+    !options.any(|arg| {
+        arg == "--background"
+            || arg
+                .to_string_lossy()
+                .strip_prefix('-')
+                .and_then(|short| short.split_once('b'))
+                .is_some_and(|(prefix, _)| prefix.chars().all(is_switch))
+    })
+}
+
 fn run() -> Result<u8> {
     let started_utc = kumade::model::utc_now();
     let mut args: Vec<_> = std::env::args_os().collect();
@@ -895,10 +919,7 @@ fn run() -> Result<u8> {
         args.truncate(1 + supplied.len());
         args.push("-h".into());
     }
-    // A shortcut's window closes with the process, so keep a parsing error on screen too.
-    let pause_requested = args.iter().any(|arg| arg == "--pause-on-exit")
-        && !args.iter().any(|arg| arg == "--background" || arg == "-b");
-    let cli = match Cli::try_parse_from(args) {
+    let cli = match Cli::try_parse_from(&args) {
         Ok(cli) => cli,
         Err(error) if error.kind() == clap::error::ErrorKind::DisplayHelp => {
             ui::banner();
@@ -910,7 +931,7 @@ fn run() -> Result<u8> {
             }
             return Ok(0);
         }
-        Err(error) if pause_requested => {
+        Err(error) if pause_after_parse_error(&args) => {
             error.print().ok();
             ui::set_pause_on_exit(true);
             ui::pause_on_exit();
@@ -1947,6 +1968,31 @@ mod tests {
             args.extend(["-o", "results"]);
         }
         Cli::try_parse_from(args)
+    }
+
+    #[test]
+    fn shortcut_argument_errors_never_pause_background_commands() {
+        let pause = |args: &[&str]| {
+            let args = args
+                .iter()
+                .map(std::ffi::OsString::from)
+                .collect::<Vec<_>>();
+            pause_after_parse_error(&args)
+        };
+        for background in ["--background", "-b", "-wb", "-bw", "-qwb", "-bT2"] {
+            assert!(
+                !pause(&["kumade", "collect", "--pause-on-exit", background]),
+                "{background}"
+            );
+        }
+        for value in ["-obackup", "-wobackup", "--output=backup", "--bad"] {
+            assert!(
+                pause(&["kumade", "collect", "--pause-on-exit", value]),
+                "{value}"
+            );
+        }
+        assert!(!pause(&["kumade", "collect", "--", "--pause-on-exit"]));
+        assert!(!pause(&["kumade", "collect", "--invalid"]));
     }
 
     #[test]
