@@ -87,6 +87,7 @@ fn root_lists_commands_and_bare_commands_with_options_print_help() {
         "check-support",
         "collect",
         "collect-test",
+        "custom-collector",
         "forensic-copy",
         "help",
         "list-artifacts",
@@ -1607,4 +1608,92 @@ fn checks_every_source_and_resolves_future_paths_across_mounts() {
         "{error}"
     );
     assert!(!staging.exists());
+}
+
+/// Run `custom-collector` with these answers on stdin.
+fn custom_collector(args: &[&str], answers: &str) -> Output {
+    use std::io::Write;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_kumade"))
+        .arg("custom-collector")
+        .args(args)
+        .env("NO_COLOR", "1")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(answers.as_bytes())
+        .unwrap();
+    child.wait_with_output().unwrap()
+}
+
+/// The command-line arguments stored in a shell link written by `custom-collector`.
+fn link_arguments(link: &[u8]) -> String {
+    let mut at = 76 + 2 + usize::from(u16::from_le_bytes([link[76], link[77]]));
+    let mut strings = Vec::new();
+    for _ in 0..3 {
+        let count = usize::from(u16::from_le_bytes([link[at], link[at + 1]]));
+        let units: Vec<u16> = link[at + 2..at + 2 + count * 2]
+            .chunks(2)
+            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .collect();
+        strings.push(String::from_utf16(&units).unwrap());
+        at += 2 + count * 2;
+    }
+    assert_eq!(strings[1], r".\kumade.exe");
+    strings.pop().unwrap()
+}
+
+#[test]
+fn custom_collector_saves_an_unattended_collection_and_never_overwrites_silently() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("Kit.lnk");
+    // Every question takes its default. The program name defaults to kumade.exe.
+    let answers = "\n".repeat(100);
+    let output = custom_collector(&["-o", arg(&path)], &answers);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success(),
+        "{stdout}{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(stdout.contains("RAM capture? (y/N/?): "));
+    assert!(stdout.contains("Run as administrator? (Y/n/?): "));
+    assert!(stdout.contains("kumade.exe collect --no-wizard --pause-on-exit --zip"));
+    assert!(path.metadata().unwrap().permissions().readonly());
+    let link = fs::read(&path).unwrap();
+    assert_eq!(
+        link_arguments(&link),
+        "collect --no-wizard --pause-on-exit --zip"
+    );
+    assert_ne!(
+        u32::from_le_bytes(link[20..24].try_into().unwrap()) & 0x2000,
+        0
+    );
+
+    // The file exists, so the default answer to the replace question keeps it.
+    let output = custom_collector(&["-o", arg(&path)], &answers);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("Wizard cancelled; no shortcut was created")
+    );
+    assert_eq!(fs::read(&path).unwrap(), link);
+}
+
+#[test]
+fn bare_custom_collector_starts_the_wizard_instead_of_printing_help() {
+    let output = custom_collector(&[], "");
+    assert_eq!(output.status.code(), Some(2));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("Custom collector wizard:"), "{stdout}");
+    assert!(!stdout.contains("Usage:"));
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("Wizard input ended; no shortcut was created")
+    );
 }

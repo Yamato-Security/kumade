@@ -59,7 +59,7 @@ A match is a lead to investigate, not proof of compromise. To keep the logs as e
 
 ## Full command help
 
-Snapshot from `kumade 1.1.0`. Check your binary's `--help` when using a different source/release revision.
+Snapshot from `kumade 1.1.1`. Check your binary's `--help` when using a different source/release revision.
 
 ??? info "Show full help"
 
@@ -72,7 +72,7 @@ Snapshot from `kumade 1.1.0`. Check your binary's `--help` when using a differen
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.1.0
+    Version: 1.1.1
 
     Scan IIS web logs with Sigma rules, live or from offline evidence
 

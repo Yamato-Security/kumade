@@ -31,6 +31,7 @@ Kumade’s [built-in catalog](https://yamato-security.github.io/kumade/collectio
 | Native Linux binary for collecting evidence to a Linux machine | ◎ | × | × | × | ○ | × |
 | Windows 7 / 8.1 and Server 2008 R2 / 2012 R2 support | ○ | × | △ | ○ | ○ | △ |
 | Customize collection without rebuilding | ○ | ○ | ◎ | △ | ○ | ○ |
+| Create Windows shortcuts (`.lnk`) for custom collections | ◎ | × | △ | × | × | × |
 | Locked-file collection / raw NTFS reads | ○ | ○ | ○ | ○ | ○ | △ |
 | Native WOF decompression in DD and E01 images | ◎ | — | — | — | — | — |
 | VSS-backed artifact collection | ◎ | ○ | ○ | × | × | × |
@@ -55,6 +56,8 @@ Kumade’s [built-in catalog](https://yamato-security.github.io/kumade/collectio
 | Recent public development of the collector | ○ | △ | × | × | × | ○ |
 | Documentation | ◎ | ○ | ○ | △ | △ | ○ |
 
+Kumade’s [`custom-collector`](docs/commands/custom-collector.md) saves your settings in a reusable Windows shortcut. Tool B (△) lets you save collection commands in a file for batch processing.
+
 See the **[comparison guide](https://yamato-security.github.io/kumade/tool-comparison/)**
 for what each rating covers and how it was reviewed, and the **[collection benchmarks](https://yamato-security.github.io/kumade/benchmarks/)**
 for Kumade's measurements.
@@ -63,7 +66,7 @@ for Kumade's measurements.
 
 1. **[Volatility-aware acquisition](docs/acquisition-order.md)**: preserve fast live state and hot disk artifacts before bulk data, entropy analysis and compression in order to minimize the risk of overwriting evidence.
 
-2. **Interactive [collection wizard](docs/collection-wizard.md)** with estimated logical transfer sizes, artifact selection and conservative defaults. Use `-w` (`--no-wizard`) to collect with the defaults and your explicit options, or `-b` (`--background`) to run from a script without prompts or standard output. Preview the files in a spreadsheet with `kumade collect-test --plan-format csv -o E:\Plans`.
+2. **Interactive [collection wizard](docs/collection-wizard.md)** with estimated logical transfer sizes, artifact selection and conservative defaults. Use `-w` (`--no-wizard`) to collect with the defaults and your explicit options, or `-b` (`--background`) to run from a script without prompts or standard output. Preview the files in a spreadsheet with `kumade collect-test --plan-format csv -o E:\Plans`. Enter `?` at a question for an explanation. [`custom-collector`](docs/commands/custom-collector.md) saves the answers in a Windows shortcut that runs the collection without questions.
 
 3. **[Hibernation-file acquisition](docs/hibernation-acquisition.md)** includes `hiberfil.sys` by default. Use `--no-hibernation` to skip it or `--hibernation` to add it to a restricted selection. The wizard shows its estimated size.
 

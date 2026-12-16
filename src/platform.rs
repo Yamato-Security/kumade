@@ -53,6 +53,18 @@ pub(crate) fn volume_identity(path: &Path) -> Result<Option<String>> {
     windows::volume_for_path(path)
 }
 
+/// A shortcut can move after creation, and a drive letter can be mapped to
+/// a share. Check on the collecting machine before staging volatile evidence.
+#[cfg(windows)]
+pub fn check_image_output(path: &Path) -> Result<()> {
+    if volume_identity(path)?.is_none() {
+        bail!(
+            "VHDX and E01 require a local drive. Choose a local output folder or use ZIP or directory output for a network share."
+        );
+    }
+    Ok(())
+}
+
 #[cfg(any(windows, test))]
 enum VolumeLocation {
     Local(String),
@@ -1508,6 +1520,20 @@ mod tests {
                 .unwrap()
         );
         assert!(local(Some(17), None).matches(&old_share).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn image_output_preflight_checks_the_collecting_machine() {
+        let tmp = tempfile::tempdir().unwrap();
+        check_image_output(&tmp.path().join("new").join("test.vhdx")).unwrap();
+        for path in [
+            r"\\server\share\test.E01",
+            r"\\?\UNC\server\share\test.vhdx",
+        ] {
+            let err = check_image_output(Path::new(path)).unwrap_err();
+            assert!(err.to_string().contains("local drive"));
+        }
     }
 
     #[cfg(windows)]

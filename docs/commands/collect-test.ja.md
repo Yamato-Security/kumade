@@ -34,7 +34,7 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
 
 ## コマンドヘルプ全文 { #full-command-help }
 
-`kumade 1.1.0` 時点のスナップショットです。別のソースやリリースのリビジョンを使う場合は、お使いのバイナリの `--help` を確認してください。
+`kumade 1.1.1` 時点のスナップショットです。別のソースやリリースのリビジョンを使う場合は、お使いのバイナリの `--help` を確認してください。
 
 ??? info "Windows のヘルプを表示"
 
@@ -47,7 +47,7 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.1.0
+    Version: 1.1.1
 
     Discover files and write a plan without copying evidence
 
@@ -59,6 +59,7 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
       -T, --threads <THREADS>  Maximum acquisition workers (default: available logical CPUs, at most 4) [default: 4]
       -q, --quiet              Suppress progress and routine console messages
       -v, --verbose            List each file being copied instead of displaying a progress bar
+          --pause-on-exit      Wait for Enter before exiting, so the window of a shortcut stays open
       -h, --help               Print help
 
     Input:

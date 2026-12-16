@@ -1,9 +1,10 @@
 {
-  "Version": "kumade 1.1.0",
+  "Version": "kumade 1.1.1",
   "Commands": [
     "check-support",
     "collect",
     "collect-test",
+    "custom-collector",
     "forensic-copy",
     "hunt-persistence",
     "list-artifacts",

@@ -5,6 +5,8 @@ Once an output is given, `collect` runs the wizard. It asks which evidence and
 optional features to use, shows estimated logical transfer sizes, and confirms
 before snapshots, entropy analysis, process scanning or evidence output.
 `collect` on its own shows help. `collect-test` remains a noninteractive planning command.
+To save the answers in a Windows shortcut that collects without questions, use
+[`custom-collector`](commands/custom-collector.md).
 
 ```powershell
 # The wizard:
@@ -130,36 +132,36 @@ illustrate a live Windows collection:
 ```text
 Collection wizard:
 RAM capture (4.0 GiB) cannot be enabled because DumpIt.exe was not found.
-Live system inventory? (Y/n):
-Copy from new VSS snapshot? (y/N):
-Historical VSS snapshots? (y/N):
+Live system inventory? (Y/n/?):
+Copy from new VSS snapshot? (y/N/?):
+Historical VSS snapshots? (y/N/?):
 Estimating transfer sizes from file and NTFS metadata…
-NTFS and file system artifacts (28.0 GiB; 12 files/streams)? (Y/n):
-Windows event logs (2.0 GiB; 180 files/streams)? (Y/n):
-Registry hives (310.0 MiB; 24 files/streams)? (Y/n):
+NTFS and file system artifacts (28.0 GiB; 12 files/streams)? (Y/n/?):
+Windows event logs (2.0 GiB; 180 files/streams)? (Y/n/?):
+Registry hives (310.0 MiB; 24 files/streams)? (Y/n/?):
 Windows Server User Access Logging (UAL) (0 B; 0 files/streams) skipped
-Process-memory YARA scan? (y/N):
-Process execution artifacts (40.0 MiB; 212 files/streams)? (Y/n):
+Process-memory YARA scan? (y/N/?):
+Process execution artifacts (40.0 MiB; 212 files/streams)? (Y/n/?):
 Mail (0 B; 0 files/streams) skipped
-Hibernation file only (hiberfil.sys) (4.0 GiB; 1 files/streams)? (Y/n):
-Disk swapfile (swapfile.sys) (256.0 MiB; 1 files/streams)? (Y/n):
-High-entropy PE scan? (y/N):
-Scan files with YARA and collect matches? (y/N):
-Collect unsigned EXE candidates? (y/N):
-Hunt persistence and collect the files it starts? (Y/n):
-VHDX output? (y/N):
-E01 output? (y/N):
-ZIP output? (y/N):
-Acquisition workers [4]:
+Hibernation file only (hiberfil.sys) (4.0 GiB; 1 files/streams)? (Y/n/?):
+Disk swapfile (swapfile.sys) (256.0 MiB; 1 files/streams)? (Y/n/?):
+High-entropy PE scan? (y/N/?):
+Scan files with YARA and collect matches? (y/N/?):
+Collect unsigned EXE candidates? (y/N/?):
+Hunt persistence and collect the files it starts? (Y/n/?):
+VHDX output? (y/N/?):
+E01 output? (y/N/?):
+ZIP output? (y/N/?):
+Acquisition workers [4, ?]:
 Estimated transfer: 35.0 GiB (430 files/streams)
-Start collection? (Y/n):
+Start collection? (Y/n/?):
 ```
 
 The UAL row counts files in `Windows/System32/LogFiles/SUM`. For local users
 and group memberships, see `LiveInfo/LocalUsers.csv` and
 `LiveInfo/GroupMemberships.csv` when live inventory is enabled with CSV output.
 
-Progress messages and transfer estimates are white. Field labels, section headings and questions are green. The yes/no choices `(Y/n):` and `(y/N):` are white. Skipped categories are orange, and errors are red. When a feature
+Progress messages and transfer estimates are white. Field labels, section headings and questions are green. The yes/no choices `(Y/n/?):` and `(y/N/?):` are white. Skipped categories are orange, and errors are red. When a feature
 cannot be enabled, for example because DumpIt is missing or the binary does not
 match the native architecture, the wizard says why in red and goes on to the
 next question. The wizard skips a category when discovery finds no matches and
@@ -167,7 +169,7 @@ completes successfully on the relevant sources. It keeps zero-byte files eligibl
 because their names, timestamps and NTFS alternate data streams can carry evidence.
 If discovery is incomplete, the wizard offers the category so acquisition can retry
 and report any remaining gaps. Press Enter to accept the default shown in capitals,
-or enter `q` to cancel.
+enter `?` for an explanation of the question, or enter `q` to cancel.
 
 Each VSS question controls a different source of evidence. Both default to **No**.
 

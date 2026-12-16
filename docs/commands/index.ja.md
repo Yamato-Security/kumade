@@ -9,6 +9,7 @@
 | [`check-support`](check-support.md) | プラットフォームの対応状況と取得の前提条件を確認する |
 | [`collect`](collect.md) | DFIR アーティファクトを収集する |
 | [`collect-test`](collect-test.md) | 証拠をコピーせずにファイルを探索し、収集計画を書き出す |
+| [`custom-collector`](custom-collector.md) | 収集の質問に答え、その収集を実行する Windows のショートカットを保存する |
 | [`forensic-copy`](forensic-copy.md) | Windows または Linux で、パーティションのビット単位のイメージを作成する |
 | [`hunt-persistence`](hunt-persistence.md) | 永続化のエントリを洗い出し、疑わしさを評価して CSV に保存する |
 | [`list-artifacts`](list-artifacts.md) | 対応している DFIR アーティファクトを一覧表示する |

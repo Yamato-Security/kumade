@@ -194,6 +194,7 @@ nav:
       - check-support: commands/check-support.md
       - collect: commands/collect.md
       - collect-test: commands/collect-test.md
+      - custom-collector: commands/custom-collector.md
       - forensic-copy: commands/forensic-copy.md
       - hunt-persistence: commands/hunt-persistence.md
       - list-artifacts: commands/list-artifacts.md

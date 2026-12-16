@@ -43,6 +43,7 @@ On live Windows, the wizard starts with RAM capture. To image an entire partitio
 Write to a separate volume whenever possible. `-X` (`--allow-same-volume-output`) permits writing to a source volume, which can overwrite recoverable evidence. Even with space left on the drive, Windows can [delete older snapshots](../benchmarks/windows-11.md#snapshot-history) when the shadow storage quota fills. Live S3 recovery still requires a separate volume.
 
 `-w` (`--no-wizard`) skips the questions and uses your explicit flags alongside the defaults.
+`--pause-on-exit` waits for Enter before the command exits, so the window of a [shortcut](custom-collector.md) stays open.
 `-b` (`--background`) also skips them and leaves stdout empty, for [scripts](../collection-wizard.md#running-from-a-script).
 Default disk collection includes the swapfile, hibernation file, existing crash dump and minidumps. The [wizard defaults](../collection-wizard.md#defaults) list the independent switches.
 Use `-m` to acquire live RAM, active pagefiles and the system swapfile together. The two companions have independent opt-outs: `--no-memory-pagefile` and `--no-memory-swapfile`. Add `--memory-compress` to save RAM as a smaller [compressed dump](../memory-acquisition.md#compressed-ram-dumps) (`Memory.zdmp`).
@@ -101,6 +102,28 @@ The startup header shows the hostname and the used, unused, and total capacity o
 `Results saved` gives the final size. The next line, `Reduction`, shows how much smaller the collection is than the space in use on the selected source volumes when discovery started. For example, saving 6 GiB from 60 GiB used gives a reduction of 54 GiB (90%). Each volume counts once, including when several VSS snapshots are collected. A larger output is reported as an increase.
 
 Directory output uses the sum of saved file lengths. ZIP and VHDX use the finished container length, E01 includes every segment, and remote deliveries count the stored objects referenced by the acknowledged delivery. An extracted offline folder has no original drive usage to measure, so its reduction is shown as unavailable. The percentage describes collection size and does not measure evidence completeness.
+'''),
+    'custom-collector': ('Ask the collection questions and save a Windows shortcut that runs them', r'''Prepare a collection for someone else to run. Answer the collection questions once, and `custom-collector` saves a Windows shortcut (`.lnk`) that runs the same collection without questions. Keep the shortcut in the same folder as the Kumade program, for example on a USB drive or a network share. On the computer to collect from, open the shortcut and allow the administrator prompt.
+
+```powershell
+.\kumade.exe custom-collector
+.\kumade.exe custom-collector -o E:\Kumade\Collect.lnk
+```
+
+The questions follow the [collection wizard](../collection-wizard.md) in the same order. Then the wizard asks where to save the results and how to start the shortcut. Each question shows its default in capitals, for example `(y/N/?)`. Press Enter to accept the default, enter `?` to explain the question, or enter `q` to cancel. Nothing on the computer that runs `custom-collector` is checked or discovered, so the wizard shows no size estimates. It also runs on Linux and macOS.
+
+The shortcut runs `collect --no-wizard --pause-on-exit` with the flags for your answers. `--pause-on-exit` keeps the console window open at the end, so the person who opened it can read the results. Before saving the file, `custom-collector` shows the command and checks that it parses.
+
+- **ZIP and directory output** accept a local folder such as `E:\Evidence` or a network share such as `\\server\share\Evidence`. For a directory, specify the full path. For ZIP, press Enter to save in `Kumade-Results` beside the program.
+- **VHDX and E01** require a local drive on the computer being collected. If the program runs from a share, enter a local path. The default folder beside the program works only on a local drive. Kumade checks the destination again at launch because a drive letter can point to a share.
+- **SFTP** asks for the receiver, account, host-key fingerprint, port and remote upload folder. Also enter an existing staging folder such as `E:\Staging` on an external NTFS drive attached to the target computer. Kumade uses it for protected upload metadata (`--sftp-staging-dir`). With RAM capture, the same folder also holds the dump (`--memory-staging-dir`). Allow enough space for the dump. Without RAM, you can use Windows TEMP if you explicitly accept writing to the source volume (`--allow-same-volume-output`). These writes can overwrite recoverable evidence. Kumade prompts for the SFTP password at launch and never saves it in the shortcut. S3 requires credentials from environment variables and is unavailable in this wizard.
+- **Disk swapfile** controls the disk pass. With RAM enabled, Kumade still captures the active swapfile alongside RAM. To skip both copies, run `collect` directly with `--no-swapfile`.
+- **Run as administrator** is on by default. Verify the program and its location before approving elevation. If you turn this off, right-click the shortcut and choose **Run as administrator**.
+- **Program name** must be a valid Windows executable name such as `kumade.exe`, using up to 255 ASCII characters. Use the Windows build for the computer being collected.
+
+Kumade saves the shortcut as **read-only** so Windows cannot replace the relative target with the path it used on the first computer. Keep the shortcut beside the trusted program. If a copy or archive tool drops the read-only attribute, restore it in Windows Properties before the first launch. If you already opened a writable copy, generate a fresh shortcut before moving it. RAM capture also requires DumpIt in `tools\DumpIt` beside the program. See [RAM acquisition](../memory-acquisition.md).
+
+Kumade asks before replacing an existing shortcut. It writes the new shortcut separately, then replaces the directory entry so other files linked to the original keep their contents.
 '''),
     'forensic-copy': ('Create a bit-for-bit image of a partition on Windows or Linux', r'''This is separate from artifact collection. It writes a logical partition image
 and a receipt, not the physical whole disk and not only catalogue files.

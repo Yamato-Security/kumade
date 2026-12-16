@@ -69,12 +69,40 @@ fn choices() -> Choices {
 #[test]
 fn yes_no_defaults_reprompt_and_eof_are_safe() {
     let mut p = Prompt::new(Cursor::new(b"maybe\nYES\n\nn\n"), Vec::new());
-    assert!(p.yes("one", false).unwrap());
-    assert!(p.yes("two", true).unwrap());
-    assert!(!p.yes("three", true).unwrap());
-    assert!(p.yes("EOF", true).is_err());
+    assert!(p.yes("one", false, "help").unwrap());
+    assert!(p.yes("two", true, "help").unwrap());
+    assert!(!p.yes("three", true, "help").unwrap());
+    assert!(p.yes("EOF", true, "help").is_err());
     let mut q = Prompt::new(Cursor::new(b"q\n"), Vec::new());
-    assert!(q.yes("cancel", true).is_err());
+    assert!(q.yes("cancel", true, "help").is_err());
+}
+#[test]
+fn question_mark_explains_the_question_and_asks_again() {
+    let mut output = Vec::new();
+    let mut p = Prompt::new(Cursor::new(b"?\nmaybe\ny\n"), &mut output);
+    assert!(p.yes("Feature", false, "First line\nSecond line").unwrap());
+    let text = String::from_utf8(output).unwrap();
+    assert_eq!(text.matches("Feature? (y/N/?): ").count(), 3, "{text}");
+    assert!(text.contains("  First line\n  Second line\n"), "{text}");
+    assert!(text.contains("Enter y, n, ? for an explanation, or q to cancel."));
+}
+#[test]
+fn the_shortcut_wizard_says_that_no_shortcut_was_created() {
+    for (input, message) in [
+        (&b"q\n"[..], "Wizard cancelled; no shortcut was created"),
+        (&b""[..], "Wizard input ended; no shortcut was created"),
+    ] {
+        let mut p = Prompt::new(Cursor::new(input), Vec::new()).for_shortcut();
+        let error = p.yes("Feature", false, "help").unwrap_err();
+        assert_eq!(error.to_string(), message);
+    }
+    let error = Prompt::new(Cursor::new(b"q\n"), Vec::new())
+        .yes("Feature", false, "help")
+        .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "Wizard cancelled; collection was not started"
+    );
 }
 #[test]
 fn default_selection_excludes_paging_but_honors_explicit_selection() {
@@ -149,7 +177,7 @@ fn zero_length_file_stays_in_scope_for_metadata_and_named_streams() {
     assert!(
         String::from_utf8(output)
             .unwrap()
-            .contains("Core (0 B; 1 files/streams)? (Y/n)")
+            .contains("Core (0 B; 1 files/streams)? (Y/n/?)")
     );
     let plan = wizard::build_plan(preflight.sources, &rules, &selected.artifacts, false).unwrap();
     assert_eq!(plan.files.len(), 1);
@@ -197,7 +225,7 @@ fn incomplete_discovery_survives_wizard_selection_and_reports_partial() {
         "{}",
         String::from_utf8_lossy(&result.stderr)
     );
-    assert!(String::from_utf8_lossy(&result.stdout).contains("[discovery incomplete]? (Y/n)"));
+    assert!(String::from_utf8_lossy(&result.stdout).contains("[discovery incomplete]? (Y/n/?)"));
     let run = fs::read_dir(temp.path().join("results"))
         .unwrap()
         .next()
@@ -399,9 +427,9 @@ fn cli_wizard_defaults_and_transfers_match_actual_manifest() {
     assert!(!text.contains("Collection settings:"));
     assert!(
         text.replace("\r\n", "\n")
-            .contains("Start collection? (Y/n): \n\n")
+            .contains("Start collection? (Y/n/?): \n\n")
     );
-    assert!(text.contains("Custom paging artifacts (6 B; 1 files/streams)? (y/N)"));
+    assert!(text.contains("Custom paging artifacts (6 B; 1 files/streams)? (y/N/?)"));
     let rows = manifest(t.path());
     assert_eq!(rows.len(), 1);
     assert!(rows[0].source_path.ends_with("ONE.pf"));
@@ -513,7 +541,7 @@ fn unattended_mode_uses_safe_defaults_and_can_explicitly_include_paging() {
         let o = cli(t.path(), args, "");
         assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
         let text = String::from_utf8_lossy(&o.stdout);
-        assert!(!text.contains("(Y/n):"));
+        assert!(!text.contains("(Y/n/?):"));
         assert!(text.contains("Collection settings:"));
         assert!(text.contains("Core (8 B; 1 files/streams): Enabled"));
         assert!(text.contains("Directory output: Enabled"));
@@ -603,7 +631,7 @@ fn failed_embedded_process_scan_remains_sealed_and_partial() {
 fn overlong_input_is_rejected_before_collection() {
     let input = "y".repeat(10000);
     let mut p = Prompt::new(Cursor::new(input), Vec::new());
-    assert!(p.yes("long", true).is_err());
+    assert!(p.yes("long", true, "help").is_err());
 }
 #[cfg(all(windows, not(target_arch = "x86")))]
 #[test]
@@ -718,7 +746,7 @@ fn cli_wizard_sizes_the_paging_family_added_to_an_explicit_scope() {
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     let text = String::from_utf8_lossy(&o.stdout);
     assert!(
-        text.contains("Custom paging artifacts (6 B; 1 files/streams)? (Y/n)"),
+        text.contains("Custom paging artifacts (6 B; 1 files/streams)? (Y/n/?)"),
         "{text}"
     );
     assert!(
@@ -747,7 +775,7 @@ fn live_collection_starts_with_opt_in_ram_and_its_size() {
     assert!(
         String::from_utf8(output)
             .unwrap()
-            .starts_with("\nCollection wizard:\nRAM capture (4.0 GiB)? (y/N): ")
+            .starts_with("\nCollection wizard:\nRAM capture (4.0 GiB)? (y/N/?): ")
     );
 }
 
@@ -784,7 +812,7 @@ fn ram_compression_is_asked_only_after_ram_capture_is_enabled() {
         assert_eq!((c.memory, c.memory_compress), (memory, compress), "{text}");
         assert_eq!(text.contains(COMPRESS), memory, "{text}");
         if memory {
-            let default = if flag { "(Y/n)" } else { "(y/N)" };
+            let default = if flag { "(Y/n/?)" } else { "(y/N/?)" };
             assert!(text.contains(&format!("{COMPRESS}{default}: ")), "{text}");
             assert!(position(&text, RAM) < position(&text, COMPRESS), "{text}");
             assert!(
@@ -915,20 +943,20 @@ fn questions_follow_acquisition_order_and_skip_unavailable_or_empty_items() {
     assert!(!text.contains("Sizes are estimated"), "{text}");
     let order = [
         "RAM capture (4.0 GiB) cannot be enabled because DumpIt.exe was not found.",
-        "Live system inventory? (Y/n): ",
-        "Copy from new VSS snapshot? (y/N): ",
-        "Historical VSS snapshots? (y/N): ",
-        "NTFS and file system artifacts (3 B; 1 files/streams)? (Y/n): ",
-        "Windows event logs (6 B; 1 files/streams)? (Y/n): ",
-        "Process-memory YARA scan? (y/N): ",
-        "Process execution artifacts (8 B; 1 files/streams)? (Y/n): ",
+        "Live system inventory? (Y/n/?): ",
+        "Copy from new VSS snapshot? (y/N/?): ",
+        "Historical VSS snapshots? (y/N/?): ",
+        "NTFS and file system artifacts (3 B; 1 files/streams)? (Y/n/?): ",
+        "Windows event logs (6 B; 1 files/streams)? (Y/n/?): ",
+        "Process-memory YARA scan? (y/N/?): ",
+        "Process execution artifacts (8 B; 1 files/streams)? (Y/n/?): ",
         "Accounts (0 B; 0 files/streams) skipped",
-        "Custom paging artifacts (6 B; 1 files/streams)? (Y/n): ",
-        "High-entropy PE scan? (y/N): ",
-        "Collect unsigned EXE candidates? (y/N): ",
-        "Acquisition workers [4]: ",
+        "Custom paging artifacts (6 B; 1 files/streams)? (Y/n/?): ",
+        "High-entropy PE scan? (y/N/?): ",
+        "Collect unsigned EXE candidates? (y/N/?): ",
+        "Acquisition workers [4, ?]: ",
         "Estimated transfer: 23 B (4 files/streams)",
-        "Start collection? (Y/n): ",
+        "Start collection? (Y/n/?): ",
     ];
     let positions: Vec<usize> = order.iter().map(|line| position(&text, line)).collect();
     assert!(positions.windows(2).all(|w| w[0] < w[1]), "{text}");
@@ -994,9 +1022,9 @@ fn colored_prompts_use_kumade_colors() {
         "{text:?}"
     );
     for (question, choices) in [
-        ("Live system inventory?", "(Y/n):"),
-        ("Copy from new VSS snapshot?", "(y/N):"),
-        ("Start collection?", "(Y/n):"),
+        ("Live system inventory?", "(Y/n/?):"),
+        ("Copy from new VSS snapshot?", "(y/N/?):"),
+        ("Start collection?", "(Y/n/?):"),
     ] {
         assert!(
             text.contains(&format!(
@@ -1005,7 +1033,7 @@ fn colored_prompts_use_kumade_colors() {
             "{text:?}"
         );
     }
-    assert!(text.contains("\x1b[38;2;0;255;0mAcquisition workers [4]: \x1b[0m"));
+    assert!(text.contains("\x1b[38;2;0;255;0mAcquisition workers [4, ?]: \x1b[0m"));
     assert!(
         text.contains("\x1b[38;2;255;255;255mEstimated transfer:"),
         "{text:?}"

@@ -1,0 +1,17 @@
+┏┓┏━┳┓ ┏┳━┓┏━┳━━━┳━━━┳━━━┓
+┃┃┃┏┛┃ ┃┃ ┗┛ ┃┏━┓┃┓┏┓┃┏━━┛
+┃┗┛┛┃┃ ┃┃┏┓┏┓┃┃ ┃┃┃┃┃┃┗━━┓
+┃┏┓┃┃┃ ┃┃┃┃┃┃┃┗━┛┃┃┃┃┃┏━━┛
+┃┃┃┗┓┗━┛┃┃┃┃┃┃┏━┓┃┛┗┛┃┗━━┓
+┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
+    by Yamato Security
+
+Version: 1.1.1
+
+Ask the collection questions and save a Windows shortcut that runs them
+
+Usage: kumade custom-collector [OPTIONS]
+
+Options:
+  -o, --output <FILE>  Save the shortcut to this .lnk file instead of asking where to save it
+  -h, --help           Print help

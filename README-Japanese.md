@@ -30,6 +30,7 @@ Kumade の[内蔵カタログ](https://yamato-security.github.io/kumade/ja/colle
 | Linux マシンを証拠の収集先にできる Linux 版バイナリ | ◎ | × | × | × | ○ | × |
 | Windows 7／8.1、Server 2008 R2／2012 R2 での動作 | ○ | × | △ | ○ | ○ | △ |
 | 再ビルドせずに収集対象を変更 | ○ | ○ | ◎ | △ | ○ | ○ |
+| 収集設定を保存した Windows ショートカット（`.lnk`）を作成 | ◎ | × | △ | × | × | × |
 | ロック中のファイルの収集／NTFS の直接読み取り | ○ | ○ | ○ | ○ | ○ | △ |
 | DD・E01 イメージ内の WOF 圧縮ファイルを直接展開 | ◎ | — | — | — | — | — |
 | VSS を利用したアーティファクト収集 | ◎ | ○ | ○ | × | × | × |
@@ -54,12 +55,14 @@ Kumade の[内蔵カタログ](https://yamato-security.github.io/kumade/ja/colle
 | 収集エンジンの公開開発状況 | ○ | △ | × | × | × | ○ |
 | ドキュメント | ◎ | ○ | ○ | △ | △ | ○ |
 
+Kumade の [`custom-collector`](docs/commands/custom-collector.ja.md) で作成した Windows ショートカットは、同じ収集設定で繰り返し使えます。ツール B（△）では、GUI で収集コマンドをバッチ処理用のファイルに保存できます。
+
 各評価の内容と根拠は[比較ガイド](https://yamato-security.github.io/kumade/ja/tool-comparison/)、Kumade の実測値は[収集ベンチマーク](https://yamato-security.github.io/kumade/ja/benchmarks/)を参照してください。
 
 ## 主な機能
 
 1. **[揮発性を考慮した取得順序](docs/acquisition-order.md)**　変化しやすいライブ情報や更新頻度の高いディスク上の証拠を、大量のファイルコピー、エントロピー解析、圧縮より先に取得し、収集中に証拠が上書きされるリスクを抑えます。
-2. **[対話式の収集ウィザード](docs/collection-wizard.md)**　転送する論理サイズの見積もりを確認しながら収集対象を選択できます。`-w`（`--no-wizard`）を使うと、既定の設定に指定したオプションを加えて対話なしで収集します。`-b`（`--background`）を使うと、質問も標準出力もなしでスクリプトから実行できます。`kumade collect-test --plan-format csv -o E:\Plans` で、収集予定のファイルを表計算ソフトで確認できます。
+2. **[対話式の収集ウィザード](docs/collection-wizard.md)**　転送する論理サイズの見積もりを確認しながら収集対象を選択できます。`-w`（`--no-wizard`）を使うと、既定の設定に指定したオプションを加えて対話なしで収集します。`-b`（`--background`）を使うと、質問も標準出力もなしでスクリプトから実行できます。`kumade collect-test --plan-format csv -o E:\Plans` で、収集予定のファイルを表計算ソフトで確認できます。質問に `?` と入力すると説明を表示します。[`custom-collector`](docs/commands/custom-collector.ja.md) は、回答を保存して質問なしで収集する Windows のショートカットを作成します。
 3. **[休止状態ファイルの取得](docs/hibernation-acquisition.md)**　`hiberfil.sys` は既定の収集対象です。`--no-hibernation` で除外でき、収集対象を絞った場合は `--hibernation` で追加できます。ウィザードには推定サイズが表示されます。
 4. **[エントロピーの高いバイナリの収集](docs/high-entropy.md)**　`--high-entropy` は選択したドライブを走査し、PE の実行可能セクションからパックされた可能性のあるファイルを抽出します。通常の収集手順でコピーし、元ファイルのハッシュを含む解析結果を CSV／JSONL に記録して整合性検証の対象にします。
 5. **[VSS スナップショットからの取得](docs/vss.md)**　`--create-vss-snapshot` でクラッシュ整合性のあるスナップショットを作成し、ロックされたファイルの収集やパーティションイメージの取得に使います。スナップショット ID を記録し、取得後にスナップショットを削除します。`--volume C:` でライブ収集の対象ボリュームを指定できます。

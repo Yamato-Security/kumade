@@ -1,6 +1,6 @@
 # 収集ウィザード { #collection-wizard }
 
-収集には出力先の指定が必要です。`-o DIR`、または `--zip`、`--vhdx`、`--e01`、`--sftp`、`--s3` のいずれかを指定します。出力先を指定すると、`collect` はウィザードを起動します。ウィザードは、収集する証拠と使用するオプション機能を尋ね、転送する論理サイズの見積もりを表示し、スナップショット、エントロピー解析、プロセスのスキャン、証拠の出力を始める前に確認を求めます。`collect` だけを実行するとヘルプが表示されます。`collect-test` は、引き続き対話なしで計画を作成するコマンドです。
+収集には出力先の指定が必要です。`-o DIR`、または `--zip`、`--vhdx`、`--e01`、`--sftp`、`--s3` のいずれかを指定します。出力先を指定すると、`collect` はウィザードを起動します。ウィザードは、収集する証拠と使用するオプション機能を尋ね、転送する論理サイズの見積もりを表示し、スナップショット、エントロピー解析、プロセスのスキャン、証拠の出力を始める前に確認を求めます。`collect` だけを実行するとヘルプが表示されます。`collect-test` は、引き続き対話なしで計画を作成するコマンドです。回答を保存して質問なしで収集する Windows のショートカットを作るには、[`custom-collector`](commands/custom-collector.md) を使います。
 
 ```powershell
 # The wizard:
@@ -84,34 +84,34 @@ $LASTEXITCODE
 ```text
 Collection wizard:
 RAM capture (4.0 GiB) cannot be enabled because DumpIt.exe was not found.
-Live system inventory? (Y/n):
-Copy from new VSS snapshot? (y/N):
-Historical VSS snapshots? (y/N):
+Live system inventory? (Y/n/?):
+Copy from new VSS snapshot? (y/N/?):
+Historical VSS snapshots? (y/N/?):
 Estimating transfer sizes from file and NTFS metadata…
-NTFS and file system artifacts (28.0 GiB; 12 files/streams)? (Y/n):
-Windows event logs (2.0 GiB; 180 files/streams)? (Y/n):
-Registry hives (310.0 MiB; 24 files/streams)? (Y/n):
+NTFS and file system artifacts (28.0 GiB; 12 files/streams)? (Y/n/?):
+Windows event logs (2.0 GiB; 180 files/streams)? (Y/n/?):
+Registry hives (310.0 MiB; 24 files/streams)? (Y/n/?):
 Windows Server User Access Logging (UAL) (0 B; 0 files/streams) skipped
-Process-memory YARA scan? (y/N):
-Process execution artifacts (40.0 MiB; 212 files/streams)? (Y/n):
+Process-memory YARA scan? (y/N/?):
+Process execution artifacts (40.0 MiB; 212 files/streams)? (Y/n/?):
 Mail (0 B; 0 files/streams) skipped
-Hibernation file only (hiberfil.sys) (4.0 GiB; 1 files/streams)? (Y/n):
-Disk swapfile (swapfile.sys) (256.0 MiB; 1 files/streams)? (Y/n):
-High-entropy PE scan? (y/N):
-Scan files with YARA and collect matches? (y/N):
-Collect unsigned EXE candidates? (y/N):
-Hunt persistence and collect the files it starts? (Y/n):
-VHDX output? (y/N):
-E01 output? (y/N):
-ZIP output? (y/N):
-Acquisition workers [4]:
+Hibernation file only (hiberfil.sys) (4.0 GiB; 1 files/streams)? (Y/n/?):
+Disk swapfile (swapfile.sys) (256.0 MiB; 1 files/streams)? (Y/n/?):
+High-entropy PE scan? (y/N/?):
+Scan files with YARA and collect matches? (y/N/?):
+Collect unsigned EXE candidates? (y/N/?):
+Hunt persistence and collect the files it starts? (Y/n/?):
+VHDX output? (y/N/?):
+E01 output? (y/N/?):
+ZIP output? (y/N/?):
+Acquisition workers [4, ?]:
 Estimated transfer: 35.0 GiB (430 files/streams)
-Start collection? (Y/n):
+Start collection? (Y/n/?):
 ```
 
 UAL の行は、`Windows/System32/LogFiles/SUM` にあるファイルを数えます。ローカルユーザーとグループのメンバーシップは、稼働中のシステム情報を CSV 出力で有効にした場合、`LiveInfo/LocalUsers.csv` と `LiveInfo/GroupMemberships.csv` で確認してください。
 
-進行状況のメッセージと転送量の見積もりは白、項目のラベル、セクションの見出し、質問は緑で表示します。yes/no の選択肢 `(Y/n):` と `(y/N):` は白です。省略したカテゴリはオレンジ、エラーは赤で表示します。DumpIt が見つからない場合や、バイナリがネイティブアーキテクチャと一致しない場合など、機能を有効にできないときは、ウィザードがその理由を赤で表示し、次の質問に進みます。関連する収集元で検出が正常に完了し、一致するものが見つからなかったカテゴリは省略します。0 バイトのファイルは、名前、タイムスタンプ、NTFS の代替データストリームが証拠になりうるため、対象に残します。検出が不完全な場合は、取得時に再試行して残った欠落を報告できるよう、そのカテゴリを選択肢に表示します。Enter キーを押すと大文字で示された既定値を選び、`q` を入力すると中止します。
+進行状況のメッセージと転送量の見積もりは白、項目のラベル、セクションの見出し、質問は緑で表示します。yes/no の選択肢 `(Y/n/?):` と `(y/N/?):` は白です。省略したカテゴリはオレンジ、エラーは赤で表示します。DumpIt が見つからない場合や、バイナリがネイティブアーキテクチャと一致しない場合など、機能を有効にできないときは、ウィザードがその理由を赤で表示し、次の質問に進みます。関連する収集元で検出が正常に完了し、一致するものが見つからなかったカテゴリは省略します。0 バイトのファイルは、名前、タイムスタンプ、NTFS の代替データストリームが証拠になりうるため、対象に残します。検出が不完全な場合は、取得時に再試行して残った欠落を報告できるよう、そのカテゴリを選択肢に表示します。Enter キーを押すと大文字で示された既定値を選び、`?` を入力すると質問の説明を表示し、`q` を入力すると中止します。
 
 2 つの VSS の質問は、それぞれ異なる証拠の取得元を制御します。どちらも既定値は **No** です。
 

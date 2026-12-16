@@ -53,6 +53,8 @@ struct Cli {
 enum Command {
     /// Collect DFIR artifacts
     Collect(CollectionArgs),
+    /// Ask the collection questions and save a Windows shortcut that runs them
+    CustomCollector(kumade::shortcut::Options),
     /// Check platform support and acquisition prerequisites
     CheckSupport,
     /// Create a bit-for-bit image of a logical Windows partition
@@ -167,6 +169,9 @@ struct CollectionArgs {
     /// List each file being copied instead of displaying a progress bar
     #[arg(short = 'v', long, conflicts_with_all = ["quiet", "background"])]
     verbose: bool,
+    /// Wait for Enter before exiting, so the window of a shortcut stays open
+    #[arg(long, conflicts_with = "background")]
+    pause_on_exit: bool,
 
     /// Mounted Windows volume directory; repeat for additional volumes
     #[arg(
@@ -673,6 +678,20 @@ impl CollectionArgs {
     fn remote(&self) -> bool {
         self.sftp.sftp.is_some() || self.s3.s3.is_some()
     }
+
+    // Both live collection and the shortcut preview must enforce this. No
+    // access to the target machine is needed to validate the combination.
+    fn check_memory_staging(&self) -> Result<()> {
+        ensure!(
+            !self.memory
+                || !self.live_input()
+                || !self.remote()
+                || self.s3.phased()
+                || self.memory_options.memory_staging_dir.is_some(),
+            "DumpIt needs a staged RAM file for remote delivery; specify --memory-staging-dir <external-directory>"
+        );
+        Ok(())
+    }
 }
 
 fn pe_glob(value: &str) -> Result<String, String> {
@@ -855,6 +874,30 @@ fn plan_help_arg(arg: clap::Arg) -> clap::Arg {
     }
 }
 
+// Parsing failed, so there is no CollectionArgs. Respect background even in
+// a short option group (-wb) but don't mistake an attached value (-obackup)
+// for a switch. Ask clap which options actually take values.
+fn pause_after_parse_error(args: &[std::ffi::OsString]) -> bool {
+    let mut options = args.iter().skip(1).take_while(|arg| *arg != "--");
+    if !options.clone().any(|arg| arg == "--pause-on-exit") {
+        return false;
+    }
+    let command = Cli::command();
+    let is_switch = |c| {
+        command
+            .get_arguments()
+            .any(|arg| arg.get_short() == Some(c) && !arg.get_action().takes_values())
+    };
+    !options.any(|arg| {
+        arg == "--background"
+            || arg
+                .to_string_lossy()
+                .strip_prefix('-')
+                .and_then(|short| short.split_once('b'))
+                .is_some_and(|(prefix, _)| prefix.chars().all(is_switch))
+    })
+}
+
 fn run() -> Result<u8> {
     let started_utc = kumade::model::utc_now();
     let mut args: Vec<_> = std::env::args_os().collect();
@@ -866,7 +909,7 @@ fn run() -> Result<u8> {
     };
     let show_help = match supplied {
         [] => true,
-        [command] if command == "check-support" => false,
+        [command] if command == "check-support" || command == "custom-collector" => false,
         [command] => command
             .to_str()
             .is_some_and(|name| Cli::command().find_subcommand(name).is_some()),
@@ -876,7 +919,7 @@ fn run() -> Result<u8> {
         args.truncate(1 + supplied.len());
         args.push("-h".into());
     }
-    let cli = match Cli::try_parse_from(args) {
+    let cli = match Cli::try_parse_from(&args) {
         Ok(cli) => cli,
         Err(error) if error.kind() == clap::error::ErrorKind::DisplayHelp => {
             ui::banner();
@@ -888,9 +931,24 @@ fn run() -> Result<u8> {
             }
             return Ok(0);
         }
+        Err(error) if pause_after_parse_error(&args) => {
+            error.print().ok();
+            ui::set_pause_on_exit(true);
+            ui::pause_on_exit();
+            std::process::exit(error.exit_code());
+        }
         Err(error) => error.exit(),
     };
     let (mut options, plan_format) = match cli.command {
+        Some(Command::CustomCollector(options)) => {
+            ui::banner();
+            let rules = rules(None)?;
+            let mut prompt =
+                kumade::wizard::Prompt::new(std::io::stdin().lock(), std::io::stdout().lock())
+                    .colored(ui::colors_enabled())
+                    .for_shortcut();
+            return kumade::shortcut::run(&mut prompt, &options, &rules, check_shortcut_arguments);
+        }
         Some(Command::ReceiveSftp(args)) => return kumade::sftp_receive::run(&args),
         Some(Command::ResumeS3(args)) => return kumade::s3_phases::resume(&args),
         Some(Command::VerifyS3(args)) => return kumade::s3::verify(&args),
@@ -1018,6 +1076,7 @@ fn run() -> Result<u8> {
         None => (cli.options, None),
     };
     ui::set_background(options.background);
+    ui::set_pause_on_exit(options.pause_on_exit);
     options.quiet |= options.background;
     options.no_wizard |= options.background;
     let plan_only = plan_format.is_some();
@@ -1374,15 +1433,13 @@ fn run() -> Result<u8> {
             || (options.live_input() && !options.no_live_info),
         "Nothing selected for collection. Select evidence with -a or --artifact, or use --hibernation."
     );
-    ensure!(
-        !options.memory
-            || !options.live_input()
-            || !options.remote()
-            || options.s3.phased()
-            || options.memory_options.memory_staging_dir.is_some()
-            || plan_only,
-        "DumpIt needs a staged RAM file for remote delivery; specify --memory-staging-dir <external-directory>"
-    );
+    if !plan_only {
+        options.check_memory_staging()?;
+        #[cfg(windows)]
+        if options.vhdx.is_some() || options.e01.is_some() {
+            platform::check_image_output(&destination)?;
+        }
+    }
     let reserve_bytes = options
         .reserve_mib
         .checked_mul(1024 * 1024)
@@ -1844,6 +1901,26 @@ fn run() -> Result<u8> {
     })
 }
 
+/// Parse a shortcut's collect arguments the way the shortcut will pass them.
+fn check_shortcut_arguments(args: &[String]) -> Result<()> {
+    let cli = Cli::try_parse_from(std::iter::once("kumade").chain(args.iter().map(String::as_str)))
+        .map_err(|error| anyhow::anyhow!("The shortcut command does not parse: {error}"))?;
+    match cli.command {
+        Some(Command::Collect(options)) => {
+            options.sftp.validate()?;
+            options.check_memory_staging()?;
+            ensure!(
+                options.sftp.sftp.is_none()
+                    || options.sftp_staging_dir.is_some()
+                    || options.allow_same_volume_output,
+                "SFTP shortcuts need a staging folder or explicit same-volume consent"
+            );
+            Ok(())
+        }
+        _ => anyhow::bail!("The shortcut command is not a collection"),
+    }
+}
+
 fn main() -> ExitCode {
     #[cfg(windows)]
     if std::env::args_os()
@@ -1858,7 +1935,7 @@ fn main() -> ExitCode {
             }
         };
     }
-    match run() {
+    let code = match run() {
         Ok(code) => {
             ui::finish();
             ExitCode::from(code)
@@ -1871,7 +1948,9 @@ fn main() -> ExitCode {
             }
             ExitCode::from(2)
         }
-    }
+    };
+    ui::pause_on_exit();
+    code
 }
 
 #[cfg(test)]
@@ -1889,6 +1968,110 @@ mod tests {
             args.extend(["-o", "results"]);
         }
         Cli::try_parse_from(args)
+    }
+
+    #[test]
+    fn shortcut_argument_errors_never_pause_background_commands() {
+        let pause = |args: &[&str]| {
+            let args = args
+                .iter()
+                .map(std::ffi::OsString::from)
+                .collect::<Vec<_>>();
+            pause_after_parse_error(&args)
+        };
+        for background in ["--background", "-b", "-wb", "-bw", "-qwb", "-bT2"] {
+            assert!(
+                !pause(&["kumade", "collect", "--pause-on-exit", background]),
+                "{background}"
+            );
+        }
+        for value in ["-obackup", "-wobackup", "--output=backup", "--bad"] {
+            assert!(
+                pause(&["kumade", "collect", "--pause-on-exit", value]),
+                "{value}"
+            );
+        }
+        assert!(!pause(&["kumade", "collect", "--", "--pause-on-exit"]));
+        assert!(!pause(&["kumade", "collect", "--invalid"]));
+    }
+
+    #[test]
+    fn shortcut_validation_catches_missing_sftp_staging_before_saving() {
+        let mut command = [
+            "collect",
+            "--no-wizard",
+            "--pause-on-exit",
+            "--sftp",
+            "collector.example",
+            "--sftp-user",
+            "upload",
+            "--sftp-host-key",
+        ]
+        .map(String::from)
+        .to_vec();
+        command.push(format!("SHA256:{}", "A".repeat(43)));
+        let err = check_shortcut_arguments(&command).unwrap_err();
+        assert!(err.to_string().contains("same-volume consent"));
+        command.push("--allow-same-volume-output".into());
+        check_shortcut_arguments(&command).unwrap();
+        command.push("--memory".into());
+        let err = check_shortcut_arguments(&command).unwrap_err();
+        assert!(err.to_string().contains("--memory-staging-dir"));
+        command.extend(["--memory-staging-dir".into(), r"E:\Staging".into()]);
+        check_shortcut_arguments(&command).unwrap();
+    }
+
+    #[test]
+    fn shortcut_commands_parse_as_unattended_collections() {
+        use kumade::shortcut::{Destination, Settings, collect_arguments};
+        let rules = rules(None).unwrap();
+        let answers = b"\n".repeat(80);
+        let mut prompt = kumade::wizard::Prompt::new(std::io::Cursor::new(answers), Vec::new());
+        let mut choices = kumade::wizard::shortcut_choices(&mut prompt, &rules).unwrap();
+        choices.memory = true;
+        choices.file_yara = true;
+        choices.artifacts.truncate(3);
+        let key = format!("SHA256:{}", "A".repeat(43));
+        for destination in [
+            Destination::Zip(None),
+            Destination::Vhdx(Some(r"E:\Evidence".into())),
+            Destination::E01(None),
+            Destination::Directory(r"\\server\share\Evidence".into()),
+            Destination::Sftp {
+                host: "receiver".into(),
+                user: "upload".into(),
+                host_key: key.clone(),
+                port: Some(2222),
+                directory: Some("/evidence".into()),
+                staging_dir: Some(r"E:\Local stage".into()),
+            },
+        ] {
+            let settings = Settings {
+                choices: choices.clone(),
+                destination,
+                allow_same_volume: true,
+                threads: Some(3),
+            };
+            let args = collect_arguments(&rules, &settings).unwrap();
+            check_shortcut_arguments(&args).unwrap();
+            let cli = Cli::try_parse_from(
+                std::iter::once("kumade").chain(args.iter().map(String::as_str)),
+            )
+            .unwrap();
+            let Some(Command::Collect(options)) = cli.command else {
+                panic!("not a collection: {args:?}");
+            };
+            assert!(options.no_wizard && options.pause_on_exit && options.memory);
+            assert!(options.scan_files && options.allow_same_volume_output);
+            assert_eq!(options.artifacts.len(), 3);
+            assert_eq!(options.threads, 3);
+            if options.sftp.sftp.is_some() {
+                let parent = Some(Path::new(r"E:\Local stage"));
+                assert_eq!(options.sftp_staging_dir.as_deref(), parent);
+                assert_eq!(options.memory_options.memory_staging_dir.as_deref(), parent);
+            }
+        }
+        assert!(parse_args(["kumade", "collect", "--pause-on-exit", "--background"]).is_err());
     }
 
     #[test]

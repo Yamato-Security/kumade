@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.1.1 — Arashi Release — 2026-12-16
 
+- Add `custom-collector`. It asks the collection wizard's questions and saves a read-only Windows shortcut (`.lnk`) that runs the same collection without repeating the wizard. The shortcut starts the Kumade program in its own folder, so the folder can be copied to another drive or computer. It can ask for administrator rights when opened and saves to ZIP, VHDX, E01, a directory or SFTP.
+- Enter `?` at any wizard question for an explanation. The questions now show it as a choice, for example `(y/N/?)`.
+- Add `--pause-on-exit` to `collect` and `collect-test`. It waits for Enter before exiting, so the window that a shortcut opens stays open.
 - Read local WOF-compressed files from NTFS disk images for acquisition and unsigned EXE checks. Preserve selected app execution aliases as inert metadata and handle uninitialized LZNT1 ranges.
 - Collect downloaded OneDrive files and walk OneDrive folders in NTFS disk images. Online-only files, links and junctions are still reported and not followed. Missing initial NTFS data extents mark the collection partial without creating a false zero-byte file.
 - Update the shared NTFS image reader to ys-vhdx-parser 1.4.0 and refresh compatible Cargo dependencies and notices.
