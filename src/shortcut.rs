@@ -17,13 +17,13 @@
 
 use crate::{
     catalog::Rules,
+    paths::is_windows_device_name,
     ui::{GREEN, ORANGE, WHITE},
     wizard::{self, Choices, Prompt},
 };
 use anyhow::{Context, Result, ensure};
 use std::{
     collections::HashSet,
-    fs,
     io::{BufRead, ErrorKind, Write},
     path::{Path, PathBuf},
 };
@@ -38,16 +38,20 @@ pub struct Options {
 mod help {
     pub const OUTPUT: &str = "Where the shortcut saves the collection:
 1 ZIP: one compressed archive that Kumade reads back to check (--zip)
-2 VHDX: an NTFS virtual disk that keeps NTFS streams and metadata (--vhdx)
-3 E01: compressed, segmented evidence files with the same NTFS layout (--e01)
+2 VHDX: an NTFS virtual disk on a local drive (--vhdx)
+3 E01: compressed, segmented evidence files on a local drive (--e01)
 4 Directory: plain files in a folder you name (--output)
-5 SFTP: stream to an SFTP receiver; Kumade asks for the password when it runs (--sftp)
+5 SFTP: stream to an SFTP receiver with local staging and a password prompt (--sftp)
 S3 is not offered because it needs temporary AWS credentials in environment variables.";
     pub const RESULTS_FOLDER: &str =
         "Press Enter to save in the Kumade-Results folder beside kumade.exe, for example
 on the drive you run it from. Or enter an absolute Windows path such as E:\\Evidence
 or \\\\server\\share\\Evidence. A relative path is not accepted: an elevated program
 starts in C:\\Windows\\System32, on the volume being collected.";
+    pub const IMAGE_FOLDER: &str =
+        "VHDX and E01 require a local drive. Enter a full path such as E:\\Evidence.
+Press Enter to use Kumade-Results beside the program only if the program will
+run from a local drive. For a network share, choose ZIP or Directory.";
     pub const OUTPUT_FOLDER: &str =
         "Enter an absolute Windows path such as E:\\Evidence or \\\\server\\share\\Evidence.
 Kumade creates a folder for each collection inside it. A relative path is not
@@ -66,6 +70,15 @@ does not match.";
     pub const SFTP_PORT: &str = "The TCP port of the SFTP server. The default is 22.";
     pub const SFTP_DIRECTORY: &str =
         "The upload directory inside the server's chroot. receive-sftp uses /incoming.";
+    pub const SFTP_STAGING: &str =
+        "Enter an existing folder on a protected drive on the computer being collected,
+such as E:\\Staging on an external NTFS drive. Kumade needs this for private
+upload metadata. RAM capture also stages the dump there before upload.
+Without RAM, Windows TEMP is available with explicit same-volume consent.";
+    pub const STAGING_VOLUME: &str =
+        "Staging can overwrite recoverable evidence on a source volume. Prefer an
+external NTFS drive. Answer Yes only to allow these writes on a source volume
+(--allow-same-volume-output).";
     pub const SAME_VOLUME: &str =
         "Kumade refuses to write to a volume it is collecting from, because new files can
 overwrite deleted evidence. Answer Yes only if the results must go on such a volume,
@@ -82,10 +95,9 @@ process. With No, right-click the shortcut and choose Run as administrator.";
 kumade.exe or kumade-1.1.0-win-x64.exe. Use the Windows build that matches the
 computers you will collect from (x64, x86 or ARM64).";
     pub const CREATE: &str =
-        "Write a Windows shortcut (.lnk) that runs the command above. Keep it in the same
-folder as the Kumade program: it starts the program beside itself, even after the
-folder is copied to another drive or computer. Only the command is stored, never a
-password.";
+        "Write a Windows shortcut (.lnk) that runs the command above. Keep it beside
+the trusted Kumade program. Distribute a fresh shortcut before first use because
+Windows may remember the resolved program path. The shortcut stores no password.";
     pub const SAVE_AS: &str =
         "Where to write the .lnk file. Save it in the folder that holds the Kumade program,
 for example on the collection drive. An existing file is replaced only after you
@@ -106,6 +118,9 @@ pub enum Destination {
         host_key: String,
         port: Option<u16>,
         directory: Option<String>,
+        /// Existing parent for private metadata and, if selected, the RAM dump.
+        /// None uses the target's TEMP folder with explicit same-volume consent.
+        staging_dir: Option<String>,
     },
 }
 
@@ -163,18 +178,24 @@ pub fn collect_arguments(rules: &Rules, settings: &Settings) -> Result<Vec<Strin
     let extra = selected
         .iter()
         .any(|id| !defaults.iter().any(|default| default == id));
-    if everything_else && !extra {
-        for (family, opt_out) in DISK_MEMORY {
-            if defaults.iter().any(|id| id == family) && !selected.contains(family) {
-                flag(&[opt_out]);
-            }
-        }
-    } else {
-        // An explicit selection names every family, the disk-memory ones included.
+    // The disk question controls only the disk pass. --no-swapfile would also
+    // disable the paired RAM copy, so spell out the disk selection in that case.
+    let pair_swap = choices.memory && !selected.contains("windows.swapfile");
+    if !everything_else || extra || pair_swap {
         for artifact in &rules.catalog.artifacts {
             if selected.contains(artifact.id.as_str()) {
                 flag(&["--artifact", &artifact.id]);
             }
+        }
+    }
+    // Keep the same exclusions for later file scans regardless of whether
+    // another category caused us to emit an explicit --artifact list.
+    for (family, opt_out) in DISK_MEMORY {
+        if defaults.iter().any(|id| id == family)
+            && !selected.contains(family)
+            && !(pair_swap && family == "windows.swapfile")
+        {
+            flag(&[opt_out]);
         }
     }
     if choices.yara {
@@ -210,17 +231,51 @@ pub fn collect_arguments(rules: &Rules, settings: &Settings) -> Result<Vec<Strin
                 _ => "--e01",
             }]);
             if let Some(folder) = folder {
+                ensure!(
+                    if matches!(settings.destination, Destination::Zip(_)) {
+                        is_absolute_windows_path(folder)
+                    } else {
+                        drive_path(folder)
+                    },
+                    "Use an absolute Windows output path. VHDX and E01 require a local drive."
+                );
                 flag(&[folder]);
             }
         }
-        Destination::Directory(folder) => flag(&["--output", folder]),
+        Destination::Directory(folder) => {
+            ensure!(
+                is_absolute_windows_path(folder),
+                "Enter a full Windows output path"
+            );
+            flag(&["--output", folder]);
+        }
         Destination::Sftp {
             host,
             user,
             host_key,
             port,
             directory,
+            staging_dir,
         } => {
+            if let Some(parent) = staging_dir {
+                ensure!(
+                    drive_path(parent),
+                    "SFTP staging needs a full local Windows path"
+                );
+                flag(&["--sftp-staging-dir", parent]);
+                if choices.memory {
+                    flag(&["--memory-staging-dir", parent]);
+                }
+            } else {
+                ensure!(
+                    !choices.memory,
+                    "RAM capture with SFTP needs a staging folder"
+                );
+                ensure!(
+                    settings.allow_same_volume,
+                    "Choose an SFTP staging folder or explicitly allow staging on the source volume"
+                );
+            }
             flag(&[
                 "--sftp",
                 host,
@@ -274,20 +329,47 @@ pub fn command_line(args: &[String]) -> String {
         .join(" ")
 }
 
-/// A drive path such as E:\Evidence or a UNC path such as \\server\share.
-pub fn is_absolute_windows_path(path: &str) -> bool {
+fn valid_component(name: &str) -> bool {
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end_matches(' ');
+    !name.is_empty()
+        && !name.ends_with([' ', '.'])
+        && name.encode_utf16().count() <= 255
+        && !is_windows_device_name(stem)
+        && !name
+            .chars()
+            .any(|c| c.is_control() || r#"\/:*?"<>|"#.contains(c))
+}
+
+/// Check target paths lexically, even when preparing a kit on macOS or Linux.
+/// A drive letter may still be mapped to a network share on the target.
+fn drive_path(path: &str) -> bool {
     let bytes = path.as_bytes();
-    let drive = bytes.len() >= 3
+    bytes.len() >= 3
         && bytes[0].is_ascii_alphabetic()
         && bytes[1] == b':'
-        && matches!(bytes[2], b'\\' | b'/');
-    let unc = path
-        .strip_prefix(r"\\")
-        .and_then(|rest| rest.split_once('\\'))
-        .is_some_and(|(server, share)| {
-            !server.is_empty() && !share.split('\\').next().unwrap_or_default().is_empty()
-        });
-    (drive || unc) && !path.chars().any(|c| c.is_control() || c == '"')
+        && matches!(bytes[2], b'\\' | b'/')
+        && path[3..]
+            .split(['\\', '/'])
+            .filter(|s| !s.is_empty())
+            .all(valid_component)
+}
+
+/// A drive path such as E:\Evidence or a UNC path such as \\server\share.
+pub fn is_absolute_windows_path(path: &str) -> bool {
+    if drive_path(path) {
+        return true;
+    }
+    let Some(unc) = path.strip_prefix(r"\\") else {
+        return false;
+    };
+    let mut parts = unc.split(['\\', '/']);
+    parts.next().is_some_and(valid_component)
+        && parts.next().is_some_and(valid_component)
+        && parts.filter(|s| !s.is_empty()).all(valid_component)
 }
 
 const LINK_CLSID: [u8; 16] = [
@@ -298,7 +380,10 @@ const HAS_NAME: u32 = 0x4;
 const HAS_RELATIVE_PATH: u32 = 0x8;
 const HAS_ARGUMENTS: u32 = 0x20;
 const IS_UNICODE: u32 = 0x80;
+const FORCE_NO_LINK_INFO: u32 = 0x100;
 const RUN_AS_USER: u32 = 0x2000;
+const FORCE_NO_LINK_TRACK: u32 = 0x0004_0000;
+const DISABLE_LINK_PATH_TRACKING: u32 = 0x0010_0000;
 const FILE_ATTRIBUTE_ARCHIVE: u32 = 0x20;
 const SW_SHOWNORMAL: u32 = 1;
 /// The shell item for This PC (My Computer).
@@ -306,30 +391,30 @@ const MY_COMPUTER: [u8; 18] = [
     0x1f, 0x50, 0xe0, 0x4f, 0xd0, 0x20, 0xea, 0x3a, 0x69, 0x10, 0xa2, 0xd8, 0x08, 0x00, 0x2b, 0x30,
     0x30, 0x9d,
 ];
-/// The ID list names `C:\KumadeShortcutTarget\<program>`, a path that is never there, and no
-/// LinkInfo. Windows then finds the program through the relative path beside the shortcut,
-/// wherever the folder is, and updates the link. A LinkInfo for a missing folder on an existing
-/// drive stops that search, and a link without an ID list does not start at all.
-const PLACEHOLDER_FOLDER: &str = "KumadeShortcutTarget";
+/// Explorer requires a target ID list and tries it before the relative path.
+/// Use a different, uncreated directory for every link and omit tracking data
+/// so a known directory on the target PC cannot take priority over the kit.
+const PLACEHOLDER_PREFIX: &str = "Kumade-";
 /// CreateProcess accepts 32,767 characters, including the program path.
 const MAX_ARGUMENTS: usize = 30_000;
 
 pub fn is_valid_executable(name: &str) -> bool {
     name.len() > 4
+        && name.is_ascii()
+        && valid_component(name)
         && name
             .get(name.len() - 4..)
             .is_some_and(|ext| ext.eq_ignore_ascii_case(".exe"))
-        && name.chars().all(|c| {
-            c.is_ascii()
-                && !c.is_ascii_control()
-                && !matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
-        })
         && !name.starts_with(' ')
-        && !name.ends_with(' ')
 }
 
 fn shell_item(out: &mut Vec<u8>, data: &[u8]) {
-    out.extend(u16::try_from(data.len() + 2).unwrap().to_le_bytes());
+    // Our largest item is a validated, 255-byte ASCII file name plus its header.
+    out.extend(
+        u16::try_from(data.len() + 2)
+            .expect("bounded shell item")
+            .to_le_bytes(),
+    );
     out.extend(data);
 }
 
@@ -373,8 +458,14 @@ pub fn shell_link(
         arguments.encode_utf16().count() <= MAX_ARGUMENTS,
         "The command is longer than Windows accepts ({MAX_ARGUMENTS} characters)"
     );
-    let mut flags =
-        HAS_LINK_TARGET_ID_LIST | HAS_NAME | HAS_RELATIVE_PATH | HAS_ARGUMENTS | IS_UNICODE;
+    let mut flags = HAS_LINK_TARGET_ID_LIST
+        | HAS_NAME
+        | HAS_RELATIVE_PATH
+        | HAS_ARGUMENTS
+        | IS_UNICODE
+        | FORCE_NO_LINK_INFO
+        | FORCE_NO_LINK_TRACK
+        | DISABLE_LINK_PATH_TRACKING;
     if run_as_admin {
         flags |= RUN_AS_USER;
     }
@@ -394,7 +485,8 @@ pub fn shell_link(
     let mut drive = b"\x2fC:\\".to_vec();
     drive.resize(23, 0);
     shell_item(&mut items, &drive);
-    shell_item(&mut items, &file_item(PLACEHOLDER_FOLDER, true));
+    let placeholder = format!("{PLACEHOLDER_PREFIX}{}", uuid::Uuid::new_v4().simple());
+    shell_item(&mut items, &file_item(&placeholder, true));
     shell_item(&mut items, &file_item(executable, false));
     items.extend([0, 0]);
     link.extend(u16::try_from(items.len())?.to_le_bytes());
@@ -408,18 +500,30 @@ pub fn shell_link(
 
 const BESIDE: &str = "beside the Kumade program";
 
+#[derive(Clone, Copy)]
+enum Folder {
+    Zip,
+    LocalImage,
+    Directory,
+}
+
 fn ask_folder<R: BufRead, W: Write>(
     prompt: &mut Prompt<R, W>,
-    beside: bool,
+    kind: Folder,
 ) -> Result<Option<String>> {
+    let (label, default, help) = match kind {
+        Folder::Zip => ("Results folder", Some(BESIDE), help::RESULTS_FOLDER),
+        Folder::LocalImage => ("Local results folder", Some(BESIDE), help::IMAGE_FOLDER),
+        Folder::Directory => ("Output folder", None, help::OUTPUT_FOLDER),
+    };
     loop {
-        let answer = if beside {
-            prompt.text("Results folder", Some(BESIDE), help::RESULTS_FOLDER)?
-        } else {
-            prompt.text("Output folder", None, help::OUTPUT_FOLDER)?
-        };
-        if beside && answer == BESIDE {
+        let answer = prompt.text(label, default, help)?;
+        if default == Some(answer.as_str()) {
             return Ok(None);
+        }
+        if matches!(kind, Folder::LocalImage) && !drive_path(&answer) {
+            prompt.error(r"VHDX and E01 require a local drive such as E:\Evidence. Use ZIP or Directory for a network share.")?;
+            continue;
         }
         if is_absolute_windows_path(&answer) {
             return Ok(Some(answer));
@@ -430,7 +534,37 @@ fn ask_folder<R: BufRead, W: Write>(
     }
 }
 
-fn ask_sftp<R: BufRead, W: Write>(prompt: &mut Prompt<R, W>) -> Result<Destination> {
+fn ask_staging<R: BufRead, W: Write>(
+    prompt: &mut Prompt<R, W>,
+    memory: bool,
+) -> Result<Option<String>> {
+    let (label, default) = if memory {
+        ("Existing local staging folder for SFTP and RAM", None)
+    } else {
+        ("Existing local SFTP staging folder", Some("Windows TEMP"))
+    };
+    loop {
+        let answer = prompt.text(label, default, help::SFTP_STAGING)?;
+        if default == Some(answer.as_str()) {
+            prompt.say(
+                "Windows TEMP usually writes to the source volume and can overwrite recoverable evidence.",
+                ORANGE,
+            )?;
+            if prompt.yes(
+                "Allow staging on the source volume",
+                false,
+                help::STAGING_VOLUME,
+            )? {
+                return Ok(None);
+            }
+        } else if drive_path(&answer) {
+            return Ok(Some(answer));
+        }
+        prompt.error(r"Enter an existing folder on a protected local drive such as E:\Staging.")?;
+    }
+}
+
+fn ask_sftp<R: BufRead, W: Write>(prompt: &mut Prompt<R, W>, memory: bool) -> Result<Destination> {
     loop {
         let host = prompt.text("SFTP server", None, help::SFTP_HOST)?;
         let user = prompt.text("SFTP user", None, help::SFTP_USER)?;
@@ -456,6 +590,7 @@ fn ask_sftp<R: BufRead, W: Write>(prompt: &mut Prompt<R, W>) -> Result<Destinati
                     host_key,
                     port: (port != 22).then(|| u16::try_from(port)).transpose()?,
                     directory: (directory != "/incoming").then_some(directory),
+                    staging_dir: ask_staging(prompt, memory)?,
                 });
             }
             Err(error) => prompt.error(&format!("{error:#}. Enter the SFTP details again."))?,
@@ -463,7 +598,10 @@ fn ask_sftp<R: BufRead, W: Write>(prompt: &mut Prompt<R, W>) -> Result<Destinati
     }
 }
 
-fn ask_destination<R: BufRead, W: Write>(prompt: &mut Prompt<R, W>) -> Result<Destination> {
+fn ask_destination<R: BufRead, W: Write>(
+    prompt: &mut Prompt<R, W>,
+    memory: bool,
+) -> Result<Destination> {
     Ok(
         match prompt.number(
             "Output (1 ZIP, 2 VHDX, 3 E01, 4 Directory, 5 SFTP)",
@@ -471,11 +609,13 @@ fn ask_destination<R: BufRead, W: Write>(prompt: &mut Prompt<R, W>) -> Result<De
             5,
             help::OUTPUT,
         )? {
-            1 => Destination::Zip(ask_folder(prompt, true)?),
-            2 => Destination::Vhdx(ask_folder(prompt, true)?),
-            3 => Destination::E01(ask_folder(prompt, true)?),
-            4 => Destination::Directory(ask_folder(prompt, false)?.context("Missing folder")?),
-            _ => ask_sftp(prompt)?,
+            1 => Destination::Zip(ask_folder(prompt, Folder::Zip)?),
+            2 => Destination::Vhdx(ask_folder(prompt, Folder::LocalImage)?),
+            3 => Destination::E01(ask_folder(prompt, Folder::LocalImage)?),
+            4 => Destination::Directory(
+                ask_folder(prompt, Folder::Directory)?.context("Missing folder")?,
+            ),
+            _ => ask_sftp(prompt, memory)?,
         },
     )
 }
@@ -511,7 +651,9 @@ fn ask_executable<R: BufRead, W: Write>(prompt: &mut Prompt<R, W>) -> Result<Str
         if is_valid_executable(&name) {
             return Ok(name);
         }
-        prompt.error("Enter a file name that ends in .exe, without a folder.")?;
+        prompt.error(
+            "Enter a valid Windows .exe name without a folder (ASCII, up to 255 characters).",
+        )?;
     }
 }
 
@@ -521,6 +663,38 @@ fn default_shortcut_path() -> PathBuf {
         .and_then(|path| path.parent().map(Path::to_path_buf))
         .unwrap_or_default()
         .join("Kumade-Collect.lnk")
+}
+
+/// Publish a complete file beside the program. Replacing a directory entry
+/// avoids truncating an existing shortcut or writing through links to other files.
+fn save_link<R: BufRead, W: Write>(
+    prompt: &mut Prompt<R, W>,
+    path: &Path,
+    link: &[u8],
+) -> Result<()> {
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut temp = tempfile::NamedTempFile::new_in(parent)
+        .with_context(|| format!("Cannot stage shortcut in {}", parent.display()))?;
+    temp.write_all(link)?;
+    temp.as_file().sync_all()?;
+    match temp.persist_noclobber(path) {
+        Ok(_) => Ok(()),
+        Err(error) if error.error.kind() == ErrorKind::AlreadyExists => {
+            ensure!(
+                prompt.yes(&format!("Replace {}", path.display()), false, help::REPLACE)?,
+                wizard::Cancelled::SHORTCUT
+            );
+            error
+                .file
+                .persist(path)
+                .with_context(|| format!("Cannot replace {}", path.display()))?;
+            Ok(())
+        }
+        Err(error) => Err(error.error).with_context(|| format!("Cannot create {}", path.display())),
+    }
 }
 
 /// Ask the wizard's questions, then the shortcut's, and save the .lnk file. `check` parses the
@@ -537,13 +711,23 @@ pub fn run<R: BufRead, W: Write>(
         WHITE,
     )?;
     let choices = wizard::shortcut_choices(prompt, rules)?;
-    let destination = ask_destination(prompt)?;
-    let allow_same_volume = !matches!(destination, Destination::Sftp { .. })
-        && prompt.yes(
+    let destination = ask_destination(prompt, choices.memory)?;
+    let allow_same_volume = match &destination {
+        // TEMP is offered only after the operator explicitly accepts the risk.
+        Destination::Sftp {
+            staging_dir: None, ..
+        } => true,
+        Destination::Sftp { .. } => prompt.yes(
+            "Allow staging on a volume being collected",
+            false,
+            help::STAGING_VOLUME,
+        )?,
+        _ => prompt.yes(
             "Allow output on a volume being collected",
             false,
             help::SAME_VOLUME,
-        )?;
+        )?,
+    };
     let threads = ask_threads(prompt)?;
     let run_as_admin = prompt.yes("Run as administrator", true, help::RUN_AS)?;
     let settings = Settings {
@@ -580,23 +764,7 @@ pub fn run<R: BufRead, W: Write>(
             .is_some_and(|ext| ext.eq_ignore_ascii_case("lnk")),
         "The shortcut file name must end in .lnk"
     );
-    match fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&path)
-    {
-        Ok(mut file) => file.write_all(&link)?,
-        Err(error) if error.kind() == ErrorKind::AlreadyExists => {
-            ensure!(
-                prompt.yes(&format!("Replace {}", path.display()), false, help::REPLACE)?,
-                wizard::Cancelled::SHORTCUT
-            );
-            fs::write(&path, &link)?;
-        }
-        Err(error) => {
-            return Err(error).with_context(|| format!("Cannot create {}", path.display()));
-        }
-    }
+    save_link(prompt, &path, &link)?;
     prompt.say(&format!("Shortcut saved: {}", path.display()), GREEN)?;
     let folder = path
         .parent()
@@ -658,6 +826,11 @@ mod tests {
             r"\\server",
             r"\\server\",
             "E:\\a\"b",
+            r"\\.\pipe\name",
+            r"E:\CON\folder",
+            r"E:\Folder\..\Other",
+            r"E:\Folder\bad*name",
+            r"E:\file:stream",
         ] {
             assert!(!is_absolute_windows_path(path), "{path}");
         }
@@ -667,12 +840,23 @@ mod tests {
     fn executable_names_are_plain_exe_files() {
         assert!(is_valid_executable("kumade.exe"));
         assert!(is_valid_executable("kumade-1.1.0-win-x64.EXE"));
+        assert!(is_valid_executable(&format!("{}.exe", "a".repeat(251))));
+        assert!(!is_valid_executable(&format!("{}.exe", "a".repeat(252))));
+        assert!(is_valid_executable("console.exe"));
+        assert!(is_valid_executable("COM10.exe"));
         for name in [
             ".exe",
             "kumade",
             r"tools\kumade.exe",
             "kumade.exe ",
             "クマデ.exe",
+            "NUL.exe",
+            "pRn.EXE",
+            "con .exe",
+            "Com1.test.exe",
+            "LPT9.exe",
+            "aux.exe",
+            "conout$.exe",
         ] {
             assert!(!is_valid_executable(name), "{name}");
         }
@@ -765,6 +949,9 @@ mod tests {
                 "windows.prefetch",
                 "--artifact",
                 "windows.swapfile",
+                "--no-hibernation",
+                "--no-crash-dump",
+                "--no-minidumps",
                 "--output",
                 r"\\server\share"
             ]
@@ -795,8 +982,17 @@ mod tests {
             host_key: "SHA256:abc".into(),
             port,
             directory,
+            staging_dir: Some(r"E:\Staging".into()),
         };
         let args = collect_arguments(&rules, &settings(&rules, sftp(None, None))).unwrap();
+        assert!(
+            args.windows(2)
+                .any(|w| w == ["--sftp-staging-dir", r"E:\Staging"])
+        );
+        assert!(!args.iter().any(|a| matches!(
+            a.as_str(),
+            "--memory-staging-dir" | "--allow-same-volume-output"
+        )));
         assert!(args.ends_with(&[
             "--sftp".into(),
             "receiver.example".into(),
@@ -816,6 +1012,102 @@ mod tests {
             "--sftp-directory".into(),
             "/evidence".into()
         ]));
+    }
+
+    #[test]
+    fn image_destinations_reprompt_for_a_local_drive_but_zip_and_directory_allow_shares() {
+        let rules = rules();
+        let unc = r"\\server\share\evidence";
+        for option in [2, 3] {
+            let answers = format!("{option}\n?\n{unc}\nE:\\Local folder\n");
+            let mut text = Vec::new();
+            let mut p = Prompt::new(std::io::Cursor::new(answers), &mut text);
+            let dest = ask_destination(&mut p, false).unwrap();
+            let args = collect_arguments(&rules, &settings(&rules, dest)).unwrap();
+            assert_eq!(args.last().unwrap(), r"E:\Local folder");
+            assert!(
+                String::from_utf8(text)
+                    .unwrap()
+                    .contains("Use ZIP or Directory")
+            );
+        }
+        for dest in [
+            Destination::Vhdx(Some(unc.into())),
+            Destination::E01(Some(unc.into())),
+        ] {
+            assert!(collect_arguments(&rules, &settings(&rules, dest)).is_err());
+        }
+        for option in [1, 4] {
+            let mut p = Prompt::new(
+                std::io::Cursor::new(format!("{option}\n{unc}\n")),
+                Vec::new(),
+            );
+            let dest = ask_destination(&mut p, false).unwrap();
+            let args = collect_arguments(&rules, &settings(&rules, dest)).unwrap();
+            assert_eq!(args.last().unwrap(), unc);
+        }
+    }
+
+    #[test]
+    fn sftp_staging_requires_a_drive_for_ram_and_consent_for_temp() {
+        let rules = rules();
+        let server = format!(
+            "5\nreceiver.example\nupload\nSHA256:{}\n\n\n",
+            "A".repeat(43)
+        );
+        for (ram, answers) in [(false, "\n\n"), (true, "\nWindows TEMP\n")] {
+            let mut p = Prompt::new(
+                std::io::Cursor::new(format!(
+                    "{server}?\n{answers}\\\\server\\share\nE:\\Local stage\n"
+                )),
+                Vec::new(),
+            );
+            let mut s = settings(&rules, ask_destination(&mut p, ram).unwrap());
+            s.choices.memory = ram;
+            let args = collect_arguments(&rules, &s).unwrap();
+            assert!(
+                args.windows(2)
+                    .any(|w| w == ["--sftp-staging-dir", r"E:\Local stage"])
+            );
+            assert_eq!(
+                args.windows(2)
+                    .any(|w| w == ["--memory-staging-dir", r"E:\Local stage"]),
+                ram
+            );
+            assert!(!args.contains(&"--allow-same-volume-output".into()));
+        }
+        let mut p = Prompt::new(std::io::Cursor::new(format!("{server}\ny\n")), Vec::new());
+        let mut s = settings(&rules, ask_destination(&mut p, false).unwrap());
+        assert!(collect_arguments(&rules, &s).is_err());
+        s.allow_same_volume = true;
+        let args = collect_arguments(&rules, &s).unwrap();
+        assert!(args.contains(&"--allow-same-volume-output".into()));
+        assert!(!args.contains(&"--sftp-staging-dir".into()));
+        s.choices.memory = true;
+        assert!(collect_arguments(&rules, &s).is_err());
+    }
+
+    #[test]
+    fn replacing_a_shortcut_never_writes_through_a_link() {
+        use std::fs;
+        let temp = tempfile::tempdir().unwrap();
+        let original = temp.path().join("unrelated.txt");
+        fs::write(&original, b"preserve").unwrap();
+        let path = temp.path().join("Run.lnk");
+        fs::hard_link(&original, &path).unwrap();
+        let mut p = Prompt::new(std::io::Cursor::new(b"y\ny\n"), Vec::new());
+        save_link(&mut p, &path, b"new link").unwrap();
+        assert_eq!(fs::read(&original).unwrap(), b"preserve");
+        assert_eq!(fs::read(&path).unwrap(), b"new link");
+        #[cfg(unix)]
+        {
+            let symlink = temp.path().join("Other.lnk");
+            std::os::unix::fs::symlink(&original, &symlink).unwrap();
+            save_link(&mut p, &symlink, b"new link").unwrap();
+            assert!(!symlink.is_symlink());
+            assert_eq!(fs::read(&original).unwrap(), b"preserve");
+            assert_eq!(fs::read(&symlink).unwrap(), b"new link");
+        }
     }
 
     #[test]
@@ -871,6 +1163,9 @@ mod tests {
                 | HAS_RELATIVE_PATH
                 | HAS_ARGUMENTS
                 | IS_UNICODE
+                | FORCE_NO_LINK_INFO
+                | FORCE_NO_LINK_TRACK
+                | DISABLE_LINK_PATH_TRACKING
                 | RUN_AS_USER
         );
         assert_eq!(flags & 0x2, 0, "no LinkInfo");
@@ -878,7 +1173,21 @@ mod tests {
         let items = &link[78..78 + list];
         assert!(items.windows(18).any(|w| w == MY_COMPUTER));
         assert!(items.windows(4).any(|w| w == b"C:\\\0"));
-        assert!(items.windows(21).any(|w| w == b"KumadeShortcutTarget\0"));
+        let start = items
+            .windows(PLACEHOLDER_PREFIX.len())
+            .position(|s| s == PLACEHOLDER_PREFIX.as_bytes())
+            .unwrap()
+            + PLACEHOLDER_PREFIX.len();
+        let id = std::str::from_utf8(&items[start..start + 32]).unwrap();
+        assert_eq!(uuid::Uuid::parse_str(id).unwrap().get_version_num(), 4);
+        let another = shell_link(
+            "kumade.exe",
+            "collect --no-wizard --zip",
+            "Kumade test",
+            true,
+        )
+        .unwrap();
+        assert_ne!(items, &another[78..78 + list]);
         assert!(items.windows(11).any(|w| w == b"kumade.exe\0"));
         assert_eq!(&items[list - 2..], &[0, 0]);
         let mut at = 78 + list;

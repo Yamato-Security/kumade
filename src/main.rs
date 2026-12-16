@@ -678,6 +678,20 @@ impl CollectionArgs {
     fn remote(&self) -> bool {
         self.sftp.sftp.is_some() || self.s3.s3.is_some()
     }
+
+    // Both live collection and the shortcut preview must enforce this. No
+    // access to the target machine is needed to validate the combination.
+    fn check_memory_staging(&self) -> Result<()> {
+        ensure!(
+            !self.memory
+                || !self.live_input()
+                || !self.remote()
+                || self.s3.phased()
+                || self.memory_options.memory_staging_dir.is_some(),
+            "DumpIt needs a staged RAM file for remote delivery; specify --memory-staging-dir <external-directory>"
+        );
+        Ok(())
+    }
 }
 
 fn pe_glob(value: &str) -> Result<String, String> {
@@ -882,7 +896,8 @@ fn run() -> Result<u8> {
         args.push("-h".into());
     }
     // A shortcut's window closes with the process, so keep a parsing error on screen too.
-    let pause_requested = args.iter().any(|arg| arg == "--pause-on-exit");
+    let pause_requested = args.iter().any(|arg| arg == "--pause-on-exit")
+        && !args.iter().any(|arg| arg == "--background" || arg == "-b");
     let cli = match Cli::try_parse_from(args) {
         Ok(cli) => cli,
         Err(error) if error.kind() == clap::error::ErrorKind::DisplayHelp => {
@@ -1397,15 +1412,13 @@ fn run() -> Result<u8> {
             || (options.live_input() && !options.no_live_info),
         "Nothing selected for collection. Select evidence with -a or --artifact, or use --hibernation."
     );
-    ensure!(
-        !options.memory
-            || !options.live_input()
-            || !options.remote()
-            || options.s3.phased()
-            || options.memory_options.memory_staging_dir.is_some()
-            || plan_only,
-        "DumpIt needs a staged RAM file for remote delivery; specify --memory-staging-dir <external-directory>"
-    );
+    if !plan_only {
+        options.check_memory_staging()?;
+        #[cfg(windows)]
+        if options.vhdx.is_some() || options.e01.is_some() {
+            platform::check_image_output(&destination)?;
+        }
+    }
     let reserve_bytes = options
         .reserve_mib
         .checked_mul(1024 * 1024)
@@ -1872,7 +1885,17 @@ fn check_shortcut_arguments(args: &[String]) -> Result<()> {
     let cli = Cli::try_parse_from(std::iter::once("kumade").chain(args.iter().map(String::as_str)))
         .map_err(|error| anyhow::anyhow!("The shortcut command does not parse: {error}"))?;
     match cli.command {
-        Some(Command::Collect(options)) => options.sftp.validate(),
+        Some(Command::Collect(options)) => {
+            options.sftp.validate()?;
+            options.check_memory_staging()?;
+            ensure!(
+                options.sftp.sftp.is_none()
+                    || options.sftp_staging_dir.is_some()
+                    || options.allow_same_volume_output,
+                "SFTP shortcuts need a staging folder or explicit same-volume consent"
+            );
+            Ok(())
+        }
         _ => anyhow::bail!("The shortcut command is not a collection"),
     }
 }
@@ -1927,6 +1950,32 @@ mod tests {
     }
 
     #[test]
+    fn shortcut_validation_catches_missing_sftp_staging_before_saving() {
+        let mut command = [
+            "collect",
+            "--no-wizard",
+            "--pause-on-exit",
+            "--sftp",
+            "collector.example",
+            "--sftp-user",
+            "upload",
+            "--sftp-host-key",
+        ]
+        .map(String::from)
+        .to_vec();
+        command.push(format!("SHA256:{}", "A".repeat(43)));
+        let err = check_shortcut_arguments(&command).unwrap_err();
+        assert!(err.to_string().contains("same-volume consent"));
+        command.push("--allow-same-volume-output".into());
+        check_shortcut_arguments(&command).unwrap();
+        command.push("--memory".into());
+        let err = check_shortcut_arguments(&command).unwrap_err();
+        assert!(err.to_string().contains("--memory-staging-dir"));
+        command.extend(["--memory-staging-dir".into(), r"E:\Staging".into()]);
+        check_shortcut_arguments(&command).unwrap();
+    }
+
+    #[test]
     fn shortcut_commands_parse_as_unattended_collections() {
         use kumade::shortcut::{Destination, Settings, collect_arguments};
         let rules = rules(None).unwrap();
@@ -1948,6 +1997,7 @@ mod tests {
                 host_key: key.clone(),
                 port: Some(2222),
                 directory: Some("/evidence".into()),
+                staging_dir: Some(r"E:\Local stage".into()),
             },
         ] {
             let settings = Settings {
@@ -1969,6 +2019,11 @@ mod tests {
             assert!(options.scan_files && options.allow_same_volume_output);
             assert_eq!(options.artifacts.len(), 3);
             assert_eq!(options.threads, 3);
+            if options.sftp.sftp.is_some() {
+                let parent = Some(Path::new(r"E:\Local stage"));
+                assert_eq!(options.sftp_staging_dir.as_deref(), parent);
+                assert_eq!(options.memory_options.memory_staging_dir.as_deref(), parent);
+            }
         }
         assert!(parse_args(["kumade", "collect", "--pause-on-exit", "--background"]).is_err());
     }

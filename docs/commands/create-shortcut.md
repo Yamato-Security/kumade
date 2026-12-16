@@ -13,13 +13,16 @@ The questions follow the [collection wizard](../collection-wizard.md) in the sam
 
 The shortcut runs `collect --no-wizard --pause-on-exit` with the flags for your answers. `--pause-on-exit` keeps the console window open at the end, so the person who opened it can read the results. Before saving the file, `create-shortcut` shows the command and checks that it parses.
 
-- **Output:** ZIP, VHDX, E01, a directory or SFTP. ZIP, VHDX and E01 default to the `Kumade-Results` folder beside the program. Any other folder must be an absolute path such as `E:\Evidence` or `\\server\share\Evidence`, because an elevated program starts in `C:\Windows\System32` on the volume being collected. For SFTP, the shortcut stores the server, user, host-key fingerprint, port and upload directory, and Kumade asks for the password when the shortcut runs. S3 is not offered because it needs temporary AWS credentials in environment variables.
-- **Run as administrator:** on by default, so Windows asks for elevation whenever the shortcut is opened. With No, right-click the shortcut and choose **Run as administrator**.
-- **Program name:** the file name of the Kumade program beside the shortcut, such as `kumade.exe`. Use the build that matches the computers you collect from.
+- **ZIP and directory output** accept a local folder such as `E:\Evidence` or a network share such as `\\server\share\Evidence`. For a directory, specify the full path. For ZIP, press Enter to save in `Kumade-Results` beside the program.
+- **VHDX and E01** require a local drive on the computer being collected. If the program runs from a share, enter a local path. The default folder beside the program works only on a local drive. Kumade checks the destination again at launch because a drive letter can point to a share.
+- **SFTP** asks for the receiver, account, host-key fingerprint, port and remote upload folder. Also enter an existing staging folder such as `E:\Staging` on an external NTFS drive attached to the target computer. Kumade uses it for protected upload metadata (`--sftp-staging-dir`). With RAM capture, the same folder also holds the dump (`--memory-staging-dir`). Allow enough space for the dump. Without RAM, you can use Windows TEMP if you explicitly accept writing to the source volume (`--allow-same-volume-output`). These writes can overwrite recoverable evidence. Kumade prompts for the SFTP password at launch and never saves it in the shortcut. S3 requires credentials from environment variables and is unavailable in this wizard.
+- **Disk swapfile** controls the disk pass. With RAM enabled, Kumade still captures the active swapfile alongside RAM. To skip both copies, run `collect` directly with `--no-swapfile`.
+- **Run as administrator** is on by default. Verify the program and its location before approving elevation. If you turn this off, right-click the shortcut and choose **Run as administrator**.
+- **Program name** must be a valid Windows executable name such as `kumade.exe`, using up to 255 ASCII characters. Use the Windows build for the computer being collected.
 
-The shortcut finds the program in its own folder, so you can copy the folder to another drive or computer. When Windows finds the program there, it can update the shortcut with the program's location. RAM capture also needs DumpIt in `tools\DumpIt` beside the program. See [RAM acquisition](../memory-acquisition.md).
+Keep the shortcut beside the trusted program. Distribute a fresh copy before first use, as Windows may remember the resolved path. RAM capture also requires DumpIt in `tools\DumpIt` beside the program. See [RAM acquisition](../memory-acquisition.md).
 
-An existing file is replaced only after you confirm. The shortcut stores the command line, never a password.
+Kumade asks before replacing an existing shortcut. It writes the new shortcut separately, then replaces the directory entry so other files linked to the original keep their contents.
 
 ## Full command help
 

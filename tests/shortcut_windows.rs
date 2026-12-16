@@ -18,6 +18,7 @@
 use kumade::shortcut::{command_line, shell_link};
 use std::{
     fs,
+    path::Path,
     process::Command,
     thread::sleep,
     time::{Duration, Instant},
@@ -48,13 +49,19 @@ fn windows_starts_the_program_beside_a_moved_shortcut() {
     // Only the relative path beside the link can find the program in its new folder.
     let moved = temp.path().join("moved kit");
     fs::rename(&kit, &moved).unwrap();
-    let path = moved.join("Run.lnk");
-    let script = format!(
-        "$s = (New-Object -ComObject WScript.Shell).CreateShortcut('{0}'); $s.Arguments; $s.Description; Start-Process -FilePath '{0}'",
-        path.display()
-    );
+    launch(&moved.join("Run.lnk"), &arguments);
+    wait_for(|| output.join("Plan.json").is_file(), &moved);
+}
+
+fn launch(path: &Path, arguments: &str) {
+    let script = r#"$ErrorActionPreference = 'Stop'
+        $s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:KUMADE_TEST_LINK)
+        $s.Arguments
+        $s.Description
+        Start-Process -FilePath $env:KUMADE_TEST_LINK"#;
     let result = Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .env("KUMADE_TEST_LINK", path)
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .output()
         .unwrap();
     let stdout = String::from_utf8_lossy(&result.stdout);
@@ -63,15 +70,68 @@ fn windows_starts_the_program_beside_a_moved_shortcut() {
         "{stdout}{}",
         String::from_utf8_lossy(&result.stderr)
     );
-    assert!(stdout.contains(&arguments), "{stdout}");
+    assert!(stdout.contains(arguments), "{stdout}");
     assert!(stdout.contains("Kumade shortcut test"), "{stdout}");
+}
+
+fn wait_for(done: impl Fn() -> bool, folder: &Path) {
     let deadline = Instant::now() + Duration::from_secs(120);
-    while !output.join("Plan.json").is_file() {
+    while !done() {
         assert!(
             Instant::now() < deadline,
             "The shortcut did not start kumade.exe from {}",
-            moved.display()
+            folder.display()
         );
         sleep(Duration::from_millis(500));
     }
+}
+
+#[test]
+fn copied_kit_uses_its_own_executable_while_the_original_still_exists() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("test source");
+    fs::create_dir_all(source.join("Windows/Prefetch")).unwrap();
+    fs::write(source.join("Windows/Prefetch/ONE.pf"), b"fixture").unwrap();
+    // A bare --zip writes beside the running .exe, so the actual destination
+    // distinguishes which binary Explorer launched, even if both are identical.
+    let arguments = command_line(&[
+        "collect".into(),
+        "--no-wizard".into(),
+        "-q".into(),
+        "-X".into(),
+        "-d".into(),
+        source.display().to_string(),
+        "--reserve-mib".into(),
+        "0".into(),
+        "-a".into(),
+        "windows.prefetch".into(),
+        "--no-persistence-files".into(),
+        "--zip".into(),
+    ]);
+    let original = temp.path().join("original kit");
+    let copied = temp.path().join("second kit");
+    fs::create_dir(&original).unwrap();
+    fs::copy(env!("CARGO_BIN_EXE_kumade"), original.join("kumade.exe")).unwrap();
+    let link = shell_link("kumade.exe", &arguments, "Kumade shortcut test", false).unwrap();
+    fs::write(original.join("Run.lnk"), link).unwrap();
+    let run = |kit: &Path| {
+        launch(&kit.join("Run.lnk"), &arguments);
+        wait_for(
+            || {
+                kit.join("Kumade-Results")
+                    .read_dir()
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .any(|f| f.path().extension().is_some_and(|ext| ext == "zip"))
+            },
+            kit,
+        );
+    };
+    run(&original);
+    fs::create_dir(&copied).unwrap();
+    for name in ["kumade.exe", "Run.lnk"] {
+        fs::copy(original.join(name), copied.join(name)).unwrap();
+    }
+    run(&copied);
 }

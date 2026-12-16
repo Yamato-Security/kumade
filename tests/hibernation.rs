@@ -520,6 +520,56 @@ fn disk_switches_select_one_family_and_can_exclude_it_from_the_bundle() {
 }
 
 #[test]
+fn shortcut_disk_swap_answers_do_not_change_ram_pairing_when_mail_is_toggled() {
+    use kumade::shortcut::{Destination, Settings, collect_arguments};
+    let rules = Rules::load(DEFAULT_CATALOG).unwrap();
+    for (ram, disk_swap) in [(true, false), (true, true), (false, false)] {
+        for mail in [true, false] {
+            let (temp, source) = fixture();
+            let mut prompt = Prompt::new(Cursor::new(b"\n".repeat(80)), Vec::new());
+            let mut choices = wizard::shortcut_choices(&mut prompt, &rules).unwrap();
+            choices.memory = ram;
+            choices.artifacts.retain(|id| {
+                (disk_swap || id != "windows.swapfile")
+                    && (mail
+                        || !rules
+                            .catalog
+                            .artifacts
+                            .iter()
+                            .any(|a| a.id == *id && a.category == "Mail"))
+            });
+            let settings = Settings {
+                choices,
+                destination: Destination::Zip(None),
+                allow_same_volume: false,
+                threads: None,
+            };
+            // Run the generated selection through the real planner, replacing only
+            // the collect subcommand and ZIP destination with the offline fixture.
+            let args = collect_arguments(&rules, &settings).unwrap();
+            assert_eq!(args.first().unwrap(), "collect");
+            assert_eq!(args.last().unwrap(), "--zip");
+            let flags: Vec<_> = args[1..args.len() - 1].iter().map(String::as_str).collect();
+            let result = invoke(temp.path(), &source, "collect-test", &flags, None);
+            assert!(
+                result.status.success(),
+                "{}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+            let plan = read_plan(temp.path());
+            let live = plan.live_acquisition.unwrap();
+            assert_eq!((live.paired_pagefiles, live.paired_swapfile), (ram, ram));
+            assert_eq!(
+                plan.files
+                    .iter()
+                    .any(|file| file.relative_path == Path::new("swapfile.sys")),
+                disk_swap
+            );
+        }
+    }
+}
+
+#[test]
 fn dry_run_records_runtime_choices_separately_from_disk_files() {
     let (temp, source) = fixture();
     for (args, memory, pagefile, swapfile, disk_swap) in [

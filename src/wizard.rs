@@ -855,6 +855,9 @@ fn category_help(rules: &Rules, ids: &[String]) -> String {
     {
         text.push_str(&format!("\n- {} ({})", artifact.name, artifact.id));
     }
+    if ids.iter().any(|id| id == "windows.swapfile") {
+        text.push_str("\nThis choice affects disk collection only. RAM capture also copies the active swapfile by default.");
+    }
     text
 }
 
