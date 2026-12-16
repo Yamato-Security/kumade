@@ -857,7 +857,7 @@ fn image_reparse_point_is_reported_without_creating_an_empty_payload() {
 /// Append a resident `$REPARSE_POINT` attribute to MFT record `record` of a bare NTFS volume
 /// whose MFT is contiguous.
 #[cfg(target_pointer_width = "64")]
-fn add_reparse_point(disk: &mut [u8], record: u64, point: &[u8]) {
+fn add_reparse_point(disk: &mut [u8], record: u64, point: &[u8], missing_first_extent: bool) {
     let sector = usize::from(u16::from_le_bytes([disk[11], disk[12]]));
     let cluster = sector * usize::from(disk[13]);
     let mft = u64::from_le_bytes(disk[48..56].try_into().unwrap()) as usize * cluster;
@@ -875,9 +875,20 @@ fn add_reparse_point(disk: &mut [u8], record: u64, point: &[u8]) {
         rec.copy_within(usa + 2 * i..usa + 2 * i + 2, end);
     }
     let mut end = usize::from(u16::from_le_bytes([rec[20], rec[21]]));
+    let mut changed = false;
     while rec[end..end + 4] != [0xff; 4] {
+        // A surviving continuation of the unnamed $DATA stream with its first extent missing.
+        if missing_first_extent
+            && rec[end..end + 4] == 0x80u32.to_le_bytes()
+            && rec[end + 8] == 1
+            && rec[end + 9] == 0
+        {
+            rec[end + 16..end + 24].copy_from_slice(&1u64.to_le_bytes());
+            changed = true;
+        }
         end += u32::from_le_bytes(rec[end + 4..end + 8].try_into().unwrap()) as usize;
     }
+    assert_eq!(changed, missing_first_extent);
     let id = u16::from_le_bytes([rec[40], rec[41]]);
     let length = (24 + point.len()).next_multiple_of(8);
     let mut attr = vec![0; length];
@@ -900,26 +911,28 @@ fn add_reparse_point(disk: &mut [u8], record: u64, point: &[u8]) {
 }
 
 #[cfg(target_pointer_width = "64")]
-#[test]
-fn downloaded_onedrive_files_and_folders_are_collected_from_images() {
+fn collect_onedrive(root: &Path, missing_first_extent: bool) -> (Output, std::path::PathBuf) {
     use fstool::{
         block::{BlockDevice, FileBackend},
         fs::{FileMeta, ntfs::Ntfs},
     };
     use ys_vhdx_mount::image::{Image, ROOT_RECORD};
-    let tmp = tempdir().unwrap();
-    let root = tmp.path();
     let path = root.join("onedrive.dd");
     {
         let mut dev = FileBackend::create(&path, 16 << 20).unwrap();
         let mut ntfs = Ntfs::format(&mut dev, &Default::default()).unwrap();
         ntfs.create_dir(&mut dev, "/OneDrive", FileMeta::default())
             .unwrap();
+        let payload: &[u8] = if missing_first_extent {
+            &[0x60; 8192]
+        } else {
+            b"downloaded"
+        };
         ntfs.create_file_from_reader(
             &mut dev,
             "/OneDrive/notes.txt",
-            &mut &b"downloaded"[..],
-            10,
+            &mut &payload[..],
+            payload.len() as u64,
             FileMeta::default(),
         )
         .unwrap();
@@ -938,11 +951,11 @@ fn downloaded_onedrive_files_and_folders_are_collected_from_images() {
     // OneDrive tags its folders and files with IO_REPARSE_TAG_CLOUD_* (here CLOUD_6).
     let cloud = [0x1a, 0x60, 0, 0x90, 8, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8];
     let mut disk = fs::read(&path).unwrap();
-    add_reparse_point(&mut disk, folder, &cloud);
-    add_reparse_point(&mut disk, file, &cloud);
+    add_reparse_point(&mut disk, folder, &cloud, false);
+    add_reparse_point(&mut disk, file, &cloud, missing_first_extent);
     fs::write(&path, disk).unwrap();
     fs::write(root.join("catalog.yaml"), "SchemaVersion: 1\nArtifacts:\n  - Id: test.onedrive\n    Name: OneDrive\n    Category: Test\n    Patterns: ['OneDrive/*.txt']\n").unwrap();
-    success(
+    let result = command(
         root,
         &[
             "collect",
@@ -963,6 +976,20 @@ fn downloaded_onedrive_files_and_folders_are_collected_from_images() {
         .unwrap()
         .unwrap()
         .path();
+    (result, run)
+}
+
+#[cfg(target_pointer_width = "64")]
+#[test]
+fn downloaded_onedrive_files_and_folders_are_collected_from_images() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    let (result, run) = collect_onedrive(root, false);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
     success(root, &["verify", run.to_str().unwrap()]);
     let plan: Plan = serde_json::from_slice(&fs::read(run.join("Plan.json")).unwrap()).unwrap();
     assert!(plan.issues.is_empty(), "{:?}", plan.issues);
@@ -970,6 +997,28 @@ fn downloaded_onedrive_files_and_folders_are_collected_from_images() {
         fs::read(run.join("Volume-1/OneDrive/notes.txt")).unwrap(),
         b"downloaded"
     );
+}
+
+#[cfg(target_pointer_width = "64")]
+#[test]
+fn missing_onedrive_extent_makes_the_collection_partial_without_an_empty_payload() {
+    let tmp = tempdir().unwrap();
+    let (result, run) = collect_onedrive(tmp.path(), true);
+    assert_eq!(
+        result.status.code(),
+        Some(3),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let plan: Plan = serde_json::from_slice(&fs::read(run.join("Plan.json")).unwrap()).unwrap();
+    assert!(
+        plan.issues
+            .iter()
+            .any(|i| i.path.ends_with("notes.txt") && i.reason.contains("VCN 0")),
+        "{:?}",
+        plan.issues
+    );
+    assert!(!run.join("Volume-1/OneDrive/notes.txt").exists());
 }
 
 #[cfg(target_pointer_width = "64")]
