@@ -22,7 +22,7 @@ SFTP では常にイメージのハッシュを計算し、信頼できる受信
 
 ## コマンドヘルプ全文 { #full-command-help }
 
-`kumade 1.1.0` 時点のスナップショットです。別のソースやリリースのリビジョンを使う場合は、お使いのバイナリの `--help` を確認してください。
+`kumade 1.1.1` 時点のスナップショットです。別のソースやリリースのリビジョンを使う場合は、お使いのバイナリの `--help` を確認してください。
 
 ??? info "Windows のヘルプを表示"
 
@@ -35,7 +35,7 @@ SFTP では常にイメージのハッシュを計算し、信頼できる受信
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.1.0
+    Version: 1.1.1
 
     Create a bit-for-bit image of a logical Windows partition
 

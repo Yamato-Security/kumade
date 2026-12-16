@@ -68,7 +68,7 @@ Windows のローカル固定ボリュームをスキャンするには管理者
 
 ## コマンドヘルプ全文 { #full-command-help }
 
-`kumade 1.1.0` 時点のスナップショットです。別のバージョンでは、お使いのバイナリの `--help` を確認してください。
+`kumade 1.1.1` 時点のスナップショットです。別のバージョンでは、お使いのバイナリの `--help` を確認してください。
 
 ??? info "Windows 版のヘルプを表示"
 
@@ -81,7 +81,7 @@ Windows のローカル固定ボリュームをスキャンするには管理者
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.1.0
+    Version: 1.1.1
 
     Scan live Windows volumes, a directory or a file with YARA
 

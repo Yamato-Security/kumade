@@ -90,10 +90,13 @@ the number of logical CPUs of the computer that runs the shortcut, up to 4.";
         "Mark the shortcut so Windows asks for administrator rights (UAC) when it is
 opened. Live collection, RAM capture, VSS and raw NTFS reads need an elevated
 process. With No, right-click the shortcut and choose Run as administrator.";
-    pub const EXECUTABLE: &str =
+    pub const EXECUTABLE: &str = concat!(
         "The file name of the Kumade program in the same folder as the shortcut, for example
-kumade.exe or kumade-1.1.0-win-x64.exe. Use the Windows build that matches the
-computers you will collect from (x64, x86 or ARM64).";
+kumade.exe or kumade-",
+        env!("CARGO_PKG_VERSION"),
+        "-win-x64.exe. Use the Windows build that matches the
+computers you will collect from (x64, x86 or ARM64)."
+    );
     pub const CREATE: &str =
         "Write a read-only Windows shortcut (.lnk) that runs the command above.
 Keep it beside the trusted Kumade program. Keep the shortcut read-only so
@@ -940,7 +943,9 @@ mod tests {
     #[test]
     fn executable_names_are_plain_exe_files() {
         assert!(is_valid_executable("kumade.exe"));
-        assert!(is_valid_executable("kumade-1.1.0-win-x64.EXE"));
+        let name = format!("kumade-{}-win-x64.EXE", env!("CARGO_PKG_VERSION"));
+        assert!(is_valid_executable(&name));
+        assert!(help::EXECUTABLE.contains(&name.to_ascii_lowercase()));
         assert!(is_valid_executable(&format!("{}.exe", "a".repeat(251))));
         assert!(!is_valid_executable(&format!("{}.exe", "a".repeat(252))));
         assert!(is_valid_executable("console.exe"));

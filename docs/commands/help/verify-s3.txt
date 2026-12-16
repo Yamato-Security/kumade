@@ -6,7 +6,7 @@
 ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
     by Yamato Security
 
-Version: 1.1.0
+Version: 1.1.1
 
 Verify an S3 collection against its delivery hash and optionally restore it
 

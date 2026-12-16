@@ -68,7 +68,7 @@ Review `YaraFileSummary.json` and `YaraFileDetections.csv` at the collection roo
 
 ## Full command help
 
-Snapshot from `kumade 1.1.0`. Check your binary's `--help` when using a different source/release revision.
+Snapshot from `kumade 1.1.1`. Check your binary's `--help` when using a different source/release revision.
 
 ??? info "Show Windows help"
 
@@ -81,7 +81,7 @@ Snapshot from `kumade 1.1.0`. Check your binary's `--help` when using a differen
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.1.0
+    Version: 1.1.1
 
     Scan live Windows volumes, a directory or a file with YARA
 
