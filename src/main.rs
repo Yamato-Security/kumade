@@ -54,7 +54,7 @@ enum Command {
     /// Collect DFIR artifacts
     Collect(CollectionArgs),
     /// Ask the collection questions and save a Windows shortcut that runs them
-    CreateShortcut(kumade::shortcut::Options),
+    CustomCollector(kumade::shortcut::Options),
     /// Check platform support and acquisition prerequisites
     CheckSupport,
     /// Create a bit-for-bit image of a logical Windows partition
@@ -909,7 +909,7 @@ fn run() -> Result<u8> {
     };
     let show_help = match supplied {
         [] => true,
-        [command] if command == "check-support" || command == "create-shortcut" => false,
+        [command] if command == "check-support" || command == "custom-collector" => false,
         [command] => command
             .to_str()
             .is_some_and(|name| Cli::command().find_subcommand(name).is_some()),
@@ -940,7 +940,7 @@ fn run() -> Result<u8> {
         Err(error) => error.exit(),
     };
     let (mut options, plan_format) = match cli.command {
-        Some(Command::CreateShortcut(options)) => {
+        Some(Command::CustomCollector(options)) => {
             ui::banner();
             let rules = rules(None)?;
             let mut prompt =

@@ -6,7 +6,7 @@ optional features to use, shows estimated logical transfer sizes, and confirms
 before snapshots, entropy analysis, process scanning or evidence output.
 `collect` on its own shows help. `collect-test` remains a noninteractive planning command.
 To save the answers in a Windows shortcut that collects without questions, use
-[`create-shortcut`](commands/create-shortcut.md).
+[`custom-collector`](commands/custom-collector.md).
 
 ```powershell
 # The wizard:

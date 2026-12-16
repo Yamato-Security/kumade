@@ -12,7 +12,7 @@
 // PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights
 // and limitations under the RPL.
 
-//! Windows opens a `create-shortcut` link and starts the program beside it.
+//! Windows opens a `custom-collector` link and starts the program beside it.
 #![cfg(windows)]
 
 use kumade::{

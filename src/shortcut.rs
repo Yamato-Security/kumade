@@ -12,7 +12,7 @@
 // PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights
 // and limitations under the RPL.
 
-//! `create-shortcut`: ask the collection wizard's questions and save a Windows shortcut (.lnk)
+//! `custom-collector`: ask the collection wizard's questions and save a Windows shortcut (.lnk)
 //! that runs the same collection without questions, from the folder that holds kumade.exe.
 
 use crate::{
@@ -807,7 +807,7 @@ pub fn run<R: BufRead, W: Write>(
     rules: &Rules,
     check: impl Fn(&[String]) -> Result<()>,
 ) -> Result<u8> {
-    prompt.say("\nShortcut wizard:", GREEN)?;
+    prompt.say("\nCustom collector wizard:", GREEN)?;
     prompt.say(
         "Answer for the computers the shortcut will collect from. Enter ? for an explanation, or q to cancel.",
         WHITE,
@@ -849,7 +849,7 @@ pub fn run<R: BufRead, W: Write>(
         return Ok(0);
     }
     let description = format!(
-        "Kumade {} collection (created by create-shortcut)",
+        "Kumade {} collection (created by custom-collector)",
         env!("CARGO_PKG_VERSION")
     );
     let link = shell_link(&executable, &line, &description, run_as_admin)?;

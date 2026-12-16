@@ -10,7 +10,7 @@ Version: 1.1.0
 
 Ask the collection questions and save a Windows shortcut that runs them
 
-Usage: kumade create-shortcut [OPTIONS]
+Usage: kumade custom-collector [OPTIONS]
 
 Options:
   -o, --output <FILE>  Save the shortcut to this .lnk file instead of asking where to save it

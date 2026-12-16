@@ -87,7 +87,7 @@ fn root_lists_commands_and_bare_commands_with_options_print_help() {
         "check-support",
         "collect",
         "collect-test",
-        "create-shortcut",
+        "custom-collector",
         "forensic-copy",
         "help",
         "list-artifacts",
@@ -1610,11 +1610,11 @@ fn checks_every_source_and_resolves_future_paths_across_mounts() {
     assert!(!staging.exists());
 }
 
-/// Run `create-shortcut` with these answers on stdin.
-fn create_shortcut(args: &[&str], answers: &str) -> Output {
+/// Run `custom-collector` with these answers on stdin.
+fn custom_collector(args: &[&str], answers: &str) -> Output {
     use std::io::Write;
     let mut child = Command::new(env!("CARGO_BIN_EXE_kumade"))
-        .arg("create-shortcut")
+        .arg("custom-collector")
         .args(args)
         .env("NO_COLOR", "1")
         .stdin(std::process::Stdio::piped())
@@ -1631,7 +1631,7 @@ fn create_shortcut(args: &[&str], answers: &str) -> Output {
     child.wait_with_output().unwrap()
 }
 
-/// The command-line arguments stored in a shell link written by `create-shortcut`.
+/// The command-line arguments stored in a shell link written by `custom-collector`.
 fn link_arguments(link: &[u8]) -> String {
     let mut at = 76 + 2 + usize::from(u16::from_le_bytes([link[76], link[77]]));
     let mut strings = Vec::new();
@@ -1649,12 +1649,12 @@ fn link_arguments(link: &[u8]) -> String {
 }
 
 #[test]
-fn create_shortcut_saves_an_unattended_collection_and_never_overwrites_silently() {
+fn custom_collector_saves_an_unattended_collection_and_never_overwrites_silently() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("Kit.lnk");
     // Every question takes its default. The program name defaults to kumade.exe.
     let answers = "\n".repeat(100);
-    let output = create_shortcut(&["-o", arg(&path)], &answers);
+    let output = custom_collector(&["-o", arg(&path)], &answers);
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(
         output.status.success(),
@@ -1676,7 +1676,7 @@ fn create_shortcut_saves_an_unattended_collection_and_never_overwrites_silently(
     );
 
     // The file exists, so the default answer to the replace question keeps it.
-    let output = create_shortcut(&["-o", arg(&path)], &answers);
+    let output = custom_collector(&["-o", arg(&path)], &answers);
     assert_eq!(output.status.code(), Some(2));
     assert!(
         String::from_utf8_lossy(&output.stderr)
@@ -1686,11 +1686,11 @@ fn create_shortcut_saves_an_unattended_collection_and_never_overwrites_silently(
 }
 
 #[test]
-fn bare_create_shortcut_starts_the_wizard_instead_of_printing_help() {
-    let output = create_shortcut(&[], "");
+fn bare_custom_collector_starts_the_wizard_instead_of_printing_help() {
+    let output = custom_collector(&[], "");
     assert_eq!(output.status.code(), Some(2));
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("Shortcut wizard:"), "{stdout}");
+    assert!(stdout.contains("Custom collector wizard:"), "{stdout}");
     assert!(!stdout.contains("Usage:"));
     assert!(
         String::from_utf8_lossy(&output.stderr)

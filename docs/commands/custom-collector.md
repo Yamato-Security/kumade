@@ -1,17 +1,17 @@
-# `create-shortcut`
+# `custom-collector`
 
 Ask the collection questions and save a Windows shortcut that runs them.
 
-Prepare a collection for someone else to run. Answer the collection questions once, and `create-shortcut` saves a Windows shortcut (`.lnk`) that runs the same collection without questions. Keep the shortcut in the same folder as the Kumade program, for example on a USB drive or a network share. On the computer to collect from, open the shortcut and allow the administrator prompt.
+Prepare a collection for someone else to run. Answer the collection questions once, and `custom-collector` saves a Windows shortcut (`.lnk`) that runs the same collection without questions. Keep the shortcut in the same folder as the Kumade program, for example on a USB drive or a network share. On the computer to collect from, open the shortcut and allow the administrator prompt.
 
 ```powershell
-.\kumade.exe create-shortcut
-.\kumade.exe create-shortcut -o E:\Kumade\Collect.lnk
+.\kumade.exe custom-collector
+.\kumade.exe custom-collector -o E:\Kumade\Collect.lnk
 ```
 
-The questions follow the [collection wizard](../collection-wizard.md) in the same order. Then the wizard asks where to save the results and how to start the shortcut. Each question shows its default in capitals, for example `(y/N/?)`. Press Enter to accept the default, enter `?` to explain the question, or enter `q` to cancel. Nothing on the computer that runs `create-shortcut` is checked or discovered, so the wizard shows no size estimates. It also runs on Linux and macOS.
+The questions follow the [collection wizard](../collection-wizard.md) in the same order. Then the wizard asks where to save the results and how to start the shortcut. Each question shows its default in capitals, for example `(y/N/?)`. Press Enter to accept the default, enter `?` to explain the question, or enter `q` to cancel. Nothing on the computer that runs `custom-collector` is checked or discovered, so the wizard shows no size estimates. It also runs on Linux and macOS.
 
-The shortcut runs `collect --no-wizard --pause-on-exit` with the flags for your answers. `--pause-on-exit` keeps the console window open at the end, so the person who opened it can read the results. Before saving the file, `create-shortcut` shows the command and checks that it parses.
+The shortcut runs `collect --no-wizard --pause-on-exit` with the flags for your answers. `--pause-on-exit` keeps the console window open at the end, so the person who opened it can read the results. Before saving the file, `custom-collector` shows the command and checks that it parses.
 
 - **ZIP and directory output** accept a local folder such as `E:\Evidence` or a network share such as `\\server\share\Evidence`. For a directory, specify the full path. For ZIP, press Enter to save in `Kumade-Results` beside the program.
 - **VHDX and E01** require a local drive on the computer being collected. If the program runs from a share, enter a local path. The default folder beside the program works only on a local drive. Kumade checks the destination again at launch because a drive letter can point to a share.
@@ -43,11 +43,11 @@ Snapshot from `kumade 1.1.0`. Check your binary's `--help` when using a differen
 
     Ask the collection questions and save a Windows shortcut that runs them
 
-    Usage: kumade create-shortcut [OPTIONS]
+    Usage: kumade custom-collector [OPTIONS]
 
     Options:
       -o, --output <FILE>  Save the shortcut to this .lnk file instead of asking where to save it
       -h, --help           Print help
     ```
 
-[Download plain-text help](help/create-shortcut.txt).
+[Download plain-text help](help/custom-collector.txt).
