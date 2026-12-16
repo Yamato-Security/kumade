@@ -60,18 +60,18 @@ walkdir = "2.5.1"
 roxmltree = { version = "0.21.3", default-features = false, features = ["std"] }
 # Native EWF1 encoding/verification of the staged NTFS disk.
 # Cargo.lock pins the reviewed parser revision.
-ewf-image = { package = "ys-e01-parser", git = "https://github.com/Yamato-Security/ys-e01-parser", branch = "main", features = ["writer", "parallel"] }
+ewf-image = { package = "ys-e01-parser", git = "https://github.com/Yamato-Security/ys-e01-parser", tag = "v1.0.0", features = ["writer", "parallel"] }
 tempfile = "3"
 # hunt-persistence: the persistence engine ported from Juntei's persistence-hunter
 # (adapted from Hexastrike's MIT-licensed PyrsistenceSniper) and its dependencies.
 # Registry hives: Yamato Security's ys-registry-parser (transaction log replay,
 # deleted keys and values, autostart locations).
-registry = { package = "ys-registry-parser", git = "https://github.com/Yamato-Security/ys-registry-parser" }
+registry = { package = "ys-registry-parser", git = "https://github.com/Yamato-Security/ys-registry-parser", tag = "v1.0.0" }
 # Startup and Start Menu shortcuts: Yamato Security's ys-lnk-parser, a fork of
 # sootmark-shell (MIT OR Apache-2.0), with code pages for non-Western systems.
-shell = { package = "ys-lnk-parser", git = "https://github.com/Yamato-Security/ys-lnk-parser", features = ["codepages"] }
+shell = { package = "ys-lnk-parser", git = "https://github.com/Yamato-Security/ys-lnk-parser", tag = "v1.0.0", features = ["codepages"] }
 # Change times from a collected $MFT: the mft crate of Yamato Security's ys-ntfs-parser.
-ys-ntfs-parser = { git = "https://github.com/Yamato-Security/ys-ntfs-parser", branch = "main", default-features = false }
+ys-ntfs-parser = { git = "https://github.com/Yamato-Security/ys-ntfs-parser", tag = "v1.0.0", default-features = false }
 # Scheduled task XML and Start Menu library files.
 quick-xml = "0.42"
 # Embedded PE certificates, version resources and Authenticode digests.
