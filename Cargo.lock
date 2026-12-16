@@ -1568,15 +1568,15 @@ checksum = "e6d5a32815ae3f33302d95fdcb2ce17862f8c65363dcfd29360480ba1001fc9c"
 
 [[package]]
 name = "fuser"
-version = "0.19.0"
+version = "0.20.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "94a147f6d231dc1eddfe6e2ad35d6c3676a5bd6776d3975c8703ea4679f90cc3"
+checksum = "efe7e145c6082bf40f47d61d2e287c20f6c7e5014ebb5414cb04af36ef9fb610"
 dependencies = [
  "bitflags 2.13.2",
  "libc",
  "log",
  "memchr",
- "nix 0.31.4",
+ "nix 0.32.0",
  "num_enum",
  "page_size",
  "parking_lot",
@@ -1924,9 +1924,9 @@ dependencies = [
 
 [[package]]
 name = "hyper-rustls"
-version = "0.27.10"
+version = "0.27.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dfa8e654703247911e29c23fbeaa261834bd9bb74efba2f9acddc37bfb127f53"
+checksum = "9c0534eaceb2efbacd90cfc1e9263d6b58a94340cafa4f0c3f093181ff5826a1"
 dependencies = [
  "http",
  "hyper",
@@ -2340,9 +2340,9 @@ dependencies = [
 
 [[package]]
 name = "libbz2-rs-sys"
-version = "0.2.7"
+version = "0.2.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a5314d1d545fce0307c770d791adf20d997e0b63b64e1ffeed8a920e290eabe4"
+checksum = "1d7ec35daa100c021d93d843dffb47767f7a042751403fccb254424fb4ba9252"
 
 [[package]]
 name = "libc"
@@ -2548,7 +2548,6 @@ dependencies = [
  "cfg-if",
  "cfg_aliases",
  "libc",
- "memoffset",
 ]
 
 [[package]]
@@ -2561,6 +2560,7 @@ dependencies = [
  "cfg-if",
  "cfg_aliases",
  "libc",
+ "memoffset",
 ]
 
 [[package]]
@@ -5024,8 +5024,8 @@ source = "git+https://github.com/Yamato-Security/ys-registry-parser#fac82de04441
 
 [[package]]
 name = "ys-vhdx-mount"
-version = "1.3.0"
-source = "git+https://github.com/Yamato-Security/ys-vhdx-parser?rev=6b0a2bd41145bc8194c909ecac28536003c1f884#6b0a2bd41145bc8194c909ecac28536003c1f884"
+version = "1.4.0"
+source = "git+https://github.com/Yamato-Security/ys-vhdx-parser?tag=v1.4.0#83940589034c6eda7b9c554f615ebd625f738075"
 dependencies = [
  "ctrlc",
  "fuser",
@@ -5035,8 +5035,8 @@ dependencies = [
 
 [[package]]
 name = "ys-vhdx-parser"
-version = "1.3.0"
-source = "git+https://github.com/Yamato-Security/ys-vhdx-parser?rev=6b0a2bd41145bc8194c909ecac28536003c1f884#6b0a2bd41145bc8194c909ecac28536003c1f884"
+version = "1.4.0"
+source = "git+https://github.com/Yamato-Security/ys-vhdx-parser?tag=v1.4.0#83940589034c6eda7b9c554f615ebd625f738075"
 dependencies = [
  "thiserror 2.0.21",
 ]
@@ -5156,9 +5156,9 @@ dependencies = [
 
 [[package]]
 name = "zlib-rs"
-version = "0.6.9"
+version = "0.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aa76918995d776d9dd34d371030be228d021137449771493d56e29f77e4148ac"
+checksum = "7e4ed0bf7436019eef56a2c8f4a7a7b420b63852ef94040b93a82877682feb14"
 
 [[package]]
 name = "zmij"

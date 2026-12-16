@@ -28,7 +28,7 @@ use std::{
     path::Path,
     sync::Arc,
 };
-use ys_vhdx_mount::image::{Image, ROOT_RECORD, Stat, Stream};
+use ys_vhdx_mount::image::{Image, ROOT_RECORD, ReparsePoint, Stat, Stream, Volume};
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -179,6 +179,30 @@ fn record_number(meta: &Fingerprint) -> Result<u64> {
         .parse()?)
 }
 
+/// An alias has inert reparse metadata and may have explicitly selected
+/// named streams. It never supplies an executable or a target to follow.
+#[derive(PartialEq, Eq)]
+enum Content {
+    Local,
+    Alias,
+    Unsupported,
+}
+
+fn content(vol: &Volume, record: u64, stat: &Stat) -> io::Result<Content> {
+    if !stat.reparse_point {
+        return Ok(Content::Local);
+    }
+    Ok(match vol.reparse_point(record)? {
+        // Another provider's file or folder whose data is all on the volume, such as a
+        // downloaded OneDrive file or a OneDrive folder. Its provider is never called.
+        Some(ReparsePoint::LocalData(_)) => Content::Local,
+        Some(ReparsePoint::Wof(_)) if !stat.directory => Content::Local,
+        Some(ReparsePoint::AppExecLink(_)) if !stat.directory => Content::Alias,
+        // Links, junctions, mount points and data that isn't all on the volume.
+        _ => Content::Unsupported,
+    })
+}
+
 impl ImageVolume {
     fn disk(&self) -> Result<&Arc<Image>> {
         self.disk.as_ref().context("Image source is not open")
@@ -315,9 +339,26 @@ impl ImageVolume {
                         continue;
                     }
                 };
-                if stat.reparse_point {
-                    // Directory junctions are outside traversal scope. A selected payload
-                    // cannot be represented by its unnamed data alone.
+                if stat.directory != entry.directory {
+                    issues.push(report(
+                        &path,
+                        format!("NTFS record {record} disagrees with directory entry on file type"),
+                    ));
+                    continue;
+                }
+                let kind = match content(vol, record, &stat) {
+                    Ok(kind) => kind,
+                    Err(error) => {
+                        issues.push(report(
+                            &path,
+                            format!(
+                                "Cannot inspect NTFS reparse point at record {record}: {error}"
+                            ),
+                        ));
+                        continue;
+                    }
+                };
+                if kind == Content::Unsupported {
                     let mut issue = report(&path, format!("NTFS reparse point at record {record}"));
                     if streams.is_empty() {
                         issue.status = "Excluded".into();
@@ -340,9 +381,9 @@ impl ImageVolume {
                             source_id: source.id.clone(),
                             source_path: source.root.join(&source.id).join(&path),
                             relative_path: path.clone().into(),
+                            app_exec_link: kind == Content::Alias && stream.is_none(),
                             stream,
                             before: Some(meta),
-                            app_exec_link: false,
                             expected_sha256: None,
                             artifacts: ids
                                 .into_iter()
@@ -405,7 +446,11 @@ impl ImageVolume {
                 return Ok(None);
             };
             let last = index + 1 == parts.len();
-            if entry.directory == last || vol.stat(entry.record)?.reparse_point {
+            let stat = vol.stat(entry.record)?;
+            if entry.directory == last
+                || stat.directory != entry.directory
+                || content(vol, entry.record, &stat)? != Content::Local
+            {
                 return Ok(None);
             }
             record = entry.record;
@@ -428,8 +473,11 @@ impl ImageVolume {
         let before = file.before.as_ref().context("Missing NTFS fingerprint")?;
         let record = record_number(before)?;
         let disk = self.disk()?;
+        let vol = &disk.volumes[self.index];
         ensure!(
-            file.stream.is_none() && !disk.volumes[self.index].stat(record)?.reparse_point,
+            file.stream.is_none()
+                && !file.app_exec_link
+                && content(vol, record, &vol.stat(record)?)? == Content::Local,
             "Only regular unnamed data can be analyzed"
         );
         let reader = disk.file_reader(self.index, record)?;
@@ -440,6 +488,14 @@ impl ImageVolume {
         Ok(reader)
     }
 
+    /// A WOF file and its backing stream can both be requested. Portable
+    /// outputs cannot use the same path for a file and a stream directory.
+    pub(crate) fn reparse_stream(&self, file: &PlannedFile) -> Result<bool> {
+        let before = file.before.as_ref().context("Missing NTFS fingerprint")?;
+        let record = record_number(before)?;
+        Ok(self.disk()?.volumes[self.index].stat(record)?.reparse_point)
+    }
+
     pub(crate) fn copy(
         &self,
         file: &PlannedFile,
@@ -448,6 +504,22 @@ impl ImageVolume {
         let before = file.before.as_ref().context("Missing NTFS fingerprint")?;
         let record = record_number(before)?;
         let disk = self.disk()?;
+        let vol = &disk.volumes[self.index];
+        if file.app_exec_link {
+            ensure!(
+                file.stream.is_none() && before.size == 0,
+                "Invalid image alias selection"
+            );
+            let Some(ReparsePoint::AppExecLink(data)) = vol.reparse_point(record)? else {
+                bail!("NTFS app execution alias changed since discovery");
+            };
+            let after = self
+                .fingerprint(record, None, &vol.stat(record)?)?
+                .context("NTFS app execution alias disappeared")?;
+            ensure!(after.size == 0, "NTFS alias acquired file data");
+            out.write_all(&data)?;
+            return Ok((before.clone(), after));
+        }
         let mut reader = match &file.stream {
             Some(name) => disk
                 .stream_reader(self.index, record, &Stream::Data(name.clone()))?
@@ -464,10 +536,11 @@ impl ImageVolume {
             "Short NTFS read: expected {} bytes, received {copied}",
             before.size
         );
-        let stat = disk.volumes[self.index].stat(record)?;
+        let stat = vol.stat(record)?;
+        let kind = content(vol, record, &stat)?;
         ensure!(
-            !stat.reparse_point,
-            "NTFS record changed to a reparse point"
+            kind == Content::Local || (kind == Content::Alias && file.stream.is_some()),
+            "NTFS record changed to an unsupported reparse point"
         );
         let after = self
             .fingerprint(record, file.stream.as_deref(), &stat)?
