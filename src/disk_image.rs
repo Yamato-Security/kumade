@@ -192,12 +192,13 @@ fn content(vol: &Volume, record: u64, stat: &Stat) -> io::Result<Content> {
     if !stat.reparse_point {
         return Ok(Content::Local);
     }
-    if stat.directory {
-        return Ok(Content::Unsupported);
-    }
     Ok(match vol.reparse_point(record)? {
-        Some(ReparsePoint::Wof(_)) => Content::Local,
-        Some(ReparsePoint::AppExecLink(_)) => Content::Alias,
+        // Another provider's file or folder whose data is all on the volume, such as a
+        // downloaded OneDrive file or a OneDrive folder. Its provider is never called.
+        Some(ReparsePoint::LocalData(_)) => Content::Local,
+        Some(ReparsePoint::Wof(_)) if !stat.directory => Content::Local,
+        Some(ReparsePoint::AppExecLink(_)) if !stat.directory => Content::Alias,
+        // Links, junctions, mount points and data that isn't all on the volume.
         _ => Content::Unsupported,
     })
 }

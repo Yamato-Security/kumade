@@ -26,8 +26,9 @@ For NTFS inside a DD or E01 image, Kumade checks what each reparse point represe
 
 - Windows Overlay Filter (WOF) files with local `WofCompressedData` use XPRESS4K, XPRESS8K, XPRESS16K or LZX. Kumade reads the logical bytes on demand for collection, hashing, configuration discovery and the optional `-u` signature check. The unnamed stream alone can look like an empty sparse file.
 - If a custom catalog selects a named stream on a reparse point in `RawPaths`, Kumade exports that stream separately under `_KumadeStreams/`. You can request both a file and its original `WofCompressedData` stream.
+- Files and folders of other providers whose data is all on the volume, such as downloaded OneDrive files and OneDrive folders, are read like ordinary files and folders. Kumade never calls the provider. An online-only file has no local data and is reported instead.
 - An application execution alias selected by the catalog is metadata. The manifest records `ImageAppExecLink` and the original path. Its inert buffer is saved as `ReparsePoints/<id>.appexeclink.bin`. The logical size can be zero while the saved buffer has a positive size. An alias is never an unsigned EXE candidate.
-- Directory junctions are excluded from traversal. An unsupported file provider, missing backing stream or decoding error on a selected file is reported and can make the collection `Partial`. Kumade never resolves a target path or fetches external content.
+- Junctions, symbolic links and mount points are excluded from traversal. An unsupported file provider, data that isn't all on the volume, a missing backing stream or a decoding error on a selected file is reported and can make the collection `Partial`. Kumade never resolves a target path or fetches external content.
 
 An NTFS range beyond the initialized length reads as zeros, even on an LZNT1-compressed file. These are the logical bytes Windows exposes. Retain the disk image if you also need the on-disk allocation or compressed stream.
 

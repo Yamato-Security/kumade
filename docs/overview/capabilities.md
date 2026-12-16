@@ -27,5 +27,5 @@ state the actual tested environments.
 See [per-file validation](../output/analysis.md#per-file-structural-validation) for the supported parser families.
 General raw enumeration of inaccessible directories, application-writer VSS coordination and Azure Blob upload
 are not implemented. Standard catalogue paths may miss custom application
-stores. The live raw NTFS fallback rejects compressed, encrypted and reparse-backed data. The [offline image reader](../collection/offline.md#compressed-files-and-reparse-points) also handles local WOF compression and app alias metadata. After a collector restart, [S3 recovery](../S3.md#hybrid-collection)
+stores. The live raw NTFS fallback rejects compressed, encrypted and reparse-backed data. The [offline image reader](../collection/offline.md#compressed-files-and-reparse-points) also handles local WOF compression, app alias metadata and downloaded OneDrive files. After a collector restart, [S3 recovery](../S3.md#hybrid-collection)
 can use a retained hybrid or fully staged workspace. Direct S3 and SFTP require a new run. See [implementation status](../implementation-status.md).

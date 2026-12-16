@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Read local WOF-compressed files from NTFS disk images for acquisition and unsigned EXE checks. Preserve selected app execution aliases as inert metadata and handle uninitialized LZNT1 ranges.
+- Collect downloaded OneDrive files and walk OneDrive folders in NTFS disk images. Online-only files, links and junctions are still reported and not followed.
 - Update the shared NTFS image reader and refresh compatible Cargo dependencies and notices.
 
 ## 1.1.0 — Arashi Release — 2026-12-15

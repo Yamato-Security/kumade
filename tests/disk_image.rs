@@ -854,6 +854,123 @@ fn image_reparse_point_is_reported_without_creating_an_empty_payload() {
     );
 }
 
+/// Append a resident `$REPARSE_POINT` attribute to MFT record `record` of a bare NTFS volume
+/// whose MFT is contiguous.
+fn add_reparse_point(disk: &mut [u8], record: u64, point: &[u8]) {
+    let sector = usize::from(u16::from_le_bytes([disk[11], disk[12]]));
+    let cluster = sector * usize::from(disk[13]);
+    let mft = u64::from_le_bytes(disk[48..56].try_into().unwrap()) as usize * cluster;
+    let size = match disk[64] as i8 {
+        n if n < 0 => 1usize << -n,
+        n => n as usize * cluster,
+    };
+    let rec = &mut disk[mft + record as usize * size..][..size];
+    assert_eq!(&rec[..4], b"FILE");
+    let usa = usize::from(u16::from_le_bytes([rec[4], rec[5]]));
+    let count = usize::from(u16::from_le_bytes([rec[6], rec[7]]));
+    let stride = size / (count - 1);
+    for i in 1..count {
+        let end = i * stride - 2;
+        rec.copy_within(usa + 2 * i..usa + 2 * i + 2, end);
+    }
+    let mut end = usize::from(u16::from_le_bytes([rec[20], rec[21]]));
+    while rec[end..end + 4] != [0xff; 4] {
+        end += u32::from_le_bytes(rec[end + 4..end + 8].try_into().unwrap()) as usize;
+    }
+    let id = u16::from_le_bytes([rec[40], rec[41]]);
+    let length = (24 + point.len()).next_multiple_of(8);
+    let mut attr = vec![0; length];
+    attr[..4].copy_from_slice(&0xc0u32.to_le_bytes());
+    attr[4..8].copy_from_slice(&(length as u32).to_le_bytes());
+    attr[14..16].copy_from_slice(&id.to_le_bytes());
+    attr[16..20].copy_from_slice(&(point.len() as u32).to_le_bytes());
+    attr[20] = 24;
+    attr[24..24 + point.len()].copy_from_slice(point);
+    attr.extend([0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0]);
+    rec[end..end + attr.len()].copy_from_slice(&attr);
+    rec[24..28].copy_from_slice(&((end + attr.len()) as u32).to_le_bytes());
+    rec[40..42].copy_from_slice(&(id + 1).to_le_bytes());
+    let usn = [rec[usa], rec[usa + 1]];
+    for i in 1..count {
+        let end = i * stride - 2;
+        rec.copy_within(end..end + 2, usa + 2 * i);
+        rec[end..end + 2].copy_from_slice(&usn);
+    }
+}
+
+#[cfg(target_pointer_width = "64")]
+#[test]
+fn downloaded_onedrive_files_and_folders_are_collected_from_images() {
+    use fstool::{
+        block::{BlockDevice, FileBackend},
+        fs::{FileMeta, ntfs::Ntfs},
+    };
+    use ys_vhdx_mount::image::{Image, ROOT_RECORD};
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    let path = root.join("onedrive.dd");
+    {
+        let mut dev = FileBackend::create(&path, 16 << 20).unwrap();
+        let mut ntfs = Ntfs::format(&mut dev, &Default::default()).unwrap();
+        ntfs.create_dir(&mut dev, "/OneDrive", FileMeta::default())
+            .unwrap();
+        ntfs.create_file_from_reader(
+            &mut dev,
+            "/OneDrive/notes.txt",
+            &mut &b"downloaded"[..],
+            10,
+            FileMeta::default(),
+        )
+        .unwrap();
+        ntfs.flush(&mut dev).unwrap();
+        dev.sync().unwrap();
+    }
+    let (folder, file) = {
+        let file = fs::File::open(&path).unwrap();
+        let size = file.metadata().unwrap().len();
+        let image = Image::from_disk(Box::new(file), size, 512).unwrap();
+        let vol = &image.volumes[0];
+        let folder = vol.lookup(ROOT_RECORD, "OneDrive").unwrap().unwrap().record;
+        let file = vol.lookup(folder, "notes.txt").unwrap().unwrap().record;
+        (folder, file)
+    };
+    // OneDrive tags its folders and files with IO_REPARSE_TAG_CLOUD_* (here CLOUD_6).
+    let cloud = [0x1a, 0x60, 0, 0x90, 8, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8];
+    let mut disk = fs::read(&path).unwrap();
+    add_reparse_point(&mut disk, folder, &cloud);
+    add_reparse_point(&mut disk, file, &cloud);
+    fs::write(&path, disk).unwrap();
+    fs::write(root.join("catalog.yaml"), "SchemaVersion: 1\nArtifacts:\n  - Id: test.onedrive\n    Name: OneDrive\n    Category: Test\n    Patterns: ['OneDrive/*.txt']\n").unwrap();
+    success(
+        root,
+        &[
+            "collect",
+            "-w",
+            "--image",
+            "onedrive.dd",
+            "--catalog",
+            "catalog.yaml",
+            "--reserve-mib",
+            "0",
+            "-o",
+            "out",
+        ],
+    );
+    let run = fs::read_dir(root.join("out"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    success(root, &["verify", run.to_str().unwrap()]);
+    let plan: Plan = serde_json::from_slice(&fs::read(run.join("Plan.json")).unwrap()).unwrap();
+    assert!(plan.issues.is_empty(), "{:?}", plan.issues);
+    assert_eq!(
+        fs::read(run.join("Volume-1/OneDrive/notes.txt")).unwrap(),
+        b"downloaded"
+    );
+}
+
 #[cfg(target_pointer_width = "64")]
 #[test]
 fn raw_sector_probe_does_not_lose_a_second_native_4kn_volume() {
