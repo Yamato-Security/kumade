@@ -856,6 +856,7 @@ fn image_reparse_point_is_reported_without_creating_an_empty_payload() {
 
 /// Append a resident `$REPARSE_POINT` attribute to MFT record `record` of a bare NTFS volume
 /// whose MFT is contiguous.
+#[cfg(target_pointer_width = "64")]
 fn add_reparse_point(disk: &mut [u8], record: u64, point: &[u8]) {
     let sector = usize::from(u16::from_le_bytes([disk[11], disk[12]]));
     let cluster = sector * usize::from(disk[13]);
