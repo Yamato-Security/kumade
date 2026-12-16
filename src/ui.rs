@@ -94,6 +94,32 @@ pub fn blank_line() {
     print_line("");
 }
 
+static PAUSE_ON_EXIT: AtomicBool = AtomicBool::new(false);
+
+/// Keep the console window open at the end, for a shortcut that opens its own window.
+pub fn set_pause_on_exit(enabled: bool) {
+    PAUSE_ON_EXIT.store(enabled, Ordering::Relaxed);
+}
+
+/// Wait for Enter when `--pause-on-exit` was given and a person is at the console.
+pub fn pause_on_exit() {
+    if PAUSE_ON_EXIT.load(Ordering::Relaxed) && io::stdin().is_terminal() {
+        pause(io::stdin().lock(), io::stdout());
+    }
+}
+
+fn pause(mut input: impl io::BufRead, mut output: impl Write) {
+    let label = paint("Press Enter to close this window.", GREEN, colors_enabled());
+    // A closed console needs no answer.
+    if writeln!(output)
+        .and_then(|()| write!(output, "{label}"))
+        .is_ok()
+    {
+        output.flush().ok();
+        input.read_line(&mut String::new()).ok();
+    }
+}
+
 /// Separate the final human-readable line from the next shell prompt.
 pub fn finish() {
     if !background_enabled()
@@ -369,5 +395,19 @@ mod tests {
                 assert!(message.ends_with("(2.0 KiB)"));
             }
         }
+    }
+
+    #[test]
+    fn pause_waits_for_one_line_and_tolerates_a_closed_console() {
+        let mut input = io::Cursor::new(b"\nnext\n".to_vec());
+        let mut output = Vec::new();
+        pause(&mut input, &mut output);
+        assert!(
+            String::from_utf8(output)
+                .unwrap()
+                .contains("Press Enter to close this window.")
+        );
+        assert_eq!(input.position(), 1);
+        pause(io::Cursor::new(Vec::new()), io::sink());
     }
 }

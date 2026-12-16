@@ -4,6 +4,7 @@
     "check-support",
     "collect",
     "collect-test",
+    "create-shortcut",
     "forensic-copy",
     "hunt-persistence",
     "list-artifacts",

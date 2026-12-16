@@ -53,6 +53,8 @@ struct Cli {
 enum Command {
     /// Collect DFIR artifacts
     Collect(CollectionArgs),
+    /// Ask the collection questions and save a Windows shortcut that runs them
+    CreateShortcut(kumade::shortcut::Options),
     /// Check platform support and acquisition prerequisites
     CheckSupport,
     /// Create a bit-for-bit image of a logical Windows partition
@@ -167,6 +169,9 @@ struct CollectionArgs {
     /// List each file being copied instead of displaying a progress bar
     #[arg(short = 'v', long, conflicts_with_all = ["quiet", "background"])]
     verbose: bool,
+    /// Wait for Enter before exiting, so the window of a shortcut stays open
+    #[arg(long, conflicts_with = "background")]
+    pause_on_exit: bool,
 
     /// Mounted Windows volume directory; repeat for additional volumes
     #[arg(
@@ -866,7 +871,7 @@ fn run() -> Result<u8> {
     };
     let show_help = match supplied {
         [] => true,
-        [command] if command == "check-support" => false,
+        [command] if command == "check-support" || command == "create-shortcut" => false,
         [command] => command
             .to_str()
             .is_some_and(|name| Cli::command().find_subcommand(name).is_some()),
@@ -876,6 +881,8 @@ fn run() -> Result<u8> {
         args.truncate(1 + supplied.len());
         args.push("-h".into());
     }
+    // A shortcut's window closes with the process, so keep a parsing error on screen too.
+    let pause_requested = args.iter().any(|arg| arg == "--pause-on-exit");
     let cli = match Cli::try_parse_from(args) {
         Ok(cli) => cli,
         Err(error) if error.kind() == clap::error::ErrorKind::DisplayHelp => {
@@ -888,9 +895,24 @@ fn run() -> Result<u8> {
             }
             return Ok(0);
         }
+        Err(error) if pause_requested => {
+            error.print().ok();
+            ui::set_pause_on_exit(true);
+            ui::pause_on_exit();
+            std::process::exit(error.exit_code());
+        }
         Err(error) => error.exit(),
     };
     let (mut options, plan_format) = match cli.command {
+        Some(Command::CreateShortcut(options)) => {
+            ui::banner();
+            let rules = rules(None)?;
+            let mut prompt =
+                kumade::wizard::Prompt::new(std::io::stdin().lock(), std::io::stdout().lock())
+                    .colored(ui::colors_enabled())
+                    .for_shortcut();
+            return kumade::shortcut::run(&mut prompt, &options, &rules, check_shortcut_arguments);
+        }
         Some(Command::ReceiveSftp(args)) => return kumade::sftp_receive::run(&args),
         Some(Command::ResumeS3(args)) => return kumade::s3_phases::resume(&args),
         Some(Command::VerifyS3(args)) => return kumade::s3::verify(&args),
@@ -1018,6 +1040,7 @@ fn run() -> Result<u8> {
         None => (cli.options, None),
     };
     ui::set_background(options.background);
+    ui::set_pause_on_exit(options.pause_on_exit);
     options.quiet |= options.background;
     options.no_wizard |= options.background;
     let plan_only = plan_format.is_some();
@@ -1844,6 +1867,16 @@ fn run() -> Result<u8> {
     })
 }
 
+/// Parse a shortcut's collect arguments the way the shortcut will pass them.
+fn check_shortcut_arguments(args: &[String]) -> Result<()> {
+    let cli = Cli::try_parse_from(std::iter::once("kumade").chain(args.iter().map(String::as_str)))
+        .map_err(|error| anyhow::anyhow!("The shortcut command does not parse: {error}"))?;
+    match cli.command {
+        Some(Command::Collect(options)) => options.sftp.validate(),
+        _ => anyhow::bail!("The shortcut command is not a collection"),
+    }
+}
+
 fn main() -> ExitCode {
     #[cfg(windows)]
     if std::env::args_os()
@@ -1858,7 +1891,7 @@ fn main() -> ExitCode {
             }
         };
     }
-    match run() {
+    let code = match run() {
         Ok(code) => {
             ui::finish();
             ExitCode::from(code)
@@ -1871,7 +1904,9 @@ fn main() -> ExitCode {
             }
             ExitCode::from(2)
         }
-    }
+    };
+    ui::pause_on_exit();
+    code
 }
 
 #[cfg(test)]
@@ -1889,6 +1924,53 @@ mod tests {
             args.extend(["-o", "results"]);
         }
         Cli::try_parse_from(args)
+    }
+
+    #[test]
+    fn shortcut_commands_parse_as_unattended_collections() {
+        use kumade::shortcut::{Destination, Settings, collect_arguments};
+        let rules = rules(None).unwrap();
+        let answers = b"\n".repeat(80);
+        let mut prompt = kumade::wizard::Prompt::new(std::io::Cursor::new(answers), Vec::new());
+        let mut choices = kumade::wizard::shortcut_choices(&mut prompt, &rules).unwrap();
+        choices.memory = true;
+        choices.file_yara = true;
+        choices.artifacts.truncate(3);
+        let key = format!("SHA256:{}", "A".repeat(43));
+        for destination in [
+            Destination::Zip(None),
+            Destination::Vhdx(Some(r"E:\Evidence".into())),
+            Destination::E01(None),
+            Destination::Directory(r"\\server\share\Evidence".into()),
+            Destination::Sftp {
+                host: "receiver".into(),
+                user: "upload".into(),
+                host_key: key.clone(),
+                port: Some(2222),
+                directory: Some("/evidence".into()),
+            },
+        ] {
+            let settings = Settings {
+                choices: choices.clone(),
+                destination,
+                allow_same_volume: true,
+                threads: Some(3),
+            };
+            let args = collect_arguments(&rules, &settings).unwrap();
+            check_shortcut_arguments(&args).unwrap();
+            let cli = Cli::try_parse_from(
+                std::iter::once("kumade").chain(args.iter().map(String::as_str)),
+            )
+            .unwrap();
+            let Some(Command::Collect(options)) = cli.command else {
+                panic!("not a collection: {args:?}");
+            };
+            assert!(options.no_wizard && options.pause_on_exit && options.memory);
+            assert!(options.scan_files && options.allow_same_volume_output);
+            assert_eq!(options.artifacts.len(), 3);
+            assert_eq!(options.threads, 3);
+        }
+        assert!(parse_args(["kumade", "collect", "--pause-on-exit", "--background"]).is_err());
     }
 
     #[test]

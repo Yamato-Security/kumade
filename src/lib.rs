@@ -35,6 +35,7 @@ pub mod raw;
 #[cfg(target_pointer_width = "64")]
 mod receiver_image;
 pub mod reduction;
+pub mod shortcut;
 mod source_retry;
 pub mod support;
 pub mod ui;

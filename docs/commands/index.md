@@ -9,6 +9,7 @@ Run `kumade.exe` or `kumade.exe -h` for the command list. Run `kumade.exe check-
 | [`check-support`](check-support.md) | Check platform support and acquisition prerequisites |
 | [`collect`](collect.md) | Collect DFIR artifacts |
 | [`collect-test`](collect-test.md) | Discover files and write a plan without copying evidence |
+| [`create-shortcut`](create-shortcut.md) | Ask the collection questions and save a Windows shortcut that runs them |
 | [`forensic-copy`](forensic-copy.md) | Create a bit-for-bit image of a partition on Windows or Linux |
 | [`hunt-persistence`](hunt-persistence.md) | Find persistence entries, rate how suspicious they are and save them as CSV |
 | [`list-artifacts`](list-artifacts.md) | List supported DFIR artifacts |

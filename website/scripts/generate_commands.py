@@ -43,6 +43,7 @@ On live Windows, the wizard starts with RAM capture. To image an entire partitio
 Write to a separate volume whenever possible. `-X` (`--allow-same-volume-output`) permits writing to a source volume, which can overwrite recoverable evidence. Even with space left on the drive, Windows can [delete older snapshots](../benchmarks/windows-11.md#snapshot-history) when the shadow storage quota fills. Live S3 recovery still requires a separate volume.
 
 `-w` (`--no-wizard`) skips the questions and uses your explicit flags alongside the defaults.
+`--pause-on-exit` waits for Enter before the command exits, so the window of a [shortcut](create-shortcut.md) stays open.
 `-b` (`--background`) also skips them and leaves stdout empty, for [scripts](../collection-wizard.md#running-from-a-script).
 Default disk collection includes the swapfile, hibernation file, existing crash dump and minidumps. The [wizard defaults](../collection-wizard.md#defaults) list the independent switches.
 Use `-m` to acquire live RAM, active pagefiles and the system swapfile together. The two companions have independent opt-outs: `--no-memory-pagefile` and `--no-memory-swapfile`. Add `--memory-compress` to save RAM as a smaller [compressed dump](../memory-acquisition.md#compressed-ram-dumps) (`Memory.zdmp`).
@@ -101,6 +102,25 @@ The startup header shows the hostname and the used, unused, and total capacity o
 `Results saved` gives the final size. The next line, `Reduction`, shows how much smaller the collection is than the space in use on the selected source volumes when discovery started. For example, saving 6 GiB from 60 GiB used gives a reduction of 54 GiB (90%). Each volume counts once, including when several VSS snapshots are collected. A larger output is reported as an increase.
 
 Directory output uses the sum of saved file lengths. ZIP and VHDX use the finished container length, E01 includes every segment, and remote deliveries count the stored objects referenced by the acknowledged delivery. An extracted offline folder has no original drive usage to measure, so its reduction is shown as unavailable. The percentage describes collection size and does not measure evidence completeness.
+'''),
+    'create-shortcut': ('Ask the collection questions and save a Windows shortcut that runs them', r'''Prepare a collection for someone else to run. Answer the collection questions once, and `create-shortcut` saves a Windows shortcut (`.lnk`) that runs the same collection without questions. Keep the shortcut in the same folder as the Kumade program, for example on a USB drive or a network share. On the computer to collect from, open the shortcut and allow the administrator prompt.
+
+```powershell
+.\kumade.exe create-shortcut
+.\kumade.exe create-shortcut -o E:\Kumade\Collect.lnk
+```
+
+The questions follow the [collection wizard](../collection-wizard.md) in the same order. Then the wizard asks where to save the results and how to start the shortcut. Each question shows its default in capitals, for example `(y/N/?)`. Press Enter to accept the default, enter `?` to explain the question, or enter `q` to cancel. Nothing on the computer that runs `create-shortcut` is checked or discovered, so the wizard shows no size estimates. It also runs on Linux and macOS.
+
+The shortcut runs `collect --no-wizard --pause-on-exit` with the flags for your answers. `--pause-on-exit` keeps the console window open at the end, so the person who opened it can read the results. Before saving the file, `create-shortcut` shows the command and checks that it parses.
+
+- **Output:** ZIP, VHDX, E01, a directory or SFTP. ZIP, VHDX and E01 default to the `Kumade-Results` folder beside the program. Any other folder must be an absolute path such as `E:\Evidence` or `\\server\share\Evidence`, because an elevated program starts in `C:\Windows\System32` on the volume being collected. For SFTP, the shortcut stores the server, user, host-key fingerprint, port and upload directory, and Kumade asks for the password when the shortcut runs. S3 is not offered because it needs temporary AWS credentials in environment variables.
+- **Run as administrator:** on by default, so Windows asks for elevation whenever the shortcut is opened. With No, right-click the shortcut and choose **Run as administrator**.
+- **Program name:** the file name of the Kumade program beside the shortcut, such as `kumade.exe`. Use the build that matches the computers you collect from.
+
+The shortcut finds the program in its own folder, so you can copy the folder to another drive or computer. When Windows finds the program there, it can update the shortcut with the program's location. RAM capture also needs DumpIt in `tools\DumpIt` beside the program. See [RAM acquisition](../memory-acquisition.md).
+
+An existing file is replaced only after you confirm. The shortcut stores the command line, never a password.
 '''),
     'forensic-copy': ('Create a bit-for-bit image of a partition on Windows or Linux', r'''This is separate from artifact collection. It writes a logical partition image
 and a receipt, not the physical whole disk and not only catalogue files.

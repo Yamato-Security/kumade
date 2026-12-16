@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Add `create-shortcut`. It asks the collection wizard's questions and saves a Windows shortcut (`.lnk`) that runs the same collection without questions. The shortcut starts the Kumade program in its own folder, so the folder can be copied to another drive or computer. It can ask for administrator rights when opened and saves to ZIP, VHDX, E01, a directory or SFTP.
+- Enter `?` at any wizard question for an explanation. The questions now show it as a choice, for example `(y/N/?)`.
+- Add `--pause-on-exit` to `collect` and `collect-test`. It waits for Enter before exiting, so the window that a shortcut opens stays open.
+
 ## 1.1.0 — Arashi Release — 2026-12-15
 
 - Collect more artifact types by default:

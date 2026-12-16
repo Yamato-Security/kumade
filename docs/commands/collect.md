@@ -20,6 +20,7 @@ On live Windows, the wizard starts with RAM capture. To image an entire partitio
 Write to a separate volume whenever possible. `-X` (`--allow-same-volume-output`) permits writing to a source volume, which can overwrite recoverable evidence. Even with space left on the drive, Windows can [delete older snapshots](../benchmarks/windows-11.md#snapshot-history) when the shadow storage quota fills. Live S3 recovery still requires a separate volume.
 
 `-w` (`--no-wizard`) skips the questions and uses your explicit flags alongside the defaults.
+`--pause-on-exit` waits for Enter before the command exits, so the window of a [shortcut](create-shortcut.md) stays open.
 `-b` (`--background`) also skips them and leaves stdout empty, for [scripts](../collection-wizard.md#running-from-a-script).
 Default disk collection includes the swapfile, hibernation file, existing crash dump and minidumps. The [wizard defaults](../collection-wizard.md#defaults) list the independent switches.
 Use `-m` to acquire live RAM, active pagefiles and the system swapfile together. The two companions have independent opt-outs: `--no-memory-pagefile` and `--no-memory-swapfile`. Add `--memory-compress` to save RAM as a smaller [compressed dump](../memory-acquisition.md#compressed-ram-dumps) (`Memory.zdmp`).
@@ -106,6 +107,7 @@ Snapshot from `kumade 1.1.0`. Check your binary's `--help` when using a differen
       -T, --threads <THREADS>  Maximum acquisition workers (default: available logical CPUs, at most 4) [default: 4]
       -q, --quiet              Suppress progress and routine console messages
       -v, --verbose            List each file being copied instead of displaying a progress bar
+          --pause-on-exit      Wait for Enter before exiting, so the window of a shortcut stays open
       -h, --help               Print help
 
     Input:

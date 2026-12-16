@@ -74,6 +74,7 @@ Snapshot from `kumade 1.1.0`. Check your binary's `--help` when using a differen
       -T, --threads <THREADS>  Maximum acquisition workers (default: available logical CPUs, at most 4) [default: 4]
       -q, --quiet              Suppress progress and routine console messages
       -v, --verbose            List each file being copied instead of displaying a progress bar
+          --pause-on-exit      Wait for Enter before exiting, so the window of a shortcut stays open
       -h, --help               Print help
 
     Input:
