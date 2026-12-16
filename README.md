@@ -31,6 +31,7 @@ Kumade’s [built-in catalog](https://yamato-security.github.io/kumade/collectio
 | Native Linux binary for collecting evidence to a Linux machine | ◎ | × | × | × | ○ | × |
 | Windows 7 / 8.1 and Server 2008 R2 / 2012 R2 support | ○ | × | △ | ○ | ○ | △ |
 | Customize collection without rebuilding | ○ | ○ | ◎ | △ | ○ | ○ |
+| Create Windows shortcuts (`.lnk`) for custom collections | ◎ | × | △ | × | × | × |
 | Locked-file collection / raw NTFS reads | ○ | ○ | ○ | ○ | ○ | △ |
 | Native WOF decompression in DD and E01 images | ◎ | — | — | — | — | — |
 | VSS-backed artifact collection | ◎ | ○ | ○ | × | × | × |
@@ -54,6 +55,8 @@ Kumade’s [built-in catalog](https://yamato-security.github.io/kumade/collectio
 | Open-source collector | ○ | ○ | × | ○ | ○ | × |
 | Recent public development of the collector | ○ | △ | × | × | × | ○ |
 | Documentation | ◎ | ○ | ○ | △ | △ | ○ |
+
+Kumade’s [`custom-collector`](docs/commands/custom-collector.md) saves your settings in a reusable Windows shortcut. Tool B (△) lets you save collection commands in a file for batch processing.
 
 See the **[comparison guide](https://yamato-security.github.io/kumade/tool-comparison/)**
 for what each rating covers and how it was reviewed, and the **[collection benchmarks](https://yamato-security.github.io/kumade/benchmarks/)**
