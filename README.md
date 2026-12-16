@@ -21,7 +21,7 @@ installation, command reference, collection guides, output formats and benchmark
 
 Kumade’s [built-in catalog](https://yamato-security.github.io/kumade/collection/catalogue/) has **60 collection definitions**. The first row counts the disk artifact types on our [comparison checklist](docs/collector-artifact-coverage.csv) that each tool collects by default. One definition can cover more than one type. For example, `windows.recent` covers both shortcuts and Jump Lists.
 
-**◎ Excellent · ○ Good · △ Partial or indirect · × Unavailable**
+**◎ Excellent · ○ Good · △ Partial or indirect · × Unavailable · — Unverified**
 
 | Capability | Kumade | Tool A | Tool B | Tool C | Tool D | MS Defender for Endpoint |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
@@ -32,6 +32,7 @@ Kumade’s [built-in catalog](https://yamato-security.github.io/kumade/collectio
 | Windows 7 / 8.1 and Server 2008 R2 / 2012 R2 support | ○ | × | △ | ○ | ○ | △ |
 | Customize collection without rebuilding | ○ | ○ | ◎ | △ | ○ | ○ |
 | Locked-file collection / raw NTFS reads | ○ | ○ | ○ | ○ | ○ | △ |
+| Native WOF decompression in DD and E01 images | ◎ | — | — | — | — | — |
 | VSS-backed artifact collection | ◎ | ○ | ○ | × | × | × |
 | RAM capture integration | ○ | ○ | ○ | ○ | × | △ |
 | Paired RAM + pagefile workflow | ◎ | △ | △ | × | × | × |

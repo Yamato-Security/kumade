@@ -491,6 +491,13 @@ fn acquire_one_inner(
         return crate::sftp::acquire(record, source, item, raw_cache, target);
     }
     let outcome = (|| -> Result<()> {
+        // Keep explicitly requested streams on reparse records in the same
+        // sidecar namespace as ZIP and remote delivery. Leave metadata paths
+        // such as $Extend/$UsnJrnl/$J unchanged for existing consumers.
+        let reparse_stream = match (&source.image, &item.stream) {
+            (Some(image), Some(_)) => image.reparse_stream(item)?,
+            _ => false,
+        };
         let relative = if let Some(sidecar) = item.alias_output() {
             if native_ntfs {
                 let original = metadata::output_relative(&source.id, &item.relative_path, None)?;
@@ -501,7 +508,7 @@ fn acquire_one_inner(
                 )?;
             }
             sidecar
-        } else if destination.phased_s3 {
+        } else if destination.phased_s3 || reparse_stream {
             PathBuf::from(crate::sftp::relative_payload(item)?)
         } else if native_ntfs {
             metadata::output_relative(&source.id, &item.relative_path, item.stream.as_deref())?
@@ -715,7 +722,12 @@ pub(crate) fn copy_source<W: Write>(
     mut attributes: impl FnMut(u32, &mut W) -> Result<()>,
 ) -> Result<(Fingerprint, Fingerprint)> {
     if let Some(image) = &source.image {
-        record.method = "ImageNTFS".into();
+        record.method = if item.app_exec_link {
+            "ImageAppExecLink"
+        } else {
+            "ImageNTFS"
+        }
+        .into();
         return image.copy(item, writer);
     }
     #[cfg(windows)]
