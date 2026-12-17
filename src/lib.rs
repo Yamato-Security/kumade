@@ -17,6 +17,7 @@
 mod app_exec_link;
 pub mod catalog;
 pub mod collect;
+mod configured_paths;
 pub mod discovery;
 pub mod disk_image;
 pub mod e01;
