@@ -24,7 +24,7 @@ use crate::{
 };
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use registry::{
-    Data, Hive, LogFile, ValueType,
+    Data, Hive, LogFile, Recovery, ValueType,
     system::{ControlSets, control_set_name},
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -67,7 +67,7 @@ struct Parameters {
 
 /// The hive `name` in `Windows/System32/config` on `source`, with its transaction logs
 /// replayed when it is dirty, or `None` when the file does not exist.
-fn read_hive(source: &Source, name: &str) -> Result<Option<Hive>> {
+fn read_hive(source: &Source, name: &str) -> Result<Option<(Hive, Recovery)>> {
     let Some(bytes) = configured_paths::read_file(source, &format!("{CONFIG}/{name}"), MAX_HIVE)?
     else {
         return Ok(None);
@@ -83,22 +83,37 @@ fn read_hive(source: &Source, name: &str) -> Result<Option<Hive>> {
             logs.push(LogFile { name: log, data });
         }
     }
-    Ok(Some(Hive::open(bytes, &logs)?.0))
+    Ok(Some(Hive::open(bytes, &logs)?))
 }
 
 /// The NTDS parameters in the current control set of the SYSTEM hive on `source`, or
 /// `None` when there is no hive or no parameters key (not a domain controller).
-fn offline_parameters(source: &Source) -> Result<Option<Parameters>> {
-    let Some(hive) = read_hive(source, "SYSTEM")? else {
+fn offline_parameters(source: &Source, issues: &mut Vec<Issue>) -> Result<Option<Parameters>> {
+    let Some((hive, recovery)) = read_hive(source, "SYSTEM")? else {
         return Ok(None);
     };
-    let set = ControlSets::read(&hive)
-        .current_or_first()
-        .context("the SYSTEM hive has no control set")?;
+    let sets = ControlSets::read(&hive);
+    ensure!(
+        !sets.present.is_empty(),
+        "the SYSTEM hive has no control set"
+    );
+    // An inactive control set may point at unrelated data from an older deployment.
+    let set = sets
+        .current
+        .filter(|set| sets.present.contains(set))
+        .context(r"SYSTEM\Select\Current is missing or names an unavailable control set")?;
     let path = format!(r"{}\{PARAMETERS}", control_set_name(set));
     let Some(key) = hive.key(&path) else {
         return Ok(None);
     };
+    if recovery.dirty && !recovery.recovered {
+        issues.push(Issue {
+            source_id: source.id.clone(),
+            path: format!("{CONFIG}/SYSTEM"),
+            status: "Failed".into(),
+            reason: "The SYSTEM hive is dirty and transaction log replay did not recover it. Readable NTDS paths will still be collected, but may be out of date.".into(),
+        });
+    }
     let mut values = Vec::new();
     for name in VALUES {
         if let Some(value) = key.value(name) {
@@ -159,7 +174,12 @@ fn system_root(source: &Source) -> Result<(u8, String)> {
     let root = if source.is_live_read() {
         live_system_root()?
     } else {
-        let hive = read_hive(source, "SOFTWARE")?.context("the SOFTWARE hive is missing")?;
+        let (hive, recovery) =
+            read_hive(source, "SOFTWARE")?.context("the SOFTWARE hive is missing")?;
+        ensure!(
+            !recovery.dirty || recovery.recovered,
+            "the SOFTWARE hive is dirty and could not be recovered to verify SystemRoot"
+        );
         let value = hive
             .key(r"Microsoft\Windows NT\CurrentVersion")
             .and_then(|key| key.value("SystemRoot"))
@@ -252,6 +272,28 @@ fn covered(rules: &Rules, family: usize, folder: &str, database: Option<&str>) -
     })
 }
 
+/// Check the configured path itself. A glob alone silently matches nothing for
+/// a missing folder. Do not open a live, potentially locked, database to test it.
+fn target_is_dir(source: &Source, relative: &str) -> Result<Option<bool>> {
+    if relative.is_empty() {
+        return Ok(Some(true));
+    }
+    if let Some(image) = &source.image {
+        return Ok(image.local_entry(relative)?.map(|(_, dir)| dir));
+    }
+    let Some(path) =
+        crate::discovery::find_case_path(&source.root, std::path::Path::new(relative))?
+    else {
+        return Ok(None);
+    };
+    let meta = path.symlink_metadata()?;
+    ensure!(
+        meta.is_file() || meta.is_dir(),
+        "expected a regular file or directory"
+    );
+    Ok(Some(meta.is_dir()))
+}
+
 struct Discovery<'a> {
     rules: &'a Rules,
     family: usize,
@@ -282,39 +324,68 @@ impl Discovery<'_> {
             _ => (None, None),
         };
         for (name, path, value) in texts {
-            let located = locate(&expand(&value, windows), system, letter, self.sources).and_then(
-                |(target, relative)| {
-                    if name != DATABASE {
-                        return Ok((target, relative, None));
+            let (target, relative) =
+                match locate(&expand(&value, windows), system, letter, self.sources) {
+                    Ok(location) => location,
+                    Err(error) => {
+                        let mut reason = format!("{error:#}");
+                        if source_letter(system).is_none()
+                            && let Some(Err(root)) = &root
+                        {
+                            reason.push_str(&format!(
+                                "; the Windows volume's drive letter is unknown: {root:#}"
+                            ));
+                        }
+                        self.excluded(system, path, reason);
+                        continue;
                     }
-                    ensure!(!relative.is_empty(), "expected a file path: {value}");
-                    Ok(match relative.rsplit_once('/') {
-                        Some((folder, file)) => (target, folder.to_owned(), Some(file.to_owned())),
-                        None => (target, String::new(), Some(relative)),
-                    })
-                },
-            );
-            match located {
-                Ok((target, folder, database)) => {
-                    if !covered(self.rules, self.family, &folder, database.as_deref()) {
-                        self.patterns
-                            .entry(target.id.clone())
-                            .or_default()
-                            .extend(ese_patterns(&folder, database.as_deref()));
-                    }
+                };
+            let (folder, database) = if name == DATABASE {
+                // Do not collapse a trailing separator or dot into an apparent
+                // filename, which would collect the parent folder's logs.
+                if relative.is_empty()
+                    || matches!(value.trim().rsplit(['/', '\\']).next(), Some("" | "."))
+                {
+                    self.excluded(system, path, format!("expected a file path: {value}"));
+                    continue;
                 }
-                Err(error) => {
-                    let mut reason = format!("{error:#}");
-                    if source_letter(system).is_none()
-                        && let Some(Err(root)) = &root
-                    {
-                        reason.push_str(&format!(
-                            "; the Windows volume's drive letter is unknown: {root:#}"
-                        ));
-                    }
-                    self.excluded(system, path, reason);
+                let (dir, file) = relative.rsplit_once('/').unwrap_or(("", &relative));
+                (dir, Some(file))
+            } else {
+                (relative.as_str(), None)
+            };
+            if covered(self.rules, self.family, folder, database) {
+                continue;
+            }
+            let state = target_is_dir(target, &relative);
+            let wrong_kind = matches!(&state, Ok(Some(dir)) if *dir != database.is_none());
+            let problem = match state {
+                Ok(Some(_)) if !wrong_kind => None,
+                Ok(Some(true)) => Some("expected a database file, found a directory".to_owned()),
+                Ok(Some(false)) => Some("expected a directory, found a file".to_owned()),
+                Ok(None) => Some("path is missing or cannot be followed".to_owned()),
+                Err(e) => Some(format!("{e:#}")),
+            };
+            if let Some(reason) = problem {
+                self.issues.push(Issue {
+                    source_id: system.id.clone(),
+                    path,
+                    status: "Failed".into(),
+                    reason: format!(
+                        "Cannot confirm the configured NTDS location {value} on {}: {reason}",
+                        target.id
+                    ),
+                });
+                // A missing DB can still have useful logs alongside it, but
+                // an actual directory is never a database filename.
+                if wrong_kind {
+                    continue;
                 }
             }
+            self.patterns
+                .entry(target.id.clone())
+                .or_default()
+                .extend(ese_patterns(folder, database));
         }
     }
 
@@ -357,7 +428,10 @@ pub(crate) fn configured_rules(
         let (read, location) = if system.is_live_read() {
             (live_parameters(system), format!(r"HKLM\{LIVE_PARAMETERS}"))
         } else {
-            (offline_parameters(system), format!("{CONFIG}/SYSTEM"))
+            (
+                offline_parameters(system, discovery.issues),
+                format!("{CONFIG}/SYSTEM"),
+            )
         };
         match read {
             Ok(Some(parameters)) => discovery.follow(system, parameters),
@@ -483,6 +557,198 @@ mod tests {
                 && f.relative_path == Path::new(path)
                 && f.artifacts.iter().any(|a| a == FAMILY)
         })
+    }
+
+    #[test]
+    fn missing_or_stale_current_does_not_follow_an_inactive_control_set() {
+        for current in [None, Some(2)] {
+            let temp = TempDir::new().unwrap();
+            let sources = sources(temp.path(), &["C"]);
+            let mut tree = Node::default();
+            if let Some(current) = current {
+                tree.number("Select", "Current", current);
+            }
+            tree.text(
+                r"ControlSet001\Services\NTDS\Parameters",
+                LOGS,
+                r"C:\StaleLogs",
+            );
+            put(&sources[0].root, SYSTEM, hive_bytes(&tree, "SYSTEM"));
+            put(&sources[0].root, "StaleLogs/edb.log", "stale");
+            put(&sources[0].root, "Windows/NTDS/ntds.dit", "default");
+            let plan = plan(&sources);
+            assert!(!dc(&plan, "C", "StaleLogs/edb.log"));
+            assert!(dc(&plan, "C", "Windows/NTDS/ntds.dit"));
+            assert!(
+                plan.issues
+                    .iter()
+                    .any(|i| i.status == "Failed" && i.reason.contains(r"Select\Current"))
+            );
+        }
+    }
+
+    #[test]
+    fn missing_or_wrong_kind_paths_report_the_value_without_losing_valid_logs() {
+        let temp = TempDir::new().unwrap();
+        let sources = sources(temp.path(), &["C", "D"]);
+        put(
+            &sources[0].root,
+            SYSTEM,
+            system_hive(&[
+                sz(DATABASE, r"D:\AD\database.dit"),
+                sz(WORKING, r"D:\Working"),
+                sz(LOGS, r"D:\Logs"),
+            ]),
+        );
+        put(&sources[1].root, "AD/edb.chk", "still useful");
+        put(&sources[1].root, "Working", "a file, not a directory");
+        put(&sources[1].root, "Logs/edb.log", "log");
+        let plan = plan(&sources);
+        assert!(dc(&plan, "D", "AD/edb.chk"));
+        assert!(dc(&plan, "D", "Logs/edb.log"));
+        assert_eq!(plan.issues.len(), 2, "{:?}", plan.issues);
+        for (name, path) in [(DATABASE, r"D:\AD\database.dit"), (WORKING, r"D:\Working")] {
+            assert!(
+                plan.issues.iter().any(|i| i.status == "Failed"
+                    && i.path.ends_with(name)
+                    && i.reason.contains(path)),
+                "{:?}",
+                plan.issues
+            );
+        }
+    }
+
+    #[test]
+    fn malformed_database_path_cannot_widen_selection_to_the_parent() {
+        let temp = TempDir::new().unwrap();
+        let sources = sources(temp.path(), &["C", "D"]);
+        put(&sources[1].root, "edb.log", "unrelated");
+        for value in [r"D:\NewDb\", r"D:\NewDb\."] {
+            put(
+                &sources[0].root,
+                SYSTEM,
+                system_hive(&[sz(DATABASE, value)]),
+            );
+            let plan = plan(&sources);
+            assert!(!dc(&plan, "D", "edb.log"));
+            assert!(
+                plan.issues
+                    .iter()
+                    .any(|i| i.path.ends_with(DATABASE) && i.reason.contains(value)),
+                "{:?}",
+                plan.issues
+            );
+        }
+    }
+
+    #[test]
+    fn dirty_system_without_a_usable_log_does_not_silently_claim_complete_coverage() {
+        let temp = TempDir::new().unwrap();
+        let sources = sources(temp.path(), &["C"]);
+        let mut hive = system_hive(&[sz(LOGS, r"C:\Logs")]);
+        let seq = u32::from_le_bytes(hive[8..12].try_into().unwrap());
+        hive[4..8].copy_from_slice(&(seq + 1).to_le_bytes());
+        let checksum = hive[..508]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .fold(0u32, |sum, b| sum ^ u32::from_le_bytes(*b));
+        hive[508..512].copy_from_slice(&checksum.to_le_bytes());
+        put(&sources[0].root, SYSTEM, hive);
+        put(
+            &sources[0].root,
+            "Windows/System32/config/SYSTEM.LOG1",
+            "truncated",
+        );
+        put(&sources[0].root, "Logs/edb.log", "log");
+        let plan = plan(&sources);
+        assert!(dc(&plan, "C", "Logs/edb.log"));
+        assert!(
+            plan.issues
+                .iter()
+                .any(|i| i.path == SYSTEM && i.status == "Failed" && i.reason.contains("dirty")),
+            "{:?}",
+            plan.issues
+        );
+    }
+
+    #[test]
+    fn snapshot_ntds_and_iis_configuration_share_rules_only_with_the_same_set() {
+        let temp = TempDir::new().unwrap();
+        let mut sources = sources(
+            temp.path(),
+            &["C-VSS-system", "D-VSS-matching", "D-VSS-other", "D"],
+        );
+        let config = r#"<configuration><system.applicationHost><sites><siteDefaults>
+            <logFile directory="D:\WebLogs"/>
+        </siteDefaults></sites></system.applicationHost></configuration>"#;
+        put(&sources[0].root, crate::iis::CONFIG, config);
+        put(
+            &sources[0].root,
+            SYSTEM,
+            system_hive(&[sz(LOGS, r"D:\TransactionLogs")]),
+        );
+        for source in &sources[1..] {
+            put(&source.root, "WebLogs/W3SVC1/web.log", "request");
+            put(&source.root, "TransactionLogs/edb.log", "log");
+        }
+        for (source, set) in sources.iter_mut().zip(["set-a", "SET-A", "set-b"]) {
+            source.live = true;
+            source.snapshot = Some(crate::vss::Snapshot {
+                snapshot_id: source.id.clone(),
+                snapshot_set_id: set.into(),
+                provider_id: "provider".into(),
+                original_volume: source.id[..1].to_owned(),
+                original_root: source.root.clone(),
+                device_object: source.root.clone(),
+                created_utc: crate::model::utc_now(),
+                attributes: 16,
+                consistency: "CrashConsistent".into(),
+                writers_participated: None,
+                owned_by_collector: Some(false),
+            });
+        }
+        let rules = Rules::load(DEFAULT_CATALOG).unwrap();
+        let plan = discovery::build_plan(
+            sources,
+            &rules,
+            &["windows.dc".into(), "windows.iis".into()],
+            false,
+        )
+        .unwrap();
+        assert!(plan.issues.is_empty(), "{:?}", plan.issues);
+        // The IIS config itself is also selected on C:.
+        assert_eq!(plan.files.len(), 3, "{:?}", plan.files);
+        assert!(plan.files.iter().all(|f| {
+            (f.source_id == "C-VSS-system" && f.relative_path == Path::new(crate::iis::CONFIG))
+                || f.source_id == "D-VSS-matching"
+        }));
+        assert!(dc(&plan, "D-VSS-matching", "TransactionLogs/edb.log"));
+        assert!(
+            plan.files
+                .iter()
+                .any(|f| f.relative_path == Path::new("WebLogs/W3SVC1/web.log"))
+        );
+    }
+
+    #[test]
+    fn database_value_that_is_really_a_directory_does_not_select_the_parent() {
+        let temp = TempDir::new().unwrap();
+        let sources = sources(temp.path(), &["C"]);
+        put(
+            &sources[0].root,
+            SYSTEM,
+            system_hive(&[sz(DATABASE, r"C:\Dir")]),
+        );
+        put(&sources[0].root, "Dir/something", "test");
+        put(&sources[0].root, "edb.log", "unrelated");
+        let plan = plan(&sources);
+        assert!(!dc(&plan, "C", "edb.log"));
+        assert!(
+            plan.issues
+                .iter()
+                .any(|i| i.path.ends_with(DATABASE) && i.reason.contains("found a directory"))
+        );
     }
 
     #[test]
@@ -858,6 +1124,13 @@ mod tests {
         }
         let sources = crate::disk_image::sources(&image, "DC01").unwrap().sources;
         assert_eq!(sources.len(), 2);
+        let system = &sources[0];
+        assert_eq!(target_is_dir(system, "windows/logs").unwrap(), Some(true));
+        assert_eq!(
+            target_is_dir(system, "windows/LOGS/edb.LOG").unwrap(),
+            Some(false)
+        );
+        assert_eq!(target_is_dir(system, "Windows/Missing").unwrap(), None);
         let plan = plan(&sources);
         let mut collected: Vec<_> = plan
             .files

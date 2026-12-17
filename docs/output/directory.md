@@ -58,6 +58,8 @@ For IIS, Kumade reads the active `applicationHost.config`, including local share
 
 On a domain controller, Kumade also reads where Active Directory keeps its database. The `DSA Database file`, `Database log files path` and `DSA Working Directory` values in `HKLM\SYSTEM\CurrentControlSet\Services\NTDS\Parameters` can move `ntds.dit`, its transaction logs and its checkpoint file out of `Windows\NTDS`, often to other drives. Kumade reads these values from the registry on a live system, and from the current control set of the `SYSTEM` hive for directory and image input. In each folder they name, `windows.dc` collects only the database files: `ntds.dit`, `edb*.log`, `edb*.jrs`, `edb.chk`, `temp.edb` and `*.jfm`. It does not collect the whole folder, because a folder such as `C:\Windows\Logs` also holds other logs. For image input, Kumade reads the Windows drive letter from `SystemRoot` in the `SOFTWARE` hive, so a folder on that drive maps to the Windows partition. A folder on another drive of an image, on a network share or on a drive outside the selected evidence is listed in the discovery issues with the registry value that names it.
 
+Keep the `SYSTEM` hive and its transaction logs with the collection so a parser can locate the same files. When selecting individual artifacts, use `-a windows.dc -a windows.registry.system`. For offline volumes and VSS snapshots, Kumade uses the control set identified by `Select\Current`. Check `DiscoveryIssues.csv` for missing or invalid locations and hive recovery failures. If the hive is dirty and cannot be recovered, Kumade still follows readable NTDS settings and reports that they may be stale.
+
 ## Names and timestamps
 
 Windows-incompatible names are encoded reversibly. Very long directory-mode

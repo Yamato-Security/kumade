@@ -433,28 +433,45 @@ impl ImageVolume {
         }))
     }
 
-    /// Read a small file by its volume-relative path (case-insensitive), for
-    /// configuration that guides planning. Reparse points are not followed.
-    pub(crate) fn read_small(&self, relative: &str, limit: u64) -> Result<Option<Vec<u8>>> {
+    /// Resolve an evidence-local path without opening its contents. Return the
+    /// record and whether it is a directory. Do not follow reparse targets.
+    pub(crate) fn local_entry(&self, relative: &str) -> Result<Option<(u64, bool)>> {
         let disk = self.disk()?;
         let vol = &disk.volumes[self.index];
-        let parts: Vec<_> = relative.split('/').collect();
         let mut record = ROOT_RECORD;
-        for (index, part) in parts.iter().enumerate() {
+        let mut directory = true;
+        for part in relative.split('/').filter(|s| !s.is_empty()) {
+            if !directory {
+                return Ok(None);
+            }
             let entries = vol.list(record)?;
-            let Some(entry) = entries.iter().find(|e| e.name.eq_ignore_ascii_case(part)) else {
+            let mut matches = entries.iter().filter(|e| e.name.eq_ignore_ascii_case(part));
+            let Some(entry) = matches.next() else {
                 return Ok(None);
             };
-            let last = index + 1 == parts.len();
+            ensure!(
+                matches.next().is_none(),
+                "Case-ambiguous image path: {relative}"
+            );
             let stat = vol.stat(entry.record)?;
-            if entry.directory == last
-                || stat.directory != entry.directory
+            if stat.directory != entry.directory
                 || content(vol, entry.record, &stat)? != Content::Local
             {
                 return Ok(None);
             }
             record = entry.record;
+            directory = entry.directory;
         }
+        Ok(Some((record, directory)))
+    }
+
+    /// Read a small file by its volume-relative path (case-insensitive), for
+    /// configuration that guides planning. Reparse points are not followed.
+    pub(crate) fn read_small(&self, relative: &str, limit: u64) -> Result<Option<Vec<u8>>> {
+        let Some((record, false)) = self.local_entry(relative)? else {
+            return Ok(None);
+        };
+        let disk = self.disk()?;
         let mut reader = disk.file_reader(self.index, record)?;
         ensure!(
             reader.len() <= limit,

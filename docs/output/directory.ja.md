@@ -46,6 +46,8 @@ IIS では、有効な `applicationHost.config` を読み取ります。`redirec
 
 ドメインコントローラーでは、Active Directory のデータベースの保存場所も確認します。`HKLM\SYSTEM\CurrentControlSet\Services\NTDS\Parameters` の `DSA Database file`、`Database log files path`、`DSA Working Directory` の値によって、`ntds.dit`、トランザクションログ、チェックポイントファイルが `Windows\NTDS` 以外の場所（多くの場合は別のドライブ）に移動されていることがあります。これらの値は、稼働中のシステムではレジストリから、ディレクトリやディスクイメージの入力では `SYSTEM` ハイブの現在のコントロールセットから読み取ります。指定された各フォルダーでは、`windows.dc` としてデータベースのファイル（`ntds.dit`、`edb*.log`、`edb*.jrs`、`edb.chk`、`temp.edb`、`*.jfm`）だけを収集します。`C:\Windows\Logs` のように他のログも置かれるフォルダーがあるため、フォルダー全体は収集しません。ディスクイメージの入力では、`SOFTWARE` ハイブの `SystemRoot` から Windows のドライブ文字を読み取るため、そのドライブ上のフォルダーは Windows のパーティションに対応付けられます。イメージ内の別のドライブ、ネットワーク共有、選択した収集対象に含まれないドライブにあるフォルダーは、そのフォルダーを指定しているレジストリの値とともに、収集計画の検出時の問題に記録されます。
 
+解析時に同じ保存先を特定できるように、`SYSTEM` ハイブとそのトランザクションログも一緒に保管してください。個別に収集する場合は `-a windows.dc -a windows.registry.system` を指定します。オフラインのボリュームや VSS スナップショットでは、`Select\Current` が示すコントロールセットを使います。保存先が見つからない場合や設定に誤りがある場合、ハイブを復旧できない場合は `DiscoveryIssues.csv` を確認してください。未反映の変更があるハイブを復旧できない場合も、読み取れる NTDS の設定に従って収集し、設定が古い可能性を報告します。
+
 ## 名前とタイムスタンプ { #names-and-timestamps }
 
 Windows で使えない名前は、元に戻せる形式でエンコードされます。ディレクトリモードで非常に長いパスになる場合は、マニフェストで対応付けたハッシュのパスを使うことがあります。短縮されたファイル名から取得元を推測せず、`SourcePath`、`StreamName`、`RelativeOutputPath` を確認してください。
