@@ -360,6 +360,11 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
             for path in [
                 "/Users",
                 "/Users/Alice",
+                "/Users/Alice/AppData",
+                "/Users/Alice/AppData/Local",
+                "/Users/Alice/AppData/Local/Microsoft",
+                "/Users/Alice/AppData/Local/Microsoft/Group Policy",
+                "/Users/Alice/AppData/Local/Microsoft/Group Policy/History",
                 "/Windows",
                 "/Windows/System32",
                 "/Windows/System32/CatRoot",
@@ -379,6 +384,10 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
                     b"damaged catalog".as_slice(),
                 ),
                 ("/Users/Alice/NTUSER.DAT", hive.as_slice()),
+                (
+                    "/Users/Alice/AppData/Local/Microsoft/Group Policy/History/Registry.xml",
+                    payload.as_slice(),
+                ),
                 ("/Users/Alice/unrelated.txt", payload.as_slice()),
             ] {
                 ntfs.create_file_from_reader(
@@ -406,6 +415,8 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
             "--artifact",
             "windows.registry.profiles",
             "--artifact",
+            "windows.gpo",
+            "--artifact",
             "windows.eventlogs",
             "--zip",
             "triage.zip",
@@ -426,6 +437,10 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
     assert_eq!(report["Catalogs"], 1);
     for (path, expected) in [
         ("/Volume-1/Users/Alice/NTUSER.DAT", hive.as_slice()),
+        (
+            "/Volume-1/Users/Alice/AppData/Local/Microsoft/Group Policy/History/Registry.xml",
+            payload.as_slice(),
+        ),
         (
             "/Volume-1/Windows/System32/winevt/Logs/Security.evtx",
             payload.as_slice(),

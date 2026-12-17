@@ -18,6 +18,13 @@ To select just one recovery partition, pass its drive letter or volume GUID to `
 Kumade checks the GPT or MBR partition type. A data volume named “Recovery” remains eligible.
 If Windows cannot identify the partition type, Kumade keeps the volume eligible.
 
+The `windows.gpo` definition collects the machine policy cache under
+`Windows\System32\GroupPolicy\DataStore` and [Group Policy Preferences history](https://learn.microsoft.com/troubleshoot/windows-server/group-policy/remove-this-item-if-it-is-no-longer-applied-option)
+from both `ProgramData\Microsoft\Group Policy\History` and each discovered profile's
+`AppData\Local\Microsoft\Group Policy\History`. Windows only retains some preference items here.
+For a targeted collection, include `windows.registry.system` and `windows.registry.profiles` as well
+to preserve the registry records that identify the policies.
+
 ## Plan a narrower collection
 
 ```powershell

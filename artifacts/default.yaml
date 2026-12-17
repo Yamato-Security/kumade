@@ -103,7 +103,7 @@ Artifacts:
     Name: Local Group Policy and locally present SYSVOL
     Category: Persistence
     Patterns: ['Windows/System32/GroupPolicy/**', 'Windows/System32/GroupPolicyUsers/**', 'Windows/SYSVOL/**', 'ProgramData/Microsoft/Group Policy/**']
-    ProfilePatterns: ['AppData/Local/GroupPolicy/**']
+    ProfilePatterns: ['AppData/Local/GroupPolicy/**', 'AppData/Local/Microsoft/Group Policy/History/**']
   - Id: windows.wmi
     Name: WMI repository and related logs
     Category: Persistence
