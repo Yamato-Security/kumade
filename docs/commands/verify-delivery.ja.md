@@ -16,7 +16,7 @@ SFTP で転送された証拠をローカルで検証し、必要に応じてフ
 
 ## コマンドヘルプ全文 { #full-command-help }
 
-`kumade 1.1.1` 時点のスナップショットです。別のソースやリリースのリビジョンを使う場合は、お使いのバイナリの `--help` を確認してください。
+`kumade 1.1.2` 時点のスナップショットです。別のソースやリリースのリビジョンを使う場合は、お使いのバイナリの `--help` を確認してください。
 
 ??? info "ヘルプ全文を表示"
 
@@ -29,7 +29,7 @@ SFTP で転送された証拠をローカルで検証し、必要に応じてフ
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.1.1
+    Version: 1.1.2
 
     Verify an SFTP delivery locally and optionally reconstruct files
 

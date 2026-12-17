@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.2 — Arashi Release — 2026-12-17
 
 - Collect Group Policy preference history from `AppData/Local/Microsoft/Group Policy/History` in each discovered profile under `windows.gpo`.
 

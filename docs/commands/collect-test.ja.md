@@ -34,7 +34,7 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
 
 ## コマンドヘルプ全文 { #full-command-help }
 
-`kumade 1.1.1` 時点のスナップショットです。別のソースやリリースのリビジョンを使う場合は、お使いのバイナリの `--help` を確認してください。
+`kumade 1.1.2` 時点のスナップショットです。別のソースやリリースのリビジョンを使う場合は、お使いのバイナリの `--help` を確認してください。
 
 ??? info "Windows のヘルプを表示"
 
@@ -47,7 +47,7 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.1.1
+    Version: 1.1.2
 
     Discover files and write a plan without copying evidence
 

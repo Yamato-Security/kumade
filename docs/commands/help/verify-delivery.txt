@@ -6,7 +6,7 @@
 ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
     by Yamato Security
 
-Version: 1.1.1
+Version: 1.1.2
 
 Verify an SFTP delivery locally and optionally reconstruct files
 

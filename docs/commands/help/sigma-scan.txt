@@ -6,7 +6,7 @@
 ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
     by Yamato Security
 
-Version: 1.1.1
+Version: 1.1.2
 
 Scan IIS web logs with Sigma rules, live or from offline evidence
 

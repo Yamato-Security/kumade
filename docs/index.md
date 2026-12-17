@@ -5,7 +5,7 @@ hide:
 
 # Kumade
 
-**v1.1.1 — Arashi Release**
+**v1.1.2 — Arashi Release**
 
 <div class="km-hero" markdown>
 
