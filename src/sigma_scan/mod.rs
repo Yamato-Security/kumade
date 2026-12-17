@@ -63,6 +63,9 @@ pub struct Options {
     /// Scan a raw DD file or physical E01 segment set
     #[arg(help_heading = "Input", short = 'i', long, value_name = "FILE", conflicts_with_all = ["sources", "volumes", "logs"])]
     pub image: Option<PathBuf>,
+    /// Assign an image drive letter, e.g. D=Volume-3 (repeatable)
+    #[arg(help_heading = "Input", long, value_name = "LETTER=VOLUME", requires = "image", conflicts_with_all = ["sources","volumes","logs","rule_notices"])]
+    pub map_drive: Vec<ys_vhdx_mount::drives::DriveOverride>,
     /// Live volume to scan, such as C: (repeatable; default: all fixed volumes)
     #[arg(help_heading = "Input", short = 'D', long = "volume", value_name = "VOLUME", conflicts_with_all = ["sources", "logs"])]
     pub volumes: Vec<String>,
@@ -231,7 +234,7 @@ fn plan_sources(options: &Options) -> Result<SourceDiscovery> {
     }
     let computer = options.computer.as_deref().unwrap_or(OFFLINE_COMPUTER);
     if let Some(image) = &options.image {
-        return crate::disk_image::sources(image, computer);
+        return crate::disk_image::sources_with_drives(image, computer, &options.map_drive);
     }
     let mut sources: Vec<Source> = Vec::new();
     for (i, input) in options.sources.iter().enumerate() {

@@ -67,6 +67,9 @@ pub struct Options {
         conflicts_with = "volumes"
     )]
     pub image: Option<PathBuf>,
+    /// Assign an image drive letter, e.g. D=Volume-3 (repeatable)
+    #[arg(help_heading = "Input", long, value_name = "LETTER=VOLUME", requires = "image", conflicts_with_all = ["sources","volumes","list_checks"])]
+    pub map_drive: Vec<ys_vhdx_mount::drives::DriveOverride>,
     /// Select a live Windows volume such as C: (repeatable, default: local fixed volumes)
     #[cfg_attr(not(windows), arg(hide = true))]
     #[arg(
@@ -405,7 +408,7 @@ fn list_checks() -> Result<u8> {
 fn offline_sources(options: &Options) -> Result<SourceDiscovery> {
     let computer = options.computer.as_deref().unwrap_or(OFFLINE_COMPUTER);
     if let Some(image) = &options.image {
-        return crate::disk_image::sources(image, computer);
+        return crate::disk_image::sources_with_drives(image, computer, &options.map_drive);
     }
     let mut sources: Vec<Source> = Vec::new();
     for (i, input) in options.sources.iter().enumerate() {

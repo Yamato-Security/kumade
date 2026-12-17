@@ -107,7 +107,8 @@ fn letter(name: &str) -> Option<u8> {
 }
 
 /// The drive letter that a source's name shows: `C`, `C-VSS-…`, or a directory input
-/// named `C` or `C%3A`. Image partitions (`Volume-1`) have none.
+/// named `C` or `C%3A`. Mapped image partitions use their letter as the ID.
+/// Never infer a letter from a numbered volume or the image file path.
 pub(crate) fn source_letter(source: &Source) -> Option<u8> {
     let id = if source.snapshot.is_some() {
         source.id.split("-VSS-").next()?
@@ -173,6 +174,19 @@ pub(crate) fn locate<'a>(
     };
     ensure!(drive.is_ascii_alphabetic(), "invalid drive letter: {value}");
     let path = components(path[3..].trim_start_matches(['/', '\\']))?;
+    // Moving a drive letter with --map-drive can leave the old system volume
+    // unlettered. Do not assign it the same letter again via SOFTWARE\SystemRoot.
+    let system_letter = system_letter.filter(|letter| {
+        system.image.is_none()
+            || !sources.iter().any(|s| {
+                s.computer == system.computer
+                    && s.root == system.root
+                    && s.image.as_ref().is_some_and(|image| {
+                        image.drive_letter_source.as_deref() == Some("Manual")
+                            && image.drive_letter == Some(char::from(*letter))
+                    })
+            })
+    });
     let letter_of = |s: &Source| match source_letter(s) {
         None if s.id == system.id => system_letter,
         letter => letter,

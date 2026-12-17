@@ -28,6 +28,7 @@ use std::{
     path::Path,
     sync::Arc,
 };
+use ys_vhdx_mount::drives::DriveOverride;
 use ys_vhdx_mount::image::{Image, ROOT_RECORD, ReparsePoint, Stat, Stream, Volume};
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -36,6 +37,12 @@ pub struct ImageVolume {
     pub offset: u64,
     pub length: u64,
     index: usize,
+    /// Mapped drive, also used as the collection directory. Index remains the
+    /// original zero-based NTFS volume index, even when letters are out of order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drive_letter: Option<char>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drive_letter_source: Option<String>,
     #[serde(skip)]
     disk: Option<Arc<Image>>,
 }
@@ -59,7 +66,57 @@ fn problem(id: &str, path: &Path, why: impl fmt::Display) -> Issue {
     }
 }
 
+/// Resolve only REG_BINARY drive-letter values from a clean or recovered hive.
+/// Ignore device paths and volume names. Preserve conflicting values for the
+/// resolver so a corrupt duplicate cannot turn into a unique assignment.
+fn mounted_devices(image: &Image) -> std::result::Result<Vec<(char, Vec<u8>)>, String> {
+    let Some(raw) = image.windows_system_hive().map_err(|e| e.to_string())? else {
+        return Ok(Vec::new());
+    };
+    let logs = raw
+        .logs
+        .into_iter()
+        .map(|(name, data)| registry::LogFile { name, data })
+        .collect::<Vec<_>>();
+    let (hive, recovery) = registry::Hive::open(raw.primary, &logs).map_err(|e| e.to_string())?;
+    if recovery.dirty && !recovery.recovered {
+        return Err("SYSTEM is dirty and could not be recovered".into());
+    }
+    let Some(key) = hive.key("MountedDevices") else {
+        return Ok(Vec::new());
+    };
+    let (values, problems) = key.values();
+    if !problems.is_empty() || values.len() != key.value_count() as usize {
+        return Err("SYSTEM\\MountedDevices has unreadable entries".into());
+    }
+    let mut devices = Vec::new();
+    for v in values {
+        let name = v.name();
+        let [prefix @ .., letter, b':'] = name.as_bytes() else {
+            continue;
+        };
+        if !prefix.eq_ignore_ascii_case(br"\DosDevices\") || !letter.is_ascii_alphabetic() {
+            continue;
+        }
+        let data = if v.value_type() == registry::ValueType::Binary && matches!(v.size(), 12 | 24) {
+            v.data().unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        devices.push((char::from(*letter), data));
+    }
+    Ok(devices)
+}
+
 pub fn sources(path: &Path, computer: &str) -> Result<SourceDiscovery> {
+    sources_with_drives(path, computer, &[])
+}
+
+pub fn sources_with_drives(
+    path: &Path,
+    computer: &str,
+    overrides: &[DriveOverride],
+) -> Result<SourceDiscovery> {
     let path = crate::platform::canonicalize(path)?;
     ensure!(
         path.is_file(),
@@ -133,13 +190,35 @@ pub fn sources(path: &Path, computer: &str) -> Result<SourceDiscovery> {
         ),
     };
     issues.extend(image.problems.iter().map(|e| problem("Image", &path, e)));
+    let devices = mounted_devices(&image).unwrap_or_else(|why| {
+        issues.push(Issue {
+            source_id: "Image".into(),
+            path: r"Windows/System32/config/SYSTEM".into(),
+            status: "Excluded".into(),
+            reason: format!(
+                "Automatic drive mapping unavailable: {why}. Use --map-drive for known assignments."
+            ),
+        });
+        Vec::new()
+    });
+    let letters = image
+        .drive_letters(
+            devices
+                .iter()
+                .map(|(letter, bytes)| (*letter, bytes.as_slice())),
+            overrides,
+        )
+        .context("Invalid --map-drive assignment")?;
     let disk = Arc::new(image);
     let sources = disk
         .volumes
         .iter()
         .enumerate()
         .map(|(index, volume)| Source {
-            id: format!("Volume-{}", index + 1),
+            id: letters[index].map_or_else(
+                || format!("Volume-{}", index + 1),
+                |drive| drive.letter().to_string(),
+            ),
             computer: computer.into(),
             root: path.clone(),
             live: false,
@@ -151,6 +230,8 @@ pub fn sources(path: &Path, computer: &str) -> Result<SourceDiscovery> {
             image: Some(ImageVolume {
                 index,
                 offset: volume.start,
+                drive_letter: letters[index].map(|d| d.letter()),
+                drive_letter_source: letters[index].map(|d| d.source().to_owned()),
                 length: volume.len,
                 disk: Some(disk.clone()),
             }),
@@ -204,6 +285,11 @@ fn content(vol: &Volume, record: u64, stat: &Stat) -> io::Result<Content> {
 }
 
 impl ImageVolume {
+    /// One-based NTFS image number accepted by --map-drive.
+    pub fn volume_number(&self) -> usize {
+        self.index.saturating_add(1)
+    }
+
     fn disk(&self) -> Result<&Arc<Image>> {
         self.disk.as_ref().context("Image source is not open")
     }

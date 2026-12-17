@@ -5025,8 +5025,9 @@ source = "git+https://github.com/Yamato-Security/ys-registry-parser?tag=v1.0.0#1
 [[package]]
 name = "ys-vhdx-mount"
 version = "1.4.0"
-source = "git+https://github.com/Yamato-Security/ys-vhdx-parser?tag=v1.4.0#83940589034c6eda7b9c554f615ebd625f738075"
+source = "git+https://github.com/Yamato-Security/ys-vhdx-parser?rev=e8d40f36edbc32c997dbace1a28d81a9bb750f0c#e8d40f36edbc32c997dbace1a28d81a9bb750f0c"
 dependencies = [
+ "crc32fast",
  "ctrlc",
  "fuser",
  "ntfs-core",
@@ -5036,7 +5037,7 @@ dependencies = [
 [[package]]
 name = "ys-vhdx-parser"
 version = "1.4.0"
-source = "git+https://github.com/Yamato-Security/ys-vhdx-parser?tag=v1.4.0#83940589034c6eda7b9c554f615ebd625f738075"
+source = "git+https://github.com/Yamato-Security/ys-vhdx-parser?rev=e8d40f36edbc32c997dbace1a28d81a9bb750f0c#e8d40f36edbc32c997dbace1a28d81a9bb750f0c"
 dependencies = [
  "thiserror 2.0.21",
 ]

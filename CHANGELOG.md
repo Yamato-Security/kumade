@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Follow the Active Directory database, log and checkpoint folders that a domain controller's registry names in `Services\NTDS\Parameters` (`DSA Database file`, `Database log files path` and `DSA Working Directory`). `windows.dc` now also collects the database files in those folders (`ntds.dit`, `edb*.log`, `edb*.jrs`, `edb.chk`, `temp.edb` and `*.jfm`), for example when the logs are on their own drive or in `C:\Windows\Logs`. Kumade reads the values from the registry on a live system and from the `SYSTEM` hive for directory and image input. For image partitions it finds the Windows drive from `SystemRoot` in the `SOFTWARE` hive. A folder that can't be mapped to a selected volume, such as one on a network share, is listed in `DiscoveryIssues.csv`. Missing custom locations, unreliable control sets and unsuccessful hive recovery are reported without abandoning other readable evidence.
+- Resolve Windows drive letters for NTFS partitions in DD and E01 images using `SYSTEM\MountedDevices`. Collect registered NTDS and IIS locations on other partitions in the same image. Record the drive letter and its source in the collection plan. Use `--map-drive D=Volume-3` for a known assignment when automatic mapping is unavailable or incorrect.
+
+- Follow the Active Directory database, log and checkpoint folders that a domain controller's registry names in `Services\NTDS\Parameters` (`DSA Database file`, `Database log files path` and `DSA Working Directory`). `windows.dc` now also collects the database files in those folders (`ntds.dit`, `edb*.log`, `edb*.jrs`, `edb.chk`, `temp.edb` and `*.jfm`), for example when the logs are on their own drive or in `C:\Windows\Logs`. Kumade reads the values from the registry on a live system and from the `SYSTEM` hive for directory and image input. A folder that can't be mapped to a selected volume, such as one on a network share, is listed in `DiscoveryIssues.csv`. Missing custom locations, unreliable control sets and unsuccessful hive recovery are reported without abandoning other readable evidence.
 
 ## 1.1.2 — Arashi Release — 2026-12-17
 

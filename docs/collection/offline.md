@@ -12,13 +12,27 @@ kumade collect -w --image workstation.E01 --computer HOST01 -o evidence
 kumade collect -w --image partition.dd --artifact windows.ntfs.mft --zip mft.zip
 ```
 
-Kumade reads allocated files in a standalone NTFS partition or the NTFS volumes on an MBR or GPT disk. Each volume gets a folder such as `Volume-1`. The byte offset and length in `Plan.json` identify the volume even when its original Windows drive letter is unknown. The catalog can select NTFS metadata and named streams, including `$MFT` and `$Extend/$UsnJrnl:$J` when present.
+Kumade reads allocated files in a standalone NTFS partition or the NTFS volumes on an MBR or GPT disk. A volume with a verified or manually assigned letter gets a folder such as `D`. Other volumes keep a numbered folder such as `Volume-1`. The byte offset and length in `Plan.json` identify the volume even when its original Windows drive letter is unknown. The catalog can select NTFS metadata and named streams, including `$MFT` and `$Extend/$UsnJrnl:$J` when present.
 
 Preview [unsigned EXE candidates](../commands/collect.md#collect-unsigned-exe-files) without mounting the image with `kumade collect-test --image workstation.E01 -u -o plan`. To collect the candidates, run `kumade collect -w --image workstation.E01 -u -o evidence`.
 
 Image input supports directory, ZIP, SFTP and S3 output. The manifest records the bytes collected, their SHA-256 and available NTFS timestamps. File ACLs and arbitrary alternate streams are outside the scope of image extraction. To scan for high-entropy files, use a read-only mounted volume with `-d`. Kumade can't read BitLocker-encrypted or ReFS volumes. Each one it finds is listed as a discovery error and the collection is marked `Partial`. Use a decrypted image for a BitLocker volume.
 
 Kumade reports missing or truncated partitions and keeps artifacts it can still read. It supports native 4 KiB-sector NTFS.
+
+### Mapping Windows drive letters
+
+An NTDS database on `D:` may use logs on `E:`. Kumade checks `SYSTEM\MountedDevices` from the single Windows installation in the image, replaying the hive's logs when needed. It matches each drive letter to a GPT partition GUID or to an MBR disk signature and byte offset. Only unique matches count. The registry can describe devices that are absent from this image.
+
+Start with `collect-test`. Inspect `Sources.csv` for the offsets, `ImageDriveLetter` and `ImageDriveLetterSource`. In `Plan.json` the equivalent fields are `DriveLetter` and `DriveLetterSource` under each source's `Image`. The source is `MountedDevices` or `Manual`. A missing assignment leaves the volume numbered.
+
+If independent evidence confirms that `D:` was the third readable NTFS volume, supply `--map-drive D=Volume-3`. Numbering starts at one and skips unreadable and non-NTFS partitions. Check the byte offset before overriding a letter. Repeat the option for other volumes. Each letter and volume may appear only once. An explicit assignment takes precedence over automatic matches. The option also works with `hunt-persistence` and `sigma-scan` on an image.
+
+```sh
+kumade collect-test --image dc.E01 -t csv -o plan
+kumade collect-test --image dc.E01 --map-drive D=Volume-3 -o checked
+kumade collect -w --image dc.E01 --map-drive D=Volume-3 -o evidence
+```
 
 ### Compressed files and reparse points
 

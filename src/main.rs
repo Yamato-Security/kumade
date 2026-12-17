@@ -119,6 +119,27 @@ enum Command {
     },
 }
 
+const IMAGE_CONFLICTS: [&str; 18] = [
+    "sources",
+    "profile_roots",
+    "volumes",
+    "include_recovery_partitions",
+    "memory",
+    "scan_processes",
+    "create_vss_snapshot",
+    "vss_snapshots",
+    "vss_options",
+    "scan_options",
+    "scan_files",
+    "file_scan_options",
+    "EntropyArgs",
+    "DumpItMemoryOptions",
+    "vhdx",
+    "e01",
+    "vhdx_options",
+    "e01_options",
+];
+
 // clap treats a required option as satisfied when it conflicts with an option that is present,
 // so an option that requires --vhdx, --e01, --s3, --sftp, --create-vss-snapshot or --scan-processes would be
 // accepted and then ignored next to one of that option's alternatives (`-o DIR --vhdx-size-gib
@@ -183,10 +204,11 @@ struct CollectionArgs {
     sources: Vec<PathBuf>,
     /// Read NTFS volumes directly from an E01 segment set or a raw DD image
     #[arg(help_heading = "Input", short = 'i', long, value_name = "FILE",
-        conflicts_with_all = ["sources", "profile_roots", "volumes", "include_recovery_partitions",
-            "memory", "scan_processes", "create_vss_snapshot", "vss_snapshots", "vss_options",
-            "scan_options", "scan_files", "file_scan_options", "EntropyArgs", "DumpItMemoryOptions", "vhdx", "e01", "vhdx_options", "e01_options"])]
+        conflicts_with_all = IMAGE_CONFLICTS)]
     image: Option<PathBuf>,
+    /// Assign an image drive letter, e.g. D=Volume-3 (repeatable)
+    #[arg(help_heading = "Input", long, value_name = "LETTER=VOLUME", requires = "image", conflicts_with_all = IMAGE_CONFLICTS)]
+    map_drive: Vec<ys_vhdx_mount::drives::DriveOverride>,
     /// Select a specific live volume such as C: (repeatable)
     #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(
@@ -786,7 +808,7 @@ fn sources(
         "Invalid computer label"
     );
     if let Some(path) = &options.image {
-        return kumade::disk_image::sources(path, computer);
+        return kumade::disk_image::sources_with_drives(path, computer, &options.map_drive);
     }
     let mut sources = Vec::new();
     let mut roots = HashSet::new();
@@ -2221,7 +2243,23 @@ mod tests {
                 "sources" => vec!["-d".into(), "source".into()],
                 "s3" => vec!["--s3".into(), "s3://bucket/case".into()],
                 "sftp" => vec!["--sftp".into(), "host".into()],
-                flag => vec![format!("--{}", find(flag).get_long().unwrap())],
+                flag => {
+                    let arg = find(flag);
+                    let mut selected = vec![format!("--{}", arg.get_long().unwrap())];
+                    if arg.get_action().takes_values() {
+                        selected.push(match flag {
+                            "dumpit_sha256" => "ab".repeat(32),
+                            "map_drive" => "D=Volume-3".into(),
+                            "yara_ruleset" => "core".into(),
+                            "yara_release" => "latest".into(),
+                            "entropy_scope" => "file".into(),
+                            "entropy_coverage" => "standard".into(),
+                            "vss_snapshots" => "all".into(),
+                            _ => "8".into(),
+                        });
+                    }
+                    selected
+                }
             };
             if !outputs.contains(&id) {
                 tokens.extend(["-o".into(), "results".into()]);
@@ -2247,6 +2285,7 @@ mod tests {
                         [
                             "8",
                             "core",
+                            "D=Volume-3",
                             "x",
                             "https://example.com",
                             "standard",
@@ -2271,8 +2310,27 @@ mod tests {
             }
         }
         // Check the existing output conflicts, the mounted-source conflict and
-        // the 20 options whose required parents are incompatible with image input.
-        assert_eq!(checked, (2 + 7 + 9) * (outputs.len() - 1) + 1 + 20);
+        // the 20 options incompatible with both --image and --map-drive.
+        // --map-drive also inherits every conflict of its required --image.
+        assert_eq!(
+            checked,
+            (2 + 7 + 9) * (outputs.len() - 1) + 1 + 2 * 20 + conflicts("image").len()
+        );
+    }
+
+    #[test]
+    fn mapping_is_only_for_an_image_and_can_repeat() {
+        for command in ["collect", "collect-test", "sigma-scan", "hunt-persistence"] {
+            let base = ["kumade", command, "-o", "out", "--map-drive", "D=Volume-2"];
+            for wrong in [vec![], vec!["-d", "source"], vec!["--volume", "C:"]] {
+                assert!(
+                    Cli::try_parse_from(base.into_iter().chain(wrong)).is_err(),
+                    "{command}"
+                );
+            }
+            let args = ["--image", "case.dd", "--map-drive", "c=volume-1"];
+            Cli::try_parse_from(base.into_iter().chain(args)).unwrap_or_else(|e| panic!("{e}"));
+        }
     }
 
     #[test]

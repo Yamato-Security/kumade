@@ -490,6 +490,10 @@ mod tests {
     /// A SYSTEM hive whose current control set (002) has `values` in `NTDS\Parameters`.
     /// Control set 001 names other folders, which must be ignored.
     fn system_hive(values: &[(String, u32, Vec<u8>)]) -> Vec<u8> {
+        hive_bytes(&system_tree(values), "SYSTEM")
+    }
+
+    fn system_tree(values: &[(String, u32, Vec<u8>)]) -> Node {
         let mut tree = Node::default();
         tree.number("Select", "Current", 2);
         tree.number("Select", "LastKnownGood", 1);
@@ -511,7 +515,7 @@ mod tests {
                 data.clone(),
             );
         }
-        hive_bytes(&tree, "SYSTEM")
+        tree
     }
 
     fn software_hive(system_root: &str) -> Vec<u8> {
@@ -1057,6 +1061,17 @@ mod tests {
     #[cfg(target_pointer_width = "64")]
     #[test]
     fn image_partitions_map_the_windows_drive_from_systemroot() {
+        test_partition_mapping(false);
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn gpt_drive_letters_locate_the_configured_ntds_and_iis_files() {
+        test_partition_mapping(true);
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    fn test_partition_mapping(with_ids: bool) {
         use fstool::{
             block::{BlockDevice, FileBackend},
             fs::{FileMeta, ntfs::Ntfs},
@@ -1064,7 +1079,7 @@ mod tests {
         };
         let temp = TempDir::new().unwrap();
         let image = temp.path().join("dc.dd");
-        let system = system_hive(&[
+        let mut tree = system_tree(&[
             sz(DATABASE, r"D:\NTDS\ntds.dit"),
             sz(LOGS, r"C:\Windows\Logs"),
             sz(WORKING, r"C:\Windows\NTDS"),
@@ -1078,6 +1093,26 @@ mod tests {
             ])
             .unwrap();
             table.write(&mut disk).unwrap();
+            if with_ids {
+                // The same Basic Data type on both, different unique partition IDs.
+                for (index, letter) in [(0, "C"), (1, "D")] {
+                    let mut guid = [0u8; 16];
+                    disk.read_at(1024 + 128 * index + 16, &mut guid).unwrap();
+                    tree.put(
+                        "MountedDevices",
+                        &format!(r"\DosDevices\{letter}:"),
+                        3,
+                        [b"DMIO:ID:".as_slice(), &guid].concat(),
+                    );
+                }
+                tree.put(
+                    "MountedDevices",
+                    r"\DosDevices\X:",
+                    3,
+                    [b"DMIO:ID:".as_slice(), &[0xaa; 16]].concat(),
+                );
+            }
+            let system = hive_bytes(&tree, "SYSTEM");
             type Files<'a> = &'a [(&'a str, &'a [u8])];
             let volumes: [(&[&str], Files); 2] = [
                 (
@@ -1085,12 +1120,15 @@ mod tests {
                         "/Windows",
                         "/Windows/System32",
                         "/Windows/System32/config",
+                        "/Windows/System32/inetsrv",
+                        "/Windows/System32/inetsrv/config",
                         "/Windows/Logs",
                         "/Windows/Logs/CBS",
                         "/Windows/NTDS",
                     ],
                     &[
                         ("/Windows/System32/config/SYSTEM", &system),
+                        ("/Windows/System32/inetsrv/config/applicationHost.config", br#"<configuration><system.applicationHost><sites><siteDefaults><logFile directory="D:\CustomIIS"/></siteDefaults></sites></system.applicationHost></configuration>"#),
                         ("/Windows/System32/config/SOFTWARE", &software),
                         ("/Windows/Logs/edb.log", b"log"),
                         ("/Windows/Logs/edbres00001.jrs", b"reserve"),
@@ -1099,7 +1137,7 @@ mod tests {
                         ("/Windows/NTDS/edb.chk", b"checkpoint"),
                     ],
                 ),
-                (&["/NTDS"], &[("/NTDS/ntds.dit", b"database")]),
+                (&["/NTDS","/CustomIIS","/CustomIIS/W3SVC1"], &[("/NTDS/ntds.dit", b"database"),("/CustomIIS/W3SVC1/u_ex260101.log",b"example")]),
             ];
             for (index, (folders, files)) in volumes.into_iter().enumerate() {
                 let mut volume = slice_partition(&table, &mut disk, index).unwrap();
@@ -1131,7 +1169,66 @@ mod tests {
             Some(false)
         );
         assert_eq!(target_is_dir(system, "Windows/Missing").unwrap(), None);
+        // Explicit assignments must also supersede SOFTWARE's SystemRoot
+        // fallback, even when the original Windows volume is now unlettered.
+        let moved = crate::disk_image::sources_with_drives(
+            &image,
+            "DC01",
+            &["C=Volume-2".parse().unwrap()],
+        )
+        .unwrap()
+        .sources;
+        assert_eq!(moved[0].id, "Volume-1");
+        let (target, _) = locate(r"C:\NTDS", &moved[0], Some(b'C'), &moved).unwrap();
+        assert_eq!(target.id, "C");
+        let (target, _) = locate(r"%SystemDrive%\Windows", &moved[0], Some(b'C'), &moved).unwrap();
+        assert_eq!(target.id, "Volume-1");
+
+        let manual = crate::disk_image::sources_with_drives(
+            &image,
+            "DC01",
+            &["D=Volume-2".parse().unwrap()],
+        )
+        .unwrap();
+        let manual_plan = plan(&manual.sources);
+        assert!(dc(&manual_plan, "D", "NTDS/ntds.dit"));
+        assert_eq!(
+            manual.sources[1]
+                .image
+                .as_ref()
+                .unwrap()
+                .drive_letter_source
+                .as_deref(),
+            Some("Manual")
+        );
         let plan = plan(&sources);
+        if with_ids {
+            assert!(plan.issues.is_empty(), "{:?}", plan.issues);
+            assert_eq!(sources[0].id, "C");
+            assert_eq!(sources[1].id, "D");
+            assert_eq!(
+                sources[1]
+                    .image
+                    .as_ref()
+                    .unwrap()
+                    .drive_letter_source
+                    .as_deref(),
+                Some("MountedDevices")
+            );
+            assert!(dc(&plan, "D", "NTDS/ntds.dit"));
+            assert!(dc(&plan, "C", "Windows/Logs/edb.log"));
+            assert!(dc(&plan, "C", "Windows/NTDS/edb.chk"));
+            let web = discovery::build_plan(
+                sources,
+                &Rules::load(DEFAULT_CATALOG).unwrap(),
+                &["windows.iis".to_owned()],
+                false,
+            )
+            .unwrap();
+            assert!(web.files.iter().any(|f| f.source_id == "D"
+                && f.relative_path == Path::new("CustomIIS/W3SVC1/u_ex260101.log")));
+            return;
+        }
         let mut collected: Vec<_> = plan
             .files
             .iter()
@@ -1152,7 +1249,7 @@ mod tests {
                 "Volume-1/Windows/NTDS/edb.chk",
             ]
         );
-        // An image does not record which partition was D:.
+        // Without MountedDevices only the system drive is established by SOFTWARE.
         assert_eq!(plan.issues.len(), 1, "{:?}", plan.issues);
         assert_eq!(plan.issues[0].source_id, "Volume-1");
         assert!(plan.issues[0].path.ends_with(DATABASE));

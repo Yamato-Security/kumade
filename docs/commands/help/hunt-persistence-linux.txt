@@ -19,9 +19,10 @@ Options:
   -h, --help         Print help
 
 Input:
-  -d, --source <DIR>         Mounted Windows volume directory; repeat for additional volumes
-  -i, --image <FILE>         Read a raw .dd image or the first .E01 segment without mounting it
-  -c, --computer <COMPUTER>  Computer name for offline evidence
+  -d, --source <DIR>               Mounted Windows volume directory; repeat for additional volumes
+  -i, --image <FILE>               Read a raw .dd image or the first .E01 segment without mounting it
+      --map-drive <LETTER=VOLUME>  Assign an image drive letter, e.g. D=Volume-3 (repeatable)
+  -c, --computer <COMPUTER>        Computer name for offline evidence
 
 Analysis:
       --profile <FILE>               Replace the built-in allow/block profile with a YAML profile
