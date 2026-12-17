@@ -10,7 +10,7 @@ Kumade は内蔵の[アーティファクトカタログ](catalogue.md)を使い
 
 `windows.gpo` は `Windows\System32\GroupPolicy\DataStore` のコンピューターポリシーのキャッシュと、
 `ProgramData\Microsoft\Group Policy\History` および検出した各プロファイルの
-`AppData\Local\Microsoft\Group Policy\History` にある[グループポリシー基本設定の履歴](https://learn.microsoft.com/ja-jp/troubleshoot/windows-server/group-policy/remove-this-item-if-it-is-no-longer-applied-option)を収集します。
+`AppData\Local\Microsoft\Group Policy\History` にある[グループポリシー基本設定の履歴](https://learn.microsoft.com/troubleshoot/windows-server/group-policy/remove-this-item-if-it-is-no-longer-applied-option)を収集します。
 ここに残るのは一部の設定だけです。収集対象を絞る場合も、ポリシーを特定するレジストリの記録を残すため、
 `windows.registry.system` と `windows.registry.profiles` を併せて指定します。
 
