@@ -49,7 +49,7 @@ Read [size estimation](../collection-wizard.md#size-estimation).
 
 ## Full command help
 
-Snapshot from `kumade 1.1.1`. Check your binary's `--help` when using a different source/release revision.
+Snapshot from `kumade 1.1.2`. Check your binary's `--help` when using a different source/release revision.
 
 ??? info "Show Windows help"
 
@@ -62,7 +62,7 @@ Snapshot from `kumade 1.1.1`. Check your binary's `--help` when using a differen
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.1.1
+    Version: 1.1.2
 
     Discover files and write a plan without copying evidence
 

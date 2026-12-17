@@ -6,7 +6,7 @@
 ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
     by Yamato Security
 
-Version: 1.1.1
+Version: 1.1.2
 
 Discover files and write a plan without copying evidence
 

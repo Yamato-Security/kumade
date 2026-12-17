@@ -18,7 +18,7 @@
 
 ## コマンドヘルプ全文 { #full-command-help }
 
-`kumade 1.1.1` 時点のスナップショットです。別のソースやリリースのリビジョンを使う場合は、お使いのバイナリの `--help` を確認してください。
+`kumade 1.1.2` 時点のスナップショットです。別のソースやリリースのリビジョンを使う場合は、お使いのバイナリの `--help` を確認してください。
 
 ??? info "ヘルプ全文を表示"
 
@@ -31,7 +31,7 @@
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.1.1
+    Version: 1.1.2
 
     Scan running Windows processes with YARA Forge or local YARA rules
 

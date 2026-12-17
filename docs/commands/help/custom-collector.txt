@@ -6,7 +6,7 @@
 ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
     by Yamato Security
 
-Version: 1.1.1
+Version: 1.1.2
 
 Ask the collection questions and save a Windows shortcut that runs them
 
