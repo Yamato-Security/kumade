@@ -683,6 +683,40 @@ fn profile_artifacts_are_found_without_collecting_all_user_documents() {
     );
 }
 #[test]
+fn group_policy_covers_cached_domain_and_user_preferences_without_collecting_siblings() {
+    let (_temp, s) = fixture();
+    let expected = [
+        "Windows/System32/GroupPolicy/DataStore/0/sysvol/example.test/Policies/{GUID}/gpt.ini",
+        "ProgramData/Microsoft/Group Policy/History/{GUID}/Machine/Preferences/Groups/Groups.xml",
+        "Users/test/AppData/Local/Microsoft/Group Policy/History/{GUID}/User/Preferences/Drives/Drives.xml",
+        "Users/Other/AppData/Local/Microsoft/Group Policy/History/{GUID}/User/Registry.pol",
+        "Users/test/AppData/Local/GroupPolicy/legacy.ini",
+    ];
+    let unrelated = "Users/test/AppData/Local/Microsoft/Group Policy/Other/private.xml";
+    for path in expected.into_iter().chain([unrelated]) {
+        let file = s.root.join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, b"policy fixture").unwrap();
+    }
+    // Directory sources enumerate the available profiles at discovery time.
+    let s = discovery::directory_source(&s.root, "C", "HOST01").unwrap();
+    let p = plan(s);
+    for path in expected {
+        assert!(
+            p.files
+                .iter()
+                .any(|f| f.relative_path == Path::new(path) && f.artifacts == ["windows.gpo"]),
+            "{path}"
+        );
+    }
+    assert!(
+        !p.files
+            .iter()
+            .any(|f| f.relative_path == Path::new(unrelated))
+    );
+}
+
+#[test]
 fn complete_database_directory_includes_recovery_companions() {
     let (_temp, s) = fixture();
     fs::create_dir_all(s.root.join("Windows/System32/sru")).unwrap();

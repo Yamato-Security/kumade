@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Collect Group Policy preference history from `AppData/Local/Microsoft/Group Policy/History` in each discovered profile under `windows.gpo`.
+
 ## 1.1.1 — Arashi Release — 2026-12-16
 
 - Add `custom-collector`. It asks the collection wizard's questions and saves a read-only Windows shortcut (`.lnk`) that runs the same collection without repeating the wizard. The shortcut starts the Kumade program in its own folder, so the folder can be copied to another drive or computer. It can ask for administrator rights when opened and saves to ZIP, VHDX, E01, a directory or SFTP.
