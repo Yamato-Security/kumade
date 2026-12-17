@@ -130,6 +130,13 @@ def catalogue(lang='en'):
                 else:
                     lines += ['', 'Collects per-site HTTP and FTP logs, central logs and Failed Request Tracing files on the volume identified by the active IIS configuration. '
                               'Check `DiscoveryIssues.csv` for unknown drive mappings, network shares and unreadable configuration files.']
+            if item['Id'] == 'windows.dc':
+                if lang == 'ja':
+                    lines += ['', 'レジストリの `NTDS\\Parameters` で `ntds.dit`、トランザクションログ、チェックポイントファイルの保存先が変更されている場合は、そのフォルダーにあるデータベースのファイル（`ntds.dit`、`edb*.log`、`edb*.jrs`、`edb.chk`、`temp.edb`、`*.jfm`）も収集します。'
+                              '元のドライブを特定できない場合や、ネットワーク共有、読み取れない `SYSTEM` ハイブがある場合は、`DiscoveryIssues.csv` を確認してください。']
+                else:
+                    lines += ['', 'Also collects the database files (`ntds.dit`, `edb*.log`, `edb*.jrs`, `edb.chk`, `temp.edb` and `*.jfm`) in the folders that the registry\'s `NTDS\\Parameters` names for `ntds.dit`, its transaction logs and its checkpoint file. '
+                              'Check `DiscoveryIssues.csv` for unknown drive mappings, network shares and an unreadable `SYSTEM` hive.']
             if item['Id'] == 'windows.hibernation':
                 if lang == 'ja':
                     lines += ['', '既定のディスク収集に含まれます。収集範囲を絞り込んでいる場合は `--hibernation` を追加するか、`--artifact windows.hibernation` を選択してください。'

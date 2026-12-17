@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Follow the Active Directory database, log and checkpoint folders that a domain controller's registry names in `Services\NTDS\Parameters` (`DSA Database file`, `Database log files path` and `DSA Working Directory`). `windows.dc` now also collects the database files in those folders (`ntds.dit`, `edb*.log`, `edb*.jrs`, `edb.chk`, `temp.edb` and `*.jfm`), for example when the logs are on their own drive or in `C:\Windows\Logs`. Kumade reads the values from the registry on a live system and from the `SYSTEM` hive for directory and image input. For image partitions it finds the Windows drive from `SystemRoot` in the `SOFTWARE` hive. A folder that can't be mapped to a selected volume, such as one on a network share, is listed in `DiscoveryIssues.csv`.
+
 ## 1.1.2 — Arashi Release — 2026-12-17
 
 - Collect Group Policy preference history from `AppData/Local/Microsoft/Group Policy/History` in each discovered profile under `windows.gpo`.
