@@ -586,7 +586,7 @@ pub(crate) const METADATA_PRIVILEGES: &[&str] = &[
 pub use windows::exclude_staging_from_live_sources;
 
 #[cfg(windows)]
-pub(crate) use windows::{check_privileges, system_windows_directory};
+pub(crate) use windows::{check_privileges, local_machine_values, system_windows_directory};
 
 #[cfg(not(windows))]
 pub fn enable_backup_privilege() -> Result<()> {
@@ -891,6 +891,90 @@ mod windows {
             RegCloseKey(key);
         }
         result
+    }
+
+    /// A registry value's type (`REG_SZ` is 1) and data.
+    pub(crate) type RegistryValue = (u32, Vec<u8>);
+
+    /// The type and stored data of each named value of a key under HKEY_LOCAL_MACHINE
+    /// (`None` for a value that is not set), or `None` when the key does not exist.
+    /// REG_EXPAND_SZ data is returned as stored, without expanding its variables.
+    pub(crate) fn local_machine_values(
+        path: &str,
+        names: &[&str],
+    ) -> Result<Option<Vec<Option<RegistryValue>>>> {
+        const MAX_DATA: u32 = 1024 * 1024;
+        let mut key = ptr::null_mut();
+        let wide_path = wide(path);
+        // SAFETY: static root, valid NUL-terminated path and output key.
+        let code = unsafe {
+            RegOpenKeyExW(
+                HKEY_LOCAL_MACHINE,
+                wide_path.as_ptr(),
+                0,
+                KEY_QUERY_VALUE,
+                &mut key,
+            )
+        };
+        if code == ERROR_FILE_NOT_FOUND {
+            return Ok(None);
+        }
+        ensure!(code == 0, "Cannot open HKLM\\{path}: Windows error {code}");
+        let read = |name: &str| -> Result<Option<RegistryValue>> {
+            let wide_name = wide(name);
+            // The value can grow between the size query and the read; ask again.
+            for _ in 0..4 {
+                let (mut kind, mut size) = (0, 0);
+                // SAFETY: size query with null data; key and name are valid.
+                let code = unsafe {
+                    RegGetValueW(
+                        key,
+                        ptr::null(),
+                        wide_name.as_ptr(),
+                        RRF_RT_ANY | RRF_NOEXPAND,
+                        &mut kind,
+                        ptr::null_mut(),
+                        &mut size,
+                    )
+                };
+                if code == ERROR_FILE_NOT_FOUND {
+                    return Ok(None);
+                }
+                ensure!(
+                    code == 0 && size <= MAX_DATA,
+                    "Cannot size HKLM\\{path}\\{name}: Windows error {code}"
+                );
+                let mut data = vec![0u8; size as usize];
+                // SAFETY: the buffer has the byte capacity passed in size.
+                let code = unsafe {
+                    RegGetValueW(
+                        key,
+                        ptr::null(),
+                        wide_name.as_ptr(),
+                        RRF_RT_ANY | RRF_NOEXPAND,
+                        &mut kind,
+                        data.as_mut_ptr().cast(),
+                        &mut size,
+                    )
+                };
+                match code {
+                    0 => {
+                        data.truncate(size as usize);
+                        return Ok(Some((kind, data)));
+                    }
+                    ERROR_MORE_DATA => continue,
+                    ERROR_FILE_NOT_FOUND => return Ok(None),
+                    _ => bail!("Cannot read HKLM\\{path}\\{name}: Windows error {code}"),
+                }
+            }
+            bail!("HKLM\\{path}\\{name} kept changing while it was read")
+        };
+        let values: Result<Vec<_>> = names.iter().map(|name| read(name)).collect();
+        // SAFETY: this function owns the open registry key.
+        unsafe {
+            RegCloseKey(key);
+        }
+        values.map(Some)
     }
 
     pub(crate) fn system_windows_directory() -> Result<PathBuf> {

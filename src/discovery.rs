@@ -260,10 +260,18 @@ pub fn build_plan(
             bail!("Source identifiers must be non-empty and unique");
         }
     }
-    // Follow IIS log folders that applicationHost.config moves outside the catalog paths.
+    // Follow folders that configuration on the evidence moves outside the catalog paths:
+    // IIS log folders in applicationHost.config and NTDS folders in the registry.
     let mut configured_issues = Vec::new();
     let mut configured = BTreeMap::new();
     crate::iis::configured_rules(
+        rules,
+        &sources,
+        &only,
+        &mut configured,
+        &mut configured_issues,
+    )?;
+    crate::ntds::configured_rules(
         rules,
         &sources,
         &only,
