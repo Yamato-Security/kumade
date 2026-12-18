@@ -16,14 +16,15 @@ A bare `--zip` uses `Kumade-Results` beside the executable. Choose an external e
 
 Use `-Z` or `--zip-recipient` with `--zip` to encrypt the entire archive, including its filenames, manifests and reports. Kumade accepts one hybrid ML-KEM-768 + X25519 public key. The default ZIP is unencrypted.
 
-**1. Prepare the key on the analyst workstation.** Install [age](https://github.com/FiloSottile/age) 1.4 or later. Create a key pair in a protected directory and export the public key.
+**1. Create the keys on the analyst workstation.** Run [`create-encryption-keys`](../commands/create-encryption-keys.md) in a trusted, encrypted working directory. Kumade handles generation, encryption and decryption without a separate installation. The format is compatible with [age](https://github.com/FiloSottile/age) 1.4.
 
 ```powershell
-age-keygen -pq -o analyst.key
-age-keygen -y -o analyst.pub analyst.key
+.\kumade.exe create-encryption-keys -o .\keys
 ```
 
-Keep `analyst.key` and a protected backup on the analyst side. **Copy only `analyst.pub` to the collection kit.** Anyone with that public key can encrypt a file for you. Keep the kit trusted and confirm the recipient with a trial collection before deployment. Losing the private key means losing access to the evidence.
+The `keys` directory must be new. Kumade checks that the saved pair matches and prints the public key fingerprint. **Copy only `analyst.pub` to the collection kit.** Compare the fingerprint with the one shown during collection.
+
+Keep `analyst.key` and a protected backup on the analyst side. The private key file is unencrypted. Anyone with a copy can decrypt your archives, and losing every copy makes recovery impossible. On Windows, choose NTFS. Kumade refuses to create keys on volumes without persistent permissions, such as exFAT.
 
 **2. Collect on the endpoint.** Kumade handles encryption internally. It needs no password, private key or additional executable.
 
@@ -35,18 +36,17 @@ The result is `case-017.zip.age`. You can also specify that exact filename or a 
 
 The recipient can be an `age1pq1…` public key or a UTF-8 file of up to 8 KiB containing one public key. Blank lines and comments beginning with `#` are allowed. A missing file, a private key or a classic X25519 recipient stops an unattended run. The displayed SHA-256 fingerprint covers the public key text without a trailing newline. The [collection wizard](../collection-wizard.md) also offers encryption. A [custom shortcut](../commands/custom-collector.md) stores the public key itself.
 
-**3. Decrypt on the analyst workstation.** Use a protected working directory. Check that `age-inspect` reports a `mlkem768x25519` recipient. Wait for decryption to succeed before extracting the ZIP. Substitute the actual host folder in the last command.
+**3. Decrypt on the analyst workstation.** Run [`decrypt`](../commands/decrypt.md) with the path to your private key and a new plaintext ZIP filename. Keep the working directory protected. Kumade checks the authentication tags and the ZIP directory before publishing the file. It leaves the encrypted input untouched. After a successful run, extract the ZIP and substitute the actual host folder in the last command.
 
 ```powershell
-age-inspect E:\Evidence\case-017.zip.age
-age -d -i .\analyst.key -o .\case-017.zip E:\Evidence\case-017.zip.age
+.\kumade.exe decrypt -f E:\Evidence\case-017.zip.age -k .\keys\analyst.key -o .\case-017.zip
 Expand-Archive -LiteralPath .\case-017.zip -DestinationPath .\Restored
 .\kumade.exe verify .\Restored\HOST01_2026-12-05_09-00-00
 ```
 
-Kumade streams the ZIP into age and uses a one-time key in memory to read it back before publishing it. It never writes a complete plaintext ZIP. It stages one compressed member at a time so that partial reads can be named correctly. Above 1 MiB, the temporary member is encrypted on the destination. Allow extra space for the largest compressed member.
+During collection, Kumade streams the ZIP into age and uses a one-time key in memory to read it back before publication. The collector never writes a complete plaintext ZIP. It stages one compressed member at a time so that partial reads can be named correctly. Above 1 MiB, the temporary member is encrypted on the destination. Allow extra space for the largest compressed member.
 
-**Protect the workspace too.** Temporary reports, the recovery journal and files produced by tools such as DumpIt can contain plaintext. A failed run can retain these files. Use an encrypted destination and protect any separate staging volume. A `.zip.age.partial` file may be incomplete. Encryption alone does not establish who collected the evidence.
+**Protect the workspace too.** Decryption stages a plaintext ZIP in a restricted temporary directory beside the output. A crash can leave temporary data behind. Temporary reports, the recovery journal and files produced by tools such as DumpIt can contain plaintext. A failed run can retain these files. Use an encrypted destination and protect any separate staging volume. A `.zip.age.partial` file may be incomplete. Encryption alone does not establish who collected the evidence.
 
 ## Acquisition and verification
 

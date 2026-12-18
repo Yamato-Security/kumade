@@ -28,6 +28,8 @@
 
 `-m` を指定すると、DumpIt の実行中に使用中のページファイルと Windows のスワップファイルの取得も試みる。RAM に加えてこれらを保存できる空き容量を確保する。[物理 RAM の取得](../memory-acquisition.md) · [VHDX 出力](../vhdx-output.md)
 
+**ZIP を暗号化する場合**は分析用の端末で [`create-encryption-keys`](../commands/create-encryption-keys.md) を実行し、USB ドライブには `analyst.pub` だけをコピーする。収集後は分析用の端末で `analyst.key` を指定して [`decrypt`](../commands/decrypt.md) を実行する。[3 つのコマンドの使用例](../output/zip.md#post-quantum-encryption)を参照。
+
 ## 2. SFTP 経由でパーティションを DD または E01 として保存する { #partition-over-sftp }
 
 **アナリスト側の 64 ビット Linux または macOS** で、収集元から到達できる IP アドレスを指定して受信を開始する。受信用のバイナリに PATH を通し、証拠の保存先にはアクセスを制限した既存のディレクトリを使う。認証情報の有効期間は想定転送時間に合わせる。既定の上限は収集元ごとに、圧縮後の保存容量が 100 GiB、検証時の非圧縮データ量が 1,024 GiB。この例では 512 GiB のパーティションを想定し、圧縮で容量がほとんど減らなくても転送できるよう、両方を 550 GiB にしている。既定値で足りる項目は指定を省略できる。

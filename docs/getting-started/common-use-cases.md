@@ -28,6 +28,8 @@ Run the live Windows examples in an elevated PowerShell with the native Kumade b
 
 With `-m`, Kumade also attempts to capture active pagefiles and the Windows swapfile while DumpIt runs. Allow space for these as well as RAM. [RAM acquisition](../memory-acquisition.md) · [VHDX output](../vhdx-output.md)
 
+**For encrypted ZIPs**, run [`create-encryption-keys`](../commands/create-encryption-keys.md) on the analyst workstation. Copy only `analyst.pub` to the USB drive. After collection, return to the analyst workstation and run [`decrypt`](../commands/decrypt.md) with `analyst.key`. [See all three commands](../output/zip.md#post-quantum-encryption).
+
 ## 2. Image a partition over SFTP as DD or E01 { #partition-over-sftp }
 
 **On the analyst’s 64-bit Linux or macOS receiver**, start the listener on its reachable IP. Put the receiver binary on your PATH and use an existing, protected evidence directory. Set the credential lifetime for the expected transfer time. The default limits are 100 GiB stored after compression and 1,024 GiB at full uncompressed size during verification, per source. For a 512 GiB partition, the example allows 550 GiB for each so the upload can finish even if the data compresses poorly. You can omit either option when its default is sufficient.

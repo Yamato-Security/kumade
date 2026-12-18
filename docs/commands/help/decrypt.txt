@@ -1,0 +1,19 @@
+┏┓┏━┳┓ ┏┳━┓┏━┳━━━┳━━━┳━━━┓
+┃┃┃┏┛┃ ┃┃ ┗┛ ┃┏━┓┃┓┏┓┃┏━━┛
+┃┗┛┛┃┃ ┃┃┏┓┏┓┃┃ ┃┃┃┃┃┃┗━━┓
+┃┏┓┃┃┃ ┃┃┃┃┃┃┃┗━┛┃┃┃┃┃┏━━┛
+┃┃┃┗┓┗━┛┃┃┃┃┃┃┏━┓┃┛┗┛┃┗━━┓
+┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
+    by Yamato Security
+
+Version: 1.1.2
+
+Decrypt an encrypted collection to a ZIP on the analyst computer
+
+Usage: kumade decrypt --file <FILE> --private-key <FILE> --output <ZIP>
+
+Options:
+  -f, --file <FILE>         Encrypted collection (.zip.age)
+  -k, --private-key <FILE>  Path to the analyst's private key file (analyst.key)
+  -o, --output <ZIP>        New plaintext ZIP to write after authentication
+  -h, --help                Print help

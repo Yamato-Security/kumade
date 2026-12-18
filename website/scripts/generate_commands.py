@@ -55,7 +55,7 @@ unless `--no-wizard` or `--background` is given. Read [the wizard](../collection
 [hibernation](../hibernation-acquisition.md), [S3 delivery and recovery](../S3.md)
 and [output guide](../output/index.md).
 
-Use `-Z` or `--zip-recipient` with `--zip` to [encrypt the entire ZIP](../output/zip.md#post-quantum-encryption) with a post-quantum age public key. For example, `.\kumade.exe collect -w --zip E:\Evidence -Z .\analyst.pub` writes a `.zip.age` file. Keep the private key on the analyst workstation.
+Use `-Z` or `--zip-recipient` with `--zip` to [encrypt the entire ZIP](../output/zip.md#post-quantum-encryption) with a post-quantum age public key. For example, `.\kumade.exe collect -w --zip E:\Evidence -Z .\analyst.pub` writes a `.zip.age` file. Use [`create-encryption-keys`](create-encryption-keys.md) and [`decrypt`](decrypt.md) on the analyst workstation. Keep the private key there.
 
 By default, `collect` also [hunts persistence](hunt-persistence.md) after the selected artifacts are saved and collects the files that define or are launched by persistence entries, at `LOW` severity and above. Use `--persistence-min-severity` to change the threshold or `-P` (`--no-persistence-files`) to turn the step off. The collection root then holds `Persistence.csv`, `PersistenceCoverage.csv`, `PersistenceSummary.json` and, when WMI persistence is found, `WmiSubscriptions.txt`.
 
@@ -105,6 +105,21 @@ The startup header shows the hostname and the used, unused, and total capacity o
 
 Directory output uses the sum of saved file lengths. ZIP and VHDX use the finished container length, E01 includes every segment, and remote deliveries count the stored objects referenced by the acknowledged delivery. An extracted offline folder has no original drive usage to measure, so its reduction is shown as unavailable. The percentage describes collection size and does not measure evidence completeness.
 '''),
+    'create-encryption-keys': ('Generate a post-quantum key pair for encrypted ZIP collections', r'''Run this once on the analyst computer in a trusted, encrypted workspace. Kumade generates a hybrid ML-KEM-768 + X25519 key pair locally. No additional tool or online service is required.
+
+```powershell
+.\kumade.exe create-encryption-keys -o .\keys
+```
+
+`-o` names a **new** directory. Kumade reads both files back and checks that the keys match before publishing the directory. It refuses to replace an existing directory or to use a filesystem without suitable access controls.
+
+| File | Where it belongs |
+|---|---|
+| `keys\analyst.pub` | Copy this public key to the collection kit. Compare its SHA-256 fingerprint with the one printed by `collect`. |
+| `keys\analyst.key` | Keep this unencrypted private key and a protected backup on the analyst side. Anyone with a copy can decrypt collections made with that public key. |
+
+On the endpoint, pass the public key to `collect --zip` with `-Z`. Back on the analyst computer, run [`decrypt`](decrypt.md). See the [encrypted ZIP walkthrough](../output/zip.md#post-quantum-encryption) for the complete workflow. Keep old private keys for as long as you need to read older cases.
+'''),
     'custom-collector': ('Ask the collection questions and save a Windows shortcut that runs them', r'''Prepare a collection for someone else to run. Answer the collection questions once, and `custom-collector` saves a Windows shortcut (`.lnk`) that runs the same collection without questions. Keep the shortcut in the same folder as the Kumade program, for example on a USB drive or a network share. On the computer to collect from, open the shortcut and allow the administrator prompt.
 
 ```powershell
@@ -127,6 +142,16 @@ The shortcut runs `collect --no-wizard --pause-on-exit` with the flags for your 
 Kumade saves the shortcut as **read-only** so Windows cannot replace the relative target with the path it used on the first computer. Keep the shortcut beside the trusted program. If a copy or archive tool drops the read-only attribute, restore it in Windows Properties before the first launch. If you already opened a writable copy, generate a fresh shortcut before moving it. RAM capture also requires DumpIt in `tools\DumpIt` beside the program. See [RAM acquisition](../memory-acquisition.md).
 
 Kumade asks before replacing an existing shortcut. It writes the new shortcut separately, then replaces the directory entry so other files linked to the original keep their contents.
+'''),
+    'decrypt': ('Decrypt an encrypted collection to a ZIP on the analyst computer', r'''Use the private key from [`create-encryption-keys`](create-encryption-keys.md) on a trusted analyst computer. Choose a protected location with room for the plaintext ZIP.
+
+```powershell
+.\kumade.exe decrypt -f E:\Evidence\case-017.zip.age -k .\keys\analyst.key -o .\case-017.zip
+```
+
+`-f` selects the encrypted file. `-k` takes a **file path** to one hybrid age private key. `-o` must name a new `.zip` file. Kumade checks the authentication tags and opens the ZIP directory before publishing the file. It leaves the encrypted original intact and never overwrites an existing output.
+
+The result is an **unencrypted archive**. No files are extracted automatically. Use a ZIP64-capable extractor in a protected directory and run [`verify`](verify.md) on the extracted host folder. See the [encrypted ZIP walkthrough](../output/zip.md#post-quantum-encryption) for examples.
 '''),
     'forensic-copy': ('Create a bit-for-bit image of a partition on Windows or Linux', r'''This is separate from artifact collection. It writes a logical partition image
 and a receipt, not the physical whole disk and not only catalogue files.
