@@ -690,7 +690,13 @@ fn shipped_rule_licenses_match_the_rule_crate() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("THIRD_PARTY_NOTICES/sigma");
     for license in iis_sigma_rules::LICENSES {
         let name = Path::new(license.path).file_name().unwrap();
+        // A Windows checkout can convert the copies to CRLF line endings.
         let shipped = fs::read_to_string(dir.join(name)).unwrap();
-        assert_eq!(shipped, license.text, "{}", license.path);
+        assert_eq!(
+            shipped.replace("\r\n", "\n"),
+            license.text.replace("\r\n", "\n"),
+            "{}",
+            license.path
+        );
     }
 }

@@ -23,7 +23,8 @@ pub(super) struct KeptRows {
 }
 
 impl KeptRows {
-    /// Rows go to an unnamed temporary file in `dir`, which the system deletes when it closes.
+    /// Rows go to a temporary file in `dir` that is deleted when it closes. On Unix the file
+    /// has no name; on Windows it is visible until then.
     pub fn new(dir: &Path) -> Self {
         Self {
             dir: dir.to_owned(),
@@ -110,7 +111,8 @@ mod tests {
         assert_eq!(kept.push(&rows[0]).unwrap(), 3);
         assert_eq!(kept.row(3).unwrap(), rows[0]);
         assert_eq!(kept.row(2).unwrap(), rows[2]);
-        // The temporary file has no name, so nothing is left beside the results.
+        // Nothing is left beside the results once the rows are no longer needed.
+        drop(kept);
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 }
