@@ -11,6 +11,7 @@ pub struct VolumeSpace {
 }
 
 impl VolumeSpace {
+    #[cfg(any(windows, target_os = "linux", test))]
     fn new(total: u64, unused: u64) -> Option<Self> {
         (unused <= total).then_some(Self { total, unused })
     }
