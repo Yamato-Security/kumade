@@ -62,6 +62,7 @@ fn choices() -> Choices {
         yara: false,
         yara_ruleset: kumade::yara_scan::RuleSet::Core,
         output: Output::Directory,
+        zip_recipient: None,
         output_explicit: false,
         threads: 4,
     }

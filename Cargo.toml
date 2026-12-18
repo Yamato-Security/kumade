@@ -31,6 +31,9 @@ boreal = { version = "=1.4.0", default-features = false, features = ["hash", "ob
 ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
 rustls = { version = "0.23.49", default-features = false, features = ["ring"] }
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+# Streaming public-key encryption for ZIP collections.
+age = "0.13"
+age-core = "0.13"
 chrono = { version = "0.4", features = ["serde"] }
 clap = { version = "4.6.10", features = ["derive"] }
 console = "0.16.8"

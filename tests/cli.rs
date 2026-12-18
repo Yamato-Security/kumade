@@ -1697,3 +1697,141 @@ fn bare_custom_collector_starts_the_wizard_instead_of_printing_help() {
             .contains("Wizard input ended; no shortcut was created")
     );
 }
+
+#[test]
+fn encrypted_zip_requires_post_quantum_key_and_zip_destination() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("collection");
+    let source = temp.path().join("source");
+    fs::create_dir_all(&source).unwrap();
+    let keyfile = temp.path().join("analyst.pub");
+    let public = age::pq::Identity::generate().to_public().to_string();
+    #[allow(deprecated)]
+    let classic = age::x25519::Identity::generate().to_public().to_string();
+    for text in [
+        classic,
+        "AGE-SECRET-KEY-PQ-1private-data-not-to-echo".into(),
+        format!("{public}\n{public}"),
+        format!("{public}\n# AGE-SECRET-KEY-PQ-1private-data-not-to-echo"),
+        "# just a comment".into(),
+        "age1pq1corrupted".into(),
+        "x".repeat(8193),
+    ] {
+        fs::write(&keyfile, text).unwrap();
+        let out = run(&[
+            "collect",
+            "-X",
+            "-w",
+            "-d",
+            arg(&source),
+            "--zip",
+            arg(&dir),
+            "--zip-recipient",
+            arg(&keyfile),
+        ]);
+        assert_eq!(out.status.code(), Some(2));
+        let error = String::from_utf8_lossy(&out.stderr);
+        assert!(error.contains("key"), "{error}");
+        assert!(!error.contains("private-data-not-to-echo"));
+        assert!(!dir.exists());
+    }
+    for flags in [
+        vec!["collect", "-w", "-Z", &public],
+        vec!["collect", "-w", "-Z", &public, "-o", arg(&dir)],
+        vec!["collect-test", "-w", "--zip", arg(&dir), "-Z", &public],
+    ] {
+        assert_eq!(run(&flags).status.code(), Some(2));
+        assert!(!dir.exists());
+    }
+}
+
+#[test]
+fn encrypted_zip_includes_reports_preserves_data_and_rejects_tampering() {
+    use ring::rand::{SecureRandom, SystemRandom};
+
+    let temp = tempfile::tempdir().unwrap();
+    let input = temp.path().join("C");
+    let pf = input.join("Windows/Prefetch");
+    fs::create_dir_all(&pf).unwrap();
+    // Incompressible data exceeds the in-memory threshold for a staged member.
+    let mut data = vec![0; 1024 * 1024 + 65537];
+    SystemRandom::new().fill(&mut data).unwrap();
+    fs::write(pf.join("SENSITIVE.EXE.pf"), &data).unwrap();
+    fs::write(pf.join("空.pf"), []).unwrap();
+    let identity = age::pq::Identity::generate();
+    let public = identity.to_public().to_string();
+    let keyfile = temp.path().join("analyst public.txt");
+    fs::write(&keyfile, format!("\u{feff}# DFIR\r\n\r\n{public}\r\n")).unwrap();
+    let parent = temp.path().join("collections");
+    let zip = parent.join("case.zip");
+    let result = parent.join("case.zip.age");
+    let collect = |target: &Path, recipient: &str| {
+        run(&[
+            "collect",
+            "-w",
+            "-X",
+            "-P",
+            "-a",
+            "windows.prefetch",
+            "-c",
+            "TEST",
+            "-d",
+            arg(&input),
+            "-z",
+            arg(target),
+            "-Z",
+            recipient,
+            "--reserve-mib",
+            "0",
+        ])
+    };
+    let out = collect(&zip, arg(&keyfile));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let console = String::from_utf8_lossy(&out.stdout);
+    assert!(console.contains("ML-KEM-768 + X25519"));
+    assert!(console.contains(&kumade::model::sha256(public.as_bytes())));
+    assert_eq!(fs::read_dir(&parent).unwrap().count(), 1);
+    assert!(!zip.exists());
+    let mut bytes = fs::read(&result).unwrap();
+    assert!(bytes.starts_with(b"age-encryption.org/v1\n-> mlkem768x25519 "));
+    for name in ["SENSITIVE.EXE.pf", "Manifest.jsonl", "Seal.json"] {
+        assert!(!bytes.windows(name.len()).any(|s| s == name.as_bytes()));
+    }
+    assert!(!collect(&result, &public).status.success());
+    assert_eq!(fs::read(&result).unwrap(), bytes);
+    assert!(age::decrypt(&age::pq::Identity::generate(), &bytes).is_err());
+    let plain = age::decrypt(&identity, &bytes).unwrap();
+    // ZIP64 and sequential readers must get the final sizes in local headers.
+    assert_eq!(&plain[..4], b"PK\x03\x04");
+    assert_eq!(plain[6] & 8, 0, "unexpected data descriptor");
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(plain)).unwrap();
+    let extracted = temp.path().join("extracted");
+    archive.extract(&extracted).unwrap();
+    let root = fs::read_dir(&extracted)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    assert_eq!(kumade::verify::verify(&root).unwrap().0, 2);
+    assert_eq!(
+        fs::read(root.join("C/Windows/Prefetch/SENSITIVE.EXE.pf")).unwrap(),
+        data
+    );
+    assert_eq!(
+        fs::metadata(root.join("C/Windows/Prefetch/空.pf"))
+            .unwrap()
+            .len(),
+        0
+    );
+    let middle = bytes.len() / 2;
+    bytes[middle] ^= 1;
+    assert!(age::decrypt(&identity, &bytes).is_err());
+    bytes[middle] ^= 1;
+    bytes.pop();
+    assert!(age::decrypt(&identity, &bytes).is_err());
+}

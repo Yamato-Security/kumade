@@ -225,6 +225,13 @@ pub fn collect_arguments(rules: &Rules, settings: &Settings) -> Result<Vec<Strin
     if settings.allow_same_volume {
         flag(&["--allow-same-volume-output"]);
     }
+    if let Some(key) = &choices.zip_recipient {
+        ensure!(
+            matches!(settings.destination, Destination::Zip(_)),
+            "ZIP encryption requires a ZIP destination"
+        );
+        flag(&["--zip-recipient", &key.public_key()]);
+    }
     // The destination comes last: a bare --zip, --vhdx or --e01 then takes no value.
     match &settings.destination {
         Destination::Zip(folder) | Destination::Vhdx(folder) | Destination::E01(folder) => {
@@ -815,8 +822,11 @@ pub fn run<R: BufRead, W: Write>(
         "Answer for the computers the shortcut will collect from. Enter ? for an explanation, or q to cancel.",
         WHITE,
     )?;
-    let choices = wizard::shortcut_choices(prompt, rules)?;
+    let mut choices = wizard::shortcut_choices(prompt, rules)?;
     let destination = ask_destination(prompt, choices.memory)?;
+    if matches!(destination, Destination::Zip(_)) {
+        wizard::ask_zip_recipient(prompt, &mut choices)?;
+    }
     let allow_same_volume = match &destination {
         // TEMP is offered only after the operator explicitly accepts the risk.
         Destination::Sftp {
@@ -987,6 +997,37 @@ mod tests {
         let rules = rules();
         let args = collect_arguments(&rules, &settings(&rules, Destination::Zip(None))).unwrap();
         assert_eq!(args, ["collect", "--no-wizard", "--pause-on-exit", "--zip"]);
+    }
+
+    #[test]
+    fn encrypted_shortcut_carries_the_validated_public_key_and_never_a_file_reference() {
+        let rules = rules();
+        let mut s = settings(&rules, Destination::Zip(None));
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("analyst public.txt");
+        let key = age::pq::Identity::generate().to_public().to_string();
+        std::fs::write(&path, &key).unwrap();
+        // An invalid answer prompts again. Only a valid public key can succeed.
+        let answers = format!("y\ninvalid-key\n{}\n", path.display());
+        let mut prompt = Prompt::new(std::io::Cursor::new(answers), Vec::new());
+        wizard::ask_zip_recipient(&mut prompt, &mut s.choices).unwrap();
+        drop(temp);
+        // Supplying an explicit key skips the question entirely.
+        wizard::ask_zip_recipient(&mut prompt, &mut s.choices).unwrap();
+        let args = collect_arguments(&rules, &s).unwrap();
+        assert_eq!(
+            args,
+            [
+                "collect",
+                "--no-wizard",
+                "--pause-on-exit",
+                "--zip-recipient",
+                &key,
+                "--zip"
+            ]
+        );
+        s.destination = Destination::Vhdx(None);
+        assert!(collect_arguments(&rules, &s).is_err());
     }
 
     #[test]

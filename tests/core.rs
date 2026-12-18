@@ -1419,6 +1419,26 @@ fn raw_candidate_sizes_come_from_the_raw_provider_before_the_container_exists() 
     );
 }
 
+// Simulate the analyst on a separate computer. Only the public recipient
+// is passed to Kumade. Exercise the regular ZIP readers on the decrypted file.
+fn collect_test_zip(plan: &Plan, path: &Path, encrypted: bool) -> Summary {
+    if !encrypted {
+        return kumade::zip_output::collect(plan, path, &options()).unwrap();
+    }
+    let identity = age::pq::Identity::generate();
+    let public = identity.to_public().to_string();
+    let key = kumade::zip_output::Recipient::resolve(&public).unwrap();
+    let ciphertext = path.with_extension("zip.age");
+    let summary =
+        kumade::zip_output::collect_with_recipient(plan, &ciphertext, &options(), Some(key))
+            .unwrap();
+    assert!(!path.exists());
+    let bytes = fs::read(&ciphertext).unwrap();
+    let zip = age::decrypt(&identity, &bytes).unwrap();
+    fs::write(path, zip).unwrap();
+    summary
+}
+
 #[test]
 fn zip_round_trip_preserves_paths_hashes_and_seal_without_overwriting() {
     let (temp, s) = fixture();
@@ -1479,6 +1499,15 @@ fn zip_round_trip_preserves_paths_hashes_and_seal_without_overwriting() {
 
 #[test]
 fn zip_recovers_raw_mft_and_named_stream_and_reports_missing_source() {
+    check_zip_streams(false);
+}
+
+#[test]
+fn encrypted_zip_recovers_raw_mft_and_named_stream_and_reports_missing_source() {
+    check_zip_streams(true);
+}
+
+fn check_zip_streams(encrypted: bool) {
     let (temp, mut s) = fixture();
     s.raw_device = Some(ntfs_image());
     let mut p = discovery::build_plan(
@@ -1501,7 +1530,7 @@ fn zip_recovers_raw_mft_and_named_stream_and_reports_missing_source() {
     missing.source_path = s.root.join("vanished");
     p.files.extend([stream, missing]);
     let output = temp.path().join("raw.zip");
-    let summary = kumade::zip_output::collect(&p, &output, &options()).unwrap();
+    let summary = collect_test_zip(&p, &output, encrypted);
     assert_eq!((summary.collected, summary.failed), (2, 1));
     assert_eq!(summary.completeness, "Partial");
     let restored = temp.path().join("restored");
@@ -1551,6 +1580,17 @@ fn lock_range(file: &File, offset: u64, len: u64) {
 #[test]
 #[cfg(any(windows, target_os = "linux"))]
 fn zip_keeps_the_bytes_of_a_failed_read_under_a_partial_name() {
+    check_zip_partial_read(false);
+}
+
+#[test]
+#[cfg(any(windows, target_os = "linux"))]
+fn encrypted_zip_keeps_the_bytes_of_a_failed_read_under_a_partial_name() {
+    check_zip_partial_read(true);
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+fn check_zip_partial_read(encrypted: bool) {
     let (temp, s) = fixture();
     // Each source read fails after some bytes. On Windows another handle locks
     // the second half of the file; /proc on Linux reports size 0 but returns data.
@@ -1606,7 +1646,7 @@ fn zip_keeps_the_bytes_of_a_failed_read_under_a_partial_name() {
         (p, "short-read".to_string(), opens)
     };
     let output = temp.path().join("case.zip");
-    let summary = kumade::zip_output::collect(&p, &output, &options()).unwrap();
+    let summary = collect_test_zip(&p, &output, encrypted);
     assert_eq!(
         (summary.failed, summary.completeness.as_str()),
         (1, "Partial")
