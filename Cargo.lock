@@ -2099,6 +2099,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "iis-sigma-rules"
+version = "1.0.0"
+source = "git+https://github.com/Yamato-Security/iis-sigma-rules?tag=v1.0.0#196b2c0896992e3892dbf49ad0c1e618f1e22c51"
+
+[[package]]
 name = "indexmap"
 version = "2.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2303,6 +2308,7 @@ dependencies = [
  "fstool",
  "globset",
  "goblin",
+ "iis-sigma-rules",
  "indicatif",
  "libc",
  "ntfs",

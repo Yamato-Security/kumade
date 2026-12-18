@@ -6,6 +6,7 @@
 //! volumes, offline directories and disk images all work. The parser and rule
 //! engine are ported from Juntei's `parse-file iis --sigma`.
 
+mod kept_rows;
 mod sigma;
 mod w3c;
 
@@ -482,7 +483,7 @@ struct Scan<'a> {
     hits: BTreeMap<(String, String), u64>,
     /// Matches of rules that correlations refer to, and the alert columns of their requests.
     kept: Vec<sigma_rust::TimestampedEvent<'a>>,
-    kept_rows: Vec<Map<String, Value>>,
+    kept_rows: kept_rows::KeptRows,
 }
 
 impl<'a> Scan<'a> {
@@ -561,10 +562,10 @@ impl<'a> Scan<'a> {
             } else if d.referenced
                 && let Some(timestamp) = r.datetime()
             {
-                let id = *request.get_or_insert_with(|| {
-                    self.kept_rows.push(row.clone());
-                    self.kept_rows.len() - 1
-                });
+                let id = match request {
+                    Some(id) => id,
+                    None => *request.insert(self.kept_rows.push(&row)?),
+                };
                 let mut kept = sigma::correlation_event(d, &event);
                 if d.correlation_fields.iter().any(|f| f == sigma::LOG_SCOPE)
                     && let Some(scope) = sigma::log_scope(&r, comp, web_site, &log.scope)?
@@ -589,13 +590,11 @@ impl<'a> Scan<'a> {
     fn correlations(&mut self) -> Result<()> {
         let rules = self.rules;
         for (i, c) in rules
-            .fired(&self.kept, |i| {
-                self.kept_rows[i]["URIStem"].as_str().unwrap_or_default()
-            })
+            .fired(&self.kept, |i| self.kept_rows.stem(i))
             .context("Evaluating Sigma correlations")?
         {
             let correlation = &rules.correlations[c];
-            let mut row = self.kept_rows[i].clone();
+            let mut row = self.kept_rows.row(i)?;
             for (key, v) in [
                 ("RuleTitle", json!(correlation.rule.title)),
                 ("RuleID", json!(correlation.rule.id)),
@@ -770,7 +769,7 @@ pub fn run(options: &Options) -> Result<u8> {
         hits: BTreeMap::new(),
         excluded: sigma::HttpErrorExclusions::default(),
         kept: Vec::new(),
-        kept_rows: Vec::new(),
+        kept_rows: kept_rows::KeptRows::new(output),
     };
     let mut logs = Table::create(output, "ScannedLogs", options.format, LOG_COLUMNS)?;
     let mut totals = Totals::default();
