@@ -85,6 +85,8 @@ pub(super) fn write(plan: &Plan, mut stage: impl FnMut(&str) -> Result<File>) ->
             "OwnedByCollector",
             "ImageOffsetBytes",
             "ImageLengthBytes",
+            "ImageDriveLetter",
+            "ImageDriveLetterSource",
         ],
         |out| {
             for source in &plan.sources {
@@ -116,6 +118,11 @@ pub(super) fn write(plan: &Plan, mut stage: impl FnMut(&str) -> Result<File>) ->
                     (
                         source.image.as_ref().map(|v| v.offset),
                         source.image.as_ref().map(|v| v.length),
+                        source.image.as_ref().and_then(|v| v.drive_letter),
+                        source
+                            .image
+                            .as_ref()
+                            .and_then(|v| v.drive_letter_source.as_deref()),
                     ),
                 ))?;
             }

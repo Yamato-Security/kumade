@@ -17,17 +17,12 @@
 //! configured folders as well as the catalog's fixed `windows.iis` paths.
 use crate::{
     catalog::Rules,
-    discovery,
+    configured_paths::{self, escape_path, local_path, relative_path},
     model::{Issue, Source},
-    platform,
 };
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use roxmltree::{Document, Node, ParsingOptions};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    io::Read,
-    path::Path,
-};
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const CONFIG: &str = "Windows/System32/inetsrv/config/applicationHost.config";
 const REDIRECTION: &str = "Windows/System32/inetsrv/config/redirection.config";
@@ -45,22 +40,8 @@ fn parse_xml(text: &str) -> Result<Document<'_>> {
 }
 
 fn read_config(source: &Source, path: &str) -> Result<Option<String>> {
-    let bytes = if let Some(image) = &source.image {
-        let Some(bytes) = image.read_small(path, MAX_CONFIG)? else {
-            return Ok(None);
-        };
-        bytes
-    } else {
-        let Some(found) = discovery::find_case_path(&source.root, Path::new(path))? else {
-            return Ok(None);
-        };
-        let file = platform::open_source(&found)?;
-        platform::validate_open_file(&file, &source.root)?;
-        ensure!(file.metadata()?.len() <= MAX_CONFIG, "exceeds 16 MiB");
-        let mut bytes = Vec::new();
-        file.take(MAX_CONFIG + 1).read_to_end(&mut bytes)?;
-        ensure!(bytes.len() as u64 <= MAX_CONFIG, "exceeds 16 MiB");
-        bytes
+    let Some(bytes) = configured_paths::read_file(source, path, MAX_CONFIG)? else {
+        return Ok(None);
     };
     if bytes.starts_with(&[0xff, 0xfe]) || bytes.starts_with(&[0xfe, 0xff]) {
         let (words, trailing) = bytes[2..].as_chunks::<2>();
@@ -75,126 +56,6 @@ fn read_config(source: &Source, path: &str) -> Result<Option<String>> {
         return Ok(Some(text));
     }
     Ok(Some(String::from_utf8(bytes)?))
-}
-
-// Validate components before using them for either evidence reads or catalog patterns.
-fn relative_path(value: &str) -> Result<String> {
-    ensure!(
-        !value.starts_with(['/', '\\']),
-        "expected a relative path: {value}"
-    );
-    let parts: Vec<_> = value
-        .split(['/', '\\'])
-        .filter(|p| !p.is_empty() && *p != ".")
-        .collect();
-    ensure!(!parts.is_empty(), "empty path or volume root");
-    for part in &parts {
-        ensure!(
-            *part != ".."
-                && !part.ends_with([' ', '.'])
-                && !part.contains([':', '*', '?', '<', '>', '"', '|'])
-                && !part.chars().any(char::is_control),
-            "unsupported path component in {value}"
-        );
-    }
-    Ok(parts.join("/"))
-}
-
-fn letter(name: &str) -> Option<u8> {
-    match name.as_bytes() {
-        [c] if c.is_ascii_alphabetic() => Some(c.to_ascii_uppercase()),
-        _ => None,
-    }
-}
-
-fn source_letter(source: &Source) -> Option<u8> {
-    let id = if source.snapshot.is_some() {
-        source.id.split("-VSS-").next()?
-    } else {
-        &source.id
-    };
-    // Directory inputs can have duplicate labels (e.g. two mounts both named D).
-    // Their plan IDs are disambiguated, but neither is a unique drive-letter mapping.
-    letter(id).or_else(|| {
-        if source.live || source.snapshot.is_some() || source.image.is_some() {
-            return None;
-        }
-        let name = source.live_root().file_name()?.to_str()?;
-        let lower = name.to_ascii_lowercase();
-        letter(lower.strip_suffix("%3a").unwrap_or(&lower))
-    })
-}
-
-fn local_path<'a>(
-    value: &str,
-    system: &'a Source,
-    sources: &'a [Source],
-) -> Result<(&'a Source, String)> {
-    let value = value.trim();
-    for (variable, prefix) in [
-        ("%SystemDrive%", ""),
-        ("%SystemRoot%", "Windows"),
-        ("%windir%", "Windows"),
-    ] {
-        if let Some(start) = value.get(..variable.len())
-            && start.eq_ignore_ascii_case(variable)
-        {
-            let rest = &value[variable.len()..];
-            ensure!(
-                rest.is_empty() || rest.starts_with(['/', '\\']),
-                "invalid variable path: {value}"
-            );
-            let path = format!("{prefix}/{}", rest.trim_start_matches(['/', '\\']));
-            ensure!(
-                !rest.contains('%'),
-                "unresolved environment variable: {value}"
-            );
-            return Ok((system, relative_path(path.trim_start_matches('/'))?));
-        }
-    }
-    let path = value.strip_prefix(r"\\?\").unwrap_or(value);
-    ensure!(
-        !path.starts_with(['\\', '/']) && !path.to_ascii_lowercase().starts_with("unc\\"),
-        "{value} is a network or device path"
-    );
-    ensure!(
-        !path.contains('%'),
-        "unresolved environment variable: {value}"
-    );
-    let [drive, b':', b'/' | b'\\', ..] = path.as_bytes() else {
-        bail!("expected an absolute local drive path: {value}");
-    };
-    ensure!(drive.is_ascii_alphabetic(), "invalid drive letter: {value}");
-    let path = relative_path(path[3..].trim_start_matches(['/', '\\']))?;
-    let mut matches = sources.iter().filter(|s| {
-        !s.metadata_only
-            && s.computer == system.computer
-            && source_letter(s) == Some(drive.to_ascii_uppercase())
-            && match (&system.snapshot, &s.snapshot) {
-                (None, None) => true,
-                (Some(a), Some(b)) => {
-                    s.id == system.id
-                        || (!a.snapshot_set_id.is_empty()
-                            && a.snapshot_set_id.eq_ignore_ascii_case(&b.snapshot_set_id))
-                }
-                _ => false,
-            }
-    });
-    let target = matches.next().with_context(|| {
-        format!("drive for {value} is unavailable or has no known mapping in the selected evidence")
-    })?;
-    ensure!(
-        matches.next().is_none(),
-        "ambiguous drive for {value} in the selected evidence"
-    );
-    Ok((target, path))
-}
-
-fn escape_path(path: &str) -> String {
-    path.split('/')
-        .map(globset::escape)
-        .collect::<Vec<_>>()
-        .join("/")
 }
 
 fn log_layout(node: Node<'_, '_>, ftp_section: bool) -> &'static [&'static str] {
@@ -380,15 +241,17 @@ impl Discovery<'_> {
     }
 }
 
+/// Add the log folders that each source's IIS configuration names to `windows.iis` in
+/// `configured`, the rules kept per source.
 pub fn configured_rules(
     rules: &Rules,
     sources: &[Source],
     only: &[String],
+    configured: &mut BTreeMap<String, Rules>,
     issues: &mut Vec<Issue>,
-) -> Result<BTreeMap<String, Rules>> {
-    let mut result = BTreeMap::new();
-    if !rules.has_family(FAMILY) || !(only.is_empty() || only.iter().any(|id| id == FAMILY)) {
-        return Ok(result);
+) -> Result<()> {
+    if !configured_paths::selected(rules, only, FAMILY) {
+        return Ok(());
     }
     let mut discovery = Discovery {
         sources,
@@ -400,19 +263,14 @@ pub fn configured_rules(
             discovery.issue(system, CONFIG, "Failed", format!("Cannot resolve active IIS configuration; configured logs may be missing: {error:#}"));
         }
     }
-    for (id, patterns) in discovery.patterns {
-        let mut extended = rules.clone();
-        extended.add_patterns(FAMILY, &patterns.into_iter().collect::<Vec<_>>())?;
-        result.insert(id, extended);
-    }
-    Ok(result)
+    configured_paths::extend(configured, rules, FAMILY, discovery.patterns)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::catalog::DEFAULT_CATALOG;
-    use std::fs;
+    use crate::{catalog::DEFAULT_CATALOG, discovery};
+    use std::{fs, path::Path};
     use tempfile::TempDir;
 
     fn put(root: &Path, path: &str, content: impl AsRef<[u8]>) {
@@ -574,46 +432,6 @@ mod tests {
             plan.issues
                 .iter()
                 .any(|i| i.path == CONFIG && i.reason.contains("missing.config"))
-        );
-    }
-
-    #[test]
-    fn drive_mapping_requires_one_selected_volume_and_a_valid_local_path() {
-        let temp = TempDir::new().unwrap();
-        let mut sources = sources(temp.path(), &["C", "D", "Volume-3"]);
-        for path in [
-            r"%unknown%\Logs",
-            r"C:\a\..\b",
-            r"C:\",
-            r"Logs\relative",
-            r"\\server\logs",
-            r"E:\logs",
-            r"D:\data:stream",
-        ] {
-            assert!(local_path(path, &sources[0], &sources).is_err(), "{path}");
-        }
-        assert_eq!(
-            local_path(r"\\?\d:\logs", &sources[0], &sources)
-                .unwrap()
-                .0
-                .id,
-            "D"
-        );
-        assert_eq!(
-            local_path(r"%systemroot%\Traces", &sources[2], &sources)
-                .unwrap()
-                .0
-                .id,
-            "Volume-3"
-        );
-        let other = temp.path().join("other/D");
-        fs::create_dir_all(&other).unwrap();
-        sources.push(discovery::directory_source(&other, "D-4", "WEB").unwrap());
-        assert!(
-            local_path(r"D:\Logs", &sources[0], &sources)
-                .unwrap_err()
-                .to_string()
-                .contains("ambiguous")
         );
     }
 }

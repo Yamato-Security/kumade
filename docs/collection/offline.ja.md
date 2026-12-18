@@ -10,13 +10,29 @@ kumade collect -w --image workstation.E01 --computer HOST01 -o evidence
 kumade collect -w --image partition.dd --artifact windows.ntfs.mft --zip mft.zip
 ```
 
-単一の NTFS パーティションまたは MBR・GPT ディスク内の NTFS ボリュームを対象に、割り当て済みのファイルを収集します。ボリュームごとに `Volume-1` などのフォルダーが作られます。元のドライブ文字が不明でも、`Plan.json` のバイトオフセットと長さから元のボリュームを識別できます。カタログで指定すれば、`$MFT` や `$Extend/$UsnJrnl:$J` などの NTFS メタデータや名前付きストリームも、存在する場合は収集できます。
+単一の NTFS パーティションまたは MBR・GPT ディスク内の NTFS ボリュームを対象に、割り当て済みのファイルを収集します。ドライブ文字を特定できた場合や手動で指定した場合は `D` などのフォルダーに、それ以外の場合は `Volume-1` などの番号付きフォルダーに保存します。元のドライブ文字が不明でも、`Plan.json` のバイトオフセットと長さから元のボリュームを識別できます。カタログで指定すれば、`$MFT` や `$Extend/$UsnJrnl:$J` などの NTFS メタデータや名前付きストリームも、存在する場合は収集できます。
 
 イメージをマウントせずに[署名のない EXE ファイルの候補](../commands/collect.md#collect-unsigned-exe-files)を調べるには、`kumade collect-test --image workstation.E01 -u -o plan` を実行します。候補を取得するには `kumade collect -w --image workstation.E01 -u -o evidence` を使います。
 
 保存先にはディレクトリ、ZIP、SFTP、S3 を指定できます。マニフェストには収集したバイト数、SHA-256、取得できた NTFS タイムスタンプを記録します。ファイルの ACL や、カタログで指定していない代替データストリームは対象外です。高エントロピーファイルを探す場合は、ボリュームを読み取り専用でマウントして `-d` で指定します。BitLocker で暗号化されたボリュームと ReFS ボリュームは読み取れません。見つかったボリュームはそれぞれ検出エラーとして記録し、収集結果は `Partial` になります。BitLocker ボリュームには復号済みイメージを使用してください。
 
 パーティションが欠落している場合やイメージが途中で切れている場合は、その範囲を報告し、読み取れる証跡を収集します。論理セクターが 4 KiB の NTFS にも対応します。
+
+### Windows のドライブ文字の特定 { #mapping-windows-drive-letters }
+
+たとえば、NTDS のデータベースが `D:`、ログが `E:` にある場合があります。イメージ内に Windows が 1 つだけある場合、Kumade は必要に応じてハイブのトランザクションログを再生し、`SYSTEM\MountedDevices` を調べます。GPT ではパーティション GUID、MBR ではディスク署名と開始バイトオフセットを照合し、一意に対応するドライブ文字だけを採用します。イメージに含まれないデバイスもレジストリには記録されている場合があります。
+
+まず `collect-test` を実行し、`Sources.csv` でオフセット、`ImageDriveLetter`、`ImageDriveLetterSource` を確認します。`Plan.json` では、各ソースの `Image` にある `DriveLetter` と `DriveLetterSource` が対応します。割り当ての根拠は `MountedDevices` または `Manual` です。特定できないボリュームは番号で表示します。
+
+別の証跡から、読み取れる NTFS ボリュームの 3 番目が `D:` だと確認できた場合は、`--map-drive D=Volume-3` を指定します。番号は 1 から始まり、読み取れないパーティションや NTFS 以外のパーティションは数えません。上書きする前にバイトオフセットを確認してください。他のボリュームも指定するにはオプションを繰り返します。同じ文字やボリュームは重複して指定できません。手動指定は自動判定より優先されます。イメージを対象にした `hunt-persistence` と `sigma-scan` でも使用できます。
+
+1 つのイメージに Windows が 2 つインストールされている場合、それぞれが自分のボリュームを `C:` としていることがあります。`C=Volume-1` を指定すると、Kumade は 1 番目の Windows の IIS と NTDS の設定に従います。2 番目の Windows の設定から 1 番目のボリュームを参照する場合は、ドライブを特定できないため、その旨を検出時の問題として記録します。両方の環境を調べるには、割り当てを切り替えて `collect-test` を個別に実行し、ボリュームのオフセットを比較してください。共有のデータ用パーティションは引き続き手動で指定できます。
+
+```sh
+kumade collect-test --image dc.E01 -t csv -o plan
+kumade collect-test --image dc.E01 --map-drive D=Volume-3 -o checked
+kumade collect -w --image dc.E01 --map-drive D=Volume-3 -o evidence
+```
 
 ### 圧縮ファイルと再解析ポイント { #compressed-files-and-reparse-points }
 
