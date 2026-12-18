@@ -28,6 +28,8 @@ Start with `collect-test`. Inspect `Sources.csv` for the offsets, `ImageDriveLet
 
 If independent evidence confirms that `D:` was the third readable NTFS volume, supply `--map-drive D=Volume-3`. Numbering starts at one and skips unreadable and non-NTFS partitions. Check the byte offset before overriding a letter. Repeat the option for other volumes. Each letter and volume may appear only once. An explicit assignment takes precedence over automatic matches. The option also works with `hunt-persistence` and `sigma-scan` on an image.
 
+If an image contains two Windows installations, both may call their own volume `C:`. Assigning `C=Volume-1` lets Kumade follow paths in the first installation's IIS and NTDS settings. Kumade records an ambiguous drive in the discovery issues if a setting in the second installation would point into the first. To check both installations, run `collect-test` separately for each mapping and compare the volume offsets. You can still map a shared data partition explicitly.
+
 ```sh
 kumade collect-test --image dc.E01 -t csv -o plan
 kumade collect-test --image dc.E01 --map-drive D=Volume-3 -o checked

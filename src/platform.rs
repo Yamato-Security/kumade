@@ -585,6 +585,9 @@ pub(crate) const METADATA_PRIVILEGES: &[&str] = &[
 #[cfg(windows)]
 pub use windows::exclude_staging_from_live_sources;
 
+/// A registry value's type and stored bytes, an absent value, or its individual read error.
+pub(crate) type RegistryValueRead = Result<Option<(u32, Vec<u8>)>>;
+
 #[cfg(windows)]
 pub(crate) use windows::{check_privileges, local_machine_values, system_windows_directory};
 
@@ -893,16 +896,14 @@ mod windows {
         result
     }
 
-    /// A registry value's type (`REG_SZ` is 1) and data.
-    pub(crate) type RegistryValue = (u32, Vec<u8>);
-
     /// The type and stored data of each named value of a key under HKEY_LOCAL_MACHINE
     /// (`None` for a value that is not set), or `None` when the key does not exist.
     /// REG_EXPAND_SZ data is returned as stored, without expanding its variables.
-    pub(crate) fn local_machine_values(
+    /// A failed read of one value must not discard the others.
+    pub(crate) fn local_machine_values<const N: usize>(
         path: &str,
-        names: &[&str],
-    ) -> Result<Option<Vec<Option<RegistryValue>>>> {
+        names: [&str; N],
+    ) -> Result<Option<[RegistryValueRead; N]>> {
         const MAX_DATA: u32 = 1024 * 1024;
         let mut key = ptr::null_mut();
         let wide_path = wide(path);
@@ -920,7 +921,7 @@ mod windows {
             return Ok(None);
         }
         ensure!(code == 0, "Cannot open HKLM\\{path}: Windows error {code}");
-        let read = |name: &str| -> Result<Option<RegistryValue>> {
+        let read = |name: &str| -> RegistryValueRead {
             let wide_name = wide(name);
             // The value can grow between the size query and the read; ask again.
             for _ in 0..4 {
@@ -969,12 +970,12 @@ mod windows {
             }
             bail!("HKLM\\{path}\\{name} kept changing while it was read")
         };
-        let values: Result<Vec<_>> = names.iter().map(|name| read(name)).collect();
+        let values = names.map(read);
         // SAFETY: this function owns the open registry key.
         unsafe {
             RegCloseKey(key);
         }
-        values.map(Some)
+        Ok(Some(values))
     }
 
     pub(crate) fn system_windows_directory() -> Result<PathBuf> {

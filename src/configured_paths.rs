@@ -24,9 +24,6 @@ use std::{
     path::Path,
 };
 
-/// The registry hive whose presence marks a volume as a Windows installation.
-const SYSTEM_HIVE: &str = "Windows/System32/config/SYSTEM";
-
 /// Whether `family` is in the catalog and the artifact selection.
 pub(crate) fn selected(rules: &Rules, only: &[String], family: &str) -> bool {
     rules.has_family(family) && (only.is_empty() || only.iter().any(|id| id == family))
@@ -177,22 +174,28 @@ pub(crate) fn locate<'a>(
     };
     ensure!(drive.is_ascii_alphabetic(), "invalid drive letter: {value}");
     let path = components(path[3..].trim_start_matches(['/', '\\']))?;
-    // Moving a drive letter with --map-drive can leave the old system volume
-    // unlettered. Do not assign it the same letter again via SOFTWARE\SystemRoot.
-    // A volume that holds another Windows installation is different: the analyst
-    // lettered that installation, and its letters need not match this one's.
-    let system_letter = system_letter.filter(|letter| {
-        system.image.is_none()
-            || !sources.iter().any(|s| {
-                s.computer == system.computer
-                    && s.root == system.root
-                    && s.image.as_ref().is_some_and(|image| {
-                        image.drive_letter_source.as_deref() == Some("Manual")
-                            && image.drive_letter == Some(char::from(*letter))
-                            && matches!(image.local_entry(SYSTEM_HIVE), Ok(None))
-                    })
+    // A manual assignment to a data partition overrides the drive inferred
+    // from SOFTWARE. Another installation has its own drive-letter namespace,
+    // even when this installation has no readable SOFTWARE hive (or uses IIS).
+    let drive = drive.to_ascii_uppercase();
+    let mut system_letter = system_letter;
+    if system.image.is_some()
+        && let Some(other) = sources
+            .iter()
+            .filter(|s| s.id != system.id && s.computer == system.computer && s.root == system.root)
+            .filter_map(|s| s.image.as_ref())
+            .find(|image| {
+                image.drive_letter == Some(char::from(drive))
+                    && image.drive_letter_source.as_deref() == Some("Manual")
             })
-    });
+    {
+        ensure!(
+            other.has_no_system_hive(),
+            "ambiguous drive for {value}: cannot rule out another Windows installation on {}:",
+            char::from(drive)
+        );
+        system_letter = None;
+    }
     let letter_of = |s: &Source| match source_letter(s) {
         None if s.id == system.id => system_letter,
         letter => letter,
@@ -200,7 +203,7 @@ pub(crate) fn locate<'a>(
     let mut matches = sources.iter().filter(|s| {
         !s.metadata_only
             && s.computer == system.computer
-            && letter_of(s) == Some(drive.to_ascii_uppercase())
+            && letter_of(s) == Some(drive)
             && match (&system.snapshot, &s.snapshot) {
                 (None, None) => true,
                 (Some(a), Some(b)) => {

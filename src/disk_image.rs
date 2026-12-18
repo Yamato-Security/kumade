@@ -26,7 +26,7 @@ use std::{
     fs::File,
     io::{self, Write},
     path::Path,
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
 use ys_vhdx_mount::drives::DriveOverride;
 use ys_vhdx_mount::image::{Image, ROOT_RECORD, ReparsePoint, Stat, Stream, Volume};
@@ -45,6 +45,8 @@ pub struct ImageVolume {
     pub drive_letter_source: Option<String>,
     #[serde(skip)]
     disk: Option<Arc<Image>>,
+    #[serde(skip)]
+    no_system_hive: OnceLock<bool>,
 }
 
 impl fmt::Debug for ImageVolume {
@@ -234,6 +236,7 @@ pub fn sources_with_drives(
                 drive_letter_source: letters[index].map(|d| d.source().to_owned()),
                 length: volume.len,
                 disk: Some(disk.clone()),
+                no_system_hive: OnceLock::new(),
             }),
         })
         .collect();
@@ -517,6 +520,14 @@ impl ImageVolume {
             accessed_ns: filetime(stat.accessed.0),
             modified_ns: filetime(stat.modified.0),
         }))
+    }
+
+    /// Check a manually mapped destination once, even if many IIS sites name it.
+    /// A lookup error cannot establish that the volume is a data partition.
+    pub(crate) fn has_no_system_hive(&self) -> bool {
+        *self
+            .no_system_hive
+            .get_or_init(|| matches!(self.local_entry("Windows/System32/config/SYSTEM"), Ok(None)))
     }
 
     /// Resolve an evidence-local path without opening its contents. Return the

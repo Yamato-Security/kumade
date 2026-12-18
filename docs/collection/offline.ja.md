@@ -26,6 +26,8 @@ kumade collect -w --image partition.dd --artifact windows.ntfs.mft --zip mft.zip
 
 別の証跡から、読み取れる NTFS ボリュームの 3 番目が `D:` だと確認できた場合は、`--map-drive D=Volume-3` を指定します。番号は 1 から始まり、読み取れないパーティションや NTFS 以外のパーティションは数えません。上書きする前にバイトオフセットを確認してください。他のボリュームも指定するにはオプションを繰り返します。同じ文字やボリュームは重複して指定できません。手動指定は自動判定より優先されます。イメージを対象にした `hunt-persistence` と `sigma-scan` でも使用できます。
 
+1 つのイメージに Windows が 2 つインストールされている場合、それぞれが自分のボリュームを `C:` としていることがあります。`C=Volume-1` を指定すると、Kumade は 1 番目の Windows の IIS と NTDS の設定に従います。2 番目の Windows の設定から 1 番目のボリュームを参照する場合は、ドライブを特定できないため、その旨を検出時の問題として記録します。両方の環境を調べるには、割り当てを切り替えて `collect-test` を個別に実行し、ボリュームのオフセットを比較してください。共有のデータ用パーティションは引き続き手動で指定できます。
+
 ```sh
 kumade collect-test --image dc.E01 -t csv -o plan
 kumade collect-test --image dc.E01 --map-drive D=Volume-3 -o checked

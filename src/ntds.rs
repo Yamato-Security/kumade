@@ -22,7 +22,7 @@ use crate::{
     configured_paths::{self, escape_path, locate, source_letter},
     model::{Issue, Source},
 };
-use anyhow::{Context, Result, anyhow, bail, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use registry::{
     Data, Hive, LogFile, Recovery, ValueType,
     system::{ControlSets, control_set_name},
@@ -44,25 +44,13 @@ const VALUES: [&str; 3] = [DATABASE, "Database log files path", "DSA Working Dir
 const ESE_FILES: [&str; 6] = [
     "ntds.dit", "edb*.log", "edb*.jrs", "edb.chk", "temp.edb", "*.jfm",
 ];
-/// A name of each kind that [`ESE_FILES`] selects, to tell whether the catalog's own
-/// patterns already select a folder's ESE files.
-const ESE_EXAMPLES: [&str; 8] = [
-    "ntds.dit",
-    "edb.log",
-    "edb00001.log",
-    "edbtmp.log",
-    "edbres00001.jrs",
-    "edb.chk",
-    "temp.edb",
-    "ntds.jfm",
-];
 
 /// The NTDS parameters set on one system.
 struct Parameters {
     /// Where they were read: `HKLM\SYSTEM\CurrentControlSet\…` or `SYSTEM\ControlSet001\…`.
     key: String,
-    /// Each value that is set: its name, registry type and data.
-    values: Vec<(&'static str, u32, Vec<u8>)>,
+    /// Independent read results, in `VALUES` order on both live and offline systems.
+    values: [crate::platform::RegistryValueRead; VALUES.len()],
 }
 
 /// The hive `name` in `Windows/System32/config` on `source`, with its transaction logs
@@ -123,17 +111,34 @@ fn offline_parameters(source: &Source, issues: &mut Vec<Issue>) -> Result<Option
             reason: "The SYSTEM hive is dirty and transaction log replay did not recover it. Readable NTDS paths will still be collected, but may be out of date.".into(),
         });
     }
-    let mut values = Vec::new();
-    for name in VALUES {
-        if let Some(value) = key.value(name) {
-            let data = value.data().map_err(|e| anyhow!("{name}: {e}"))?;
-            values.push((name, value.data_type(), data));
-        }
+    let path = format!(r"SYSTEM\{path}");
+    let (entries, problems) = key.values();
+    if !problems.is_empty() || entries.len() != key.value_count() as usize {
+        issues.push(Issue {
+            source_id: source.id.clone(),
+            path: path.clone(),
+            status: "Failed".into(),
+            reason: format!(
+                "Cannot enumerate all NTDS parameters: {}",
+                problems
+                    .first()
+                    .map(String::as_str)
+                    .unwrap_or("incomplete value list")
+            ),
+        });
     }
-    Ok(Some(Parameters {
-        key: format!(r"SYSTEM\{path}"),
-        values,
-    }))
+    let values = VALUES.map(|name| {
+        let mut matches = entries
+            .iter()
+            .filter(|v| v.name().eq_ignore_ascii_case(name));
+        let Some(value) = matches.next() else {
+            return Ok(None);
+        };
+        ensure!(matches.next().is_none(), "duplicate NTDS registry value");
+        let data = value.data().map_err(anyhow::Error::msg)?;
+        Ok(Some((value.data_type(), data)))
+    });
+    Ok(Some(Parameters { key: path, values }))
 }
 
 /// The NTDS parameters of the running Windows, from its registry. Only the volume that
@@ -146,16 +151,12 @@ fn live_parameters(source: &Source) -> Result<Option<Parameters>> {
     {
         return Ok(None);
     }
-    let Some(values) = crate::platform::local_machine_values(LIVE_PARAMETERS, &VALUES)? else {
+    let Some(values) = crate::platform::local_machine_values(LIVE_PARAMETERS, VALUES)? else {
         return Ok(None);
     };
     Ok(Some(Parameters {
         key: format!(r"HKLM\{LIVE_PARAMETERS}"),
-        values: VALUES
-            .into_iter()
-            .zip(values)
-            .filter_map(|(name, value)| value.map(|(kind, data)| (name, kind, data)))
-            .collect(),
+        values,
     }))
 }
 
@@ -268,19 +269,6 @@ fn ese_patterns(folder: &str, database: Option<&str>) -> Vec<String> {
         .collect()
 }
 
-/// Whether the catalog's own patterns already select every ESE file in `folder`, as
-/// `Windows/NTDS/**` does in the default layout.
-fn covered(rules: &Rules, family: usize, folder: &str, database: Option<&str>) -> bool {
-    ESE_EXAMPLES.into_iter().chain(database).all(|name| {
-        let path = if folder.is_empty() {
-            name.to_owned()
-        } else {
-            format!("{folder}/{name}")
-        };
-        rules.files[family].iter().any(|p| p.matches(&path))
-    })
-}
-
 /// Check the configured path itself. A glob alone silently matches nothing for
 /// a missing folder. Do not open a live, potentially locked, database to test it.
 fn target_is_dir(source: &Source, relative: &str) -> Result<Option<bool>> {
@@ -304,8 +292,7 @@ fn target_is_dir(source: &Source, relative: &str) -> Result<Option<bool>> {
 }
 
 struct Discovery<'a> {
-    rules: &'a Rules,
-    family: usize,
+    covers_default_folder: bool,
     sources: &'a [Source],
     patterns: BTreeMap<String, BTreeSet<String>>,
     issues: &'a mut Vec<Issue>,
@@ -315,8 +302,21 @@ impl Discovery<'_> {
     /// Plan the ESE files in each folder that `parameters` name on `system`.
     fn follow(&mut self, system: &Source, parameters: Parameters) {
         let mut texts = Vec::new();
-        for (name, kind, data) in parameters.values {
+        for (name, result) in VALUES.into_iter().zip(parameters.values) {
             let path = format!(r"{}\{name}", parameters.key);
+            let (kind, data) = match result {
+                Ok(Some(value)) => value,
+                Ok(None) => continue,
+                Err(error) => {
+                    self.issues.push(Issue {
+                        source_id: system.id.clone(),
+                        path,
+                        status: "Failed".into(),
+                        reason: format!("Cannot read NTDS parameter {name}: {error:#}"),
+                    });
+                    continue;
+                }
+            };
             match text(kind, &data) {
                 Ok(value) => texts.push((name, path, value)),
                 Err(error) => self.excluded(system, path, format!("{error:#}")),
@@ -363,7 +363,13 @@ impl Discovery<'_> {
             } else {
                 (relative.as_str(), None)
             };
-            if covered(self.rules, self.family, folder, database) {
+            // Only the standard locations on this installation are implicit.
+            // A catalog glob can match a custom path even when it doesn't exist.
+            if self.covers_default_folder
+                && target.id == system.id
+                && folder.eq_ignore_ascii_case("Windows/NTDS")
+                && database.is_none_or(|file| file.eq_ignore_ascii_case("ntds.dit"))
+            {
                 continue;
             }
             let state = target_is_dir(target, &relative);
@@ -424,11 +430,13 @@ pub(crate) fn configured_rules(
         .catalog
         .artifacts
         .iter()
-        .position(|a| a.id == FAMILY)
+        .find(|a| a.id == FAMILY)
         .context("windows.dc is missing from the catalog")?;
     let mut discovery = Discovery {
-        rules,
-        family,
+        covers_default_folder: family
+            .patterns
+            .iter()
+            .any(|p| p.eq_ignore_ascii_case("Windows/NTDS/**")),
         sources,
         patterns: BTreeMap::new(),
         issues,
@@ -627,6 +635,80 @@ mod tests {
                     && i.reason.contains(path)),
                 "{:?}",
                 plan.issues
+            );
+        }
+    }
+
+    #[test]
+    fn covered_custom_locations_still_need_validation() {
+        let temp = TempDir::new().unwrap();
+        let sources = sources(temp.path(), &["C", "D"]);
+        put(
+            &sources[0].root,
+            SYSTEM,
+            system_hive(&[
+                sz(DATABASE, r"C:\Windows\NTDS\Archive\New.dit"),
+                sz(LOGS, r"C:\Windows\NTDS\NewLogs"),
+                sz(WORKING, r"D:\Windows\NTDS"),
+            ]),
+        );
+        put(&sources[0].root, "Windows/NTDS/edb.chk", "still useful");
+        put(&sources[0].root, "Windows/NTDS/NewLogs", "a file");
+        let result = plan(&sources);
+        assert!(dc(&result, "C", "Windows/NTDS/edb.chk"));
+        assert_eq!(result.issues.len(), 3, "{:?}", result.issues);
+        for (name, reason) in [
+            (DATABASE, "path is missing"),
+            (LOGS, "expected a directory"),
+            (WORKING, "path is missing"),
+        ] {
+            assert!(
+                result.issues.iter().any(|i| i.status == "Failed"
+                    && i.path.ends_with(name)
+                    && i.reason.contains(reason)),
+                "{:?}",
+                result.issues
+            );
+        }
+    }
+
+    #[test]
+    fn unreadable_ntds_value_does_not_hide_the_other_locations() {
+        let temp = TempDir::new().unwrap();
+        let sources = sources(temp.path(), &["C", "D"]);
+        let original = system_hive(&[
+            sz(DATABASE, r"D:\AD\directory.dit"),
+            sz(LOGS, r"D:\Logs"),
+            sz(WORKING, r"D:\Working"),
+        ]);
+        let (hive, _) = Hive::open(original.clone(), &[]).unwrap();
+        let key = hive.key(r"ControlSet002\Services\NTDS\Parameters").unwrap();
+        let db = key.value(DATABASE).unwrap();
+        // Locate the VK record after the base block and cell length. Damage
+        // either its data pointer or the record itself, leaving the others intact.
+        let vk = 4096 + db.offset() as usize + 4;
+        assert_eq!(&original[vk..vk + 2], b"vk");
+        put(&sources[1].root, "Logs/edb.log", "log");
+        put(&sources[1].root, "Working/edb.chk", "checkpoint");
+        for damage_record in [false, true] {
+            let mut bytes = original.clone();
+            if damage_record {
+                bytes[vk] = 0;
+            } else {
+                bytes[vk + 8..vk + 12].copy_from_slice(&u32::MAX.to_le_bytes());
+            }
+            put(&sources[0].root, SYSTEM, bytes);
+            let result = plan(&sources);
+            assert!(dc(&result, "D", "Logs/edb.log"));
+            assert!(dc(&result, "D", "Working/edb.chk"));
+            assert_eq!(result.issues.len(), 1, "{:?}", result.issues);
+            let issue = &result.issues[0];
+            assert_eq!(issue.status, "Failed");
+            assert!(
+                issue
+                    .path
+                    .ends_with(if damage_record { PARAMETERS } else { DATABASE }),
+                "{issue:?}"
             );
         }
     }
@@ -1312,15 +1394,13 @@ mod tests {
     }
 
     #[cfg(target_pointer_width = "64")]
-    #[test]
-    fn a_letter_assigned_to_another_installation_does_not_resolve_this_ones_paths() {
+    fn two_installations(image: &Path, with_software: bool) {
         use fstool::{
             block::{BlockDevice, FileBackend},
             fs::{FileMeta, ntfs::Ntfs},
             part::{Gpt, Partition, PartitionKind, PartitionTable, slice_partition},
         };
-        let temp = TempDir::new().unwrap();
-        let image = temp.path().join("two.dd");
+
         let mut first = Node::default();
         first.number("Select", "Current", 1);
         first.text(
@@ -1334,7 +1414,7 @@ mod tests {
         ];
         let software = software_hive(r"C:\Windows");
         {
-            let mut disk = FileBackend::create(&image, 40 << 20).unwrap();
+            let mut disk = FileBackend::create(image, 40 << 20).unwrap();
             let table = Gpt::build(vec![
                 Partition::new(2048, 32768, PartitionKind::MicrosoftBasicData),
                 Partition::new(34816, 32768, PartitionKind::MicrosoftBasicData),
@@ -1348,17 +1428,29 @@ mod tests {
                     "/Windows",
                     "/Windows/System32",
                     "/Windows/System32/config",
+                    "/Windows/System32/inetsrv",
+                    "/Windows/System32/inetsrv/config",
+                    "/IIS2",
+                    "/IIS2/W3SVC1",
                     "/Logs2",
                 ] {
                     ntfs.create_dir(&mut volume, folder, FileMeta::default())
                         .unwrap();
                 }
                 let log: &[u8] = if index == 0 { b"first" } else { b"second" };
-                for (path, bytes) in [
+                let mut files = vec![
                     ("/Windows/System32/config/SYSTEM", system.as_slice()),
-                    ("/Windows/System32/config/SOFTWARE", &software),
                     ("/Logs2/edb.log", log),
-                ] {
+                    ("/IIS2/W3SVC1/u_ex261023.log", log),
+                ];
+                if index == 0 || with_software {
+                    files.push(("/Windows/System32/config/SOFTWARE", &software));
+                }
+                if index == 1 {
+                    files.push(("/Windows/System32/inetsrv/config/applicationHost.config",
+                        br#"<configuration><system.applicationHost><sites><siteDefaults><logFile directory="C:\IIS2"/></siteDefaults></sites></system.applicationHost></configuration>"#));
+                }
+                for (path, bytes) in files {
                     ntfs.create_file_from_reader(
                         &mut volume,
                         path,
@@ -1372,25 +1464,71 @@ mod tests {
             }
             disk.sync().unwrap();
         }
-        // Two installations disable automatic letters. Each one's own volume is C.
-        let found = crate::disk_image::sources_with_drives(&image, "DC01", &[]).unwrap();
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn a_letter_assigned_to_another_installation_does_not_resolve_this_ones_paths() {
+        let temp = TempDir::new().unwrap();
+        let image = temp.path().join("two.dd");
+        two_installations(&image, true);
+        let found = crate::disk_image::sources(&image, "DC01").unwrap();
         let unlettered = plan(&found.sources);
         assert!(dc(&unlettered, "Volume-2", "Logs2/edb.log"));
         assert!(!dc(&unlettered, "Volume-1", "Logs2/edb.log"));
+        check_manual_assignments(&image);
+    }
 
-        // Lettering the first installation says nothing about the second one's C:.
-        let found = crate::disk_image::sources_with_drives(
-            &image,
-            "DC01",
-            &["C=Volume-1".parse().unwrap()],
-        )
-        .unwrap();
-        let ids: Vec<_> = found.sources.iter().map(|s| s.id.as_str()).collect();
-        assert_eq!(ids, ["C", "Volume-2"]);
-        let manual = plan(&found.sources);
-        assert!(!dc(&manual, "C", "Logs2/edb.log"));
-        assert!(manual.issues.iter().any(|i| i.source_id == "Volume-2"
-            && i.status == "Excluded"
-            && i.reason.contains("ambiguous drive")));
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn missing_software_does_not_allow_cross_installation_collection() {
+        let temp = TempDir::new().unwrap();
+        let image = temp.path().join("two.dd");
+        two_installations(&image, false);
+        check_manual_assignments(&image);
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    fn check_manual_assignments(image: &Path) {
+        let rules = Rules::load(DEFAULT_CATALOG).unwrap();
+        let collect = |mappings: &[&str]| {
+            let letters = mappings
+                .iter()
+                .map(|m| m.parse().unwrap())
+                .collect::<Vec<_>>();
+            let found = crate::disk_image::sources_with_drives(image, "DC01", &letters).unwrap();
+            discovery::build_plan(
+                found.sources,
+                &rules,
+                &[FAMILY.into(), "windows.iis".into()],
+                false,
+            )
+            .unwrap()
+        };
+        let iis_log = Path::new("IIS2/W3SVC1/u_ex261023.log");
+        // Only the second OS names these folders. Both disks contain matching files.
+        for mappings in [&["C=Volume-1"][..], &["C=Volume-1", "D=Volume-2"]] {
+            let result = collect(mappings);
+            assert!(!dc(&result, "C", "Logs2/edb.log"));
+            assert!(!result.files.iter().any(|f| f.relative_path == iis_log));
+            for path in [LOGS, crate::iis::CONFIG] {
+                assert!(
+                    result.issues.iter().any(|i| i.source_id != "C"
+                        && i.path.ends_with(path)
+                        && i.status == "Excluded"
+                        && i.reason.contains("ambiguous drive")),
+                    "{:?}",
+                    result.issues
+                );
+            }
+        }
+        let own = collect(&["C=Volume-2"]);
+        assert!(own.issues.is_empty(), "{:?}", own.issues);
+        assert!(dc(&own, "C", "Logs2/edb.log"));
+        assert!(
+            own.files
+                .iter()
+                .any(|f| f.source_id == "C" && f.relative_path == iis_log)
+        );
     }
 }

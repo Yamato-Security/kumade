@@ -46,7 +46,7 @@ IIS では、有効な `applicationHost.config` を読み取ります。`redirec
 
 ドメインコントローラーでは、Active Directory のデータベースの保存場所も確認します。`HKLM\SYSTEM\CurrentControlSet\Services\NTDS\Parameters` の `DSA Database file`、`Database log files path`、`DSA Working Directory` の値によって、`ntds.dit`、トランザクションログ、チェックポイントファイルが `Windows\NTDS` 以外の場所（多くの場合は別のドライブ）に移動されていることがあります。これらの値は、稼働中のシステムではレジストリから、ディレクトリやディスクイメージの入力では `SYSTEM` ハイブの現在のコントロールセットから読み取ります。指定された各フォルダーでは、`windows.dc` としてデータベースのファイル（`ntds.dit`、`edb*.log`、`edb*.jrs`、`edb.chk`、`temp.edb`、`*.jfm`）だけを収集します。`C:\Windows\Logs` のように他のログも置かれるフォルダーがあるため、フォルダー全体は収集しません。イメージでは[ドライブ文字の対応関係](../collection/offline.md#mapping-windows-drive-letters)を使って別のパーティション上のパスもたどります。システムボリュームの文字が不明な場合、NTDS の検出時に `SOFTWARE` ハイブの `SystemRoot` を参照して、そのボリューム上のパスを特定できます。手動指定が優先されます。対応関係が不明なドライブ、ネットワーク共有、収集対象外のパスは、指定元のレジストリ値とともに検出時の問題に記録します。
 
-解析時に同じ保存先を特定できるように、`SYSTEM` ハイブとそのトランザクションログも一緒に保管してください。個別に収集する場合は `-a windows.dc -a windows.registry.system` を指定します。オフラインのボリュームや VSS スナップショットでは、`Select\Current` が示すコントロールセットを使います。保存先が見つからない場合や設定に誤りがある場合、ハイブを復旧できない場合は `DiscoveryIssues.csv` を確認してください。未反映の変更があるハイブを復旧できない場合も、読み取れる NTDS の設定に従って収集し、設定が古い可能性を報告します。
+解析時に同じ保存先を特定できるように、`SYSTEM` ハイブとそのトランザクションログも一緒に保管してください。個別に収集する場合は `-a windows.dc -a windows.registry.system` を指定します。オフラインのボリュームや VSS スナップショットでは、`Select\Current` が示すコントロールセットを使います。保存先が見つからない場合や設定に誤りがある場合、ハイブを復旧できない場合は `DiscoveryIssues.csv` を確認してください。保存先を変更した場合は、`Windows\NTDS` の配下でも指定先を確認します。NTDS のレジストリ値の一部を読み取れない場合はエラーを記録し、読み取れた値に従って収集を続けます。未反映の変更があるハイブを復旧できない場合も、読み取れる NTDS の設定に従って収集し、設定が古い可能性を報告します。
 
 ## 名前とタイムスタンプ { #names-and-timestamps }
 
