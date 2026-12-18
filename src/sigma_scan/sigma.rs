@@ -344,99 +344,26 @@ struct Pending {
     bundled: bool,
 }
 
-macro_rules! bundled {
-    ($folder:literal, $source:literal, $($name:literal),+ $(,)?) => {
-        [$(($source, include_str!(concat!("rules/", $folder, "/", $name, ".yml")))),+]
-    };
-}
-
 pub(super) fn load(extra: Option<&Path>) -> Result<RuleSet> {
     let mut rules = RuleSet::default();
     let mut pending = Vec::new();
     let mut ids = HashSet::new();
-    let upstream = bundled!(
-        "sigmahq",
-        "https://github.com/SigmaHQ/sigma/tree/97a340da810a1dc0a0f937caf462c912a9923528/rules/web/webserver_generic",
-        "web_f5_tm_utility_bash_api_request",
-        "web_iis_tilt_shortname_scan",
-        "web_java_payload_in_access_logs",
-        "web_jndi_exploit",
-        "web_path_traversal_exploitation_attempt",
-        "web_source_code_enumeration",
-        "web_sql_injection_in_access_logs",
-        "web_ssti_in_access_logs",
-        "web_susp_useragents",
-        "web_susp_windows_path_uri",
-        "web_webshell_regeorg",
-        "web_win_webshells_in_access_logs",
-        "web_xss_in_access_logs"
-    );
-    let community = bundled!(
-        "community",
-        "https://github.com/BLuef0x27/IIS2Bleed-Nemesiis-detection-kit/tree/c3092750cd02a2e7207a2312aff2008522d62ddf",
-        "bluefox"
-    );
-    let iis2bleed_kit = bundled!(
-        "community",
-        "https://github.com/BLuef0x27/IIS2Bleed-Nemesiis-detection-kit/blob/88268efe13fc3190a711c7ef5cc1c6c15e90278f/detections/siem-edr/sigma-iis2bleed.yml",
-        "iis2bleed_short_name_config",
-        "iis2bleed_partial_content_noaccess"
-    );
-    let offseq = bundled!(
-        "community",
-        "https://github.com/offseq/nemesiis-check/blob/bffb494ed23cdb03e9acdf19071d47d9f28be6c2/hunt_iis_logs.py",
-        "offseq_path",
-        "offseq_code"
-    );
-    let ostmann = bundled!(
-        "community",
-        "https://github.com/uniqu3-us3r/Detections/tree/5e3da77cf50477ed003e4a4429e71fe3d7650a4b",
-        "web_cve_2026_142748_aspnet_path_code_injection",
-        "web_cve_2026_142748_winsxs_traversal"
-    );
-    let iis2heal = bundled!(
-        "community",
-        "https://github.com/axoncs/IIS2heal/blob/5d14ddf16cb3a239830ae890ebdc15ed6880b7aa/Find-IISCompromise.ps1",
-        "iis2heal_nemesiis_payload",
-        "iis2heal_nemesiis_success",
-        "iis2heal_nemesiis_slow_error",
-        "iis2heal_post_exploitation_served",
-        "iis2heal_post_exploitation_request",
-        "iis2heal_nemesiis_scanner_agent",
-        "iis2heal_cve_2026_105519_odd_spelling"
-    );
-    let path_query = bundled!(
-        "yamato",
-        "https://github.com/Yamato-Security/kumade/blob/main/src/sigma_scan/rules/yamato/iis_path_query_confusion.yml",
-        "iis_path_query_confusion"
-    );
-    for (source, data) in upstream
-        .into_iter()
-        .chain(community)
-        .chain(iis2bleed_kit)
-        .chain(offseq)
-        .chain(ostmann)
-        .chain(path_query)
-        .chain(iis2heal)
-    {
+    // The shared IIS rules of Kumade and Juntei. A correlation file holds the correlation
+    // and the base rules only it uses. Every other file holds exactly one rule.
+    for file in iis_sigma_rules::RULES {
+        let count = add(
+            file.yaml,
+            file.source,
+            &mut ids,
+            &mut rules,
+            &mut pending,
+            true,
+        )?;
         ensure!(
-            add(data, source, &mut ids, &mut rules, &mut pending, true)? == 1,
-            "Invalid bundled rule at {source}"
+            file.correlation || count == 1,
+            "Invalid bundled rule {}",
+            file.path
         );
-    }
-    // A correlation file holds the correlation and the base rules only it uses.
-    let yamato = bundled!(
-        "yamato",
-        "https://github.com/Yamato-Security/kumade/blob/main/src/sigma_scan/rules/yamato/iis2bleed_staging_then_partial_content.yml",
-        "iis2bleed_staging_then_partial_content"
-    );
-    let iis2heal_correlation = bundled!(
-        "community",
-        "https://github.com/axoncs/IIS2heal/blob/5d14ddf16cb3a239830ae890ebdc15ed6880b7aa/Find-IISCompromise.ps1",
-        "iis2heal_cve_2026_105519_refused_then_allowed"
-    );
-    for (source, data) in yamato.into_iter().chain(iis2heal_correlation) {
-        add(data, source, &mut ids, &mut rules, &mut pending, true)?;
     }
     let mut custom = 0;
     if let Some(path) = extra {
@@ -731,27 +658,16 @@ fn add(
 #[test]
 fn every_bundled_iis_rule_is_loaded_once() -> Result<()> {
     let mut packaged = BTreeSet::new();
-    for entry in WalkDir::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/sigma_scan/rules")) {
-        let entry = entry?;
-        let path = entry.path();
-        if !entry.file_type().is_file()
-            || !matches!(
-                path.extension().and_then(|ext| ext.to_str()),
-                Some("yml" | "yaml")
-            )
-        {
-            continue;
-        }
-        let contents = fs::read_to_string(path)?;
-        for doc in serde_yaml_ng::Deserializer::from_str(&contents) {
+    for file in iis_sigma_rules::RULES {
+        for doc in serde_yaml_ng::Deserializer::from_str(file.yaml) {
             let rule = Value::deserialize(doc)?;
             let id = rule["id"]
                 .as_str()
-                .with_context(|| format!("Missing rule ID in {}", path.display()))?;
+                .with_context(|| format!("Missing rule ID in {}", file.path))?;
             ensure!(
                 !id.is_empty() && packaged.insert(id.to_owned()),
                 "Empty or duplicate rule ID in {}",
-                path.display()
+                file.path
             );
         }
     }
@@ -765,4 +681,16 @@ fn every_bundled_iis_rule_is_loaded_once() -> Result<()> {
     assert_eq!(registered.len(), rules.len());
     assert_eq!(packaged, registered);
     Ok(())
+}
+
+// `--rule-notices` prints the licenses of the bundled third-party rules from
+// THIRD_PARTY_NOTICES/sigma, and release packages ship them.
+#[test]
+fn shipped_rule_licenses_match_the_rule_crate() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("THIRD_PARTY_NOTICES/sigma");
+    for license in iis_sigma_rules::LICENSES {
+        let name = Path::new(license.path).file_name().unwrap();
+        let shipped = fs::read_to_string(dir.join(name)).unwrap();
+        assert_eq!(shipped, license.text, "{}", license.path);
+    }
 }

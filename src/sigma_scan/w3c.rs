@@ -400,7 +400,9 @@ impl Record<'_> {
             if let Some(query) = query {
                 event.insert("cs-uri-query", query);
             }
-            event.insert("c-uri", self.get("cs-uri"));
+            let uri = self.get("cs-uri");
+            event.insert("IISDecodedURI", decoded_path(uri));
+            event.insert("c-uri", uri);
             stem
         } else {
             let stem = self.get("cs-uri-stem");
@@ -410,6 +412,8 @@ impl Record<'_> {
             } else {
                 format!("{stem}?{query}")
             };
+            // Attack payloads are usually in the query, percent-encoded, sometimes twice.
+            event.insert("IISDecodedURI", decoded_path(&uri));
             event.insert("c-uri", uri);
             stem
         };
@@ -872,6 +876,10 @@ mod tests {
         assert_eq!(
             event.get("IISDecodedPath").unwrap().value_to_string(),
             "/a.aspx"
+        );
+        assert_eq!(
+            event.get("IISDecodedURI").unwrap().value_to_string(),
+            "/a.aspx?q=1"
         );
     }
 }

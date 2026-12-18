@@ -4,5 +4,7 @@ accepted = [
     "BSD-3-Clause", "BSL-1.0", "CC0-1.0", "Unicode-3.0", "Unlicense", "Zlib",
     "RPL-1.5", "ISC", "CDLA-Permissive-2.0",
     "bzip2-1.0.6",
+    # The Detection Rule License of the IIS Sigma rules in iis-sigma-rules, also used by SigmaHQ.
+    "DRL-1.1",
 ]
 ignore-dev-dependencies = true

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `sigma-scan` adds rules for common web attacks in the decoded URI: SQL injection (including SQL Server `xp_cmdshell`), cross-site scripting, OS command injection and web shell commands, path traversal or file inclusion and server-side request forgery. Other new rules report sensitive files that IIS served, forced browsing attempts, scripts requested from upload folders, WebDAV uploads, scanner user agents and password guessing against IIS authentication. The IIS rules now come from [iis-sigma-rules](https://github.com/Yamato-Security/iis-sigma-rules), which Juntei also uses. Local rules can read the new `IISDecodedURI` field.
+- `sigma-scan` keeps the requests that correlation rules may report in a temporary file in the output folder instead of in memory, which roughly halves peak memory when a log has many matches.
+
 ## 1.1.2 — Arashi Release — 2026-12-17
 
 - Collect Group Policy preference history from `AppData/Local/Microsoft/Group Policy/History` in each discovered profile under `windows.gpo`.
