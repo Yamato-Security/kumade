@@ -97,6 +97,15 @@ fn offline_parameters(source: &Source, issues: &mut Vec<Issue>) -> Result<Option
         !sets.present.is_empty(),
         "the SYSTEM hive has no control set"
     );
+    // Only a domain controller has NTDS parameters. Decide that from every control set
+    // first, so that a damaged Select key on another computer is not reported as an
+    // Active Directory problem.
+    if !sets.present.iter().any(|&set| {
+        hive.key(&format!(r"{}\{PARAMETERS}", control_set_name(set)))
+            .is_some()
+    }) {
+        return Ok(None);
+    }
     // An inactive control set may point at unrelated data from an older deployment.
     let set = sets
         .current
@@ -1285,5 +1294,103 @@ mod tests {
             "AD [[]1[]]/ntds.dit"
         );
         assert_eq!(ese_patterns("", None)[0], "ntds.dit");
+    }
+
+    #[test]
+    fn a_damaged_select_key_on_another_computer_is_not_an_ntds_problem() {
+        let temp = TempDir::new().unwrap();
+        let sources = sources(temp.path(), &["C"]);
+        let mut tree = Node::default();
+        tree.text(
+            r"ControlSet001\Control\ComputerName\ComputerName",
+            "ComputerName",
+            "WS01",
+        );
+        put(&sources[0].root, SYSTEM, hive_bytes(&tree, "SYSTEM"));
+        let plan = plan(&sources);
+        assert!(plan.issues.is_empty(), "{:?}", plan.issues);
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn a_letter_assigned_to_another_installation_does_not_resolve_this_ones_paths() {
+        use fstool::{
+            block::{BlockDevice, FileBackend},
+            fs::{FileMeta, ntfs::Ntfs},
+            part::{Gpt, Partition, PartitionKind, PartitionTable, slice_partition},
+        };
+        let temp = TempDir::new().unwrap();
+        let image = temp.path().join("two.dd");
+        let mut first = Node::default();
+        first.number("Select", "Current", 1);
+        first.text(
+            r"ControlSet001\Control\ComputerName\ComputerName",
+            "ComputerName",
+            "A",
+        );
+        let systems = [
+            hive_bytes(&first, "SYSTEM"),
+            system_hive(&[sz(LOGS, r"C:\Logs2")]),
+        ];
+        let software = software_hive(r"C:\Windows");
+        {
+            let mut disk = FileBackend::create(&image, 40 << 20).unwrap();
+            let table = Gpt::build(vec![
+                Partition::new(2048, 32768, PartitionKind::MicrosoftBasicData),
+                Partition::new(34816, 32768, PartitionKind::MicrosoftBasicData),
+            ])
+            .unwrap();
+            table.write(&mut disk).unwrap();
+            for (index, system) in systems.into_iter().enumerate() {
+                let mut volume = slice_partition(&table, &mut disk, index).unwrap();
+                let mut ntfs = Ntfs::format(&mut volume, &Default::default()).unwrap();
+                for folder in [
+                    "/Windows",
+                    "/Windows/System32",
+                    "/Windows/System32/config",
+                    "/Logs2",
+                ] {
+                    ntfs.create_dir(&mut volume, folder, FileMeta::default())
+                        .unwrap();
+                }
+                let log: &[u8] = if index == 0 { b"first" } else { b"second" };
+                for (path, bytes) in [
+                    ("/Windows/System32/config/SYSTEM", system.as_slice()),
+                    ("/Windows/System32/config/SOFTWARE", &software),
+                    ("/Logs2/edb.log", log),
+                ] {
+                    ntfs.create_file_from_reader(
+                        &mut volume,
+                        path,
+                        &mut &bytes[..],
+                        bytes.len() as u64,
+                        FileMeta::default(),
+                    )
+                    .unwrap();
+                }
+                ntfs.flush(&mut volume).unwrap();
+            }
+            disk.sync().unwrap();
+        }
+        // Two installations disable automatic letters. Each one's own volume is C.
+        let found = crate::disk_image::sources_with_drives(&image, "DC01", &[]).unwrap();
+        let unlettered = plan(&found.sources);
+        assert!(dc(&unlettered, "Volume-2", "Logs2/edb.log"));
+        assert!(!dc(&unlettered, "Volume-1", "Logs2/edb.log"));
+
+        // Lettering the first installation says nothing about the second one's C:.
+        let found = crate::disk_image::sources_with_drives(
+            &image,
+            "DC01",
+            &["C=Volume-1".parse().unwrap()],
+        )
+        .unwrap();
+        let ids: Vec<_> = found.sources.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["C", "Volume-2"]);
+        let manual = plan(&found.sources);
+        assert!(!dc(&manual, "C", "Logs2/edb.log"));
+        assert!(manual.issues.iter().any(|i| i.source_id == "Volume-2"
+            && i.status == "Excluded"
+            && i.reason.contains("ambiguous drive")));
     }
 }

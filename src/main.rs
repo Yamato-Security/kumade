@@ -2331,6 +2331,21 @@ mod tests {
             let args = ["--image", "case.dd", "--map-drive", "c=volume-1"];
             Cli::try_parse_from(base.into_iter().chain(args)).unwrap_or_else(|e| panic!("{e}"));
         }
+        // Options that conflict with --image must not satisfy its requirement.
+        let base = [
+            "kumade",
+            "hunt-persistence",
+            "-o",
+            "out",
+            "--map-drive",
+            "D=Volume-2",
+        ];
+        for live in ["--no-wmi-query", "-X"] {
+            assert!(
+                Cli::try_parse_from(base.into_iter().chain([live])).is_err(),
+                "{live}"
+            );
+        }
     }
 
     #[test]

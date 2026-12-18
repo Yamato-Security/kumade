@@ -68,7 +68,9 @@ pub struct Options {
     )]
     pub image: Option<PathBuf>,
     /// Assign an image drive letter, e.g. D=Volume-3 (repeatable)
-    #[arg(help_heading = "Input", long, value_name = "LETTER=VOLUME", requires = "image", conflicts_with_all = ["sources","volumes","list_checks"])]
+    // clap counts `requires` as met when a conflicting option is present, so also
+    // conflict with the live-only options that conflict with --image.
+    #[arg(help_heading = "Input", long, value_name = "LETTER=VOLUME", requires = "image", conflicts_with_all = ["sources","volumes","list_checks","no_wmi_query","allow_same_volume_output"])]
     pub map_drive: Vec<ys_vhdx_mount::drives::DriveOverride>,
     /// Select a live Windows volume such as C: (repeatable, default: local fixed volumes)
     #[cfg_attr(not(windows), arg(hide = true))]
