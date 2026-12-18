@@ -14,7 +14,7 @@
 
 use std::{
     fs,
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, Output},
 };
 
@@ -87,7 +87,9 @@ fn root_lists_commands_and_bare_commands_with_options_print_help() {
         "check-support",
         "collect",
         "collect-test",
+        "create-encryption-keys",
         "custom-collector",
+        "decrypt",
         "forensic-copy",
         "help",
         "list-artifacts",
@@ -126,6 +128,8 @@ fn root_lists_commands_and_bare_commands_with_options_print_help() {
         .unwrap();
     for command in [
         "collect",
+        "create-encryption-keys",
+        "decrypt",
         "forensic-copy",
         "list-artifacts",
         "list-vss",
@@ -1745,6 +1749,136 @@ fn encrypted_zip_requires_post_quantum_key_and_zip_destination() {
     }
 }
 
+fn create_key_pair(dir: &Path) -> (PathBuf, PathBuf) {
+    let out = run(&["create-encryption-keys", "-o", arg(dir)]);
+    assert!(out.status.success(), "key generation failed");
+    let private = dir.join("analyst.key");
+    let public = dir.join("analyst.pub");
+    let console = String::from_utf8_lossy(&out.stdout);
+    assert!(out.stderr.is_empty() && !console.contains("AGE-SECRET-KEY"));
+    assert!(console.contains("analyst.key") && console.contains("analyst.pub"));
+    let key = fs::read_to_string(&public).unwrap();
+    assert!(key.starts_with("age1pq1") && !key.contains("AGE-SECRET-KEY"));
+    assert!(console.contains(&kumade::model::sha256(key.trim().as_bytes())));
+    let secret = fs::read_to_string(&private).unwrap();
+    assert!(secret.starts_with("AGE-SECRET-KEY-PQ-"));
+    let identity = secret.trim().parse::<age::pq::Identity>().unwrap();
+    assert_eq!(key.trim(), identity.to_public().to_string());
+    assert_eq!(fs::read_dir(dir).unwrap().count(), 2);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            fs::metadata(dir).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        assert_eq!(
+            fs::metadata(&private).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+    (private, public)
+}
+
+fn decrypt_zip(input: &Path, keyfile: &Path, output: &Path) -> Output {
+    run(&[
+        "decrypt",
+        "-f",
+        arg(input),
+        "-k",
+        arg(keyfile),
+        "-o",
+        arg(output),
+    ])
+}
+
+#[test]
+fn generated_key_directories_are_unique_and_never_replaced() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("investigator 鍵");
+    let (secret, public) = create_key_pair(&dir);
+    let saved = fs::read(&secret).unwrap();
+    let (_, other) = create_key_pair(&temp.path().join("other"));
+    assert_ne!(fs::read(public).unwrap(), fs::read(other).unwrap());
+    for used in [&dir, &secret] {
+        let out = run(&["create-encryption-keys", "--output", arg(used)]);
+        assert_eq!(out.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("already exists"));
+        assert!(fs::read(&secret).unwrap() == saved);
+    }
+    assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 2);
+}
+
+#[cfg(unix)]
+#[test]
+fn neither_key_generation_nor_decryption_follows_a_dangling_destination_link() {
+    let temp = tempfile::tempdir().unwrap();
+    let target = temp.path().join("missing");
+    let link = temp.path().join("existing.zip");
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    for out in [
+        run(&["create-encryption-keys", "-o", arg(&link)]),
+        decrypt_zip(&target, &target, &link),
+    ] {
+        assert_eq!(out.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("already exists"));
+        assert!(link.is_symlink() && !target.exists());
+    }
+}
+
+#[test]
+fn decrypt_rejects_invalid_keys_and_non_zip_payloads_without_disclosing_secrets() {
+    use age::secrecy::ExposeSecret;
+    let temp = tempfile::tempdir().unwrap();
+    let input = temp.path().join("collection.zip.age");
+    let output = temp.path().join("collection.zip");
+    let keyfile = temp.path().join("invalid.key");
+    let identity = age::pq::Identity::generate();
+    let secret = identity.to_string();
+    let key = secret.expose_secret();
+    fs::write(
+        &input,
+        age::encrypt(&identity.to_public(), b"plain text").unwrap(),
+    )
+    .unwrap();
+    #[allow(deprecated)]
+    let classic = age::x25519::Identity::generate().to_string();
+    for invalid in [
+        "# Empty\n".to_owned(),
+        "AGE-SECRET-KEY-PQ-1never-echo".to_owned(),
+        format!("{key}\n{key}"),
+        classic.expose_secret().to_owned(),
+        identity.to_public().to_string(),
+        format!("# {}\n{key}", "x".repeat(8192)),
+    ] {
+        fs::write(&keyfile, invalid).unwrap();
+        let out = decrypt_zip(&input, &keyfile, &output);
+        assert_eq!(out.status.code(), Some(2));
+        let error = String::from_utf8_lossy(&out.stderr);
+        assert!(error.contains("key"));
+        assert!(!error.contains("AGE-SECRET") && !error.contains("never-echo"));
+        assert!(!output.exists());
+    }
+    fs::write(&keyfile, format!("\u{feff}# comment\r\n\r\n{key}\r\n")).unwrap();
+    let out = decrypt_zip(&input, &keyfile, &output);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("not a ZIP"));
+    fs::write(
+        &input,
+        b"age-encryption.org/v1\n-> "
+            .iter()
+            .copied()
+            .chain(std::iter::repeat_n(b'x', 65536))
+            .collect::<Vec<_>>(),
+    )
+    .unwrap();
+    let out = decrypt_zip(&input, &keyfile, &output);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("header"));
+    assert!(!output.exists());
+    assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 2);
+}
+
 #[test]
 fn encrypted_zip_includes_reports_preserves_data_and_rejects_tampering() {
     use ring::rand::{SecureRandom, SystemRandom};
@@ -1758,8 +1892,13 @@ fn encrypted_zip_includes_reports_preserves_data_and_rejects_tampering() {
     SystemRandom::new().fill(&mut data).unwrap();
     fs::write(pf.join("SENSITIVE.EXE.pf"), &data).unwrap();
     fs::write(pf.join("空.pf"), []).unwrap();
-    let identity = age::pq::Identity::generate();
-    let public = identity.to_public().to_string();
+    let (private, public_file) = create_key_pair(&temp.path().join("analysis keys"));
+    let identity = fs::read_to_string(&private)
+        .unwrap()
+        .trim()
+        .parse::<age::pq::Identity>()
+        .unwrap();
+    let public = fs::read_to_string(&public_file).unwrap().trim().to_owned();
     let keyfile = temp.path().join("analyst public.txt");
     fs::write(&keyfile, format!("\u{feff}# DFIR\r\n\r\n{public}\r\n")).unwrap();
     let parent = temp.path().join("collections");
@@ -1785,7 +1924,7 @@ fn encrypted_zip_includes_reports_preserves_data_and_rejects_tampering() {
             "0",
         ])
     };
-    let out = collect(&zip, arg(&keyfile));
+    let out = collect(&zip, arg(&public_file));
     assert!(
         out.status.success(),
         "{}",
@@ -1805,6 +1944,38 @@ fn encrypted_zip_includes_reports_preserves_data_and_rejects_tampering() {
     assert_eq!(fs::read(&result).unwrap(), bytes);
     assert!(age::decrypt(&age::pq::Identity::generate(), &bytes).is_err());
     let plain = age::decrypt(&identity, &bytes).unwrap();
+    assert_eq!(
+        kumade::zip_output::Recipient::resolve(arg(&keyfile))
+            .unwrap()
+            .public_key(),
+        public
+    );
+    let (wrong, _) = create_key_pair(&temp.path().join("wrong key"));
+    for key in [&wrong, &public_file] {
+        let out = decrypt_zip(&result, key, &zip);
+        assert_eq!(out.status.code(), Some(2));
+        assert!(!zip.exists());
+    }
+    let out = decrypt_zip(&result, &private, &zip);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(fs::read(&zip).unwrap(), plain);
+    assert_eq!(fs::read(&result).unwrap(), bytes);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            fs::metadata(&zip).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+    let existing = parent.join("existing.zip");
+    fs::write(&existing, b"keep").unwrap();
+    assert!(!decrypt_zip(&result, &private, &existing).status.success());
+    assert_eq!(fs::read(&existing).unwrap(), b"keep");
     // ZIP64 and sequential readers must get the final sizes in local headers.
     assert_eq!(&plain[..4], b"PK\x03\x04");
     assert_eq!(plain[6] & 8, 0, "unexpected data descriptor");
@@ -1828,10 +1999,23 @@ fn encrypted_zip_includes_reports_preserves_data_and_rejects_tampering() {
             .len(),
         0
     );
+    let damaged = parent.join("damaged.zip.age");
+    let rejected = parent.join("rejected.zip");
+    let reject = |data: &[u8]| {
+        fs::write(&damaged, data).unwrap();
+        assert_eq!(
+            decrypt_zip(&damaged, &private, &rejected).status.code(),
+            Some(2)
+        );
+        assert!(!rejected.exists());
+        assert_eq!(fs::read_dir(&parent).unwrap().count(), 4);
+    };
     let middle = bytes.len() / 2;
     bytes[middle] ^= 1;
     assert!(age::decrypt(&identity, &bytes).is_err());
+    reject(&bytes);
     bytes[middle] ^= 1;
     bytes.pop();
     assert!(age::decrypt(&identity, &bytes).is_err());
+    reject(&bytes);
 }

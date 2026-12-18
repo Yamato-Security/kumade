@@ -53,8 +53,26 @@ struct Cli {
 enum Command {
     /// Collect DFIR artifacts
     Collect(CollectionArgs),
+    /// Generate a post-quantum key pair for encrypted ZIP collections
+    CreateEncryptionKeys {
+        /// New protected directory for analyst.key and analyst.pub
+        #[arg(short, long, value_name = "DIR")]
+        output: PathBuf,
+    },
     /// Ask the collection questions and save a Windows shortcut that runs them
     CustomCollector(kumade::shortcut::Options),
+    /// Decrypt an encrypted collection to a ZIP on the analyst computer
+    Decrypt {
+        /// Encrypted collection (.zip.age)
+        #[arg(short, long, value_name = "FILE")]
+        file: PathBuf,
+        /// Path to the analyst's private key file (analyst.key)
+        #[arg(short = 'k', long, value_name = "FILE")]
+        private_key: PathBuf,
+        /// New plaintext ZIP to write after authentication
+        #[arg(short, long, value_name = "ZIP")]
+        output: PathBuf,
+    },
     /// Check platform support and acquisition prerequisites
     CheckSupport,
     /// Create a bit-for-bit image of a logical Windows partition
@@ -975,6 +993,31 @@ fn run() -> Result<u8> {
         Err(error) => error.exit(),
     };
     let (mut options, plan_format) = match cli.command {
+        Some(Command::CreateEncryptionKeys { output }) => {
+            ui::banner();
+            let recipient = kumade::zip_output::create_encryption_keys(&output)?;
+            ui::field("Public key", output.join("analyst.pub").display());
+            ui::field("Private key", output.join("analyst.key").display());
+            ui::field("ZIP encryption", recipient.description());
+            ui::status(
+                "Copy only analyst.pub to the collection kit. Keep the unencrypted analyst.key and its backup secure.",
+            );
+            return Ok(0);
+        }
+        Some(Command::Decrypt {
+            file,
+            private_key,
+            output,
+        }) => {
+            ui::banner();
+            let bytes = kumade::zip_output::decrypt(&file, &private_key, &output)?;
+            ui::field("Decrypted ZIP", output.display());
+            ui::field("Size", collect::human_bytes(bytes));
+            ui::status(
+                "Protect this plaintext ZIP. Extract it and run kumade verify on the collection folder.",
+            );
+            return Ok(0);
+        }
         Some(Command::CustomCollector(options)) => {
             ui::banner();
             let rules = rules(None)?;

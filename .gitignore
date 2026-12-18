@@ -9,6 +9,7 @@
 /validation/
 *.raw
 *.dmp
+analyst.key
 
 __pycache__/
 

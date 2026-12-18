@@ -107,8 +107,9 @@ VHDX. Answer No to all three formats for a plain folder.";
 SHA-256 of every file. Answer No for a plain folder.";
     pub const ZIP_RECIPIENT: &str =
         "Encrypt the ZIP, including file names and reports, for the analyst's age public key.
-Use a post-quantum age1pq1… public key (ML-KEM-768 + X25519) or its public key file.
-A shortcut stores the public key. Keep the private key on the analyst computer.
+On the analyst computer, run kumade create-encryption-keys -o keys.
+Use analyst.pub or its age1pq1… public key here. A shortcut stores the public key.
+Keep analyst.key on the analyst computer for kumade decrypt and back it up.
 If you lose the private key, you cannot recover the ZIP.";
     pub const WORKERS: &str =
         "How many files Kumade copies at the same time (1-128). More workers can be faster
