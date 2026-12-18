@@ -22,6 +22,7 @@ Run the live Windows examples in an elevated PowerShell with the native Kumade b
 |---|---|---|
 | Directory | No | `.\kumade.exe collect -w -o E:\Evidence` |
 | Directory | Yes | `.\kumade.exe collect -w -m --dumpit E:\Tools\Comae-Toolkit -o E:\Evidence` |
+| [Encrypted ZIP](../output/zip.md#post-quantum-encryption) | No | `.\kumade.exe collect -w --zip E:\Evidence -Z .\analyst.pub` |
 | VHDX | No | `.\kumade.exe collect -w --vhdx E:\Evidence` |
 | VHDX | Yes | `.\kumade.exe collect -w -m --dumpit E:\Tools\Comae-Toolkit --vhdx E:\Evidence` |
 
@@ -147,6 +148,7 @@ For example, select Windows event logs and Prefetch, skip live inventory and per
 | Allow same-volume output | `-X`, `--allow-same-volume-output` | `collect`, `collect-test`, `scan-files`, `hunt-persistence` |
 | Set the plan format | `-t`, `--plan-format` | `collect-test` |
 | Write a ZIP archive | `-z`, `--zip` | `collect` |
+| Encrypt a ZIP for an age public key | `-Z`, `--zip-recipient` | `collect --zip` |
 | Write a VHDX or E01 | `-x`, `--vhdx`<br>`-E`, `--e01` | `collect`, `verify-delivery` |
 | Compress RAM (requires `-m`) | `-M`, `--memory-compress` | `collect`, `collect-test` |
 | Read from a new snapshot | `-S`, `--create-vss-snapshot` | `collect`, `forensic-copy` |

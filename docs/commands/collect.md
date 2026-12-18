@@ -32,6 +32,8 @@ unless `--no-wizard` or `--background` is given. Read [the wizard](../collection
 [hibernation](../hibernation-acquisition.md), [S3 delivery and recovery](../S3.md)
 and [output guide](../output/index.md).
 
+Use `-Z` or `--zip-recipient` with `--zip` to [encrypt the entire ZIP](../output/zip.md#post-quantum-encryption) with a post-quantum age public key. For example, `.\kumade.exe collect -w --zip E:\Evidence -Z .\analyst.pub` writes a `.zip.age` file. Keep the private key on the analyst workstation.
+
 By default, `collect` also [hunts persistence](hunt-persistence.md) after the selected artifacts are saved and collects the files that define or are launched by persistence entries, at `LOW` severity and above. Use `--persistence-min-severity` to change the threshold or `-P` (`--no-persistence-files`) to turn the step off. The collection root then holds `Persistence.csv`, `PersistenceCoverage.csv`, `PersistenceSummary.json` and, when WMI persistence is found, `WmiSubscriptions.txt`.
 
 Add [`--scan-files`](scan-files.md) to scan the selected sources after catalog acquisition and collect YARA matches. Use `--yara-rules` for a local rule file, directory or Forge ZIP. The file scan is off by default. It can find files outside the selected artifact families.
@@ -132,14 +134,15 @@ Snapshot from `kumade 1.1.2`. Check your binary's `--help` when using a differen
           --no-minidumps       Exclude Windows/Minidump files from disk collection
 
     Local Output:
-      -o, --output <DIR>               Output parent directory (required unless --zip, --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
-      -X, --allow-same-volume-output   Permit collection output or staging on a selected source volume (may overwrite recoverable evidence)
-          --reserve-mib <RESERVE_MIB>  Keep this much destination space free (MiB) [default: 2048]
-      -z, --zip [<FILE_OR_DIR>]        Save a verified ZIP archive (directory or filename; default: Kumade-Results beside the executable)
-      -x, --vhdx [<FILE_OR_DIR>]       Save to an NTFS VHDX; a directory (or no value: Kumade-Results beside the executable) names it by hostname and UTC start time
-          --vhdx-size-gib <GIB>        Virtual capacity in GiB (default: automatic, dynamically allocated)
-      -E, --e01 [<FILE_OR_DIR>]        Save to compressed E01 segments; a directory (or no value: Kumade-Results beside the executable) names them by hostname and UTC start time
-          --e01-volume-size-gib <GIB>  Virtual volume capacity in GiB before E01 compression (default: automatic)
+      -o, --output <DIR>                 Output parent directory (required unless --zip, --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
+      -X, --allow-same-volume-output     Permit collection output or staging on a selected source volume (may overwrite recoverable evidence)
+          --reserve-mib <RESERVE_MIB>    Keep this much destination space free (MiB) [default: 2048]
+      -z, --zip [<FILE_OR_DIR>]          Save a verified ZIP archive (directory or filename; default: Kumade-Results beside the executable)
+      -Z, --zip-recipient <KEY_OR_FILE>  Encrypt the ZIP as .zip.age with a post-quantum age public key or public key file
+      -x, --vhdx [<FILE_OR_DIR>]         Save to an NTFS VHDX; a directory (or no value: Kumade-Results beside the executable) names it by hostname and UTC start time
+          --vhdx-size-gib <GIB>          Virtual capacity in GiB (default: automatic, dynamically allocated)
+      -E, --e01 [<FILE_OR_DIR>]          Save to compressed E01 segments; a directory (or no value: Kumade-Results beside the executable) names them by hostname and UTC start time
+          --e01-volume-size-gib <GIB>    Virtual volume capacity in GiB before E01 compression (default: automatic)
 
     RAM Acquisition:
       -m, --memory                           Acquire physical RAM first with a separately supplied DumpIt toolkit

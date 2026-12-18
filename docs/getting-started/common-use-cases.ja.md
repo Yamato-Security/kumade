@@ -22,6 +22,7 @@
 |---|---|---|
 | フォルダ | なし | `.\kumade.exe collect -w -o E:\Evidence` |
 | フォルダ | あり | `.\kumade.exe collect -w -m --dumpit E:\Tools\Comae-Toolkit -o E:\Evidence` |
+| [暗号化 ZIP](../output/zip.md#post-quantum-encryption) | なし | `.\kumade.exe collect -w --zip E:\Evidence -Z .\analyst.pub` |
 | VHDX | なし | `.\kumade.exe collect -w --vhdx E:\Evidence` |
 | VHDX | あり | `.\kumade.exe collect -w -m --dumpit E:\Tools\Comae-Toolkit --vhdx E:\Evidence` |
 
@@ -147,6 +148,7 @@ $rules = Read-Host 'Path to the downloaded rules ZIP on this host'
 | 同一ボリュームへの出力を許可 | `-X`, `--allow-same-volume-output` | `collect`, `collect-test`, `scan-files`, `hunt-persistence` |
 | 計画の出力形式 | `-t`, `--plan-format` | `collect-test` |
 | ZIP 出力 | `-z`, `--zip` | `collect` |
+| age の公開鍵で ZIP を暗号化 | `-Z`, `--zip-recipient` | `collect --zip` |
 | VHDX または E01 出力 | `-x`, `--vhdx`<br>`-E`, `--e01` | `collect`, `verify-delivery` |
 | RAM の圧縮（`-m` が必要） | `-M`, `--memory-compress` | `collect`, `collect-test` |
 | 新規スナップショットから読み取る | `-S`, `--create-vss-snapshot` | `collect`, `forensic-copy` |

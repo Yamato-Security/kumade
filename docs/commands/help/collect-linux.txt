@@ -41,10 +41,11 @@ Artifact Selection:
       --no-minidumps       Exclude Windows/Minidump files from disk collection
 
 Local Output:
-  -o, --output <DIR>               Output directory for a local collection or discovery plan; collect also supports --zip, --sftp or --s3
-  -X, --allow-same-volume-output   Permit collection output or staging on a selected source volume (may overwrite recoverable evidence)
-      --reserve-mib <RESERVE_MIB>  Keep this much destination space free (MiB) [default: 2048]
-  -z, --zip [<FILE_OR_DIR>]        Save a verified ZIP archive (directory or filename; default: Kumade-Results beside the executable)
+  -o, --output <DIR>                 Output directory for a local collection or discovery plan; collect also supports --zip, --sftp or --s3
+  -X, --allow-same-volume-output     Permit collection output or staging on a selected source volume (may overwrite recoverable evidence)
+      --reserve-mib <RESERVE_MIB>    Keep this much destination space free (MiB) [default: 2048]
+  -z, --zip [<FILE_OR_DIR>]          Save a verified ZIP archive (directory or filename; default: Kumade-Results beside the executable)
+  -Z, --zip-recipient <KEY_OR_FILE>  Encrypt the ZIP as .zip.age with a post-quantum age public key or public key file
 
 YARA File Scanning:
   -f, --scan-files                   Scan files after catalog acquisition and collect every matching file (default: off)

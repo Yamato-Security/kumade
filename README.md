@@ -101,7 +101,7 @@ for Kumade's measurements.
 
 16.  **[S3](docs/S3.md) and [SFTP](docs/SFTP.md) delivery** with a temporary upload-only account and receiver verification.
 
-17.  **[ZIP output](docs/output/zip.md)** with Deflate compression, ZIP64 support and SHA-256 readback before publication.
+17.  **[ZIP output](docs/output/zip.md)** with Deflate compression, ZIP64, SHA-256 readback and optional post-quantum encryption using an age public key (`-Z`).
 
 18.  **[Sigma scanning of IIS logs](docs/commands/sigma-scan.md)**: `sigma-scan` checks IIS web logs on a live server, a mounted volume, a disk image or a log folder against built-in NemesIIS, IIS2Bleed, CVE-2026-105519 and SigmaHQ webserver rules, including correlation rules, without copying the logs first.
 
