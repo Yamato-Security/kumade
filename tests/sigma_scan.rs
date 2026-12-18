@@ -1580,6 +1580,13 @@ const WEBDAV: &str = "18251158-39bb-4a53-a6f4-6128a9549764";
 const SCANNER_AGENT: &str = "628cc8d8-1c17-4af7-ad90-5c9fc4465058";
 const FORCED_BROWSING: &str = "6f97c1b5-2c13-4d52-bf5a-09f2de81f8ae";
 const BRUTE_FORCE: &str = "453739b3-74b2-419a-baa1-c6947e09c4e5";
+const WEBDAV_MOVE_OR_COPY: &str = "3fa01881-8893-4cce-a0e2-c473b65440a2";
+const EXCHANGE_ROUTE: &str = "03e19001-c6f0-448c-b62e-d93560c108bc";
+const EXCHANGE_POST: &str = "c97dc2ea-ffb5-4dee-be9e-52a0f963b7f3";
+const SHAREPOINT_TOOLPANE: &str = "93ae6b30-6742-40e6-bbc2-88836e2ec2d0";
+const SHAREPOINT_SPINSTALL: &str = "4db57236-f133-433f-abc0-211b8a873040";
+const SHORT_NAME_PROBE: &str = "cea65448-fdf9-4727-886c-c9101b8b4550";
+const F5_POST: &str = "84128bad-b12a-4683-8024-b0ca4db72be4";
 const WEB_ATTACK_RULES: &[&str] = &[
     SQLI,
     MSSQL_COMMAND,
@@ -1593,6 +1600,13 @@ const WEB_ATTACK_RULES: &[&str] = &[
     SCANNER_AGENT,
     FORCED_BROWSING,
     BRUTE_FORCE,
+    WEBDAV_MOVE_OR_COPY,
+    EXCHANGE_ROUTE,
+    EXCHANGE_POST,
+    SHAREPOINT_TOOLPANE,
+    SHAREPOINT_SPINSTALL,
+    SHORT_NAME_PROBE,
+    F5_POST,
 ];
 
 /// Scan one W3C log and return the web attack alerts by rule and line.
@@ -1615,7 +1629,7 @@ fn web_attack_rules_match_decoded_payloads_and_skip_lookalikes() {
     const AGENT: &str = "Mozilla/5.0+(Windows+NT+10.0;+Win64;+x64)";
     // Request, status, user agent (None = a browser) and the rules it should trigger.
     let cases: &[(&str, u16, Option<&str>, &[&str])] = &[
-        // SQL injection, also double-encoded. A 404 did not reach a page.
+        // SQL injection, also double-encoded. An ordinary 404 is suppressed.
         (
             "GET /item.aspx id=1%27+or+%271%27%3D%271",
             200,
@@ -1877,7 +1891,7 @@ fn web_attack_rules_match_decoded_payloads_and_skip_lookalikes() {
         // WebDAV writes.
         ("PUT /dav/shell.aspx -", 201, None, &[WEBDAV]),
         ("PUT /dav/note.txt -", 201, None, &[]),
-        ("MOVE /dav/note.txt -", 201, None, &[WEBDAV]),
+        ("MOVE /dav/note.txt -", 201, None, &[WEBDAV_MOVE_OR_COPY]),
         ("PUT /dav/x.aspx -", 401, None, &[]),
         // Forced browsing attempts, unless IIS served the path.
         ("GET /.git/HEAD -", 404, None, &[FORCED_BROWSING]),
@@ -1922,6 +1936,50 @@ fn web_attack_rules_match_decoded_payloads_and_skip_lookalikes() {
         want.extend(rules.iter().map(|id| (id.to_string(), i as u64 + 2)));
     }
     assert_eq!(web_attack_alerts("u_ex261218.log", &log), want);
+}
+
+#[test]
+fn shared_rules_use_the_w3c_path_query_referrer_and_substatus() {
+    // Reorder the columns and change the schema halfway through. The second
+    // group models sites which do not record cs(Referer) or sc-substatus.
+    let log = concat!(
+        "#Fields: date time cs-method cs-uri-stem cs-uri-query cs(Referer) sc-status sc-substatus c-ip\n",
+        "2026-12-18 01:00:01 POST /Autodiscover/Autodiscover.json a=%2FEWS%2FExchange.asmx - 200 0 192.0.2.1\n",
+        "2026-12-18 01:00:02 POST /ecp/test.js - - 403 0 192.0.2.1\n",
+        "2026-12-18 01:00:03 POST /_layouts/15/ToolPane.aspx - https://example.test/_layouts/SignOut.aspx 302 0 192.0.2.1\n",
+        "2026-12-18 01:00:04 GET /_layouts/15/SPINSTALL0.aspx - - 404 0 192.0.2.1\n",
+        "2026-12-18 01:00:05 GET /item.aspx id=1+UNION+SELECT+1 - 404 11 192.0.2.1\n",
+        "2026-12-18 01:00:06 GET /item.aspx id=1+UNION+SELECT+1 - 404 0 192.0.2.1\n",
+        "2026-12-18 01:00:07 GET /owa/auth/logon.aspx url=https%3A%2F%2Flocalhost%2Fecp%2F - 200 0 ::1\n",
+        "2026-12-18 01:00:08 GET /owa/auth/logon.aspx url=https%3A%2F%2Flocalhost%2Fecp%2F - 200 0 192.0.2.1\n",
+        "#Fields: date time sc-status cs-uri-query cs-uri-stem cs-method c-ip\n",
+        "2026-12-18 01:00:09 404 - /docs/%2A~1%2A/a.aspx OPTIONS 192.0.2.1\n",
+        "2026-12-18 01:00:10 403 - /mgmt/tm/util/bash POST 192.0.2.1\n",
+        "2026-12-18 01:00:11 200 DisplayMode=Edit&a=%2FToolPane.aspx /_layouts/15/ToolPane.aspx POST 192.0.2.1\n",
+        "2026-12-18 01:00:12 200 DisplayMode=Edit /_layouts/15/ToolPane.aspx POST 192.0.2.1\n",
+        "2026-12-18 01:00:13 200 - /ecp/test.js GET 192.0.2.1\n",
+        "2026-12-18 01:00:14 204 - /docs/summary.txt COPY 192.0.2.1\n",
+        "2026-12-18 01:00:15 404 id=1+UNION+SELECT+1 /item.aspx GET 192.0.2.1\n",
+    );
+    let expected = [
+        (EXCHANGE_ROUTE, 2),
+        (EXCHANGE_POST, 3),
+        (SHAREPOINT_TOOLPANE, 4),
+        (SHAREPOINT_SPINSTALL, 5),
+        (SQLI, 6),
+        (SSRF, 9),
+        (SHORT_NAME_PROBE, 11),
+        (F5_POST, 12),
+        (SHAREPOINT_TOOLPANE, 13),
+        (WEBDAV_MOVE_OR_COPY, 16),
+    ];
+    assert_eq!(
+        web_attack_alerts("u_ex261218.log", log),
+        expected
+            .into_iter()
+            .map(|(id, line)| (id.to_owned(), line))
+            .collect()
+    );
 }
 
 #[test]

@@ -2094,7 +2094,7 @@ dependencies = [
 [[package]]
 name = "iis-sigma-rules"
 version = "1.0.0"
-source = "git+https://github.com/Yamato-Security/iis-sigma-rules?rev=b6226a825bfceec9cf91b84e967e233cd27d920a#b6226a825bfceec9cf91b84e967e233cd27d920a"
+source = "git+https://github.com/Yamato-Security/iis-sigma-rules?rev=5f01a16d9a16f422b028c4ecf02068a31776c335#5f01a16d9a16f422b028c4ecf02068a31776c335"
 
 [[package]]
 name = "indexmap"
