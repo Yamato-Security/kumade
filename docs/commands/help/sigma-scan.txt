@@ -17,12 +17,13 @@ Options:
   -h, --help   Print help
 
 Input:
-  -d, --source <DIR>           Offline Windows volume or directory tree to scan (repeatable)
-  -i, --image <FILE>           Scan a raw DD file or physical E01 segment set
-  -D, --volume <VOLUME>        Live volume to scan, such as C: (repeatable; default: all fixed volumes)
-  -l, --logs <PATH>            IIS W3C or HTTPERR .log file or folder of logs with #Fields headers
-  -c, --computer <COMPUTER>    Computer name for offline evidence, used when a log does not record one
-      --code-page <CODE_PAGE>  Windows ANSI code page for log lines that are not UTF-8 [default: 1252]
+  -d, --source <DIR>               Offline Windows volume or directory tree to scan (repeatable)
+  -i, --image <FILE>               Scan a raw DD file or physical E01 segment set
+      --map-drive <LETTER=VOLUME>  Assign an image drive letter, e.g. D=Volume-3 (repeatable)
+  -D, --volume <VOLUME>            Live volume to scan, such as C: (repeatable; default: all fixed volumes)
+  -l, --logs <PATH>                IIS W3C or HTTPERR .log file or folder of logs with #Fields headers
+  -c, --computer <COMPUTER>        Computer name for offline evidence, used when a log does not record one
+      --code-page <CODE_PAGE>      Windows ANSI code page for log lines that are not UTF-8 [default: 1252]
 
 Sigma Rules:
   -r, --rules <PATH>  Also load webserver Sigma rules from a YAML file or directory

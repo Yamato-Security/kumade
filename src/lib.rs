@@ -17,6 +17,7 @@
 mod app_exec_link;
 pub mod catalog;
 pub mod collect;
+mod configured_paths;
 pub mod discovery;
 pub mod disk_image;
 pub mod e01;
@@ -26,6 +27,7 @@ pub mod iis;
 pub mod live_info;
 pub mod metadata;
 pub mod model;
+mod ntds;
 pub mod paths;
 mod pe_signature;
 pub mod persistence;

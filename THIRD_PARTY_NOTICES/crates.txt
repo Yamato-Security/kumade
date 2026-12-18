@@ -5,7 +5,7 @@ Kumade is built with the Rust crates below. Each license text is given once,
 followed by the crates under it. Generated from Cargo.lock by cargo-about.
 Kumade's own license is in LICENSE.
 
-MIT License: 418
+MIT License: 420
 Apache License 2.0: 48
 ISC License: 23
 Unicode License v3: 19
@@ -228,7 +228,7 @@ Used by:
 Apache License 2.0 (Apache-2.0)
 
 Used by:
-- ys-vhdx-parser 1.4.0 (https://github.com/Yamato-Security/ys-vhdx-parser)
+- ys-vhdx-parser 1.5.0 (https://github.com/Yamato-Security/ys-vhdx-parser)
 - flagset 0.4.7 (https://github.com/enarx/flagset)
 - forensicnomicon-core 1.7.0 (https://github.com/SecurityRonin/forensicnomicon)
 - forensicnomicon-data 1.6.0 (https://github.com/SecurityRonin/forensicnomicon)
@@ -4759,9 +4759,10 @@ MIT License (MIT)
 
 Used by:
 - fs2 0.4.3 (https://github.com/danburkert/fs2-rs)
-- heck 0.4.1 (https://github.com/withoutboats/heck)
 - heck 0.5.0 (https://github.com/withoutboats/heck)
+- unicode-segmentation 1.14.0 (https://github.com/unicode-rs/unicode-segmentation)
 - unicode-width 0.2.3 (https://github.com/unicode-rs/unicode-width)
+- unicode-xid 0.2.6 (https://github.com/unicode-rs/unicode-xid)
 
 Copyright (c) 2015 The Rust Project Developers
 
@@ -8089,7 +8090,7 @@ MIT License (MIT)
 
 Used by:
 - strum 0.28.0 (https://github.com/Peternator7/strum)
-- strum_macros 0.24.3 (https://github.com/Peternator7/strum)
+- strum_macros 0.27.2 (https://github.com/Peternator7/strum)
 - strum_macros 0.28.0 (https://github.com/Peternator7/strum)
 
 MIT License
@@ -8371,6 +8372,34 @@ SOFTWARE.
 MIT License (MIT)
 
 Used by:
+- convert_case 0.10.0 (https://github.com/rutrum/convert-case)
+
+MIT License
+
+Copyright (c) 2025 rutrum
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+================================================================================
+MIT License (MIT)
+
+Used by:
 - ys-lnk-parser 1.0.0 (https://github.com/Yamato-Security/ys-lnk-parser)
 - ys-ntfs-parser 1.0.0 (https://github.com/Yamato-Security/ys-ntfs-parser)
 - ys-ntfs-parser 1.0.0 (https://github.com/Yamato-Security/ys-ntfs-parser)
@@ -8465,12 +8494,11 @@ MIT License (MIT)
 
 Used by:
 - base64-simd 0.8.0 (https://github.com/Nugine/simd)
-- binrw 0.11.3 (https://github.com/jam1garner/binrw)
-- binrw_derive 0.11.3 (https://github.com/jam1garner/binrw)
+- binrw 0.15.2 (https://github.com/jam1garner/binrw)
+- binrw_derive 0.15.2 (https://github.com/jam1garner/binrw)
 - block2 0.6.2 (https://github.com/madsmtm/objc2)
 - chrono 0.4.46 (https://github.com/chronotope/chrono)
 - cms 0.2.3 (https://github.com/RustCrypto/formats/tree/master/cms)
-- convert_case 0.4.0 (https://github.com/rutrum/convert-case)
 - delegate 0.13.5 (https://github.com/kobzol/rust-delegate)
 - dispatch2 0.3.1 (https://github.com/madsmtm/objc2)
 - gloo-timers 0.4.1 (https://github.com/rustwasm/gloo/tree/master/crates/timers)
@@ -9351,7 +9379,8 @@ SOFTWARE.
 MIT License (MIT)
 
 Used by:
-- derive_more 0.99.20 (https://github.com/JelteF/derive_more)
+- derive_more-impl 2.1.1 (https://github.com/JelteF/derive_more)
+- derive_more 2.1.1 (https://github.com/JelteF/derive_more)
 
 The MIT License (MIT)
 

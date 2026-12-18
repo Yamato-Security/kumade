@@ -215,6 +215,7 @@ fn command_writes_findings_coverage_and_summary_and_respects_min_severity() {
         quiet: true,
         sources: vec![root.clone()],
         image: None,
+        map_drive: Vec::new(),
         volumes: vec![],
         computer: Some("HOST01".into()),
         profile: None,

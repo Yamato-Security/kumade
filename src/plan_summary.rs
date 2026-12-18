@@ -215,7 +215,14 @@ pub fn print_lists(
         let mut kind = if let Some(snapshot) = &source.snapshot {
             format!("VSS {}", snapshot.created_utc)
         } else if let Some(image) = &source.image {
-            format!("offline NTFS image, byte offset {}", image.offset)
+            match &image.drive_letter_source {
+                Some(origin) => format!(
+                    "offline NTFS image, Volume-{} via {origin}, byte offset {}",
+                    image.volume_number(),
+                    image.offset
+                ),
+                None => format!("offline NTFS image, byte offset {}", image.offset),
+            }
         } else if source.live {
             "live".into()
         } else {

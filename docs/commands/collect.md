@@ -113,6 +113,7 @@ Snapshot from `kumade 1.1.2`. Check your binary's `--help` when using a differen
     Input:
       -d, --source <DIR>                 Mounted Windows volume directory; repeat for additional volumes
       -i, --image <FILE>                 Read NTFS volumes directly from an E01 segment set or a raw DD image
+          --map-drive <LETTER=VOLUME>    Assign an image drive letter, e.g. D=Volume-3 (repeatable)
       -D, --volume <VOLUME>              Select a specific live volume such as C: (repeatable)
           --include-recovery-partitions  Include Windows recovery partitions (WinRE) in automatic live volume discovery
       -c, --computer <COMPUTER>          Computer name for offline evidence

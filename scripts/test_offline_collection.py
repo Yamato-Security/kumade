@@ -94,7 +94,8 @@ def check_catalogue_examples(binary, work):
                 raise ValueError(f"Example path escapes the test volume: {original}")
             target.parent.mkdir(parents=True, exist_ok=True)
             with target.open("xb") as sample:
-                sample.write(b"example")
+                # Planning reads the SYSTEM hive for the NTDS folders of windows.dc.
+                sample.write(FILES.get(relative.as_posix(), b"example"))
             if row["Kumade"] == "1":
                 expected[target.relative_to(source).as_posix()] = [row["Kumade catalog ID"]]
     run(binary, "collect-test", "-w", "-X", "-d", source, "-o", output)

@@ -337,7 +337,13 @@ fn declining_credentials_keeps_system_profile_secrets_out_of_registry_collection
     for path in registry.iter().chain(&credentials).chain(&reports) {
         let file = t.path().join(config).join(path);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(file, b"fixture").unwrap();
+        // Planning reads SYSTEM for the NTDS folders of windows.dc, so it must be a hive.
+        let content: &[u8] = if *path == "SYSTEM" {
+            include_bytes!("fixtures/persistence/synthetic/SYSTEM")
+        } else {
+            b"fixture"
+        };
+        fs::write(file, content).unwrap();
     }
     let source = discovery::directory_source(t.path(), "C", "HOST").unwrap();
     let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
