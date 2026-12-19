@@ -2103,8 +2103,29 @@ fn split_zip_volumes_stay_under_the_limit_and_decrypt_from_the_first_volume() {
         assert!(String::from_utf8_lossy(&again.stderr).contains("already exists"));
         assert_eq!(volumes(&base).len(), found.len());
     }
-    // Decryption reports a missing middle volume rather than guessing.
     let encrypted = volumes(&temp.path().join("encrypted/case.zip.age"));
+    // Never substitute .001 for a different name, even if the latter is absent.
+    let alias = encrypted[0].with_extension("0001");
+    let rejected = temp.path().join("rejected.zip");
+    for create_alias in [false, true] {
+        if create_alias {
+            fs::write(&alias, b"unrelated file").unwrap();
+        }
+        let out = decrypt_zip(&alias, &private, &rejected);
+        assert!(!out.status.success());
+        assert!(String::from_utf8_lossy(&out.stderr).contains(".001"));
+        assert!(!rejected.exists());
+    }
+    fs::remove_file(alias).unwrap();
+    // An intact archive followed by a distant stray part must also be rejected.
+    let extra = encrypted[0].with_extension("007");
+    fs::write(&extra, b"another archive").unwrap();
+    let out = decrypt_zip(&encrypted[0], &private, &rejected);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Missing ZIP volume"));
+    assert!(!rejected.exists());
+    fs::remove_file(extra).unwrap();
+    // Decryption reports a missing middle volume rather than guessing.
     fs::rename(&encrypted[1], temp.path().join("moved")).unwrap();
     let out = decrypt_zip(&encrypted[0], &private, &temp.path().join("gap.zip"));
     assert!(!out.status.success());

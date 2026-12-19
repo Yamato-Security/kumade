@@ -4,8 +4,7 @@
 //! A ZIP or `.zip.age` saved as numbered volumes: `NAME.001`, `NAME.002`, …
 //! Every volume except the last holds exactly `size` bytes. Joined in order,
 //! the volumes are the ordinary archive, which 7-Zip also opens from `.001`.
-//! The ZIP and age writers see one seekable file, so no single file on the
-//! destination ever exceeds the volume size, not even during collection.
+//! The ZIP and age writers see one seekable stream of size-limited files.
 use anyhow::{Context, Result, ensure};
 use std::{
     cell::{Cell, RefCell},
@@ -22,19 +21,14 @@ pub fn part_path(base: &Path, index: usize) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// The base name when `path` names the first volume (`.001`).
-pub fn first_volume_base(path: &Path) -> Option<PathBuf> {
-    let ext = path.extension()?.to_str()?;
-    (ext.len() >= 3 && ext.bytes().all(|b| b.is_ascii_digit()) && ext.parse() == Ok(1u64))
-        .then(|| path.with_extension(""))
+/// The first volume is always `.001`, even when there are 1,000 or more.
+fn first_volume_base(path: &Path) -> Option<PathBuf> {
+    (path.extension()? == "001").then(|| path.with_extension(""))
 }
 
-/// Refuse an output whose name, or any `NAME.<digits>` volume, already exists.
-/// A partial set from an earlier run must not mix with a new one.
-pub fn check_destination(base: &Path) -> Result<()> {
-    if base.symlink_metadata().is_ok() {
-        anyhow::bail!("ZIP destination already exists: {}", base.display());
-    }
+/// Look at all numbered siblings, including files beyond a gap. Use the same
+/// case-insensitive name check when reserving output and validating input.
+fn for_each_volume(base: &Path, mut visit: impl FnMut(&Path, &str) -> Result<()>) -> Result<()> {
     let name = base
         .file_name()
         .context("Expected a ZIP filename")?
@@ -58,20 +52,70 @@ pub fn check_destination(base: &Path) -> Result<()> {
             && !number.is_empty()
             && number.bytes().all(|b| b.is_ascii_digit())
         {
-            anyhow::bail!("ZIP volume already exists: {}", entry.path().display());
+            visit(&entry.path(), number)?;
         }
     }
     Ok(())
 }
 
-// Kumade truncates the archive through ZipWriter::get_ref after discarding a
-// member, so truncation works through a shared reference.
+/// Refuse an output whose name, or any `NAME.<digits>` volume, already exists.
+/// A partial set from an earlier run must not mix with a new one.
+pub fn check_destination(base: &Path) -> Result<()> {
+    super::check_destination(base)?;
+    for_each_volume(base, |path, _| {
+        anyhow::bail!("ZIP volume already exists: {}", path.display())
+    })
+}
+
+fn volume_count(base: &Path) -> Result<usize> {
+    let mut numbers = Vec::new();
+    for_each_volume(base, |path, number| {
+        let n = number
+            .parse::<usize>()
+            .context("Invalid ZIP volume number")?;
+        ensure!(
+            n > 0 && number == format!("{n:03}"),
+            "Invalid ZIP volume name: {}",
+            path.display()
+        );
+        numbers.push(n);
+        Ok(())
+    })?;
+    ensure!(
+        !numbers.is_empty(),
+        "Missing ZIP volume {}",
+        part_path(base, 0).display()
+    );
+    numbers.sort_unstable();
+    for (index, &n) in numbers.iter().enumerate() {
+        ensure!(
+            n > index,
+            "Duplicate ZIP volume {}",
+            part_path(base, n - 1).display()
+        );
+        ensure!(
+            n == index + 1,
+            "Missing ZIP volume {} before {}",
+            part_path(base, index).display(),
+            part_path(base, n - 1).display()
+        );
+    }
+    Ok(numbers.len())
+}
+
+// Keep just the current volume open. Even a collection with thousands of parts
+// consumes a bounded number of file handles, including during readback.
+// ZipWriter::get_ref only gives us a shared reference when aborting a member.
 pub struct Parts {
     base: PathBuf,
     size: u64,
-    files: RefCell<Vec<File>>,
-    pos: Cell<u64>,
+    writable: bool,
+    current: RefCell<(usize, File)>,
+    count: Cell<usize>,
+    pos: u64,
     len: Cell<u64>,
+    // Drop the open file before removing a temporary encrypted member.
+    scratch: Option<tempfile::TempDir>,
 }
 
 fn create_part(path: &Path) -> io::Result<File> {
@@ -85,6 +129,44 @@ fn create_part(path: &Path) -> io::Result<File> {
     options.open(path)
 }
 
+/// Reopening a part must never follow a replacement symlink.
+fn open_part(path: &Path, write: bool, expected: u64) -> io::Result<File> {
+    let mut options = File::options();
+    options.read(true).write(write);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    let file = options.open(path)?;
+    let meta = file.metadata()?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if meta.file_attributes()
+            & windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT
+            != 0
+        {
+            return Err(io::Error::other("Unexpected reparse point in ZIP volumes"));
+        }
+    }
+    if !meta.is_file() {
+        return Err(io::Error::other("Expected a regular ZIP volume file"));
+    }
+    if meta.len() != expected {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("ZIP volume size changed: {}", path.display()),
+        ));
+    }
+    Ok(file)
+}
+
 impl Parts {
     /// Start a new set with an empty first volume.
     pub fn create(base: &Path, size: u64) -> Result<Self> {
@@ -94,47 +176,64 @@ impl Parts {
         Ok(Self {
             base: base.to_owned(),
             size,
-            files: RefCell::new(vec![first]),
-            pos: Cell::new(0),
+            writable: true,
+            current: RefCell::new((0, first)),
+            count: Cell::new(1),
+            pos: 0,
             len: Cell::new(0),
+            scratch: None,
         })
+    }
+
+    pub fn temporary(parent: &Path, size: u64) -> Result<Self> {
+        let scratch = tempfile::Builder::new()
+            .prefix("member-")
+            .tempdir_in(parent)?;
+        let mut parts = Self::create(&scratch.path().join("member.age"), size)?;
+        parts.scratch = Some(scratch);
+        Ok(parts)
     }
 
     /// Reopen a complete set written with the same volume size.
     pub fn open(base: &Path, size: u64, write: bool) -> Result<Self> {
         ensure!(size > 0, "ZIP volume size must be positive");
-        let mut files = Vec::new();
+        let count = volume_count(base)?;
         let mut len = 0u64;
-        loop {
-            let path = part_path(base, files.len());
-            let file = match File::options().read(true).write(write).open(&path) {
-                Ok(file) => file,
-                Err(e) if e.kind() == io::ErrorKind::NotFound && !files.is_empty() => break,
-                Err(e) => return Err(e).with_context(|| format!("Opening {}", path.display())),
-            };
-            let part = file.metadata()?.len();
-            ensure!(part <= size, "ZIP volume is too large: {}", path.display());
-            if let Some(previous) = files.len().checked_sub(1) {
-                ensure!(
-                    len == size * (previous as u64 + 1),
-                    "ZIP volume is incomplete: {}",
-                    part_path(base, previous).display()
-                );
-            }
-            len += part;
-            files.push(file);
+        for index in 0..count {
+            let path = part_path(base, index);
+            let meta = path
+                .symlink_metadata()
+                .with_context(|| format!("Checking {}", path.display()))?;
+            ensure!(
+                meta.is_file(),
+                "Expected a ZIP volume file: {}",
+                path.display()
+            );
+            let part = meta.len();
+            ensure!(
+                part > 0 && part <= size && (part == size || index + 1 == count),
+                "ZIP volumes have inconsistent sizes: {}",
+                path.display()
+            );
+            len = len
+                .checked_add(part)
+                .context("ZIP volume set is too large")?;
         }
+        let first = open_part(&part_path(base, 0), write, size.min(len))?;
         Ok(Self {
             base: base.to_owned(),
             size,
-            files: RefCell::new(files),
-            pos: Cell::new(0),
+            writable: write,
+            current: RefCell::new((0, first)),
+            count: Cell::new(count),
+            pos: 0,
             len: Cell::new(len),
+            scratch: None,
         })
     }
 
     pub fn paths(&self) -> Vec<PathBuf> {
-        (0..self.files.borrow().len())
+        (0..self.count.get())
             .map(|i| part_path(&self.base, i))
             .collect()
     }
@@ -144,78 +243,120 @@ impl Parts {
     }
 
     pub fn position(&self) -> u64 {
-        self.pos.get()
+        self.pos
     }
 
-    pub fn sync_all(&self) -> io::Result<()> {
-        self.files.borrow().iter().try_for_each(File::sync_all)
+    fn part(&self, index: usize) -> io::Result<std::cell::RefMut<'_, File>> {
+        let mut current = self.current.borrow_mut();
+        if current.0 != index {
+            let path = part_path(&self.base, index);
+            let expected = (self.len() - index as u64 * self.size).min(self.size);
+            let file = open_part(&path, self.writable, expected).map_err(|e| {
+                io::Error::new(e.kind(), format!("Opening {}: {e}", path.display()))
+            })?;
+            *current = (index, file);
+        }
+        Ok(std::cell::RefMut::map(current, |(_, file)| file))
     }
 
-    /// Truncate or extend. Volumes past the new end are removed, so a shorter
-    /// archive never leaves a stale volume behind.
-    pub fn set_len(&self, len: u64) -> io::Result<()> {
-        let mut files = self.files.borrow_mut();
-        let count = (len.div_ceil(self.size) as usize).max(1);
-        while files.len() > count {
-            let index = files.len() - 1;
-            drop(files.pop());
-            fs::remove_file(part_path(&self.base, index))?;
-        }
-        while files.len() < count {
-            let index = files.len();
-            files.push(create_part(&part_path(&self.base, index))?);
-        }
-        for file in &files[..count - 1] {
-            file.set_len(self.size)?;
-        }
-        files[count - 1].set_len(len - (count as u64 - 1) * self.size)?;
-        self.len.set(len);
+    fn append_part(&self) -> io::Result<()> {
+        let index = self.count.get();
+        let count = index
+            .checked_add(1)
+            .ok_or_else(|| io::Error::other("Too many ZIP volumes"))?;
+        let file = create_part(&part_path(&self.base, index))?;
+        *self.current.borrow_mut() = (index, file);
+        self.count.set(count);
         Ok(())
     }
 
-    fn locate(&self) -> (usize, u64) {
-        let pos = self.pos.get();
-        ((pos / self.size) as usize, pos % self.size)
+    pub fn sync_all(&self) -> io::Result<()> {
+        for index in 0..self.count.get() {
+            self.part(index)?.sync_all()?;
+        }
+        Ok(())
+    }
+
+    /// Only the tail changes. Never resize all preceding volumes on append.
+    pub fn set_len(&self, len: u64) -> io::Result<()> {
+        if !self.writable {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        let count = usize::try_from(len.div_ceil(self.size).max(1))
+            .map_err(|_| io::Error::other("Too many ZIP volumes"))?;
+        if count < self.count.get() {
+            // Close the current handle before deleting any volumes.
+            drop(self.part(count - 1)?);
+            while self.count.get() > count {
+                let index = self.count.get() - 1;
+                fs::remove_file(part_path(&self.base, index))?;
+                self.count.set(index);
+                self.len.set(index as u64 * self.size);
+            }
+        }
+        while self.count.get() < count {
+            let end = self.count.get() as u64 * self.size;
+            if self.len() < end {
+                self.part(self.count.get() - 1)?.set_len(self.size)?;
+                self.len.set(end);
+            }
+            self.append_part()?;
+        }
+        if self.len() != len {
+            self.part(count - 1)?
+                .set_len(len - (count as u64 - 1) * self.size)?;
+            self.len.set(len);
+        }
+        Ok(())
     }
 }
 
 impl Read for Parts {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let (pos, len) = (self.pos.get(), self.len.get());
+        let (pos, len) = (self.pos, self.len());
         if buf.is_empty() || pos >= len {
             return Ok(0);
         }
-        let (index, offset) = self.locate();
+        let offset = pos % self.size;
         let want = (buf.len() as u64).min(self.size - offset).min(len - pos) as usize;
-        let mut files = self.files.borrow_mut();
-        let file = &mut files[index];
+        let mut file = self.part((pos / self.size) as usize)?;
         file.seek(SeekFrom::Start(offset))?;
         let n = file.read(&mut buf[..want])?;
-        self.pos.set(pos + n as u64);
+        drop(file);
+        if n == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "ZIP volume truncated while reading",
+            ));
+        }
+        self.pos += n as u64;
         Ok(n)
     }
 }
 
 impl Parts {
-    /// Write within the volume that holds the current position.
     fn write_once(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let (index, offset) = self.locate();
-        if index >= self.files.borrow().len() {
-            // The position is at or past the end. Fill the earlier volumes,
-            // then open the one that holds this position.
-            self.set_len(index as u64 * self.size)?;
-            self.files
-                .borrow_mut()
-                .push(create_part(&part_path(&self.base, index))?);
+        if !self.writable {
+            return Err(io::ErrorKind::PermissionDenied.into());
         }
+        let pos = self.pos;
+        pos.checked_add(buf.len() as u64)
+            .ok_or_else(|| io::Error::other("ZIP volume set is too large"))?;
+        if pos > self.len() {
+            self.set_len(pos)?;
+        }
+        let index = (pos / self.size) as usize;
+        if index == self.count.get() {
+            self.append_part()?;
+        }
+        let offset = pos % self.size;
         let want = (buf.len() as u64).min(self.size - offset) as usize;
-        let mut files = self.files.borrow_mut();
-        let file = &mut files[index];
+        let mut file = self.part(index)?;
         file.seek(SeekFrom::Start(offset))?;
         let n = file.write(&buf[..want])?;
-        let pos = self.pos.get() + n as u64;
-        self.pos.set(pos);
-        self.len.set(self.len.get().max(pos));
+        drop(file);
+        self.pos += n as u64;
+        self.len.set(self.len().max(self.pos));
         Ok(n)
     }
 }
@@ -237,10 +378,7 @@ impl Write for Parts {
         Ok(written)
     }
     fn flush(&mut self) -> io::Result<()> {
-        self.files
-            .borrow_mut()
-            .iter_mut()
-            .try_for_each(Write::flush)
+        self.current.get_mut().1.flush()
     }
 }
 
@@ -249,60 +387,24 @@ impl Seek for Parts {
         let target = match pos {
             SeekFrom::Start(n) => Some(n),
             SeekFrom::End(n) => self.len.get().checked_add_signed(n),
-            SeekFrom::Current(n) => self.pos.get().checked_add_signed(n),
+            SeekFrom::Current(n) => self.pos.checked_add_signed(n),
         };
         let target = target.ok_or_else(|| {
             io::Error::new(io::ErrorKind::InvalidInput, "Invalid ZIP volume seek")
         })?;
-        self.pos.set(target);
+        self.pos = target;
         Ok(target)
     }
 }
 
-/// An existing volume set for reading, in order. Later volumes must exist
-/// without gaps, and every volume except the last must have the same size.
-pub fn open_existing(first: &Path) -> Result<(Vec<PathBuf>, u64)> {
-    let base = first_volume_base(first).context("Expected the .001 volume")?;
-    let mut paths = Vec::new();
-    let mut sizes = Vec::new();
-    loop {
-        let path = part_path(&base, paths.len());
-        match fs::metadata(&path) {
-            Ok(meta) if meta.is_file() => {
-                sizes.push(meta.len());
-                paths.push(path);
-            }
-            Ok(_) => anyhow::bail!("Expected a file: {}", path.display()),
-            Err(e) if e.kind() == io::ErrorKind::NotFound && !paths.is_empty() => break,
-            Err(e) => return Err(e).with_context(|| format!("Opening {}", path.display())),
-        }
-    }
-    let gap = part_path(&base, paths.len() + 1);
-    ensure!(
-        !gap.exists(),
-        "Missing ZIP volume {} before {}",
-        part_path(&base, paths.len()).display(),
-        gap.display()
-    );
-    if let Some((last, rest)) = sizes.split_last()
-        && let Some(&size) = rest.first()
-    {
-        ensure!(
-            rest.iter().all(|&s| s == size) && *last <= size && *last > 0,
-            "ZIP volumes have inconsistent sizes. Check that every volume belongs to the same archive"
-        );
-    }
-    Ok((paths, sizes.iter().sum()))
-}
-
-/// Read a volume set from `.001` onward as one stream.
-pub fn chained_reader(paths: &[PathBuf]) -> Result<Box<dyn Read>> {
-    let mut reader: Box<dyn Read> = Box::new(io::empty());
-    for path in paths {
-        let file = File::open(path).with_context(|| format!("Opening {}", path.display()))?;
-        reader = Box::new(reader.chain(file));
-    }
-    Ok(reader)
+/// Infer the volume size from the exact first file selected by the analyst.
+pub fn open_existing(first: &Path) -> Result<Parts> {
+    let base = first_volume_base(first).context("Select the first ZIP volume ending in .001")?;
+    let size = first
+        .symlink_metadata()
+        .with_context(|| format!("Checking {}", first.display()))?
+        .len();
+    Parts::open(&base, size, false)
 }
 
 /// Move staged volumes to `NAME.001`, `NAME.002`, … without replacing anything.
@@ -373,11 +475,109 @@ mod tests {
         let mut all = Vec::new();
         reopened.read_to_end(&mut all)?;
         assert_eq!(all, b"012ab567XYZ");
-        let (paths, total) = open_existing(&part_path(&base, 0))?;
-        assert_eq!((paths.len(), total), (3, 11));
+        let mut stream = open_existing(&part_path(&base, 0))?;
+        assert_eq!((stream.paths().len(), stream.len()), (3, 11));
         let mut joined = Vec::new();
-        chained_reader(&paths)?.read_to_end(&mut joined)?;
+        stream.read_to_end(&mut joined)?;
         assert_eq!(joined, all);
+        Ok(())
+    }
+
+    #[test]
+    fn a_split_archive_can_grow_after_seek_and_shrink_to_zero() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let base = dir.path().join("evidence.zip");
+        let mut parts = Parts::create(&base, 4)?;
+        parts.write_all(b"abc")?;
+        parts.seek(SeekFrom::Start(11))?;
+        parts.write_all(b"de")?;
+        parts.rewind()?;
+        let mut bytes = Vec::new();
+        parts.read_to_end(&mut bytes)?;
+        assert_eq!(bytes, b"abc\0\0\0\0\0\0\0\0de");
+        parts.set_len(0)?;
+        assert_eq!(parts.paths(), [part_path(&base, 0)]);
+        assert_eq!(fs::read_dir(dir.path())?.count(), 1);
+        parts.rewind()?;
+        parts.write_all(b"done")?;
+        drop(parts);
+        let mut read = open_existing(&part_path(&base, 0))?;
+        assert!(read.set_len(0).is_err());
+        assert!(read.write_all(b"edit").is_err());
+        assert_eq!(fs::read(part_path(&base, 0))?, b"done");
+        Ok(())
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn many_volumes_use_a_bounded_number_of_file_handles() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path().canonicalize()?;
+        let base = root.join("many.zip");
+        let open_files = || -> io::Result<usize> {
+            Ok(fs::read_dir("/proc/self/fd")?
+                .flatten()
+                .filter_map(|entry| fs::read_link(entry.path()).ok())
+                .filter(|path| path.starts_with(&root))
+                .count())
+        };
+        // Also exercise numeric ordering through the .999 -> .1000 boundary.
+        let data = (0..1003u32).flat_map(u32::to_le_bytes).collect::<Vec<_>>();
+        let mut output = Parts::create(&base, 4)?;
+        output.write_all(&data)?;
+        assert_eq!(open_files()?, 1);
+        drop(output);
+        let mut input = open_existing(&part_path(&base, 0))?;
+        assert_eq!(open_files()?, 1);
+        let mut joined = Vec::new();
+        input.read_to_end(&mut joined)?;
+        assert_eq!(open_files()?, 1);
+        assert_eq!(joined, data);
+        Ok(())
+    }
+
+    #[test]
+    fn all_numbered_siblings_are_checked_before_readback_or_publication() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let base = dir.path().join("日本語.zip.age");
+        let first = part_path(&base, 0);
+        fs::write(&first, b"1234")?;
+        for other in [
+            "日本語.zip.age.004",
+            "日本語.zip.age.1000",
+            "日本語.zip.age.0001",
+            "日本語.zip.age.000",
+        ] {
+            let extra = dir.path().join(other);
+            fs::write(&extra, b"1234")?;
+            assert!(open_existing(&first).is_err(), "{other}");
+            assert!(Parts::open(&base, 4, true).is_err(), "{other}");
+            fs::remove_file(extra)?;
+        }
+        // Unrelated names have no effect.
+        fs::write(dir.path().join("日本語.zip.age.001.sha256"), b"checksum")?;
+        fs::write(dir.path().join("日本語.zip.age-b.004"), b"other")?;
+        assert_eq!(open_existing(&first)?.len(), 4);
+        fs::write(part_path(&base, 1), b"")?;
+        assert!(open_existing(&first).is_err());
+        Ok(())
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn reopening_does_not_follow_a_replaced_volume() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let base = dir.path().join("case.zip");
+        let other = dir.path().join("other");
+        fs::write(&other, b"safe")?;
+        let mut output = Parts::create(&base, 4)?;
+        output.write_all(b"01234567")?;
+        let first = part_path(&base, 0);
+        fs::remove_file(&first)?;
+        std::os::unix::fs::symlink(&other, &first)?;
+        output.rewind()?;
+        assert!(output.write_all(b"oops").is_err());
+        assert_eq!(fs::read(other)?, b"safe");
         Ok(())
     }
 

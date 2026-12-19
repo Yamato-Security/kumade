@@ -293,17 +293,12 @@ fn preserve_partial(
     mut zip: ZipWriter<DiskFile>,
     original: &str,
     partial: &str,
+    split: Option<u64>,
 ) -> Result<ZipWriter<DiskFile>> {
     let disk = zip.get_ref().context("ZIP writer closed")?;
     let scratch = disk.parent.join("captured-prefix.zip");
     let saved = DiskFile {
-        file: Output::File(
-            File::options()
-                .read(true)
-                .write(true)
-                .create_new(true)
-                .open(&scratch)?,
-        ),
+        file: Output::create(&scratch, split)?,
         parent: disk.parent.clone(),
         reserve: disk.reserve,
         allowance: 0,
@@ -327,8 +322,14 @@ fn preserve_partial(
     zip = ZipWriter::new_append(disk)?;
     discard_last_member(&mut zip)?;
     zip.raw_copy_file(saved.by_index(0)?)?;
-    drop(saved);
-    fs::remove_file(scratch)?;
+    // Delete only the files this writer created, after closing the handles.
+    let paths = match saved.into_inner().file {
+        Output::File(_) => vec![scratch],
+        Output::Parts(parts) => parts.paths(),
+    };
+    for path in paths {
+        fs::remove_file(path)?;
+    }
     Ok(zip)
 }
 
@@ -347,6 +348,7 @@ struct MemberBuffer<'a> {
     spill: Option<(EncryptedFile, Readback)>,
     parent: &'a Path,
     recipient: &'a Recipient,
+    split: Option<u64>,
     reserve: u64,
 }
 
@@ -375,7 +377,12 @@ impl Write for MemberBuffer<'_> {
             return self.memory.write(buf);
         }
         let disk = DiskFile {
-            file: Output::File(tempfile::tempfile_in(self.parent)?),
+            file: match self.split {
+                Some(size) => Output::Parts(
+                    parts::Parts::temporary(self.parent, size).map_err(io::Error::other)?,
+                ),
+                None => Output::File(tempfile::tempfile_in(self.parent)?),
+            },
             parent: self.parent.to_owned(),
             reserve: self.reserve,
             allowance: 0,
@@ -461,6 +468,7 @@ impl Sink {
             spill: None,
             parent: self.path.parent().context("Missing ZIP workspace")?,
             recipient: self.recipient.as_ref().context("Missing ZIP recipient")?,
+            split: self.split,
             reserve: self.reserve,
         };
         let mut zip = ZipWriter::new_stream(buffer);
@@ -552,6 +560,7 @@ impl Sink {
                             *zip,
                             &member_name,
                             &format!("{}/{partial}", self.run),
+                            self.split,
                         )?));
                     }
                     row.reason =
@@ -887,6 +896,65 @@ fn verify_archive<R: Read + Seek>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn encrypted_member_spill_is_split_and_removed_after_readback() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let key = age::pq::Identity::generate().to_public().to_string();
+        let recipient = Recipient::resolve(&key)?;
+        let limit = 64 * 1024;
+        let mut buffer = MemberBuffer {
+            memory: Default::default(),
+            spill: None,
+            parent: dir.path(),
+            recipient: &recipient,
+            split: Some(limit),
+            reserve: 0,
+        };
+        let bytes = vec![b'x'; MEMORY_LIMIT + 1];
+        buffer.write_all(&bytes)?;
+        let (writer, readback) = buffer.spill.take().context("Expected an encrypted spill")?;
+        let file = writer.finish()?.file;
+        let Output::Parts(parts) = &file else {
+            anyhow::bail!("Spilled an unsplit member")
+        };
+        let paths = parts.paths();
+        assert!(paths.len() > 1);
+        assert!(fs::read(&paths[0])?.starts_with(b"age-encryption.org/v1"));
+        for path in paths {
+            assert!(path.metadata()?.len() <= limit);
+        }
+        let mut restored = Vec::new();
+        readback.open(file)?.read_to_end(&mut restored)?;
+        assert!(restored == bytes);
+        assert_eq!(dir.path().read_dir()?.count(), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn partial_read_scratch_uses_numbered_parts_without_overwriting() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let limit = 4096;
+        let scratch = dir.path().join("captured-prefix.zip");
+        // A captured prefix from an earlier failure must be left intact.
+        let collision = parts::part_path(&scratch, 0);
+        fs::write(&collision, b"existing")?;
+        let mut zip = ZipWriter::new(DiskFile {
+            file: Output::create(&dir.path().join("case.zip"), Some(limit))?,
+            parent: dir.path().to_owned(),
+            reserve: 0,
+            allowance: 0,
+        });
+        zip.start_file(
+            "evidence",
+            SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+        )?;
+        zip.write_all(&[42; 16384])?;
+        assert!(preserve_partial(zip, "evidence", "evidence.partial", Some(limit)).is_err());
+        assert!(!scratch.exists());
+        assert_eq!(fs::read(collision)?, b"existing");
+        Ok(())
+    }
 
     #[test]
     fn encrypted_zip_uses_unambiguous_names() {

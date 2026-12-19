@@ -480,7 +480,7 @@ mod tests {
                 // Joining the volumes in order gives the ordinary ZIP.
                 let mut joined = File::create(&zip)?;
                 std::io::copy(
-                    &mut super::super::parts::chained_reader(&published)?,
+                    &mut Output::open(package.output(), split, false)?,
                     &mut joined,
                 )?;
             }

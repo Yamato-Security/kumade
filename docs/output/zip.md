@@ -100,19 +100,31 @@ Add `--zip-split-mib` to save the archive as numbered files of at most that many
 | `case-022.zip.age.001`, `case-022.zip.age.002`, … | One encrypted archive in 1,024 MiB pieces |
 | `case-023.vhdx.zip.001`, `case-023.vhdx.zip.002`, … | One VHDX ZIP in 4,095 MiB pieces |
 
-Every file except the last is exactly the chosen size. Kumade writes the pieces directly, so no file on the destination exceeds the limit, even during collection. It reads the complete set back before publishing it and never replaces existing files. A new run refuses a name whose volumes already exist. FAT32 limits each file to 4 GiB minus one byte, so use `4095` or less. Image ZIPs still need an NTFS drive.
+Every volume except the last is exactly the chosen size. Kumade writes the volumes directly and applies the same limit to temporary encrypted members and partial-read ZIPs. It verifies the whole set before publishing it and refuses to overwrite existing volumes.
 
-**Opening a split archive.** Keep every volume in the same folder. 7-Zip opens `case-021.zip.001` directly. For other tools, join the volumes in order to get an ordinary ZIP.
+**Check the destination filesystem.** On FAT32, use `4095` MiB or less per volume. RAM dumps, paging files, reports, journals and disk images can still need individual staging files larger than this limit. Image ZIPs require NTFS. When joining volumes or decrypting, choose a destination that can hold the complete ZIP as one file.
+
+**Opening a split ZIP.** Keep all the volumes together. Open `case-021.zip.001` directly in 7-Zip. To create an ordinary ZIP for other tools, run these commands in the volume directory with a new `Joined` folder. 7-Zip follows the part numbers through `.100`, `.1000` and beyond. The second command tests the joined archive.
 
 ```powershell
-cmd /c copy /b case-021.zip.001 + case-021.zip.002 + case-021.zip.003 case-021.zip
+7z x -tsplit -oJoined -aos case-021.zip.001
+7z t Joined/case-021.zip
 ```
+
+In Bash, you can also join the parts in numeric order. Set `last` to the final number shown by Kumade, without leading zeros. This example expects 103 volumes. If a part is missing, the loop stops and the incomplete output must be discarded.
 
 ```bash
-cat case-021.zip.0?? > case-021.zip
+last=103
+(
+    set -C
+    for ((n=1; n<=last; n++)); do
+        printf -v part 'case-021.zip.%03d' "$n"
+        cat "$part" || exit 1
+    done > case-021.zip
+) && unzip -t case-021.zip
 ```
 
-For an encrypted archive, pass the first volume to [`decrypt`](../commands/decrypt.md). It reads the remaining volumes in order and stops if one is missing or comes from another archive.
+**Decrypting a split archive.** Pass the exact `.zip.age.001` file to [`decrypt`](../commands/decrypt.md). Kumade checks all numbered files in the folder for gaps, invalid numbering and inconsistent sizes. It reads the parts in order and authenticates the archive before publishing the decrypted ZIP.
 
 ```powershell
 .\kumade.exe decrypt -f E:\Evidence\case-022.zip.age.001 -k .\keys\private-encryption-key -o .\case-022.zip
