@@ -47,7 +47,7 @@ function New-TestSnapshot {
 function Read-Manifest([string]$Parent) {
     $runs = @(Get-ChildItem -LiteralPath $Parent -Directory)
     if ($runs.Count -ne 1) { throw 'Expected one run' }
-    $rows = @(Get-Content -LiteralPath (Join-Path $runs[0].FullName 'Manifest.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
+    $rows = @(Get-Content -LiteralPath (Join-Path $runs[0].FullName 'Kumade\Manifest.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
     return @{Root=$runs[0].FullName; Rows=$rows}
 }
 try {
@@ -113,7 +113,7 @@ assign
         $run = Read-Manifest $parent
         $rows = @($run.Rows)
         if ($rows.Count -ne $test.Count -or @($rows | Where-Object Status -ne Acquired).Count -ne 0) { throw "Incorrect acquisition accounting for $($test.Name)" }
-        $plan = Get-Content -Raw -LiteralPath (Join-Path $run.Root 'Plan.json') | ConvertFrom-Json
+        $plan = Get-Content -Raw -LiteralPath (Join-Path $run.Root 'Kumade\Plan.json') | ConvertFrom-Json
         $historical = @($plan.Sources | Where-Object {$_.Snapshot -and $_.Snapshot.OwnedByCollector -eq $false})
         if ($historical.Count -ne $test.Historical) { throw 'Historical ownership metadata is wrong' }
         foreach ($source in $historical) {

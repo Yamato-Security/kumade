@@ -237,7 +237,7 @@ fn round_trip(encrypted: bool) -> Result<()> {
     let inventory = read(
         &ntfs,
         &mut disk,
-        &format!("{root}/NTFS-Metadata.jsonl"),
+        &format!("{root}/Kumade/NTFS-Metadata.jsonl"),
         None,
     )?;
     let snapshots: Vec<Snapshot> = String::from_utf8(inventory)?

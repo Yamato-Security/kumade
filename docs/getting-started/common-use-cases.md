@@ -125,7 +125,7 @@ On the analyst machine, choose the input format below. Kumade reads the NTFS vol
 .\kumade.exe collect -w --image D:\Images\HOST01.E01 --computer HOST01 -o E:\Evidence
 ```
 
-For segmented E01, select the first `.E01` and keep the remaining segments beside it with their original names. Raw input accepts a single DD file. BitLocker volumes must be decrypted first. Check the reported collection directory for `Manifest.csv` and `Errors.csv`. On Linux and macOS, use `./kumade` and native paths with the same options. [Offline images and supported filesystems](../collection/offline.md)
+For segmented E01, select the first `.E01` and keep the remaining segments beside it with their original names. Raw input accepts a single DD file. BitLocker volumes must be decrypted first. Check `Kumade/Manifest.csv` and `Kumade/Errors.csv` in the reported collection directory. On Linux and macOS, use `./kumade` and native paths with the same options. [Offline images and supported filesystems](../collection/offline.md)
 
 ## Short option reference { #short-options }
 

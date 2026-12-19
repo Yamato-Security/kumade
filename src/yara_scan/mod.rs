@@ -29,6 +29,8 @@ use crate::yara_rules::rule_url;
 #[cfg(test)]
 use crate::yara_rules::{archive_source, read_bounded};
 const MAX_SAMPLES: usize = 16;
+/// The folder, under a collection's scan results, that holds the process scan reports.
+pub const COLLECTION_FOLDER: &str = "YaraScan";
 
 #[derive(Clone, Copy, Debug, Default, ValueEnum)]
 pub enum Format {

@@ -69,7 +69,7 @@ fn options() -> Options {
     }
 }
 fn records(root: &Path) -> Vec<Record> {
-    fs::read_to_string(root.join("Manifest.jsonl"))
+    fs::read_to_string(root.join(kumade::paths::record("Manifest.jsonl")))
         .unwrap()
         .lines()
         .map(|l| serde_json::from_str(l).unwrap())
@@ -210,17 +210,20 @@ fn entropy_only_runs_after_core_payloads_and_uses_preserved_versions() {
     let (root, s) = collect::collect_with_capacity(&p, &parent, &options, Some(&mut hook)).unwrap();
     assert_eq!(s.collected, 2);
     assert_eq!(records(&root)[0].source_path, hot.display().to_string());
-    let report: Vec<serde_json::Value> = fs::read_to_string(root.join("HighEntropyBinaries.jsonl"))
-        .unwrap()
-        .lines()
-        .map(|l| serde_json::from_str(l).unwrap())
-        .collect();
+    let report: Vec<serde_json::Value> =
+        fs::read_to_string(root.join(kumade::paths::scan_result("HighEntropyBinaries.jsonl")))
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
     assert!(report.iter().any(|r| r["RelativePath"] == "hot.exe"
         && r["Method"] == "CollectedCopy"
         && r["HashMatchesAnalysis"] == true));
     assert_eq!(kumade::verify::verify(&root).unwrap(), (2, true));
-    let initial: Plan =
-        serde_json::from_reader(fs::File::open(root.join("InitialPlan.json")).unwrap()).unwrap();
+    let initial: Plan = serde_json::from_reader(
+        fs::File::open(root.join(kumade::paths::record("InitialPlan.json"))).unwrap(),
+    )
+    .unwrap();
     assert_eq!(initial.files.len(), 1);
 }
 #[test]
@@ -346,11 +349,12 @@ fn output_exclusions_do_not_hide_matching_paths_on_another_volume() {
     );
     assert_eq!(kumade::verify::verify(&root).unwrap(), (3, true));
     assert!(root.join("D/Evidence/additional.exe").is_file());
-    let rows: Vec<serde_json::Value> = fs::read_to_string(root.join("HighEntropyBinaries.jsonl"))
-        .unwrap()
-        .lines()
-        .map(|l| serde_json::from_str(l).unwrap())
-        .collect();
+    let rows: Vec<serde_json::Value> =
+        fs::read_to_string(root.join(kumade::paths::scan_result("HighEntropyBinaries.jsonl")))
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
     assert!(rows.iter().any(|r| r["SourceId"] == "C"
         && r["RelativePath"] == "Evidence"
         && r["AnalysisStatus"] == "Excluded"));
@@ -366,8 +370,10 @@ fn output_exclusions_do_not_hide_matching_paths_on_another_volume() {
         assert_eq!(row["Method"], method);
         assert_eq!(row["HashMatchesAnalysis"], true);
     }
-    let final_plan: Plan =
-        serde_json::from_reader(fs::File::open(root.join("Plan.json")).unwrap()).unwrap();
+    let final_plan: Plan = serde_json::from_reader(
+        fs::File::open(root.join(kumade::paths::record("Plan.json"))).unwrap(),
+    )
+    .unwrap();
     let settings = final_plan.entropy_scan.unwrap().settings;
     assert!(
         settings.excludes.is_empty(),

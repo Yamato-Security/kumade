@@ -164,7 +164,12 @@ pub fn save_discovery_plan_as(output: &Path, plan: &Plan, format: PlanFormat) ->
             plan_path.display()
         )
     })?;
-    for marker in ["Run.json", "Seal.json"] {
+    for marker in [
+        "Run.json",
+        "Seal.json",
+        "Kumade/Run.json",
+        "Kumade/Seal.json",
+    ] {
         let marker = output.join(marker);
         ensure!(
             !marker
@@ -1123,12 +1128,15 @@ fn collect_inner(
             "Destination filesystem cannot enforce per-file access controls; secure the storage separately.",
         );
     }
+    // Kumade's records go in one folder and scan reports in another, so the drive folders,
+    // live inventory and memory sit beside them without the bookkeeping in between.
+    fs::create_dir(root.join(paths::RECORDS_DIR))?;
     write_json_new(
-        &root.join(if deferred {
+        &root.join(paths::record(if deferred {
             "InitialPlan.json"
         } else {
             "Plan.json"
-        }),
+        })),
         plan,
     )?;
     // A sealed collection boundary lets Juntei group sibling data volumes with
@@ -1146,14 +1154,14 @@ fn collect_inner(
         || (cfg!(windows)
             && plan.sources.iter().all(|src| src.image.is_none())
             && (options.remote.is_some() || phases.is_some() || zip.is_some()));
-    let mut run_metadata = serde_json::json!({"SchemaVersion":1,"RunId":run_id,"Version":env!("CARGO_PKG_VERSION"),"StartedUTC":plan.created_utc,"DirectoryTimestampTimezone":"UTC","FinalStateFile":"Summary.json","DestinationAccessControl":destination_acl,"DestinationOnLiveSource":plan.sources.iter().any(|s|s.live && (parent.starts_with(s.live_root()) || options.host_reserve.as_ref().is_some_and(|h| h.path.starts_with(s.live_root())))),"PhysicalHostDestination":options.host_reserve.as_ref().map(|h|h.path.display().to_string()),"EvidenceLayout":"DriveRoots","NativeNTFSStreams":options.ntfs_metadata,"LiveInfoEnabled":options.live_info.is_some(),"ProcessScanEnabled":options.process_scan.is_some(),"VolatilityOrdered":true,"CollectionOrder":["RAM request","Volatile process and network state","USN journal","NTFS transaction log","MFT","Event logs","Registry and active databases","Optional process YARA and remaining inventory","Other artifacts","Persistence hunt, optional entropy, unsigned PE and file YARA scans, and additional files","Final metadata, seals and container encoding"],"RemoteDelivery":options.remote.as_ref().map(|r|r.id()),"PersistenceDeferred":options.persistence.is_some(),"FileYaraDeferred":options.file_scan.is_some(),"UnsignedPEDeferred":options.unsigned_pe.is_some(),"EntropyDeferred":options.entropy.is_some(),"EntropyPreplanned":plan.entropy_scan.is_some() && options.entropy.is_none(),"VssEnabled":plan.sources.iter().any(|s|s.snapshot.is_some()),"ExistingVssEnabled":plan.sources.iter().any(|s|s.snapshot.as_ref().is_some_and(|v|v.owned_by_collector==Some(false))),"NTFSMetadataInventory":if capture_metadata {Some(metadata::FILES)}else{None},"Limitations":["New VSS snapshots are crash-consistent without application writers; historical writer consistency is unknown; live-response inventory is not snapshotted","Structural artifact validation is not implemented; Verified refers to stored-byte hashing","Acquisition is not an atomic machine snapshot"]});
+    let mut run_metadata = serde_json::json!({"SchemaVersion":1,"RunId":run_id,"Version":env!("CARGO_PKG_VERSION"),"StartedUTC":plan.created_utc,"DirectoryTimestampTimezone":"UTC","FinalStateFile":paths::record("Summary.json"),"RecordsDirectory":paths::RECORDS_DIR,"ScanResultsDirectory":paths::SCAN_RESULTS_DIR,"DestinationAccessControl":destination_acl,"DestinationOnLiveSource":plan.sources.iter().any(|s|s.live && (parent.starts_with(s.live_root()) || options.host_reserve.as_ref().is_some_and(|h| h.path.starts_with(s.live_root())))),"PhysicalHostDestination":options.host_reserve.as_ref().map(|h|h.path.display().to_string()),"EvidenceLayout":"DriveRoots","NativeNTFSStreams":options.ntfs_metadata,"LiveInfoEnabled":options.live_info.is_some(),"ProcessScanEnabled":options.process_scan.is_some(),"VolatilityOrdered":true,"CollectionOrder":["RAM request","Volatile process and network state","USN journal","NTFS transaction log","MFT","Event logs","Registry and active databases","Optional process YARA and remaining inventory","Other artifacts","Persistence hunt, optional entropy, unsigned PE and file YARA scans, and additional files","Final metadata, seals and container encoding"],"RemoteDelivery":options.remote.as_ref().map(|r|r.id()),"PersistenceDeferred":options.persistence.is_some(),"FileYaraDeferred":options.file_scan.is_some(),"UnsignedPEDeferred":options.unsigned_pe.is_some(),"EntropyDeferred":options.entropy.is_some(),"EntropyPreplanned":plan.entropy_scan.is_some() && options.entropy.is_none(),"VssEnabled":plan.sources.iter().any(|s|s.snapshot.is_some()),"ExistingVssEnabled":plan.sources.iter().any(|s|s.snapshot.as_ref().is_some_and(|v|v.owned_by_collector==Some(false))),"NTFSMetadataInventory":if capture_metadata {Some(metadata::FILES.map(paths::record))}else{None},"Limitations":["New VSS snapshots are crash-consistent without application writers; historical writer consistency is unknown; live-response inventory is not snapshotted","Structural artifact validation is not implemented; Verified refers to stored-byte hashing","Acquisition is not an atomic machine snapshot"]});
     if zip.is_some() {
         run_metadata["ArchiveFormat"] = "ZIP".into();
     }
     if hybrid.is_some() {
         run_metadata["HybridS3"] = true.into();
     }
-    write_json_new(&root.join("Run.json"), &run_metadata)?;
+    write_json_new(&root.join(paths::record("Run.json")), &run_metadata)?;
     let mut prior_live = early
         .as_ref()
         .map(|e| e.import(&root))
@@ -1163,16 +1171,19 @@ fn collect_inner(
     let mut process_scan_status = None;
     let mut file_rules = None;
     let new_file = |name: &str| -> Result<File> {
-        Ok(OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(root.join(name))?)
+        let path = root.join(name);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        Ok(OpenOptions::new().write(true).create_new(true).open(path)?)
     };
+    let new_record = |name: &str| new_file(&paths::record(name));
+    let new_scan_result = |name: &str| new_file(&paths::scan_result(name));
     let journal = Arc::new(Mutex::new(Journal {
         remote: options.remote.clone(),
-        json: BufWriter::new(new_file("Manifest.jsonl")?),
-        csv: csv::Writer::from_writer(new_file("Manifest.csv")?),
-        errors: csv::Writer::from_writer(new_file("Errors.csv")?),
+        json: BufWriter::new(new_record("Manifest.jsonl")?),
+        csv: csv::Writer::from_writer(new_record("Manifest.csv")?),
+        errors: csv::Writer::from_writer(new_record("Errors.csv")?),
     }));
     let records = Arc::new(Mutex::new(Vec::new()));
     let journal_errors = Arc::new(Mutex::new(Vec::new()));
@@ -1670,7 +1681,7 @@ fn collect_inner(
         "Not every planned task produced a result"
     );
     let membership: HashMap<_, _> = plan.files.iter().map(|f| (&f.id, &f.artifacts)).collect();
-    let mut coverage = csv::Writer::from_writer(new_file("Coverage.csv")?);
+    let mut coverage = csv::Writer::from_writer(new_record("Coverage.csv")?);
     for planned in &plan.coverage {
         let mut family = FamilyCoverage {
             source_id: planned.source_id.clone(),
@@ -1778,34 +1789,39 @@ fn collect_inner(
         if summary.metadata_errors > 0 {
             summary.completeness = "Partial".into();
         }
-        metadata::write_inventory(&root, snapshots)?;
+        metadata::write_inventory(&root.join(paths::RECORDS_DIR), snapshots)?;
     }
     if let Some(report) = &plan.entropy_scan {
-        crate::entropy::write_report(&root, report, &records)?;
+        crate::entropy::write_report_with(report, &records, new_scan_result)?;
     }
     if let Some(report) = &plan.unsigned_pe {
-        report.write_reports(&records, new_file)?;
+        report.write_reports(&records, new_scan_result)?;
     }
     if let Some(report) = &plan.file_scan {
-        report.write_reports(&records, new_file)?;
+        report.write_reports(&records, new_scan_result)?;
     }
     if let Some(report) = &plan.persistence {
-        report.write_reports(new_file)?;
+        report.write_reports(new_scan_result)?;
     }
     if deferred {
-        write_json_new(&root.join("Plan.json"), plan)?;
+        write_json_new(&root.join(paths::record("Plan.json")), plan)?;
     }
-    let mut discovery = csv::Writer::from_writer(new_file("DiscoveryIssues.csv")?);
+    let mut discovery = csv::Writer::from_writer(new_record("DiscoveryIssues.csv")?);
     for issue in &plan.issues {
         discovery.serialize(issue)?;
     }
     discovery.flush()?;
-    write_json_new(&root.join("Summary.json"), &summary)?;
-    let (_, manifest_hash) = hash_file(&root.join("Manifest.jsonl"))?;
+    write_json_new(&root.join(paths::record("Summary.json")), &summary)?;
+    let (_, manifest_hash) = hash_file(&root.join(paths::record("Manifest.jsonl")))?;
     let mut metadata = std::collections::BTreeMap::new();
+    let mut seal = |name: String| -> Result<()> {
+        let digest = hash_file(&root.join(&name))?.1;
+        metadata.insert(name, digest);
+        Ok(())
+    };
+    seal("client_info.json".into())?;
     for name in [
         "Plan.json",
-        "client_info.json",
         "Run.json",
         "Manifest.jsonl",
         "Manifest.csv",
@@ -1814,7 +1830,7 @@ fn collect_inner(
         "Errors.csv",
         "Summary.json",
     ] {
-        metadata.insert(name.to_owned(), hash_file(&root.join(name))?.1);
+        seal(paths::record(name))?;
     }
     if plan.memory_requested {
         // The RAM dump (Memory.dmp or Memory.zdmp) and paired pagefiles are manifest
@@ -1829,19 +1845,16 @@ fn collect_inner(
             let entry = entry?;
             let name = format!("Memory/{}", entry.file_name().to_string_lossy());
             if !payloads.contains(&name.as_str()) {
-                metadata.insert(name, hash_file(&entry.path())?.1);
+                seal(name)?;
             }
         }
     }
     if deferred {
-        metadata.insert(
-            "InitialPlan.json".into(),
-            hash_file(&root.join("InitialPlan.json"))?.1,
-        );
+        seal(paths::record("InitialPlan.json"))?;
     }
     if plan.file_scan.is_some() {
         for name in crate::yara_scan::files::REPORT_FILES {
-            metadata.insert(name.to_owned(), hash_file(&root.join(name))?.1);
+            seal(paths::scan_result(name))?;
         }
     }
     if let Some(report) = &plan.persistence {
@@ -1849,21 +1862,22 @@ fn collect_inner(
             .has_wmi_text()
             .then_some(crate::persistence::WMI_FILE);
         for name in crate::persistence::REPORT_FILES.into_iter().chain(wmi) {
-            metadata.insert(name.to_owned(), hash_file(&root.join(name))?.1);
+            seal(paths::scan_result(name))?;
         }
     }
     if plan.unsigned_pe.is_some() {
         for name in crate::unsigned_pe::FILES {
-            metadata.insert(name.to_owned(), hash_file(&root.join(name))?.1);
+            seal(paths::scan_result(name))?;
         }
     }
     if plan.entropy_scan.is_some() {
         for name in crate::entropy::FILES {
-            metadata.insert((*name).into(), hash_file(&root.join(name))?.1);
+            seal(paths::scan_result(name))?;
         }
     }
     if options.process_scan.is_some() {
-        for entry in walkdir::WalkDir::new(root.join("YaraScan")).follow_links(false) {
+        let reports = root.join(paths::scan_result(crate::yara_scan::COLLECTION_FOLDER));
+        for entry in walkdir::WalkDir::new(reports).follow_links(false) {
             let entry = entry?;
             if entry.file_type().is_dir() {
                 continue;
@@ -1872,22 +1886,21 @@ fn collect_inner(
                 entry.file_type().is_file() && !platform::is_reparse_directory(entry.path()),
                 "Unsafe process-scan report"
             );
-            let relative = paths::relative_text(entry.path().strip_prefix(&root)?)?;
-            metadata.insert(relative, hash_file(entry.path())?.1);
+            seal(paths::relative_text(entry.path().strip_prefix(&root)?)?)?;
         }
     }
     if capture_metadata {
         for name in metadata::FILES {
-            metadata.insert(name.to_owned(), hash_file(&root.join(name))?.1);
+            seal(paths::record(name))?;
         }
     }
     if let Some(info) = &live_info {
         for name in &info.files {
-            metadata.insert(name.clone(), hash_file(&root.join(name))?.1);
+            seal(name.clone())?;
         }
     }
     write_json_new(
-        &root.join("Seal.json"),
+        &root.join(paths::record("Seal.json")),
         &serde_json::json!({"SchemaVersion":1,"RunId":summary.run_id,"ManifestSHA256":manifest_hash,"MetadataSHA256":metadata,"SealedUTC":utc_now(),"Signature":"NotConfigured"}),
     )?;
     if !options.quiet {
@@ -1933,11 +1946,15 @@ fn collect_inner(
             }
             if summary.file_error_groups.len() > 8 {
                 ui::status(&format!(
-                    "  {} more error types in Summary.json",
-                    summary.file_error_groups.len() - 8
+                    "  {} more error types in {}",
+                    summary.file_error_groups.len() - 8,
+                    paths::record("Summary.json")
                 ));
             }
-            ui::status("  See Errors.csv for every affected file.");
+            ui::status(&format!(
+                "  See {} for every affected file.",
+                paths::record("Errors.csv")
+            ));
         }
         ui::field("Discovery errors", ui::count(summary.discovery_errors));
         if let Some(info) = &live_info {
@@ -1966,8 +1983,11 @@ fn collect_inner(
             ui::field(
                 "Persistence hunt",
                 format!(
-                    "{} ({} alerts, {} files added, see Persistence.csv)",
-                    report.status, report.alerts, report.selected_new
+                    "{} ({} alerts, {} files added, see {})",
+                    report.status,
+                    report.alerts,
+                    report.selected_new,
+                    paths::scan_result("Persistence.csv")
                 ),
             );
         }
@@ -1975,9 +1995,10 @@ fn collect_inner(
             ui::field(
                 "EXE signature scan",
                 format!(
-                    "{} candidates including {} signatures to review (see UnsignedPE.csv)",
+                    "{} candidates including {} signatures to review (see {})",
                     ui::count(report.candidates()),
-                    ui::count(report.sources.iter().map(|s| s.signature_review).sum())
+                    ui::count(report.sources.iter().map(|s| s.signature_review).sum()),
+                    paths::scan_result("UnsignedPE.csv")
                 ),
             );
         }
@@ -1985,13 +2006,21 @@ fn collect_inner(
             ui::field(
                 "File YARA scan",
                 format!(
-                    "{} ({} matched files, see YaraFileDetections.csv)",
-                    scan.status, scan.matched_files
+                    "{} ({} matched files, see {})",
+                    scan.status,
+                    scan.matched_files,
+                    paths::scan_result("YaraFileDetections.csv")
                 ),
             );
         }
         if let Some(status) = &summary.process_scan_status {
-            ui::field("Process scan", format!("{status} (see YaraScan/)"));
+            ui::field(
+                "Process scan",
+                format!(
+                    "{status} (see {}/)",
+                    paths::scan_result(crate::yara_scan::COLLECTION_FOLDER)
+                ),
+            );
         }
         ui::field("Completeness", ui::state_label(&summary.completeness));
         ui::field(
@@ -2189,7 +2218,7 @@ fn process_scan(
     config: &crate::yara_scan::Options,
 ) -> Result<(String, Option<crate::yara_scan::Prepared>)> {
     let mut config = config.clone();
-    config.output = root.join("YaraScan");
+    config.output = root.join(paths::scan_result(crate::yara_scan::COLLECTION_FOLDER));
     config.quiet = true;
     Ok(match crate::yara_scan::run_for_collection(&config) {
         Ok((code, prepared)) => (

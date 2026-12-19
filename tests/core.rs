@@ -73,7 +73,7 @@ fn options() -> Options {
     }
 }
 fn read_records(root: &Path) -> Vec<Record> {
-    fs::read_to_string(root.join("Manifest.jsonl"))
+    fs::read_to_string(root.join(paths::record("Manifest.jsonl")))
         .unwrap()
         .lines()
         .map(|l| serde_json::from_str(l).unwrap())
@@ -537,9 +537,36 @@ fn collection_names_share_a_utc_start_time_without_random_suffixes() {
         serde_json::from_reader(File::open(root.join("client_info.json")).unwrap()).unwrap();
     assert_eq!(host["hostname"], "HOST01");
     let seal: serde_json::Value =
-        serde_json::from_reader(File::open(root.join("Seal.json")).unwrap()).unwrap();
+        serde_json::from_reader(File::open(root.join(paths::record("Seal.json"))).unwrap())
+            .unwrap();
     assert!(seal["MetadataSHA256"]["client_info.json"].is_string());
     assert!(!root.join("Evidence").exists());
+    // The drive folder and host marker sit beside one folder of Kumade's own records.
+    let mut top: Vec<_> = fs::read_dir(&root)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    top.sort();
+    assert_eq!(top, ["C", "Kumade", "client_info.json"]);
+    let mut records: Vec<_> = fs::read_dir(root.join(paths::RECORDS_DIR))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    records.sort();
+    assert_eq!(
+        records,
+        [
+            "Coverage.csv",
+            "DiscoveryIssues.csv",
+            "Errors.csv",
+            "Manifest.csv",
+            "Manifest.jsonl",
+            "Plan.json",
+            "Run.json",
+            "Seal.json",
+            "Summary.json",
+        ]
+    );
     assert_eq!(verify::verify(&root).unwrap(), (2, true));
     // An identical host/start time must never replace earlier evidence.
     assert!(collect::collect(&plan, &parent, &options()).is_err());
@@ -632,6 +659,8 @@ fn reserved_collection_names_cannot_become_source_directories() {
     for name in kumade::metadata::FILES {
         assert!(paths::is_run_root_name(name));
     }
+    assert!(paths::is_run_root_name("kumade"));
+    assert!(paths::is_run_root_name("ScanResults"));
     assert!(paths::is_run_root_name("liveinfo"));
     assert!(paths::is_run_root_name("PLAN.JSON"));
     assert!(!paths::is_run_root_name("C"));
@@ -788,7 +817,7 @@ fn payload_tampering_is_detected() {
 fn coverage_tampering_is_detected() {
     let (temp, s) = fixture();
     let (root, _) = collect::collect(&plan(s), &temp.path().join("results"), &options()).unwrap();
-    fs::write(root.join("Coverage.csv"), b"tampered").unwrap();
+    fs::write(root.join(paths::record("Coverage.csv")), b"tampered").unwrap();
     assert!(verify::verify(&root).is_err());
 }
 #[test]
@@ -1178,7 +1207,7 @@ fn progress_labels_respect_cjk_width_and_remove_terminal_control_chars() {
 fn acquired_coverage_is_not_left_in_planned_state() {
     let (temp, s) = fixture();
     let (root, _) = collect::collect(&plan(s), &temp.path().join("results"), &options()).unwrap();
-    let data = fs::read_to_string(root.join("Coverage.csv")).unwrap();
+    let data = fs::read_to_string(root.join(paths::record("Coverage.csv"))).unwrap();
     assert!(data.contains("Acquired"));
     let mut csv = csv::Reader::from_reader(data.as_bytes());
     let status = csv
@@ -1245,7 +1274,7 @@ fn unavailable_volume_is_a_partial_collection_with_a_durable_issue() {
     assert_eq!(summary.discovery_errors, 1);
     assert_eq!(summary.completeness, "Partial");
     assert!(
-        fs::read_to_string(root.join("DiscoveryIssues.csv"))
+        fs::read_to_string(root.join(paths::record("DiscoveryIssues.csv")))
             .unwrap()
             .contains("UnavailableVolume")
     );
@@ -1277,12 +1306,12 @@ fn verifier_checks_additional_sealed_metadata_inventories() {
     let (temp, source) = fixture();
     let (root, _) =
         collect::collect(&plan(source), &temp.path().join("output"), &options()).unwrap();
-    let inventory = root.join("NTFS-Metadata.jsonl");
+    let inventory = root.join(paths::record("NTFS-Metadata.jsonl"));
     fs::write(&inventory, "{}\n").unwrap();
-    let seal_path = root.join("Seal.json");
+    let seal_path = root.join(paths::record("Seal.json"));
     let mut seal: serde_json::Value =
         serde_json::from_reader(File::open(&seal_path).unwrap()).unwrap();
-    seal["MetadataSHA256"]["NTFS-Metadata.jsonl"] =
+    seal["MetadataSHA256"]["Kumade/NTFS-Metadata.jsonl"] =
         serde_json::Value::String(collect::hash_file(&inventory).unwrap().1);
     fs::write(&seal_path, serde_json::to_vec(&seal).unwrap()).unwrap();
     assert!(verify::verify(&root).is_ok());
@@ -1341,7 +1370,7 @@ fn container_host_writes_remain_part_of_live_source_provenance() {
     let (root, _) =
         collect::collect(&plan(source), &temp.path().join("container-volume"), &opts).unwrap();
     let run: serde_json::Value =
-        serde_json::from_reader(File::open(root.join("Run.json")).unwrap()).unwrap();
+        serde_json::from_reader(File::open(root.join(paths::record("Run.json"))).unwrap()).unwrap();
     assert_eq!(run["DestinationOnLiveSource"], true);
     assert_eq!(
         run["PhysicalHostDestination"],

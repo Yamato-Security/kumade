@@ -37,7 +37,7 @@
 
 新しい実行フォルダーの名前は、コンピューター名と UTC の開始時刻から付けられます（例：`HOST01_2026-11-25_09-00-00`）。既存の実行ディレクトリは再利用しないでください。
 
-`Summary.json` と `Coverage.csv` を開き、続いて `DiscoveryIssues.csv` と `Errors.csv` を確認します。終了コード `3` は、一部のみの結果を意味します。保存したファイルの検証に成功していても、読み取り中に収集元が変化している場合があります。
+`Kumade/Summary.json` と `Kumade/Coverage.csv` を開き、続いて `Kumade/DiscoveryIssues.csv` と `Kumade/Errors.csv` を確認します。終了コード `3` は、一部のみの結果を意味します。保存したファイルの検証に成功していても、読み取り中に収集元が変化している場合があります。`ScanResults/Persistence.csv` の永続化の調査結果と、同じフォルダーにあるオプションのスキャンのレポートも確認してください。保存先の全体像は[ディレクトリ構成](../output/directory.md)で確認できます。
 
 ## 4. オプション：収集結果を検証する { #4-optional-verify-the-collection }
 

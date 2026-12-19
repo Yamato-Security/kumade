@@ -124,8 +124,10 @@ fn entropy_and_yara_union_retains_both_reasons_but_copies_each_path_once() {
     let (root, summary) = collect::collect(&plan, &out, &o).unwrap();
     assert_eq!(summary.collected, 2);
     assert_eq!(verify::verify(&root).unwrap(), (2, true));
-    let final_plan: Plan =
-        serde_json::from_reader(fs::File::open(root.join("Plan.json")).unwrap()).unwrap();
+    let final_plan: Plan = serde_json::from_reader(
+        fs::File::open(root.join(kumade::paths::record("Plan.json"))).unwrap(),
+    )
+    .unwrap();
     assert_eq!(final_plan.file_scan.unwrap().selected_new, 1);
     assert_eq!(final_plan.files.len(), 2);
     assert!(
@@ -147,7 +149,8 @@ fn yara_matched_bytes_changing_before_acquisition_are_marked_partial() {
     let (root, summary) = collect::collect(&plan, &out, &options()).unwrap();
     assert_eq!(summary.partial, 1);
     assert_eq!(verify::verify(&root).unwrap(), (2, false));
-    let text = fs::read_to_string(root.join("YaraFileDetections.csv")).unwrap();
+    let text = fs::read_to_string(root.join(kumade::paths::scan_result("YaraFileDetections.csv")))
+        .unwrap();
     assert_eq!(text.lines().filter(|s| s.ends_with(",false")).count(), 1);
 }
 
@@ -279,19 +282,26 @@ fn discovery_collects_renamed_pe_once_and_seals_reports() {
     let (root, summary) = collect::collect(&plan, &out, &options()).unwrap();
     assert_eq!(summary.collected, 1);
     assert_eq!(verify::verify(&root).unwrap(), (1, true));
-    let rows: Vec<serde_json::Value> = fs::read_to_string(root.join("HighEntropyBinaries.jsonl"))
-        .unwrap()
-        .lines()
-        .map(|l| serde_json::from_str(l).unwrap())
-        .collect();
+    let rows: Vec<serde_json::Value> =
+        fs::read_to_string(root.join(kumade::paths::scan_result("HighEntropyBinaries.jsonl")))
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
     let selected = rows
         .iter()
         .find(|r| r["AnalysisStatus"] == "Selected")
         .unwrap();
     assert_eq!(selected["HashMatchesAnalysis"], true);
-    let mut csv = csv::Reader::from_path(root.join("HighEntropyBinaries.csv")).unwrap();
+    let mut csv =
+        csv::Reader::from_path(root.join(kumade::paths::scan_result("HighEntropyBinaries.csv")))
+            .unwrap();
     assert_eq!(csv.records().count(), 2);
-    fs::write(root.join("HighEntropyBinaries.jsonl"), b"tampered").unwrap();
+    fs::write(
+        root.join(kumade::paths::scan_result("HighEntropyBinaries.jsonl")),
+        b"tampered",
+    )
+    .unwrap();
     assert!(verify::verify(&root).is_err());
 }
 #[test]
@@ -334,11 +344,12 @@ fn changed_bytes_are_partial_even_without_a_size_change() {
     let (root, summary) = collect::collect(&plan, &out, &options()).unwrap();
     assert_eq!(summary.partial, 1);
     assert_eq!(verify::verify(&root).unwrap(), (1, false));
-    let rows: Vec<serde_json::Value> = fs::read_to_string(root.join("HighEntropyBinaries.jsonl"))
-        .unwrap()
-        .lines()
-        .map(|l| serde_json::from_str(l).unwrap())
-        .collect();
+    let rows: Vec<serde_json::Value> =
+        fs::read_to_string(root.join(kumade::paths::scan_result("HighEntropyBinaries.jsonl")))
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
     assert!(
         rows.iter()
             .any(|r| r["HashMatchesAnalysis"] == false && r["AcquisitionStatus"] == "Partial")
@@ -632,11 +643,12 @@ fn non_image_pe_counts_as_non_pe_and_malformed_pe_is_not_a_failure() {
     assert_eq!(summary.discovery_errors, 0);
     assert_eq!(summary.completeness, "CompleteWithinSelectedPrototypeScope");
     assert_eq!(verify::verify(&root).unwrap(), (1, true));
-    let rows: Vec<serde_json::Value> = fs::read_to_string(root.join("HighEntropyBinaries.jsonl"))
-        .unwrap()
-        .lines()
-        .map(|l| serde_json::from_str(l).unwrap())
-        .collect();
+    let rows: Vec<serde_json::Value> =
+        fs::read_to_string(root.join(kumade::paths::scan_result("HighEntropyBinaries.jsonl")))
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
     assert!(rows.iter().any(
         |r| r["AnalysisStatus"] == "Malformed" && r["RelativePath"] == "OddLocation/broken.exe"
     ));
@@ -811,11 +823,12 @@ fn invalid_managed_metadata_is_scored_and_acquired_in_sealed_reports() {
     let (root, summary) = collect::collect(&plan, &out, &options()).unwrap();
     assert_eq!(summary.collected, 3);
     assert_eq!(verify::verify(&root).unwrap(), (3, true));
-    let rows: Vec<serde_json::Value> = fs::read_to_string(root.join("HighEntropyBinaries.jsonl"))
-        .unwrap()
-        .lines()
-        .map(|l| serde_json::from_str(l).unwrap())
-        .collect();
+    let rows: Vec<serde_json::Value> =
+        fs::read_to_string(root.join(kumade::paths::scan_result("HighEntropyBinaries.jsonl")))
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
     for name in ["invalid-header.exe", "invalid-resources.exe"] {
         let row = rows.iter().find(|r| r["RelativePath"] == name).unwrap();
         assert_eq!(row["AnalysisStatus"], "Selected");
@@ -938,11 +951,12 @@ fn managed_resources_are_left_out_of_the_executable_section_measurement() {
         "the satellite assembly is not selected"
     );
     let (root, _) = collect::collect(&plan, &out, &options()).unwrap();
-    let rows: Vec<serde_json::Value> = fs::read_to_string(root.join("HighEntropyBinaries.jsonl"))
-        .unwrap()
-        .lines()
-        .map(|l| serde_json::from_str(l).unwrap())
-        .collect();
+    let rows: Vec<serde_json::Value> =
+        fs::read_to_string(root.join(kumade::paths::scan_result("HighEntropyBinaries.jsonl")))
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
     let row = rows
         .iter()
         .find(|r| r["RelativePath"] == "OddLocation/strings.resources.dll")

@@ -141,23 +141,29 @@ class RestoreTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             self.restore("0" * 64)
 
-    def test_keeps_partial_status_after_successful_readback(self):
+    def partial_collection(self, records):
         summary = json.dumps({"Completeness": "Partial"}).encode()
         manifest = b""
-        self.object("Summary.json", summary)
-        self.object("Manifest.jsonl", manifest)
+        self.object(records + "Summary.json", summary)
+        self.object(records + "Manifest.jsonl", manifest)
         seal = json.dumps(
             {
                 "MetadataSHA256": {
-                    "Summary.json": hashlib.sha256(summary).hexdigest(),
-                    "Manifest.jsonl": hashlib.sha256(manifest).hexdigest(),
+                    records + "Summary.json": hashlib.sha256(summary).hexdigest(),
+                    records + "Manifest.jsonl": hashlib.sha256(manifest).hexdigest(),
                 }
             }
         ).encode()
-        self.object("Seal.json", seal)
+        self.object(records + "Seal.json", seal)
         result = self.restore()
         self.assertTrue(result["PayloadHashesVerified"])
         self.assertEqual(result["AcquisitionState"], "Partial")
+
+    def test_keeps_partial_status_after_successful_readback(self):
+        self.partial_collection("Kumade/")
+
+    def test_reads_records_at_the_root_from_earlier_versions(self):
+        self.partial_collection("")
 
 
 if __name__ == "__main__":

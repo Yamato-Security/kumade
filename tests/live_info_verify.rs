@@ -82,6 +82,15 @@ fn an_unsealed_collection_does_not_pass_on_its_inventory_seal() {
     let temp = tempfile::tempdir().unwrap();
     write_inventory(temp.path());
     // A collection that stopped after the inventory has Run.json but no outer Seal.json.
+    fs::create_dir(temp.path().join("Kumade")).unwrap();
+    fs::write(temp.path().join("Kumade/Run.json"), "{}").unwrap();
+    let error = kumade::verify::verify(temp.path()).unwrap_err();
+    assert!(
+        format!("{error:#}").contains("no completed seal"),
+        "{error:#}"
+    );
+    // Kumade 1.1 and earlier wrote Run.json at the collection root.
+    fs::remove_dir_all(temp.path().join("Kumade")).unwrap();
     fs::write(temp.path().join("Run.json"), "{}").unwrap();
     let error = kumade::verify::verify(temp.path()).unwrap_err();
     assert!(

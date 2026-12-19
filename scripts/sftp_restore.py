@@ -190,9 +190,13 @@ def restore(incoming, delivery_name, expected_sha256, output, receipt):
                     raise ValueError(
                         f"Logical-object hash mismatch: {obj['RelativePath']}"
                     )
-        # Verify that collection metadata and recorded payload hashes agree.
-        _, summary = read_json_object(output / "Summary.json")
-        _, seal = read_json_object(output / "Seal.json")
+        # Verify that collection metadata and recorded payload hashes agree. Kumade keeps
+        # its records in a Kumade folder; version 1.1 and earlier kept them at the root.
+        records_dir = output / "Kumade"
+        if not (records_dir / "Seal.json").is_file() and (output / "Seal.json").is_file():
+            records_dir = output
+        _, summary = read_json_object(records_dir / "Summary.json")
+        _, seal = read_json_object(records_dir / "Seal.json")
         if summary != delivery["Summary"]:
             raise ValueError("Summary differs from delivery inventory")
         for name, digest in seal["MetadataSHA256"].items():
@@ -201,7 +205,7 @@ def restore(incoming, delivery_name, expected_sha256, output, receipt):
                     raise ValueError(f"Collection metadata seal mismatch: {name}")
         payloads = {o["RelativePath"]: o for o in objects}
         count = 0
-        with regular(output / "Manifest.jsonl") as records:
+        with regular(records_dir / "Manifest.jsonl") as records:
             for line in records:
                 record = json.loads(line)
                 path = record.get("RelativeOutputPath")

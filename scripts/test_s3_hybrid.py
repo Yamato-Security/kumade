@@ -163,7 +163,7 @@ def main(binary):
             run("verify", restored, code=3)
             assert (restored / "C" / hot).read_bytes() == event
             assert (restored / "C/extra.txt").read_bytes() == marker
-            with (restored / "YaraFileDetections.csv").open(newline="") as f:
+            with (restored / "ScanResults/YaraFileDetections.csv").open(newline="") as f:
                 matches = {row["FilePath"]: row["HashMatchesAnalysis"] for row in csv.DictReader(f)}
             assert matches == {hot.as_posix(): "false", "extra.txt": "true"}, matches
             (source / "extra.txt").unlink()
@@ -182,7 +182,7 @@ def main(binary):
             restored = root / "partial-restore"
             restore(ws, "collection", restored, 3)
             assert (restored / "C" / hot).read_bytes() == event and not (restored / "C" / cold).exists()
-            with (restored / "Errors.csv").open(newline="") as f:
+            with (restored / "Kumade/Errors.csv").open(newline="") as f:
                 failed = list(csv.DictReader(f))
             assert len(failed) == 1 and failed[0]["SourcePath"].endswith("TOOLS.pf") and failed[0]["Status"] == "Failed"
 
@@ -201,7 +201,7 @@ def main(binary):
             ws, = stage.iterdir()
             restored = root / "lost-twice-restore"
             restore(ws, "collection", restored, 3)
-            with (restored / "Errors.csv").open(newline="") as f:
+            with (restored / "Kumade/Errors.csv").open(newline="") as f:
                 row, = csv.DictReader(f)
             assert row["Status"] == "Failed" and not row["RelativeOutputPath"]
             assert not (restored / "C" / cold).exists() and not (restored / "_KumadePartial").exists()
@@ -238,10 +238,10 @@ def main(binary):
             restored = root / "short-restore"
             restore(ws, "collection", restored, 3)
             run("verify", restored, code=3)
-            with (restored / "Errors.csv").open(newline="") as f:
+            with (restored / "Kumade/Errors.csv").open(newline="") as f:
                 row, = csv.DictReader(f)
             assert row["Status"] == "Partial" and row["SourcePath"].endswith("TOOLS.pf")
-            groups = json.loads((restored / "Summary.json").read_text())["FileErrorGroups"]
+            groups = json.loads((restored / "Kumade/Summary.json").read_text())["FileErrorGroups"]
             assert [(g["Reason"], g["Count"]) for g in groups] == [("Unexpected end of input", 1)], groups
             assert int(row["LogicalSize"]) == len(original) and int(row["SourceReadRetries"]) == 2, row
             assert int(row["BytesRead"]) == len(prefix) and row["SHA-256"] == hashlib.sha256(prefix).hexdigest()
@@ -252,13 +252,13 @@ def main(binary):
             # Also restore this prefix from its receipt alone after a missing final seal.
             (ws / "collection-plan.json").unlink()
             (ws / "collection-published.json").unlink()
-            case = next(ws.glob("HOST_*/Seal.json"))
+            case = next(ws.glob("HOST_*/Kumade/Seal.json"))
             case.unlink()
             run("resume-s3", "--workspace", ws, *target, code=3)
             salvaged = root / "short-salvage"
             restore(ws, "recovered-disk", salvaged, 3)
             assert (salvaged / saved).read_bytes() == prefix and not (salvaged / "C" / cold).exists()
-            recovery = json.loads((salvaged / "DiskRecovery.json").read_text())
+            recovery = json.loads((salvaged / "Kumade/DiskRecovery.json").read_text())
             partial, = [r for r in recovery["Files"] if r["ObservationId"] == row["ObservationId"]]
             assert partial["Status"] == "Partial"
 
@@ -283,7 +283,7 @@ def main(binary):
             restored = root / "crash-restore"
             restore(ws, "recovered-disk", restored, 3)
             assert (restored / "C" / hot).read_bytes() == event and not (restored / "C" / cold).exists()
-            report = json.loads((restored / "DiskRecovery.json").read_text())
+            report = json.loads((restored / "Kumade/DiskRecovery.json").read_text())
             assert report["PlanAvailable"] and not report["AcquisitionComplete"]
             status = {r["SourcePath"]: r["Status"] for r in report["Files"]}
             assert status[next(k for k in status if k.endswith("Security.evtx"))] == "Transferred"

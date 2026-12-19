@@ -63,7 +63,7 @@ fn collect(plan: &Plan, temp: &Path) -> (PathBuf, Summary, Vec<Record>) {
         unsigned_pe: None,
     };
     let (root, summary) = collect::collect(plan, &temp.join("results"), &options).unwrap();
-    let records = fs::read_to_string(root.join("Manifest.jsonl"))
+    let records = fs::read_to_string(root.join(kumade::paths::record("Manifest.jsonl")))
         .unwrap()
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
@@ -90,9 +90,11 @@ fn omitted_paging_is_partial_sealed_and_accounted_for_everywhere() {
             .iter()
             .all(|r| r.bytes_read == 0 && r.relative_output_path.is_none())
     );
-    let mut errors = csv::Reader::from_path(root.join("Errors.csv")).unwrap();
+    let mut errors =
+        csv::Reader::from_path(root.join(kumade::paths::record("Errors.csv"))).unwrap();
     assert_eq!(errors.records().count(), 1);
-    let mut coverage = csv::Reader::from_path(root.join("Coverage.csv")).unwrap();
+    let mut coverage =
+        csv::Reader::from_path(root.join(kumade::paths::record("Coverage.csv"))).unwrap();
     let headers = coverage.headers().unwrap().clone();
     let artifact = headers
         .iter()

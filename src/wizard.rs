@@ -73,9 +73,9 @@ versions of files. Yes means all existing snapshots. Their files are saved
 separately, even when the content is identical.";
     pub const PROCESS_YARA: &str =
         "Scan the memory of running processes with YARA rules after the hot disk artifacts
-are saved. Results go to the YaraScan folder. Matches are hunting leads, not
-malware verdicts. It needs an elevated, native-architecture build. Rules come from
-the binary's bundled pack, --yara-rules or a YARA Forge download.";
+are saved. Results go to the ScanResults/YaraScan folder. Matches are hunting
+leads, not malware verdicts. It needs an elevated, native-architecture build.
+Rules come from the binary's bundled pack, --yara-rules or a YARA Forge download.";
     pub const RULESET: &str =
         "YARA Forge packages: 1 Core has the rules with the fewest false positives,
 2 Extended adds more rules and 3 Full has every rule. A larger package finds more
@@ -95,7 +95,7 @@ malware.";
     pub const PERSISTENCE: &str =
         "Check Run keys, services, scheduled tasks, startup folders, WMI subscriptions and
 other autostart locations, rate each entry and collect the files that entries rated
-LOW or higher are or start. The results include Persistence.csv.";
+LOW or higher are or start. The results include ScanResults/Persistence.csv.";
     pub const VHDX: &str =
         "Save the collection in an NTFS VHDX virtual disk. It keeps NTFS streams and
 metadata in one image file. Answer No to all three formats for a plain folder.";

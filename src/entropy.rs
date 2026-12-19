@@ -27,7 +27,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
-    fs::{File, OpenOptions},
+    fs::File,
     io::{BufWriter, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::Mutex,
@@ -1233,15 +1233,6 @@ struct Export<'a> {
     relative_output_path: Option<&'a str>,
     hash_matches_analysis: Option<bool>,
 }
-pub fn write_report(root: &Path, report: &Report, records: &[Record]) -> Result<()> {
-    write_report_with(report, records, |name| {
-        Ok(OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(root.join(name))?)
-    })
-}
-
 pub(crate) fn write_report_with(
     report: &Report,
     records: &[Record],
@@ -1356,6 +1347,8 @@ pub fn metadata_reserve(plan: &Plan) -> Result<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(windows)]
+    use std::fs::OpenOptions;
     #[test]
     fn raw_inspection_fallback_reads_without_temporary_extraction() {
         let t = tempfile::tempdir().unwrap();

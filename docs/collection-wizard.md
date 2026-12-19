@@ -223,11 +223,11 @@ workers, 16 MiB chunks and a 60-second per-process deadline, matching the
 standalone defaults. Use standalone `scan-processes` for additional tuning or
 selected PIDs.
 
-Results are stored under the collection's `YaraScan/` directory, including
+Results are stored under the collection's `ScanResults/YaraScan/` directory, including
 inside VHDX/E01 or a ZIP archive. Its files are included in the outer integrity seal. Success,
-partial coverage and failure are tracked in `Summary.json` as
+partial coverage and failure are tracked in `Kumade/Summary.json` as
 `ProcessScanStatus`; partial/failed scans make the overall collection partial.
-Fatal scan setup/compilation errors retain a sealed `YaraScan/Failure.json`
+Fatal scan setup/compilation errors retain a sealed `ScanResults/YaraScan/Failure.json`
 instead of silently becoming a clean scan. `verify` checks the scan completion
 marker and hashes, and checks that its incomplete count agrees with the outer
 status.

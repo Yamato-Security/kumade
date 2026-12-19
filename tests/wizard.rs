@@ -246,8 +246,10 @@ fn incomplete_discovery_survives_wizard_selection_and_reports_partial() {
         .unwrap()
         .unwrap()
         .path();
-    let plan: Plan =
-        serde_json::from_reader(fs::File::open(run.join("Plan.json")).unwrap()).unwrap();
+    let plan: Plan = serde_json::from_reader(
+        fs::File::open(run.join(kumade::paths::record("Plan.json"))).unwrap(),
+    )
+    .unwrap();
     assert!(plan.issues.iter().any(|i| i.status == "Unsupported"));
     assert!(
         plan.coverage
@@ -433,7 +435,7 @@ fn manifest(t: &Path) -> Vec<Record> {
         .unwrap()
         .unwrap()
         .path();
-    fs::read_to_string(root.join("Manifest.jsonl"))
+    fs::read_to_string(root.join(kumade::paths::record("Manifest.jsonl")))
         .unwrap()
         .lines()
         .map(|r| serde_json::from_str(r).unwrap())
@@ -645,7 +647,11 @@ fn failed_embedded_process_scan_remains_sealed_and_partial() {
     assert_eq!(s.process_scan_status.as_deref(), Some("Failed"));
     assert_eq!(s.completeness, "Partial");
     assert_eq!(kumade::verify::verify(&root).unwrap(), (2, false));
-    fs::write(root.join("YaraScan/Failure.json"), b"tampered").unwrap();
+    fs::write(
+        root.join(kumade::paths::scan_result("YaraScan/Failure.json")),
+        b"tampered",
+    )
+    .unwrap();
     assert!(kumade::verify::verify(&root).is_err());
 }
 
@@ -723,7 +729,11 @@ fn successful_embedded_process_scan_is_sealed_and_verified() {
     let (root, s) = kumade::collect::collect(&p, &t.path().join("results"), &options).unwrap();
     assert_eq!(s.process_scan_status.as_deref(), Some("Success"));
     assert_eq!(kumade::verify::verify(&root).unwrap(), (2, true));
-    fs::write(root.join("YaraScan/Summary.json"), b"tampered").unwrap();
+    fs::write(
+        root.join(kumade::paths::scan_result("YaraScan/Summary.json")),
+        b"tampered",
+    )
+    .unwrap();
     assert!(kumade::verify::verify(&root).is_err());
 }
 

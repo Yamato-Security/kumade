@@ -1166,7 +1166,7 @@ fn offline_memory_never_runs_a_provider_on_the_analyst_host() {
         .unwrap()
         .unwrap()
         .path();
-    let data = fs::read_to_string(root.join("Manifest.jsonl")).unwrap();
+    let data = fs::read_to_string(root.join(kumade::paths::record("Manifest.jsonl"))).unwrap();
     let first: serde_json::Value = serde_json::from_str(data.lines().next().unwrap()).unwrap();
     assert_eq!(first["Status"], "Failed");
     assert!(
@@ -1363,8 +1363,8 @@ fn csv_preview_exports_files_coverage_and_live_choices_and_can_be_refreshed() {
         String::from_utf8_lossy(&result.stderr)
     );
     let root = fs::read_dir(&dest).unwrap().next().unwrap().unwrap().path();
-    assert!(root.join("Plan.json").is_file());
-    let saved = fs::read(root.join("Coverage.csv")).unwrap();
+    assert!(root.join(kumade::paths::record("Plan.json")).is_file());
+    let saved = fs::read(root.join(kumade::paths::record("Coverage.csv"))).unwrap();
     let blocked = run(&[
         "collect-test",
         "--allow-same-volume-output",
@@ -1376,7 +1376,10 @@ fn csv_preview_exports_files_coverage_and_live_choices_and_can_be_refreshed() {
         "csv",
     ]);
     assert!(!blocked.status.success());
-    assert_eq!(fs::read(root.join("Coverage.csv")).unwrap(), saved);
+    assert_eq!(
+        fs::read(root.join(kumade::paths::record("Coverage.csv"))).unwrap(),
+        saved
+    );
     assert!(run(&["verify", arg(&root)]).status.success());
 }
 
@@ -1478,7 +1481,7 @@ fn background_collects_without_stdout_or_wizard_and_keeps_exit_status() {
             assert!(dest.join("Plan.json").is_file());
         } else {
             let case = fs::read_dir(dest).unwrap().next().unwrap().unwrap().path();
-            assert!(case.join("Manifest.jsonl").is_file());
+            assert!(case.join(kumade::paths::record("Manifest.jsonl")).is_file());
         }
     }
 

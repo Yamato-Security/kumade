@@ -2,6 +2,8 @@
 
 ## Which report answers which question?
 
+Kumade saves these records in the collection's `Kumade` folder. Only `client_info.json` stays at the top level, beside the drive folders. Collections from Kumade 1.1 and earlier keep all of them at the top level.
+
 | File | What to use it for |
 |---|---|
 | `Plan.json` | Planned sources, selected files/streams, profile roots, issues and estimates |
@@ -14,7 +16,7 @@
 | `Seal.json` | Recorded hashes binding metadata and manifest state |
 | `client_info.json` | Host grouping marker for downstream tools |
 
-Additional feature/container reports are described in their respective guides.
+The persistence hunt and the optional scans save their reports in the `ScanResults` folder. These and other feature or container reports are described in their respective guides.
 
 ## Important manifest fields
 

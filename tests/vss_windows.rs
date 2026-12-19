@@ -61,7 +61,7 @@ fn packed_pe() -> Vec<u8> {
 }
 
 fn record_rows(root: &Path) -> Result<Vec<Record>> {
-    fs::read_to_string(root.join("Manifest.jsonl"))?
+    fs::read_to_string(root.join(kumade::paths::record("Manifest.jsonl")))?
         .lines()
         .map(|l| Ok(serde_json::from_str(l)?))
         .collect()
@@ -457,7 +457,7 @@ try {
         packed.source_path
     );
     let report: Vec<serde_json::Value> =
-        fs::read_to_string(root.join("HighEntropyBinaries.jsonl"))?
+        fs::read_to_string(root.join(kumade::paths::scan_result("HighEntropyBinaries.jsonl")))?
             .lines()
             .map(serde_json::from_str)
             .collect::<Result<_, _>>()?;
@@ -529,7 +529,7 @@ try {
                 .path();
             assert!(verify::verify(&root)?.1);
             let plan: serde_json::Value =
-                serde_json::from_slice(&fs::read(root.join("Plan.json"))?)?;
+                serde_json::from_slice(&fs::read(root.join(kumade::paths::record("Plan.json")))?)?;
             assert_eq!(
                 plan["Sources"][0]["Snapshot"]["Consistency"],
                 "CrashConsistent"

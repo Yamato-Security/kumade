@@ -70,9 +70,9 @@ def check_gate(args, work):
         (root,) = collected.iterdir()
         run(collection_exit, args.kumade, "verify", root)
         if partial_hunt:
-            hunt = json.loads((root / "PersistenceSummary.json").read_text(encoding="utf-8"))
+            hunt = json.loads((root / "ScanResults/PersistenceSummary.json").read_text(encoding="utf-8"))
             assert hunt["Status"] == "Partial" and hunt["Checks"].get("failed", 0) > 0, hunt
-            with (root / "PersistenceCoverage.csv").open(encoding="utf-8-sig", newline="") as coverage:
+            with (root / "ScanResults/PersistenceCoverage.csv").open(encoding="utf-8-sig", newline="") as coverage:
                 assert any(row["CheckID"] == "context" and row["Status"] == "failed"
                            and "SYSTEM" in row["Detail"] for row in csv.DictReader(coverage))
         output = work / (case + "-report")
@@ -128,7 +128,7 @@ def main():
             "--artifact", "windows.eventlogs", "--computer", "NEGATIVE")
         (root,) = collected.iterdir()
         run(0, args.kumade, "verify", root)
-        manifest = json.loads((root / "Manifest.jsonl").read_text(encoding="utf-8"))
+        manifest = json.loads((root / "Kumade/Manifest.jsonl").read_text(encoding="utf-8"))
         assert manifest["Status"] == "Acquired"
         output = work / "validation"
         command = [sys.executable, Path(__file__).with_name("validate_collection.py"),
