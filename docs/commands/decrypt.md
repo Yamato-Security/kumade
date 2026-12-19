@@ -5,7 +5,7 @@ Decrypt an encrypted collection to a ZIP on the analyst computer.
 Use the private key from [`create-encryption-keys`](create-encryption-keys.md) on a trusted analyst computer. Choose a protected location with room for the plaintext ZIP.
 
 ```powershell
-.\kumade.exe decrypt -f E:\Evidence\case-017.zip.age -k .\keys\analyst.key -o .\case-017.zip
+.\kumade.exe decrypt -f E:\Evidence\case-017.zip.age -k .\keys\private-encryption-key -o .\case-017.zip
 ```
 
 `-f` selects the encrypted file. `-k` takes a **file path** to one hybrid age private key. `-o` must name a new `.zip` file. Kumade checks the authentication tags and opens the ZIP directory before publishing the file. It leaves the encrypted original intact and never overwrites an existing output.
@@ -35,7 +35,7 @@ Snapshot from `kumade 1.1.2`. Check your binary's `--help` when using a differen
 
     Options:
       -f, --file <FILE>         Encrypted collection (.zip.age)
-      -k, --private-key <FILE>  Path to the analyst's private key file (analyst.key)
+      -k, --private-key <FILE>  Path to the analyst's private key file (private-encryption-key)
       -o, --output <ZIP>        New plaintext ZIP to write after authentication
       -h, --help                Print help
     ```

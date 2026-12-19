@@ -55,7 +55,7 @@ unless `--no-wizard` or `--background` is given. Read [the wizard](../collection
 [hibernation](../hibernation-acquisition.md), [S3 delivery and recovery](../S3.md)
 and [output guide](../output/index.md).
 
-Use `-Z` or `--zip-recipient` with `--zip` to [encrypt the entire ZIP](../output/zip.md#post-quantum-encryption) with a post-quantum age public key. For example, `.\kumade.exe collect -w --zip E:\Evidence -Z .\analyst.pub` writes a `.zip.age` file. Use [`create-encryption-keys`](create-encryption-keys.md) and [`decrypt`](decrypt.md) on the analyst workstation. Keep the private key there.
+Use `-Z` or `--zip-recipient` with `--zip` to [encrypt the entire ZIP](../output/zip.md#post-quantum-encryption) with a post-quantum age public key. For example, `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` writes a `.zip.age` file. Use [`create-encryption-keys`](create-encryption-keys.md) and [`decrypt`](decrypt.md) on the analyst workstation. Keep the private key there.
 
 By default, `collect` also [hunts persistence](hunt-persistence.md) after the selected artifacts are saved and collects the files that define or are launched by persistence entries, at `LOW` severity and above. Use `--persistence-min-severity` to change the threshold or `-P` (`--no-persistence-files`) to turn the step off. The collection root then holds `Persistence.csv`, `PersistenceCoverage.csv`, `PersistenceSummary.json` and, when WMI persistence is found, `WmiSubscriptions.txt`.
 
@@ -115,8 +115,8 @@ Directory output uses the sum of saved file lengths. ZIP and VHDX use the finish
 
 | File | Where it belongs |
 |---|---|
-| `keys\analyst.pub` | Copy this public key to the collection kit. Compare its SHA-256 fingerprint with the one printed by `collect`. |
-| `keys\analyst.key` | Keep this unencrypted private key and a protected backup on the analyst side. Anyone with a copy can decrypt collections made with that public key. |
+| `keys\encryption-key.pub` | Copy this public key to the collection kit. Compare its SHA-256 fingerprint with the one printed by `collect`. |
+| `keys\private-encryption-key` | Keep this unencrypted private key and a protected backup on the analyst side. Anyone with a copy can decrypt collections made with that public key. |
 
 On the endpoint, pass the public key to `collect --zip` with `-Z`. Back on the analyst computer, run [`decrypt`](decrypt.md). See the [encrypted ZIP walkthrough](../output/zip.md#post-quantum-encryption) for the complete workflow. Keep old private keys for as long as you need to read older cases.
 '''),
@@ -146,7 +146,7 @@ Kumade asks before replacing an existing shortcut. It writes the new shortcut se
     'decrypt': ('Decrypt an encrypted collection to a ZIP on the analyst computer', r'''Use the private key from [`create-encryption-keys`](create-encryption-keys.md) on a trusted analyst computer. Choose a protected location with room for the plaintext ZIP.
 
 ```powershell
-.\kumade.exe decrypt -f E:\Evidence\case-017.zip.age -k .\keys\analyst.key -o .\case-017.zip
+.\kumade.exe decrypt -f E:\Evidence\case-017.zip.age -k .\keys\private-encryption-key -o .\case-017.zip
 ```
 
 `-f` selects the encrypted file. `-k` takes a **file path** to one hybrid age private key. `-o` must name a new `.zip` file. Kumade checks the authentication tags and opens the ZIP directory before publishing the file. It leaves the encrypted original intact and never overwrites an existing output.

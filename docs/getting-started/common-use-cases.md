@@ -22,13 +22,13 @@ Run the live Windows examples in an elevated PowerShell with the native Kumade b
 |---|---|---|
 | Directory | No | `.\kumade.exe collect -w -o E:\Evidence` |
 | Directory | Yes | `.\kumade.exe collect -w -m --dumpit E:\Tools\Comae-Toolkit -o E:\Evidence` |
-| [Encrypted ZIP](../output/zip.md#post-quantum-encryption) | No | `.\kumade.exe collect -w --zip E:\Evidence -Z .\analyst.pub` |
+| [Encrypted ZIP](../output/zip.md#post-quantum-encryption) | No | `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` |
 | VHDX | No | `.\kumade.exe collect -w --vhdx E:\Evidence` |
 | VHDX | Yes | `.\kumade.exe collect -w -m --dumpit E:\Tools\Comae-Toolkit --vhdx E:\Evidence` |
 
 With `-m`, Kumade also attempts to capture active pagefiles and the Windows swapfile while DumpIt runs. Allow space for these as well as RAM. [RAM acquisition](../memory-acquisition.md) · [VHDX output](../vhdx-output.md)
 
-**For encrypted ZIPs**, run [`create-encryption-keys`](../commands/create-encryption-keys.md) on the analyst workstation. Copy only `analyst.pub` to the USB drive. After collection, return to the analyst workstation and run [`decrypt`](../commands/decrypt.md) with `analyst.key`. [See all three commands](../output/zip.md#post-quantum-encryption).
+**For encrypted ZIPs**, run [`create-encryption-keys`](../commands/create-encryption-keys.md) on the analyst workstation. Copy only `encryption-key.pub` to the USB drive. After collection, return to the analyst workstation and run [`decrypt`](../commands/decrypt.md) with `private-encryption-key`. [See all three commands](../output/zip.md#post-quantum-encryption).
 
 ## 2. Image a partition over SFTP as DD or E01 { #partition-over-sftp }
 

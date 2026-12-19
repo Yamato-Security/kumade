@@ -22,13 +22,13 @@
 |---|---|---|
 | フォルダ | なし | `.\kumade.exe collect -w -o E:\Evidence` |
 | フォルダ | あり | `.\kumade.exe collect -w -m --dumpit E:\Tools\Comae-Toolkit -o E:\Evidence` |
-| [暗号化 ZIP](../output/zip.md#post-quantum-encryption) | なし | `.\kumade.exe collect -w --zip E:\Evidence -Z .\analyst.pub` |
+| [暗号化 ZIP](../output/zip.md#post-quantum-encryption) | なし | `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` |
 | VHDX | なし | `.\kumade.exe collect -w --vhdx E:\Evidence` |
 | VHDX | あり | `.\kumade.exe collect -w -m --dumpit E:\Tools\Comae-Toolkit --vhdx E:\Evidence` |
 
 `-m` を指定すると、DumpIt の実行中に使用中のページファイルと Windows のスワップファイルの取得も試みる。RAM に加えてこれらを保存できる空き容量を確保する。[物理 RAM の取得](../memory-acquisition.md) · [VHDX 出力](../vhdx-output.md)
 
-**ZIP を暗号化する場合**は分析用の端末で [`create-encryption-keys`](../commands/create-encryption-keys.md) を実行し、USB ドライブには `analyst.pub` だけをコピーする。収集後は分析用の端末で `analyst.key` を指定して [`decrypt`](../commands/decrypt.md) を実行する。[3 つのコマンドの使用例](../output/zip.md#post-quantum-encryption)を参照。
+**ZIP を暗号化する場合**は分析用の端末で [`create-encryption-keys`](../commands/create-encryption-keys.md) を実行し、USB ドライブには `encryption-key.pub` だけをコピーする。収集後は分析用の端末で `private-encryption-key` を指定して [`decrypt`](../commands/decrypt.md) を実行する。[3 つのコマンドの使用例](../output/zip.md#post-quantum-encryption)を参照。
 
 ## 2. SFTP 経由でパーティションを DD または E01 として保存する { #partition-over-sftp }
 

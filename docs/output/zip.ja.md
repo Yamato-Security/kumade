@@ -22,14 +22,14 @@
 .\kumade.exe create-encryption-keys -o .\keys
 ```
 
-`keys` には新しいディレクトリを指定します。Kumade は保存した鍵の組み合わせが正しいことを確認し、公開鍵のフィンガープリントを表示します。**収集用のメディアには `analyst.pub` だけをコピーしてください。** 収集時に表示されるフィンガープリントと一致することを確認してください。
+`keys` には新しいディレクトリを指定します。Kumade は保存した鍵の組み合わせが正しいことを確認し、公開鍵のフィンガープリントを表示します。**収集用のメディアには `encryption-key.pub` だけをコピーしてください。** 収集時に表示されるフィンガープリントと一致することを確認してください。
 
-`analyst.key` とそのバックアップは分析側で厳重に保管してください。秘密鍵ファイル自体は暗号化されていません。このファイルを入手した人はアーカイブを復号できます。すべてのコピーを紛失すると復号できなくなります。Windows では NTFS を使ってください。exFAT などアクセス権を保持できないボリュームでは鍵を作成できません。
+`private-encryption-key` とそのバックアップは分析側で厳重に保管してください。秘密鍵ファイル自体は暗号化されていません。このファイルを入手した人はアーカイブを復号できます。すべてのコピーを紛失すると復号できなくなります。Windows では NTFS を使ってください。exFAT などアクセス権を保持できないボリュームでは鍵を作成できません。
 
 **2. 調査対象の端末で収集します。** 暗号化は Kumade が行います。パスワード、秘密鍵、追加の実行ファイルは不要です。
 
 ```powershell
-.\kumade.exe collect -w --zip E:\Evidence\case-017.zip -Z .\analyst.pub
+.\kumade.exe collect -w --zip E:\Evidence\case-017.zip -Z .\encryption-key.pub
 ```
 
 出力ファイル名は `case-017.zip.age` です。この名前を直接指定することも、保存先のディレクトリを指定することもできます。暗号化後のファイル名とサイズは外部から見えます。ホスト名や収集時刻を伏せたい場合は、案件番号などをファイル名に指定してください。
@@ -39,7 +39,7 @@
 **3. 分析用の端末で復号します。** アクセスを制限した作業ディレクトリで [`decrypt`](../commands/decrypt.md) を実行します。秘密鍵ファイルのパスと、平文の ZIP を保存する新しいファイル名を指定してください。Kumade は認証タグを検証し、ZIP のディレクトリ情報を読み取れることを確認してからファイル名を確定します。元の暗号化ファイルは変更しません。復号に成功したら ZIP を展開します。最後のコマンドでは実際のホストフォルダー名を指定してください。
 
 ```powershell
-.\kumade.exe decrypt -f E:\Evidence\case-017.zip.age -k .\keys\analyst.key -o .\case-017.zip
+.\kumade.exe decrypt -f E:\Evidence\case-017.zip.age -k .\keys\private-encryption-key -o .\case-017.zip
 Expand-Archive -LiteralPath .\case-017.zip -DestinationPath .\Restored
 .\kumade.exe verify .\Restored\HOST01_2026-12-05_09-00-00
 ```

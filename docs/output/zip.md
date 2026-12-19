@@ -22,14 +22,14 @@ Use `-Z` or `--zip-recipient` with `--zip` to encrypt the entire archive, includ
 .\kumade.exe create-encryption-keys -o .\keys
 ```
 
-The `keys` directory must be new. Kumade checks that the saved pair matches and prints the public key fingerprint. **Copy only `analyst.pub` to the collection kit.** Compare the fingerprint with the one shown during collection.
+The `keys` directory must be new. Kumade checks that the saved pair matches and prints the public key fingerprint. **Copy only `encryption-key.pub` to the collection kit.** Compare the fingerprint with the one shown during collection.
 
-Keep `analyst.key` and a protected backup on the analyst side. The private key file is unencrypted. Anyone with a copy can decrypt your archives, and losing every copy makes recovery impossible. On Windows, choose NTFS. Kumade refuses to create keys on volumes without persistent permissions, such as exFAT.
+Keep `private-encryption-key` and a protected backup on the analyst side. The private key file is unencrypted. Anyone with a copy can decrypt your archives, and losing every copy makes recovery impossible. On Windows, choose NTFS. Kumade refuses to create keys on volumes without persistent permissions, such as exFAT.
 
 **2. Collect on the endpoint.** Kumade handles encryption internally. It needs no password, private key or additional executable.
 
 ```powershell
-.\kumade.exe collect -w --zip E:\Evidence\case-017.zip -Z .\analyst.pub
+.\kumade.exe collect -w --zip E:\Evidence\case-017.zip -Z .\encryption-key.pub
 ```
 
 The result is `case-017.zip.age`. You can also specify that exact filename or a directory. The outer filename and file size remain visible. Use a neutral filename if the hostname and collection time are sensitive.
@@ -39,7 +39,7 @@ The recipient can be an `age1pq1…` public key or a UTF-8 file of up to 8 KiB c
 **3. Decrypt on the analyst workstation.** Run [`decrypt`](../commands/decrypt.md) with the path to your private key and a new plaintext ZIP filename. Keep the working directory protected. Kumade checks the authentication tags and the ZIP directory before publishing the file. It leaves the encrypted input untouched. After a successful run, extract the ZIP and substitute the actual host folder in the last command.
 
 ```powershell
-.\kumade.exe decrypt -f E:\Evidence\case-017.zip.age -k .\keys\analyst.key -o .\case-017.zip
+.\kumade.exe decrypt -f E:\Evidence\case-017.zip.age -k .\keys\private-encryption-key -o .\case-017.zip
 Expand-Archive -LiteralPath .\case-017.zip -DestinationPath .\Restored
 .\kumade.exe verify .\Restored\HOST01_2026-12-05_09-00-00
 ```

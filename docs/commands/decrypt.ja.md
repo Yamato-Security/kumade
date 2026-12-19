@@ -5,7 +5,7 @@
 信頼できる分析用の端末で、[`create-encryption-keys`](create-encryption-keys.md) で作成した秘密鍵を使います。平文の ZIP を保存できる空き容量があり、アクセスを制限した場所を選択してください。
 
 ```powershell
-.\kumade.exe decrypt -f E:\Evidence\case-017.zip.age -k .\keys\analyst.key -o .\case-017.zip
+.\kumade.exe decrypt -f E:\Evidence\case-017.zip.age -k .\keys\private-encryption-key -o .\case-017.zip
 ```
 
 `-f` に暗号化ファイルを指定します。`-k` に指定するのは、age のハイブリッド方式の秘密鍵を 1 つ保存した**ファイルのパス**です。`-o` には新しい `.zip` ファイル名を指定します。Kumade は認証タグを検証し、ZIP のディレクトリ情報を読み取れることを確認してからファイル名を確定します。元の暗号化ファイルは変更せず、既存の出力も上書きしません。
@@ -35,7 +35,7 @@
 
     Options:
       -f, --file <FILE>         Encrypted collection (.zip.age)
-      -k, --private-key <FILE>  Path to the analyst's private key file (analyst.key)
+      -k, --private-key <FILE>  Path to the analyst's private key file (private-encryption-key)
       -o, --output <ZIP>        New plaintext ZIP to write after authentication
       -h, --help                Print help
     ```

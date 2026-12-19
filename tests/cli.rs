@@ -1708,7 +1708,7 @@ fn encrypted_zip_requires_post_quantum_key_and_zip_destination() {
     let dir = temp.path().join("collection");
     let source = temp.path().join("source");
     fs::create_dir_all(&source).unwrap();
-    let keyfile = temp.path().join("analyst.pub");
+    let keyfile = temp.path().join("encryption-key.pub");
     let public = age::pq::Identity::generate().to_public().to_string();
     #[allow(deprecated)]
     let classic = age::x25519::Identity::generate().to_public().to_string();
@@ -1752,11 +1752,11 @@ fn encrypted_zip_requires_post_quantum_key_and_zip_destination() {
 fn create_key_pair(dir: &Path) -> (PathBuf, PathBuf) {
     let out = run(&["create-encryption-keys", "-o", arg(dir)]);
     assert!(out.status.success(), "key generation failed");
-    let private = dir.join("analyst.key");
-    let public = dir.join("analyst.pub");
+    let private = dir.join("private-encryption-key");
+    let public = dir.join("encryption-key.pub");
     let console = String::from_utf8_lossy(&out.stdout);
     assert!(out.stderr.is_empty() && !console.contains("AGE-SECRET-KEY"));
-    assert!(console.contains("analyst.key") && console.contains("analyst.pub"));
+    assert!(console.contains("private-encryption-key") && console.contains("encryption-key.pub"));
     let key = fs::read_to_string(&public).unwrap();
     assert!(key.starts_with("age1pq1") && !key.contains("AGE-SECRET-KEY"));
     assert!(console.contains(&kumade::model::sha256(key.trim().as_bytes())));

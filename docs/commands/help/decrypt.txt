@@ -14,6 +14,6 @@ Usage: kumade decrypt --file <FILE> --private-key <FILE> --output <ZIP>
 
 Options:
   -f, --file <FILE>         Encrypted collection (.zip.age)
-  -k, --private-key <FILE>  Path to the analyst's private key file (analyst.key)
+  -k, --private-key <FILE>  Path to the analyst's private key file (private-encryption-key)
   -o, --output <ZIP>        New plaintext ZIP to write after authentication
   -h, --help                Print help

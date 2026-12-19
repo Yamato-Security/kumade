@@ -55,7 +55,7 @@ enum Command {
     Collect(CollectionArgs),
     /// Generate a post-quantum key pair for encrypted ZIP collections
     CreateEncryptionKeys {
-        /// New protected directory for analyst.key and analyst.pub
+        /// New protected directory for encryption-key.pub and private-encryption-key
         #[arg(short, long, value_name = "DIR")]
         output: PathBuf,
     },
@@ -66,7 +66,7 @@ enum Command {
         /// Encrypted collection (.zip.age)
         #[arg(short, long, value_name = "FILE")]
         file: PathBuf,
-        /// Path to the analyst's private key file (analyst.key)
+        /// Path to the analyst's private key file (private-encryption-key)
         #[arg(short = 'k', long, value_name = "FILE")]
         private_key: PathBuf,
         /// New plaintext ZIP to write after authentication
@@ -996,11 +996,15 @@ fn run() -> Result<u8> {
         Some(Command::CreateEncryptionKeys { output }) => {
             ui::banner();
             let recipient = kumade::zip_output::create_encryption_keys(&output)?;
-            ui::field("Public key", output.join("analyst.pub").display());
-            ui::field("Private key", output.join("analyst.key").display());
+            ui::field("Public key", output.join("encryption-key.pub").display());
+            ui::field(
+                "Private key",
+                output.join("private-encryption-key").display(),
+            );
             ui::field("ZIP encryption", recipient.description());
+            ui::status("Copy only encryption-key.pub to the collection kit.");
             ui::status(
-                "Copy only analyst.pub to the collection kit. Keep the unencrypted analyst.key and its backup secure.",
+                "Protect private-encryption-key and its backup. The key file is unencrypted.",
             );
             return Ok(0);
         }

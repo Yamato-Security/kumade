@@ -108,9 +108,9 @@ SHA-256 of every file. Answer No for a plain folder.";
     pub const ZIP_RECIPIENT: &str =
         "Encrypt the ZIP, including file names and reports, for the analyst's age public key.
 On the analyst computer, run kumade create-encryption-keys -o keys.
-Use analyst.pub or its age1pq1… public key here. A shortcut stores the public key.
-Keep analyst.key on the analyst computer for kumade decrypt and back it up.
-If you lose the private key, you cannot recover the ZIP.";
+Use encryption-key.pub or its age1pq1… public key. Shortcuts store the public key.
+Keep private-encryption-key on the analyst computer for kumade decrypt.
+Back it up. If you lose the private key, you cannot recover the ZIP.";
     pub const WORKERS: &str =
         "How many files Kumade copies at the same time (1-128). More workers can be faster
 on SSDs but add load to the computer being collected. The default is the number of

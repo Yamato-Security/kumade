@@ -10,6 +10,7 @@
 *.raw
 *.dmp
 analyst.key
+private-encryption-key
 
 __pycache__/
 

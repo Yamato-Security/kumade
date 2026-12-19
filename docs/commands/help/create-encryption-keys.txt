@@ -13,5 +13,5 @@ Generate a post-quantum key pair for encrypted ZIP collections
 Usage: kumade create-encryption-keys --output <DIR>
 
 Options:
-  -o, --output <DIR>  New protected directory for analyst.key and analyst.pub
+  -o, --output <DIR>  New protected directory for encryption-key.pub and private-encryption-key
   -h, --help          Print help

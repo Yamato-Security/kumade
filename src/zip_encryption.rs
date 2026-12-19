@@ -111,7 +111,7 @@ fn read_key<T>(path: &Path, private: bool, parse: impl FnOnce(&str) -> Result<T>
         .trim_start_matches('\u{feff}');
     ensure!(
         private || !contains_private_key(text),
-        "Private key file supplied. Keep it on the analyst computer and use analyst.pub for collection."
+        "Private key file supplied. Keep it on the analyst computer and use encryption-key.pub for collection."
     );
     let mut lines = text
         .lines()
@@ -130,8 +130,9 @@ fn read_identity(path: &Path) -> Result<age::pq::Identity> {
         "Supply a private key file path. Never put a private key on the command line."
     );
     read_key(path, true, |key| {
-        key.parse()
-            .map_err(|_| anyhow::anyhow!("Expected a post-quantum age private key in analyst.key"))
+        key.parse().map_err(|_| {
+            anyhow::anyhow!("Expected a post-quantum age private key in private-encryption-key")
+        })
     })
 }
 
@@ -196,8 +197,8 @@ fn private_file(path: &Path) -> Result<File> {
 pub fn create_encryption_keys(output: &Path) -> Result<Recipient> {
     let output = new_destination(output)?;
     let work = private_workspace(output.parent().context("Missing key directory parent")?)?;
-    let secret = work.path().join("analyst.key");
-    let public = work.path().join("analyst.pub");
+    let secret = work.path().join("private-encryption-key");
+    let public = work.path().join("encryption-key.pub");
     let identity = age::pq::Identity::generate();
     let recipient = Recipient(Box::new(identity.to_public()));
     for (path, value) in [
