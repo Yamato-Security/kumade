@@ -22,7 +22,7 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
 
 `--zip` と一緒に `-Z` または `--zip-recipient` を指定すると、耐量子暗号に対応した age の公開鍵で [ZIP 全体を暗号化](../output/zip.md#post-quantum-encryption)できます。例えば `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` を実行すると `.zip.age` ファイルが出力されます。分析用の端末で [`create-encryption-keys`](create-encryption-keys.md) と [`decrypt`](decrypt.md) を実行し、秘密鍵はその端末で保管してください。
 
-`--vhdx` または `--e01` に `--zip` を追加すると通常の [ZIP にイメージを格納](../output/zip.md#packaging-images)し、`-Z encryption-key.pub` を追加すると暗号化します。例えば `.\kumade.exe collect -w --e01 E:\Evidence\case.E01 -Z .\encryption-key.pub` を実行すると `case.E01.zip.age` が作成されます。アクセスを制限したローカルボリュームに、暗号化前のイメージを一時保存できる空き容量を確保してください。
+`--vhdx` または `--e01` に `--zip` を追加すると通常の [ZIP にイメージを格納](../output/zip.md#packaging-images)し、`-Z encryption-key.pub` を追加すると暗号化します。例えば `.\kumade.exe collect -w --e01 E:\Evidence\case.E01 -Z .\encryption-key.pub` を実行すると `case.E01.zip.age` が作成されます。ZIP にまとめない `--vhdx` と `--e01` の出力は exFAT の USB ドライブにも保存できますが、イメージを ZIP にまとめるには NTFS のドライブが必要です。VHDX を ZIP にまとめる場合は、収集サイズの 2 倍以上の空き容量を確保してください。
 
 既定では、`collect` は選択したアーティファクトを保存した後に[永続化を調査](hunt-persistence.md)し、評価が `LOW` 以上の永続化エントリについて、エントリそのもののファイルやエントリが起動するファイルを収集します。基準は `--persistence-min-severity` で変更でき、`-P`（`--no-persistence-files`）を指定するとこの処理を行いません。収集結果のルートには `Persistence.csv`、`PersistenceCoverage.csv`、`PersistenceSummary.json` を保存し、WMI による永続化が見つかった場合は `WmiSubscriptions.txt` も保存します。
 

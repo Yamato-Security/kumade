@@ -11,7 +11,7 @@ LinuxまたはmacOSの受信側でSFTPの転送データを処理するには、
 .\kumade.exe --e01 E:\Evidence\HOST01.e01 -v
 ```
 
-`.\kumade.exe collect -w --e01 E:\Evidence\HOST01.E01 -Z .\encryption-key.pub` を実行すると `HOST01.E01.zip.age` を作成します。暗号化せずにまとめるには公開鍵の指定を `--zip` に置き換えます。[イメージの ZIP 化](output/zip.md#packaging-images)に記載した一時保存先の注意事項も確認してください。
+`.\kumade.exe collect -w --e01 E:\Evidence\HOST01.E01 -Z .\encryption-key.pub` を実行すると `HOST01.E01.zip.age` を作成します。暗号化せずにまとめるには公開鍵の指定を `--zip` に置き換えます。ZIP にまとめない `--e01` の出力は exFAT の USB ドライブにも保存できますが、E01 を ZIP にまとめるには NTFS のドライブが必要です。[イメージの ZIP 化](output/zip.md#packaging-images)に記載した一時保存先の注意事項も確認してください。
 
 E01 の収集には、管理者として実行した Windows と、[VHDX 出力](vhdx-output.md)と同じ組み込みの Virtual Disk API と PowerShell の Storage コマンドレットが必要です。圧縮と検証には、Yamato Security の Rust 製 EWF ライターを使います。収集ツールのために Python、libewf、FUSE、外部のエンコーダーをインストールする必要はありません。Windows の x86、x64、ARM64 のビルドにこの機能が含まれています。
 

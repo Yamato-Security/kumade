@@ -13,7 +13,7 @@ Windows で Kumade を管理者として実行し、新しいイメージのフ�
 .\kumade.exe -d C:\OfflineVolume --computer HOST01 --vhdx E:\Evidence\HOST01.vhdx
 ```
 
-`.\kumade.exe collect -w --vhdx E:\Evidence\HOST01.vhdx -Z .\encryption-key.pub` を実行すると `HOST01.vhdx.zip.age` を作成します。暗号化せずにまとめるには公開鍵の指定を `--zip` に置き換えます。[イメージの ZIP 化](output/zip.md#packaging-images)に記載した一時保存先の注意事項も確認してください。
+`.\kumade.exe collect -w --vhdx E:\Evidence\HOST01.vhdx -Z .\encryption-key.pub` を実行すると `HOST01.vhdx.zip.age` を作成します。暗号化せずにまとめるには公開鍵の指定を `--zip` に置き換えます。ZIP にまとめない `--vhdx` の出力は exFAT の USB ドライブにも保存できますが、VHDX を ZIP にまとめるには NTFS のドライブと、収集サイズの 2 倍以上の空き容量が必要です。[イメージの ZIP 化](output/zip.md#packaging-images)に記載した一時保存先の注意事項も確認してください。
 
 `--vhdx` は、`-o` によるディレクトリの保存先の代わりに使います。`collect-test` は引き続き `-o DIR` で計画を書き出し、コンテナーは作成しません。既存のイメージを上書きしたり、再フォーマットしたりすることはありません。既定の出力は引き続きディレクトリです。
 

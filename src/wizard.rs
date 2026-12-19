@@ -748,7 +748,7 @@ pub(crate) fn ask_image_zip<R: BufRead, W: Write>(
     choices.zip_image = choices.zip_recipient.is_some() || choices.zip_image || prompt.yes(
         "Package the image in one ZIP",
         false,
-        "Save a VHDX or all E01 segments and their report in one verified ZIP. You can encrypt it next. The destination needs space for an unencrypted staging image and the archive.",
+        "Save a VHDX or all E01 segments and their report in one verified ZIP. You can encrypt it next. The destination must be an NTFS drive, not exFAT. A VHDX ZIP needs free space of at least twice the collection size.",
     )?;
     if choices.zip_image {
         ask_zip_recipient(prompt, choices)?;

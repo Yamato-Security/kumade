@@ -68,7 +68,11 @@ On Windows, use an elevated shell and choose one image format. Supply the image 
 
 The wizard and `custom-collector` ask whether to package the selected image, then whether to encrypt it. Both choices default to No. A directory destination uses the usual hostname and UTC time for the image name. The outer archive name remains visible.
 
-**Protect the staging disk.** Use an encrypted local volume with persistent access controls, such as a BitLocker-protected NTFS drive. Kumade creates the unencrypted image in a restricted temporary directory beside the archive. Allow room for the image and ZIP together, plus the usual NTFS staging disk during E01 creation. A finalized image streams into age without a plaintext ZIP or an extra copy of the encrypted archive. Temporary plaintext may remain after interruption or failure. Check the path reported by Kumade before releasing the drive.
+**Use an NTFS drive.** Plain `--vhdx` and `--e01` output can go to an exFAT USB drive. To package the image in a ZIP, format the destination drive as NTFS. Kumade stops before collection if the drive has no persistent access controls, such as exFAT or FAT32, even for an unencrypted ZIP.
+
+**Allow twice the space for a VHDX.** Kumade keeps the finished VHDX until the ZIP is written and verified. A VHDX ZIP therefore needs free space of at least twice the collection size, plus the `--reserve-mib` reserve. For E01, Kumade deletes its temporary NTFS disk before writing the ZIP, so the ZIP reuses that space.
+
+**Protect the staging disk.** Use an encrypted local volume with persistent access controls, such as a BitLocker-protected NTFS drive. Kumade creates the unencrypted image in a restricted temporary directory beside the archive. A finalized image streams into age without a plaintext ZIP or an extra copy of the encrypted archive. Temporary plaintext may remain after interruption or failure. Check the path reported by Kumade before releasing the drive.
 
 Kumade stores the already-compressed E01 segments without recompressing them. It checks each segment against the E01 writer’s SHA-256 and reads every ZIP member back before publishing the archive. Packaging preserves the original collection status, including partial results.
 
