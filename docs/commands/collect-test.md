@@ -89,6 +89,7 @@ Snapshot from `kumade 1.1.2`. Check your binary's `--help` when using a differen
     Artifact Selection:
       -C, --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded
       -a, --artifact <ID>      Limit the disk artifacts included in the plan (repeatable)
+      -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition
           --hibernation        Include hiberfil.sys in disk collection (default: on)

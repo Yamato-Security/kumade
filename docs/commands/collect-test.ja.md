@@ -74,6 +74,7 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
     Artifact Selection:
       -C, --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded
       -a, --artifact <ID>      Limit the disk artifacts included in the plan (repeatable)
+      -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition
           --hibernation        Include hiberfil.sys in disk collection (default: on)

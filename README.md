@@ -25,7 +25,7 @@ Kumade’s [built-in catalog](https://yamato-security.github.io/kumade/collectio
 
 | Capability | Kumade | Tool A | Tool B | Tool C | Tool D | MS Defender for Endpoint |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Default disk artifact types | 64 | 20 | 37 | 13 | 23 | 4 |
+| Default disk artifact types | 63 | 20 | 37 | 13 | 23 | 4 |
 | Automatic collection in order of volatility across RAM, live system state, and disk artifacts | ◎ | △ | △ | △ | × | △ |
 | Single-file Windows collector | ○ | ○ | △ | × | △ | × |
 | Native Linux binary for collecting evidence to a Linux machine | ◎ | × | × | × | ○ | × |

@@ -147,6 +147,7 @@ For example, select Windows event logs and Prefetch, skip live inventory and per
 | Name the offline host | `-c`, `--computer` | `collect`, `collect-test`, `hunt-persistence`, `scan-files`, `sigma-scan` |
 | Load a catalog | `-C`, `--catalog` | `collect`, `collect-test`, `list-artifacts` |
 | Select artifact families (repeatable) | `-a`, `--artifact` | `collect`, `collect-test` |
+| Include DPAPI keys and saved credentials (off by default) | `-k`, `--dpapi` | `collect`, `collect-test` |
 | Skip live inventory | `-L`, `--no-live-info` | `collect`, `collect-test` |
 | Skip persistence hunting and its associated files | `-P`, `--no-persistence-files` | `collect`, `collect-test` |
 | Allow same-volume output | `-X`, `--allow-same-volume-output` | `collect`, `collect-test`, `scan-files`, `hunt-persistence` |

@@ -492,6 +492,75 @@ fn root_and_subcommand_options_cannot_silently_conflict() {
     assert!(!o.status.success());
 }
 #[test]
+fn dpapi_files_are_planned_only_with_the_dpapi_flag() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("source");
+    let protect = Path::new("Users/analyst/AppData/Roaming/Microsoft/Protect/S-1-5-21-1/key");
+    let registry = Path::new("Users/analyst/NTUSER.DAT");
+    for path in [protect, registry] {
+        fs::create_dir_all(source.join(path).parent().unwrap()).unwrap();
+        fs::write(source.join(path), b"fixture").unwrap();
+    }
+    let plan = |name: &str, extra: &[&str]| {
+        let output = temp.path().join(name);
+        let mut args = vec![
+            "collect-test",
+            "--allow-same-volume-output",
+            "-d",
+            arg(&source),
+            "-o",
+            arg(&output),
+            "--computer",
+            "HOST01",
+        ];
+        args.extend(extra);
+        let out = run(&args);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let plan: kumade::model::Plan =
+            serde_json::from_slice(&fs::read(output.join("Plan.json")).unwrap()).unwrap();
+        let has = |path: &Path| {
+            plan.files
+                .iter()
+                .any(|f| f.relative_path.ends_with(path) || f.source_path.ends_with(path))
+        };
+        (has(protect), has(registry))
+    };
+    assert_eq!(plan("default", &[]), (false, true));
+    assert_eq!(plan("short", &["-k"]), (true, true));
+    assert_eq!(plan("long", &["--dpapi"]), (true, true));
+    // An explicit scope stays narrow. --dpapi only adds the DPAPI family to it.
+    assert_eq!(
+        plan("narrow", &["-a", "windows.prefetch", "--dpapi"]),
+        (true, false)
+    );
+    let catalog = temp.path().join("catalog.yaml");
+    fs::write(
+        &catalog,
+        "SchemaVersion: 1\nArtifacts:\n - {Id: windows.prefetch, Name: Prefetch, Category: Core, Patterns: ['Windows/Prefetch/*']}\n",
+    )
+    .unwrap();
+    let out = run(&[
+        "collect-test",
+        "--allow-same-volume-output",
+        "-d",
+        arg(&source),
+        "-o",
+        arg(&temp.path().join("custom")),
+        "--catalog",
+        arg(&catalog),
+        "--dpapi",
+    ]);
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("--dpapi requires the windows.dpapi family")
+    );
+}
+
+#[test]
 fn cli_can_plan_collect_and_verify_offline() {
     let temp = tempfile::tempdir().unwrap();
     let source = temp.path().join("source");

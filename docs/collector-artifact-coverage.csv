@@ -42,7 +42,7 @@ Applications and security,アプリとセキュリティ,Cloud sync metadata,ク
 Applications and security,アプリとセキュリティ,Remote support applications,リモートサポートアプリ,C:\ProgramData\AnyDesk\ad_svc.trace,1,0,1,0,0,0,windows.remoteaccess
 Applications and security,アプリとセキュリティ,Defender data files,Defender のデータファイル,C:\ProgramData\Microsoft\Windows Defender\Support\MPLog-example.log,1,0,1,0,0,1,windows.defender
 Applications and security,アプリとセキュリティ,Third-party antivirus logs,他社製ウイルス対策ソフトのログ,C:\ProgramData\Avast Software\Avast\Log\example.log,1,0,1,0,0,0,windows.antivirus
-Applications and security,アプリとセキュリティ,User DPAPI files,ユーザーの DPAPI ファイル,C:\Users\Example\AppData\Roaming\Microsoft\Protect\S-1-5-21-123\Preferred,1,0,1,0,0,0,windows.dpapi
+Applications and security,アプリとセキュリティ,User DPAPI files,ユーザーの DPAPI ファイル,C:\Users\Example\AppData\Roaming\Microsoft\Protect\S-1-5-21-123\Preferred,0,0,1,0,0,0,
 Systems and networking,システムとネットワーク,SRUM,SRUM,C:\Windows\System32\sru\SRUDB.dat,1,1,1,1,1,0,windows.srum
 Systems and networking,システムとネットワーク,User Access Logging,ユーザーアクセスログ（UAL）,C:\Windows\System32\LogFiles\SUM\Current.mdb,1,0,1,0,0,0,windows.sum
 Systems and networking,システムとネットワーク,RDP client cache,RDP クライアントキャッシュ,C:\Users\Example\AppData\Local\Microsoft\Terminal Server Client\Cache\Cache0000.bin,1,0,1,0,0,0,windows.rdp

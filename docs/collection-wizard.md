@@ -87,6 +87,7 @@ See [acquisition order](acquisition-order.md) for every step.
 | Hibernation file (`hiberfil.sys`) | On. Disable with `--no-hibernation`. |
 | Existing crash dump (`Windows/MEMORY.DMP`) | On. Disable with `--no-crash-dump`. |
 | Existing minidumps (`Windows/Minidump`) | On. Disable with `--no-minidumps`. |
+| DPAPI keys and saved credentials (`windows.dpapi`) | Off. Enable with `-k` or `--dpapi`. |
 | Full-drive PE entropy discovery | Off. Enable with `-e` or `--high-entropy`. |
 | Unsigned EXE collection | Off. Enable with [`-u` or `--unsigned-pe`](commands/collect.md#collect-unsigned-exe-files). |
 | File YARA scan | Off. [`--scan-files`](commands/scan-files.md) adds matching files after catalog acquisition. |
@@ -115,9 +116,9 @@ into a container.
 
 ### Sensitive files
 
-The built-in catalog treats `systemprofile` as a profile. You can keep **Registry hives**
-and decline **DPAPI keys and saved credentials** to skip the DPAPI files for SYSTEM
-and other profiles. Choose **Process execution artifacts** to collect Windows Error Reporting
+The built-in catalog treats `systemprofile` as a profile. **DPAPI keys and saved credentials**
+defaults to No. Answer Yes, or pass `-k` (`--dpapi`), to collect the DPAPI master keys,
+saved credentials and vaults for SYSTEM and other profiles. Choose **Process execution artifacts** to collect Windows Error Reporting
 (WER) reports and minidumps. The WER rule skips heap dumps.
 
 Under **Network**, `windows.remoteaccess` collects remote support logs, connection

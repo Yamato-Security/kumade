@@ -60,6 +60,7 @@ $LASTEXITCODE
 | 休止状態ファイル（`hiberfil.sys`） | 有効。`--no-hibernation` で無効にします。 |
 | 既存のクラッシュダンプ（`Windows/MEMORY.DMP`） | 有効。`--no-crash-dump` で無効にします。 |
 | 既存のミニダンプ（`Windows/Minidump`） | 有効。`--no-minidumps` で無効にします。 |
+| DPAPI の鍵と保存済みの資格情報（`windows.dpapi`） | 無効。`-k` または `--dpapi` で有効にします。 |
 | ドライブ全体の PE エントロピー検出 | 無効。`-e` または `--high-entropy` で有効にします。 |
 | 署名のない EXE ファイルの収集 | 既定では無効です。[`-u` または `--unsigned-pe`](commands/collect.md#collect-unsigned-exe-files) で有効にします。 |
 | YARA ファイルスキャン | 既定では無効です。[`--scan-files`](commands/scan-files.md) を指定すると、カタログの収集後に一致したファイルを追加します。 |
@@ -75,7 +76,7 @@ $LASTEXITCODE
 
 ### 機密性の高いファイルの収集範囲 { #sensitive-files }
 
-組み込みのカタログでは、`systemprofile` を独立したプロファイルとして扱います。**Registry hives** を有効にしたまま **DPAPI keys and saved credentials** を無効にすると、SYSTEM を含む各プロファイルの DPAPI 関連ファイルを収集対象から外せます。Windows エラー報告（WER）のレポートとミニダンプは **Process execution artifacts** で選択します。組み込みの WER 収集定義ではヒープダンプを除外します。
+組み込みのカタログでは、`systemprofile` を独立したプロファイルとして扱います。**DPAPI keys and saved credentials** の既定の回答は No です。SYSTEM を含む各プロファイルの DPAPI マスターキー、保存済みの資格情報、資格情報コンテナーを収集するには、Yes と答えるか `-k`（`--dpapi`）を指定します。Windows エラー報告（WER）のレポートとミニダンプは **Process execution artifacts** で選択します。組み込みの WER 収集定義ではヒープダンプを除外します。
 
 **Network** の `windows.remoteaccess` は、リモートサポートツールのログと接続記録に加え、AnyDesk の `user.conf` と RustDesk の `RustDesk_local.toml` の 2 種類の設定ファイルを収集します。設定ファイルを除外するには、[カタログ](collection/catalogue.md)のコピーから該当するファイル名を削除し、`--catalog` でそのコピーを指定してください。
 

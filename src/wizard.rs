@@ -243,13 +243,18 @@ impl Sizes {
     }
 }
 
+/// DPAPI master keys and saved credentials let an analyst decrypt user secrets.
+/// Collect them only on request, with `--dpapi` or an explicit `--artifact`.
+pub const DPAPI: &str = "windows.dpapi";
+
 pub fn default_artifacts(rules: &Rules, explicit: &[String]) -> Vec<String> {
     let ids: Vec<String> = if explicit.is_empty() {
+        // windows.paging is a legacy alias for the separate disk memory families.
         rules
             .catalog
             .artifacts
             .iter()
-            .filter(|d| d.id != "windows.paging")
+            .filter(|d| d.id != "windows.paging" && d.id != DPAPI)
             .map(|d| d.id.clone())
             .collect()
     } else {
