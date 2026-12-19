@@ -156,7 +156,7 @@ fn new_destination(path: &Path) -> Result<PathBuf> {
 
 /// All plaintext stays under a protected directory until the atomic move.
 /// A filesystem that cannot protect the key must fail before any secret is written.
-fn private_workspace(parent: &Path) -> Result<tempfile::TempDir> {
+pub(crate) fn private_workspace(parent: &Path) -> Result<tempfile::TempDir> {
     fs::create_dir_all(parent).context("Creating output parent")?;
     let mut builder = tempfile::Builder::new();
     builder.prefix(".kumade-private-");

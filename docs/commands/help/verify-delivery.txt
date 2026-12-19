@@ -26,4 +26,6 @@ Output and Restore:
       --restore <RESTORE>                            Optional new directory in which to reconstruct files (extra server disk space)
   -x, --vhdx <FILE>                                  Export the verified delivery to a new VHDX on the receiver
   -E, --e01 <FILE>                                   Export the verified delivery to a new compressed E01 segment set on the receiver
+  -z, --zip                                          Package the exported VHDX or E01 set in one verified ZIP
+  -Z, --zip-recipient <KEY_OR_FILE>                  Encrypt the image ZIP with a post-quantum age public key or key file (implies --zip)
       --max-uncompressed-gib <MAX_UNCOMPRESSED_GIB>  Maximum uncompressed GiB to verify, including sparse zero ranges [default: 1024]

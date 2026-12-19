@@ -9,10 +9,11 @@
 | [暗号化 ZIP](zip.md#post-quantum-encryption) | `--zip E:\Evidence -Z .\encryption-key.pub` | 輸送中の内容とファイル名を保護 | 展開前に秘密鍵で `.zip.age` を復号する |
 | NTFS VHDX | `--vhdx E:\Evidence` | NTFS のネイティブなストリームとメタデータを 1 つのイメージに保持 | 動的拡張の NTFS コンテナー。作成、最終処理、空き容量の余裕が必要 |
 | E01 | `--e01 E:\Evidence` | 圧縮・分割されたコンテナー | VHDX と同じく選択したファイルを NTFS に収集するモデルに、圧縮と読み戻しの処理が加わる |
+| [イメージの ZIP 化](zip.md#packaging-images) | `--vhdx E:\Evidence --zip` または `--e01 E:\Evidence -Z .\encryption-key.pub` | イメージを 1 ファイルで受け渡す | オプションで暗号化可能。NTFS のドライブが必要で、VHDX の場合は収集サイズの 2 倍の空き容量が必要。暗号化前のイメージの一時保存先も保護する |
 | Amazon S3 | `--s3 s3://BUCKET/PREFIX/` | ホストごとに別のプレフィックスへハイブリッド収集 | 揮発性の証拠を保持し、ディスク上のファイルをストリーミングする。復旧には `resume-s3`、読み戻しには `verify-s3` を使う |
 | SFTP | `--sftp SERVER ...` | リモートの証拠ストレージへストリーミング | 受信側でオブジェクトを検証し、[VHDX または E01 に書き出せる](../SFTP-Receiver.md#export-a-verified-delivery-to-e01) |
 
-これらの保存先は、いずれか 1 つを選ぶものです。VHDX/E01 によるアーティファクト収集は、収集元パーティションをビット単位でコピーしたものではありません。ビット単位のコピーには [forensic-copy](../forensic-copy.md) を使ってください。
+VHDX/E01 によるアーティファクト収集は、収集元パーティションをビット単位でコピーしたものではありません。ビット単位のコピーには [forensic-copy](../forensic-copy.md) を使ってください。
 
 ## 出力を正しく読む { #read-the-output-correctly }
 

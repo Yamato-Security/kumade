@@ -85,6 +85,11 @@ fn read(
 
 #[test]
 fn e01_cli_preserves_sealed_payloads_named_streams_and_ntfs_metadata() -> Result<()> {
+    round_trip(false)?;
+    round_trip(true)
+}
+
+fn round_trip(encrypted: bool) -> Result<()> {
     let temp = tempfile::tempdir()?;
     let source = temp.path().join("source");
     let prefetch = source.join("Windows/Prefetch");
@@ -98,8 +103,15 @@ fn e01_cli_preserves_sealed_payloads_named_streams_and_ntfs_metadata() -> Result
     let output = temp.path().join("Evidence 'quoted'.e01");
     let binary = std::env::var_os("KUMADE_E01_WINDOWS_BINARY")
         .unwrap_or_else(|| env!("CARGO_BIN_EXE_kumade").into());
-    let run = Command::new(binary)
-        .args(["collect", "--allow-same-volume-output", "-d"])
+    let mut cmd = Command::new(binary);
+    let keys = temp.path().join("keys");
+    cmd.arg("collect");
+    if encrypted {
+        kumade::zip_output::create_encryption_keys(&keys)?;
+        cmd.arg("-Z").arg(keys.join("encryption-key.pub"));
+    }
+    let run = cmd
+        .args(["--allow-same-volume-output", "-d"])
         .arg(&source)
         .args([
             "--computer",
@@ -126,6 +138,20 @@ fn e01_cli_preserves_sealed_payloads_named_streams_and_ntfs_metadata() -> Result
         String::from_utf8_lossy(&run.stdout),
         String::from_utf8_lossy(&run.stderr)
     );
+    if encrypted {
+        let package = output.with_extension("e01.zip.age");
+        assert!(!output.exists() && !output.with_extension("e01.json").exists());
+        assert!(package.is_file() && !output.with_extension("e01.zip").exists());
+        assert!(
+            !fs::read_dir(temp.path())?
+                .flatten()
+                .any(|e| e.file_name().to_string_lossy().starts_with(".kumade-"))
+        );
+        let zip = temp.path().join("extracted.zip");
+        kumade::zip_output::decrypt(&package, &keys.join("private-encryption-key"), &zip)?;
+        let mut archive = zip::ZipArchive::new(fs::File::open(zip)?)?;
+        archive.extract(temp.path())?;
+    }
     let mut receipt = output.as_os_str().to_owned();
     receipt.push(".json");
     let report: ContainerReport = serde_json::from_slice(&fs::read(receipt)?)?;

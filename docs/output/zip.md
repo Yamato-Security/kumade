@@ -1,6 +1,6 @@
 # ZIP archive
 
-Use ZIP to transfer a collection as a single file. The archive contains one hostname and UTC start-time folder. Under it, `C/`, `D/` and any other source folders sit beside the manifests and reports.
+Use ZIP to transfer a collection as a single file. A standard file collection contains one hostname and UTC start-time folder. Under it, `C/`, `D/` and any other source folders sit beside the manifests and reports.
 
 ```powershell
 # Create HOSTNAME_YYYY-MM-DD_HH-MM-SS.zip under E:\Evidence
@@ -44,9 +44,45 @@ Expand-Archive -LiteralPath .\case-017.zip -DestinationPath .\Restored
 .\kumade.exe verify .\Restored\HOST01_2026-12-05_09-00-00
 ```
 
-During collection, Kumade streams the ZIP into age and uses a one-time key in memory to read it back before publication. The collector never writes a complete plaintext ZIP. It stages one compressed member at a time so that partial reads can be named correctly. Above 1 MiB, the temporary member is encrypted on the destination. Allow extra space for the largest compressed member.
+During collection, Kumade streams the ZIP into age and uses a one-time key in memory to read it back before publication. The collector never writes a complete plaintext ZIP. For standard file collections it stages one compressed member at a time so that partial reads can be named correctly. Above 1 MiB, the temporary member is encrypted on the destination. Allow extra space for the largest compressed member.
 
 **Protect the workspace too.** Decryption stages a plaintext ZIP in a restricted temporary directory beside the output. A crash can leave temporary data behind. Temporary reports, the recovery journal and files produced by tools such as DumpIt can contain plaintext. A failed run can retain these files. Use an encrypted destination and protect any separate staging volume. A `.zip.age.partial` file may be incomplete. Encryption alone does not establish who collected the evidence.
+
+## Packaging images
+
+On Windows, use an elevated shell and choose one image format. Supply the image filename or directory once. Add `--zip` (`-z`) to create a plain ZIP, or `--zip-recipient` (`-Z`) with your public key to encrypt it. With either image format, `-Z` implies `--zip`. Omit both options to keep the original image output.
+
+```powershell
+.\kumade.exe collect -w --vhdx E:\Evidence\case-017.vhdx --zip
+.\kumade.exe collect -w --vhdx E:\Evidence\case-018.vhdx -Z .\encryption-key.pub
+.\kumade.exe collect -w --e01 E:\Evidence\case-019.E01 --zip
+.\kumade.exe collect -w --e01 E:\Evidence\case-020.E01 -Z .\encryption-key.pub
+```
+
+| Result | What you get after extraction |
+|---|---|
+| `case-017.vhdx.zip` | One VHDX, compressed with Deflate |
+| `case-018.vhdx.zip.age` | The VHDX after decryption and extraction |
+| `case-019.E01.zip` | Every E01 segment and `case-019.E01.json` |
+| `case-020.E01.zip.age` | The complete segment set and its report after decryption and extraction |
+
+The wizard and `custom-collector` ask whether to package the selected image, then whether to encrypt it. Both choices default to No. A directory destination uses the usual hostname and UTC time for the image name. The outer archive name remains visible.
+
+**Use an NTFS drive.** Plain `--vhdx` and `--e01` output can go to an exFAT USB drive. To package the image in a ZIP, format the destination drive as NTFS. Kumade stops before collection if the drive has no persistent access controls, such as exFAT or FAT32, even for an unencrypted ZIP.
+
+**Allow twice the space for a VHDX.** Kumade keeps the finished VHDX until the ZIP is written and verified. A VHDX ZIP therefore needs free space of at least twice the collection size, plus the `--reserve-mib` reserve. For E01, Kumade deletes its temporary NTFS disk before writing the ZIP, so the ZIP reuses that space.
+
+**Protect the staging disk.** Use an encrypted local volume with persistent access controls, such as a BitLocker-protected NTFS drive. Kumade creates the unencrypted image in a restricted temporary directory beside the archive. A finalized image streams into age without a plaintext ZIP or an extra copy of the encrypted archive. Temporary plaintext may remain after interruption or failure. Check the path reported by Kumade before releasing the drive.
+
+Kumade stores the already-compressed E01 segments without recompressing them. It checks each segment against the E01 writer’s SHA-256 and reads every ZIP member back before publishing the archive. Packaging preserves the original collection status, including partial results.
+
+**Opening an image.** For encrypted output, first run the following command on the analyst computer.
+
+```powershell
+.\kumade.exe decrypt -f E:\Evidence\case-020.E01.zip.age -k .\keys\private-encryption-key -o .\case-020.zip
+```
+
+Extract the entire ZIP with a ZIP64-capable tool. Open the VHDX read-only or open the first E01 segment with the others in the same directory. For a local triage collection, run `kumade verify` on the host folder inside the mounted NTFS volume. Use the [receiver instructions](../SFTP-Receiver.md#package-a-receiver-image) for SFTP exports.
 
 ## Acquisition and verification
 

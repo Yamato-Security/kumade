@@ -53,13 +53,13 @@ pub struct ContainerReport {
     pub collection: Option<Summary>,
 }
 
-fn receipt_path(image: &Path) -> PathBuf {
+pub(crate) fn receipt_path(image: &Path) -> PathBuf {
     let mut name = image.as_os_str().to_owned();
     name.push(".json");
     PathBuf::from(name)
 }
 
-fn segment_path(first: &Path, number: u64) -> Result<PathBuf> {
+pub(crate) fn segment_path(first: &Path, number: u64) -> Result<PathBuf> {
     ensure!(
         (1..=MAX_SEGMENTS).contains(&number),
         "E01 segment count exceeds its filename range"
@@ -391,9 +391,19 @@ pub fn collect(
     size_gib: Option<u64>,
     options: &Options,
 ) -> Result<Summary> {
+    collect_inner(plan, output, size_gib, options, false).map(|(summary, _)| summary)
+}
+
+pub(crate) fn collect_inner(
+    plan: &Plan,
+    output: &Path,
+    size_gib: Option<u64>,
+    options: &Options,
+    staged: bool,
+) -> Result<(Summary, ContainerReport)> {
     #[cfg(not(windows))]
     {
-        let _ = (plan, output, size_gib, options);
+        let _ = (plan, output, size_gib, options, staged);
         anyhow::bail!("E01 collection requires Windows");
     }
     #[cfg(windows)]
@@ -426,7 +436,7 @@ pub fn collect(
             .prefix(".kumade-e01-ntfs-")
             .tempdir_in(parent)?;
         platform::protect_output_root(work.path())?;
-        let result: Result<Summary> = (|| {
+        let result: Result<(Summary, ContainerReport)> = (|| {
             let stage = work.path().join("collection.vhdx");
             if !options.quiet {
                 ui::field("E01 container", output.display());
@@ -468,8 +478,10 @@ pub fn collect(
                 write_image(reader, size, &output, options, Some(&summary))
             })?;
             if !options.quiet {
-                let bytes: u64 = report.segments.iter().map(|s| s.size).sum();
                 ui::field("Logical media SHA256", &report.media_sha256);
+            }
+            if !options.quiet && !staged {
+                let bytes: u64 = report.segments.iter().map(|s| s.size).sum();
                 ui::field(
                     "Results saved",
                     format!(
@@ -481,10 +493,10 @@ pub fn collect(
                 );
                 crate::reduction::print(plan.source_volume_used_bytes, bytes);
             }
-            Ok(summary)
+            Ok((summary, report))
         })();
         match result {
-            Ok(summary) => {
+            Ok(completed) => {
                 if owns_early && let Some(capture) = &options.early {
                     capture.cleanup()?;
                 }
@@ -496,7 +508,7 @@ pub fn collect(
                         path.display()
                     ));
                 }
-                Ok(summary)
+                Ok(completed)
             }
             Err(error) => match retain(work) {
                 Some(retained) => Err(error).with_context(|| {

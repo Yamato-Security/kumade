@@ -207,3 +207,16 @@ A `collect` delivery produces a GPT disk containing an NTFS volume. Open `/Evide
 Kumade compresses the media as EWF1, reopens the segment set and verifies its media SHA-256. For a partition, this must match the acquisition hash. The delivery receipt records the acquisition state, layout, sector size, media hash, and the filename, size and SHA-256 of each segment. Keep all segments together (`.E01`, `.E02`, etc.). A partial acquisition retains its partial status and exit code 3.
 
 Use new output names on a protected local filesystem that supports hard links. Create the parent directories first. Allow space on the receiver for restored files, the compressed segments, compression scratch, and a temporary NTFS volume for selected files. The collector streams the usual SFTP objects. All imaging takes place on the receiver, without mounting, administrator privileges or external tools. The receipt is published after all segments. If power is lost before the receipt appears, retain the incoming delivery and retry with new output names.
+
+## Package a receiver image
+
+On a 64-bit receiver, add `--zip` to `verify-delivery` with `--vhdx` or `--e01` to save one ZIP. To encrypt it, supply `-Z` and the analyst’s public key. Keep the private key on the analyst workstation.
+
+```bash
+kumade verify-delivery --incoming /cases/session/incoming \
+  --delivery UUID-delivery.json --delivery-sha256 COLLECTOR_PRINTED_SHA256 \
+  --uploader-revoked --receipt /cases/export.json \
+  --e01 /cases/case.E01 -Z /keys/encryption-key.pub
+```
+
+This produces `case.E01.zip.age` with every segment and the image verification report. The required `--receipt` file, `export.json`, remains a separate plaintext record of the transfer. Incoming objects, temporary restored files and staging images remain outside the encryption envelope. Protect the receiver disk and allow space for the ZIP alongside the normal export workspace. See [decryption and extraction](output/zip.md#packaging-images).

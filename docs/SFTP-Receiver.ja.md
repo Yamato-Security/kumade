@@ -201,3 +201,16 @@ kumade verify-delivery --incoming /cases/session/incoming \
 Kumadeは圧縮したEWF1セグメントを開き直してメディア全体のSHA-256を検証します。パーティションの場合は取得時のハッシュとも照合します。検証レシートには取得状態、レイアウト、セクターサイズ、メディアハッシュ、各セグメントの名前・サイズ・SHA-256を記録します。`.E01`、`.E02` などのセグメントはまとめて保管してください。部分取得の場合、終了コードは3です。
 
 アクセス制御とハードリンクに対応する受信側のローカルファイルシステムに親ディレクトリを作成し、新しい出力名を指定してください。復元ファイル、圧縮セグメント、圧縮用の作業領域のほか、選択ファイルの書き出しには一時NTFSボリュームの容量も必要です。送信側は通常どおりSFTPで転送します。イメージ作成は受信側で完結し、マウント・管理者権限・外部ツールは不要です。すべてのセグメントを書き出した後にレシートを公開します。電源断でレシートが残らなかった場合は、受信済みデータを保持し、新しい出力名で再実行してください。
+
+## 受信側でイメージを ZIP にまとめる { #package-a-receiver-image }
+
+64 ビット版の `verify-delivery` で `--vhdx` または `--e01` を指定した場合、`--zip` を追加するとイメージを 1 つの ZIP にまとめます。暗号化するには `-Z` と分析者の公開鍵を指定します。受信側に秘密鍵は不要です。
+
+```bash
+kumade verify-delivery --incoming /cases/session/incoming \
+  --delivery UUID-delivery.json --delivery-sha256 COLLECTOR_PRINTED_SHA256 \
+  --uploader-revoked --receipt /cases/export.json \
+  --e01 /cases/case.E01 -Z /keys/encryption-key.pub
+```
+
+この例では `case.E01.zip.age` に全セグメントとイメージの検証レポートが入ります。転送の記録を残すため、`--receipt` で指定した `export.json` は別の平文ファイルとして保存されます。受信したデータと一時的に復元されたファイルやイメージも暗号化の対象外です。受信側のディスクを保護し、イメージの作成に必要な容量に加えて ZIP 用の空き容量も確保してください。[復号と展開の手順](output/zip.md#packaging-images)を参照してください。

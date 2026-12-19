@@ -157,6 +157,7 @@ pub struct Choices {
     pub yara_ruleset: crate::yara_scan::RuleSet,
     pub output: Output,
     pub output_explicit: bool,
+    pub zip_image: bool,
     pub zip_recipient: Option<crate::zip_output::Recipient>,
     pub threads: usize,
 }
@@ -687,8 +688,10 @@ pub fn finish_with_preview<R: BufRead, W: Write>(
             Output::Directory
         };
     }
-    if choices.output == Output::Zip {
-        ask_zip_recipient(prompt, &mut choices)?;
+    match choices.output {
+        Output::Vhdx | Output::E01 => ask_image_zip(prompt, &mut choices)?,
+        Output::Zip => ask_zip_recipient(prompt, &mut choices)?,
+        _ => {}
     }
     choices.threads = prompt.number("Acquisition workers", choices.threads, 128, help::WORKERS)?;
     let disk = sizes.selected(&plan, &choices.artifacts.iter().cloned().collect())?;
@@ -738,6 +741,21 @@ pub fn finish_with_preview<R: BufRead, W: Write>(
 }
 
 /// An explicit recipient must never be downgraded to plain ZIP by the wizard.
+pub(crate) fn ask_image_zip<R: BufRead, W: Write>(
+    prompt: &mut Prompt<R, W>,
+    choices: &mut Choices,
+) -> Result<()> {
+    choices.zip_image = choices.zip_recipient.is_some() || choices.zip_image || prompt.yes(
+        "Package the image in one ZIP",
+        false,
+        "Save a VHDX or all E01 segments and their report in one verified ZIP. You can encrypt it next. The destination must be an NTFS drive, not exFAT. A VHDX ZIP needs free space of at least twice the collection size.",
+    )?;
+    if choices.zip_image {
+        ask_zip_recipient(prompt, choices)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn ask_zip_recipient<R: BufRead, W: Write>(
     prompt: &mut Prompt<R, W>,
     choices: &mut Choices,
@@ -798,6 +816,7 @@ pub fn shortcut_choices<R: BufRead, W: Write>(
         yara_ruleset: crate::yara_scan::RuleSet::default(),
         output: Output::Zip,
         output_explicit: true,
+        zip_image: false,
         zip_recipient: None,
         threads: 0,
     };

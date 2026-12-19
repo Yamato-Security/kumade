@@ -225,9 +225,19 @@ pub fn collect_arguments(rules: &Rules, settings: &Settings) -> Result<Vec<Strin
     if settings.allow_same_volume {
         flag(&["--allow-same-volume-output"]);
     }
+    if choices.zip_image {
+        ensure!(
+            matches!(
+                settings.destination,
+                Destination::Vhdx(_) | Destination::E01(_)
+            ),
+            "Image ZIP output requires a VHDX or E01 destination"
+        );
+        flag(&["--zip"]);
+    }
     if let Some(key) = &choices.zip_recipient {
         ensure!(
-            matches!(settings.destination, Destination::Zip(_)),
+            choices.zip_image || matches!(settings.destination, Destination::Zip(_)),
             "ZIP encryption requires a ZIP destination"
         );
         flag(&["--zip-recipient", &key.public_key()]);
@@ -824,8 +834,10 @@ pub fn run<R: BufRead, W: Write>(
     )?;
     let mut choices = wizard::shortcut_choices(prompt, rules)?;
     let destination = ask_destination(prompt, choices.memory)?;
-    if matches!(destination, Destination::Zip(_)) {
-        wizard::ask_zip_recipient(prompt, &mut choices)?;
+    match destination {
+        Destination::Vhdx(_) | Destination::E01(_) => wizard::ask_image_zip(prompt, &mut choices)?,
+        Destination::Zip(_) => wizard::ask_zip_recipient(prompt, &mut choices)?,
+        _ => {}
     }
     let allow_same_volume = match &destination {
         // TEMP is offered only after the operator explicitly accepts the risk.
@@ -1028,6 +1040,40 @@ mod tests {
         );
         s.destination = Destination::Vhdx(None);
         assert!(collect_arguments(&rules, &s).is_err());
+    }
+
+    #[test]
+    fn shortcut_packages_images_only_on_request_and_embeds_the_recipient() {
+        let rules = rules();
+        let key = age::pq::Identity::generate().to_public().to_string();
+        for (destination, flag) in [
+            (Destination::Vhdx(None), "--vhdx"),
+            (Destination::E01(None), "--e01"),
+        ] {
+            let mut s = settings(&rules, destination);
+            for (input, enabled, encrypted) in [
+                ("\n".to_owned(), false, false),
+                ("y\nn\n".to_owned(), true, false),
+                (format!("y\ny\n{key}\n"), true, true),
+            ] {
+                s.choices.zip_image = false;
+                let mut prompt = Prompt::new(std::io::Cursor::new(input), Vec::new());
+                wizard::ask_image_zip(&mut prompt, &mut s.choices).unwrap();
+                let args = collect_arguments(&rules, &s).unwrap();
+                assert_eq!(args.last().unwrap(), flag);
+                assert_eq!(args.iter().any(|s| s == "--zip"), enabled);
+                assert_eq!(args.iter().any(|s| s == "--zip-recipient"), encrypted);
+                assert_eq!(args.contains(&key), encrypted);
+            }
+            // A preset recipient selects encryption even if the application
+            // didn't set the separate ZIP toggle. No downgrade prompt.
+            s.choices.zip_image = false;
+            let mut prompt = Prompt::new(std::io::empty(), Vec::new());
+            wizard::ask_image_zip(&mut prompt, &mut s.choices).unwrap();
+            let args = collect_arguments(&rules, &s).unwrap();
+            assert!(args.contains(&key));
+            assert!(args.iter().any(|s| s == "--zip"));
+        }
     }
 
     #[test]

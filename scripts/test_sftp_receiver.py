@@ -20,6 +20,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import zipfile
 
 
 def receiver(
@@ -137,6 +138,55 @@ def check_allowlists(binary, root):
             if process.poll() is None:
                 process.kill()
             process.wait(timeout=10)
+
+
+def check_image_zip(args, image, receipt, expected_exit, encrypted):
+    """Verify a real receiver export without publishing loose image files."""
+    args = list(args)
+    binary = args[0]
+    target = image.with_name("Case " + image.name)
+    archive = Path(str(target) + ".zip")
+    report = receipt.with_name("packaged.json")
+    args[args.index(str(image))] = str(target)
+    args[args.index(str(receipt))] = str(report)
+    if encrypted:
+        keys = receipt.parent / "keys"
+        subprocess.run([binary, "create-encryption-keys", "-o", str(keys)], check=True, capture_output=True)
+        args.extend(["-Z", str(keys / "encryption-key.pub")])
+    else:
+        args.append("--zip")
+    result = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", timeout=120)
+    assert result.returncode == expected_exit, result.stderr
+    assert not target.exists() and not Path(str(target) + ".json").exists()
+    assert not list(target.parent.glob(".kumade-image-*"))
+    delivered = json.loads(report.read_text())
+    assert delivered["AcquisitionState"] == json.loads(receipt.read_text())["AcquisitionState"]
+    published = Path(str(archive) + ".age") if encrypted else archive
+    # Refusing a repeat must not leave a new receipt behind.
+    refused = report.with_name("duplicate.json")
+    args[args.index(str(report))] = str(refused)
+    original = hashlib.sha256(published.read_bytes()).digest()
+    assert subprocess.run(args, capture_output=True).returncode == 2
+    assert not refused.exists() and hashlib.sha256(published.read_bytes()).digest() == original
+    if encrypted:
+        assert not archive.exists()
+        subprocess.run([binary, "decrypt", "-f", str(published), "-k",
+                        str(keys / "private-encryption-key"), "-o", str(archive)],
+                       check=True, capture_output=True, timeout=90)
+    with zipfile.ZipFile(archive) as z:
+        assert z.testzip() is None
+        if image.suffix == ".e01":
+            segments = delivered["E01"]["Segments"]
+            assert z.namelist() == [s["File"] for s in segments] + [target.name + ".json"]
+            internal = json.loads(z.read(target.name + ".json"))
+            assert internal["Verified"] and internal["Segments"] == segments
+            assert internal["MediaSHA256"] == delivered["E01"]["VirtualMediaSHA256"]
+            for seg in segments:
+                assert hashlib.sha256(z.read(seg["File"])).hexdigest() == seg["SHA256"]
+        else:
+            assert z.namelist() == [target.name]
+            with z.open(target.name) as disk:
+                assert disk.read(8) == b"vhdxfile"
 
 
 def execute(binary):
@@ -348,6 +398,8 @@ def execute(binary):
                         assert len(segments) == 1
                         assert segments[0]["File"] == image.name
                         assert segments[0]["SHA256"] == hashlib.sha256(image.read_bytes()).hexdigest()
+                    if mode != "plain":
+                        check_image_zip(args, image, image_receipt, expected_exit, encrypted=partial)
                     refused = root / "RefusedReceipt.json"
                     args[args.index(str(image_receipt))] = str(refused)
                     assert subprocess.run(args, capture_output=True).returncode == 2

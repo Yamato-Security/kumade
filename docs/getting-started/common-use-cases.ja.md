@@ -23,6 +23,8 @@
 | フォルダ | なし | `.\kumade.exe collect -w -o E:\Evidence` |
 | フォルダ | あり | `.\kumade.exe collect -w -m --dumpit E:\Tools\Comae-Toolkit -o E:\Evidence` |
 | [暗号化 ZIP](../output/zip.md#post-quantum-encryption) | なし | `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` |
+| [VHDX の暗号化](../output/zip.md#packaging-images) | なし | `.\kumade.exe collect -w --vhdx E:\Evidence -Z .\encryption-key.pub` |
+| [E01 の全セグメントを ZIP にまとめる](../output/zip.md#packaging-images) | なし | `.\kumade.exe collect -w --e01 E:\Evidence --zip` |
 | VHDX | なし | `.\kumade.exe collect -w --vhdx E:\Evidence` |
 | VHDX | あり | `.\kumade.exe collect -w -m --dumpit E:\Tools\Comae-Toolkit --vhdx E:\Evidence` |
 

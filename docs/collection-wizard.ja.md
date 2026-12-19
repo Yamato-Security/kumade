@@ -66,6 +66,7 @@ $LASTEXITCODE
 | 永続化の調査 | 有効。評価が `LOW` 以上の永続化エントリについて、[エントリそのもののファイルや起動するファイルを収集](commands/hunt-persistence.md#collect-the-files)します。`--no-persistence-files` で無効にします。 |
 | SHA-256 と保存先での読み戻し | ローカルのコピーは収集ツールが確認します。リモートの読み戻しには、SFTP の受信サーバー、または解析用端末での `verify-s3` を使います。 |
 | 保存先 | 既定はディレクトリ出力です。Windows では ZIP、VHDX、E01 も選べます。SFTP や S3 は、接続オプションを明示して選択します。 |
+| [イメージの ZIP 化](output/zip.md#packaging-images) | VHDX または E01 を選ぶと、ZIP にまとめるかどうかを尋ねます。既定は No です。Yes と答えると、次に暗号化するかどうかを尋ねます。`-Z` を指定すると、両方とも有効になります。ZIP にまとめるには、保存先が NTFS のドライブである必要があります。ZIP にまとめない VHDX と E01 は exFAT にも保存できます。 |
 | [ZIP の暗号化](output/zip.md#post-quantum-encryption) | 既定はオフです。ZIP 出力で Yes を選択し、耐量子暗号に対応した age 公開鍵またはそのファイルを 1 つ指定します。`--zip-recipient` を明示すると、その鍵に固定して質問を省略します。 |
 
 ディスク上の各ファミリーには、ウィザードでの個別の選択肢と見積もりがあります。`--artifact` で明示的に選択している場合は、`--swapfile`、`--hibernation`、`--crash-dump`、`--minidumps` で、そのファミリーだけを追加できます。旧カタログ ID の `windows.paging` は、ディスク上の 4 つのファミリーをすべて選択します。旧 ID の `windows.crashdumps` は、既存のダンプの 2 つのファミリーを選択します。個別の除外指定が優先されます。`--no-swapfile` は、RAM のフェーズでのスワップファイルのコピーも無効にします。使用中のページファイルは、`-m` を指定すると RAM と並行して取得します。`--no-memory-pagefile`（別名 `--no-pagefile`）で省略できます。VSS での除外については、[休止状態ファイルの取得](hibernation-acquisition.md)を参照してください。

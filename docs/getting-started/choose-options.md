@@ -38,7 +38,8 @@ combined runs.
 
 ## Modes that cannot be combined
 
-Directory output (`-o`), [`--zip`](../output/zip.md), `--vhdx`, `--e01`, `--sftp` and `--s3` are alternative destinations.
-SFTP streams objects rather than uploading a VHDX. `forensic-copy` is a separate
+Directory output (`-o`), [`--zip`](../output/zip.md), `--vhdx`, `--e01`, `--sftp` and `--s3` are available destinations.
+For VHDX or E01 you can also [package and encrypt the image](../output/zip.md#packaging-images).
+SFTP streams individual objects to the receiver. `forensic-copy` is a separate
 partition-imaging command. Offline directory collection does not run live RAM,
 VSS or live process-memory scanning on the analyst's machine.

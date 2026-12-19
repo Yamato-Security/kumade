@@ -166,13 +166,15 @@ const IMAGE_CONFLICTS: [&str; 18] = [
 #[command(
     group(clap::ArgGroup::new("zip_options")
         .args(["zip_recipient"])
-        .conflicts_with_all(["output", "vhdx", "e01", "sftp", "s3"])),
+        .conflicts_with_all(["output", "sftp", "s3"])),
+    group(clap::ArgGroup::new("zip_targets").multiple(true)
+        .args(["zip", "vhdx", "e01"])),
     group(clap::ArgGroup::new("vhdx_options").multiple(true)
         .args(["vhdx_size_gib"])
-        .conflicts_with_all(["output", "e01", "sftp", "s3", "zip"])),
+        .conflicts_with_all(["output", "e01", "sftp", "s3"])),
     group(clap::ArgGroup::new("e01_options").multiple(true)
         .args(["e01_volume_size_gib"])
-        .conflicts_with_all(["output", "vhdx", "sftp", "s3", "zip"])),
+        .conflicts_with_all(["output", "vhdx", "sftp", "s3"])),
     group(clap::ArgGroup::new("s3_options").multiple(true)
         .args(["s3_direct", "s3_recovery_dir", "s3_hybrid_dir", "s3_region", "s3_endpoint",
             "s3_staging_dir", "s3_part_mib"])
@@ -282,16 +284,28 @@ struct CollectionArgs {
     /// Keep this much destination space free (MiB)
     #[arg(help_heading = "Local Output", long, default_value_t = 2048)]
     reserve_mib: u64,
-    /// Save a verified ZIP archive (directory or filename; default: Kumade-Results beside the executable)
-    #[arg(help_heading = "Local Output", short = 'z', long, value_name = "FILE_OR_DIR", conflicts_with_all = ["output", "vhdx", "e01", "sftp", "s3"])]
+    /// Save a verified ZIP (default: Kumade-Results beside the executable). With --vhdx or --e01, wrap the image and give the destination once
+    #[cfg_attr(
+        target_os = "linux",
+        arg(
+            help = "Save a verified ZIP archive (directory or filename; default: Kumade-Results beside the executable)"
+        )
+    )]
+    #[arg(help_heading = "Local Output", short = 'z', long, value_name = "FILE_OR_DIR", conflicts_with_all = ["output", "sftp", "s3"])]
     zip: Option<Option<PathBuf>>,
-    /// Encrypt the ZIP as .zip.age with a post-quantum age public key or public key file
+    /// Encrypt as .zip.age with a post-quantum age public key or key file (implies --zip for --vhdx or --e01)
+    #[cfg_attr(
+        target_os = "linux",
+        arg(
+            help = "Encrypt the ZIP as .zip.age with a post-quantum age public key or public key file"
+        )
+    )]
     #[arg(
         help_heading = "Local Output",
         short = 'Z',
         long,
         value_name = "KEY_OR_FILE",
-        requires = "zip"
+        requires = "zip_targets"
     )]
     zip_recipient: Option<String>,
     /// Save to an NTFS VHDX; a directory (or no value: Kumade-Results beside the executable) names it by hostname and UTC start time
@@ -699,13 +713,29 @@ impl CollectionArgs {
         outputs.extend(staging);
         outputs
     }
+    // An image remains an NTFS collection even when its final container is a ZIP.
+    fn normalize_image_zip(&mut self) -> Result<()> {
+        if let Some(image) = self.vhdx.as_mut().or(self.e01.as_mut()) {
+            if self.zip_recipient.is_some() {
+                self.zip.get_or_insert(None);
+            }
+            if let Some(path) = self.zip.as_mut().and_then(Option::take) {
+                ensure!(
+                    image.is_none(),
+                    "Specify the image filename or directory only once, after --vhdx, --e01 or --zip"
+                );
+                *image = Some(path);
+            }
+        }
+        Ok(())
+    }
     fn archive_extension(&self) -> Option<&'static str> {
-        if self.zip.is_some() {
-            Some("zip")
-        } else if self.vhdx.is_some() {
+        if self.vhdx.is_some() {
             Some("vhdx")
         } else if self.e01.is_some() {
             Some("E01")
+        } else if self.zip.is_some() {
+            Some("zip")
         } else {
             None
         }
@@ -1018,7 +1048,7 @@ fn run() -> Result<u8> {
             ui::field("Decrypted ZIP", output.display());
             ui::field("Size", collect::human_bytes(bytes));
             ui::status(
-                "Protect this plaintext ZIP. Extract it and run kumade verify on the collection folder.",
+                "Protect this plaintext ZIP. Extract it before opening an image or running kumade verify on a collection folder.",
             );
             return Ok(0);
         }
@@ -1171,6 +1201,7 @@ fn run() -> Result<u8> {
     let yara_exclusions =
         file_yara::exclusion_set(&options.yara_exclude).context("Invalid --yara-exclude glob")?;
     options.sftp.validate()?;
+    options.normalize_image_zip()?;
     let mut zip_recipient = options
         .zip_recipient
         .as_deref()
@@ -1368,15 +1399,16 @@ fn run() -> Result<u8> {
                 kumade::wizard::Output::S3
             } else if options.sftp.sftp.is_some() {
                 kumade::wizard::Output::Sftp
-            } else if options.zip.is_some() {
-                kumade::wizard::Output::Zip
             } else if options.e01.is_some() {
                 kumade::wizard::Output::E01
             } else if options.vhdx.is_some() {
                 kumade::wizard::Output::Vhdx
+            } else if options.zip.is_some() {
+                kumade::wizard::Output::Zip
             } else {
                 kumade::wizard::Output::Directory
             },
+            zip_image: options.zip.is_some() && (options.vhdx.is_some() || options.e01.is_some()),
             zip_recipient,
             output_explicit: options.remote() || options.archive_extension().is_some(),
             threads: options.threads,
@@ -1502,6 +1534,9 @@ fn run() -> Result<u8> {
                 }
             }
         }
+        if choices.zip_image {
+            options.zip = Some(None);
+        }
     } else {
         history = historical_sources(
             &discovered.sources,
@@ -1542,7 +1577,7 @@ fn run() -> Result<u8> {
         .archive_extension()
         .map(|ext| {
             let run = paths::run_name(computer, &started_utc)?;
-            if zip_recipient.is_some() {
+            if ext == "zip" && zip_recipient.is_some() {
                 kumade::zip_output::encrypted_destination(&destination, &run)
             } else {
                 paths::image_destination(&destination, &run, ext)
@@ -1555,6 +1590,18 @@ fn run() -> Result<u8> {
             ui::field("ZIP encryption", key.description());
         }
     }
+    let image_zip = if options.zip.is_some() && (options.vhdx.is_some() || options.e01.is_some()) {
+        Some(kumade::zip_output::image::Package::new(
+            image_output.as_deref().context("Missing image path")?,
+            zip_recipient.take(),
+        )?)
+    } else {
+        None
+    };
+    let image_output = image_zip
+        .as_ref()
+        .map(|package| package.output().to_owned())
+        .or(image_output);
     if options.scan_files
         && !options.quiet
         && image_output.is_none()
@@ -1678,6 +1725,9 @@ fn run() -> Result<u8> {
     if options.zip.is_some() {
         kumade::zip_output::check_destination(&early_output)?;
     }
+    let image_zip = image_zip
+        .map(kumade::zip_output::image::Package::stage)
+        .transpose()?;
     // Fail before RAM or live capture on Windows 7, where Windows cannot create VHDX files.
     #[cfg(windows)]
     if !plan_only && (options.vhdx.is_some() || options.e01.is_some()) {
@@ -1796,7 +1846,7 @@ fn run() -> Result<u8> {
     }
     #[cfg(windows)]
     if options.image.is_none() && (options.remote() || options.archive_extension().is_some()) {
-        if options.zip.is_some() {
+        if options.archive_extension() == Some("zip") {
             kumade::metadata::enable_inventory_privileges()?;
         } else {
             kumade::metadata::enable_privileges()?;
@@ -1905,7 +1955,13 @@ fn run() -> Result<u8> {
             .then(|| options.entropy.settings()),
     };
     let mut remote_root = None;
-    let result = if options.zip.is_some() {
+    let result = if let Some(package) = image_zip {
+        package.collect(
+            &plan,
+            options.vhdx_size_gib.or(options.e01_volume_size_gib),
+            &collect_options,
+        )
+    } else if options.zip.is_some() {
         kumade::zip_output::collect_with_recipient(&plan, &output, &collect_options, zip_recipient)
     } else if options.e01.is_some() {
         e01::collect(
@@ -2352,6 +2408,12 @@ mod tests {
         let mut checked = 0;
         for dependent in &args {
             for parent in requires(dependent) {
+                // A recipient accepts any of the three local archive outputs.
+                let parent = if parent == "zip_targets" {
+                    "zip".to_owned()
+                } else {
+                    parent
+                };
                 let alternatives = conflicts(&parent);
                 if alternatives.is_empty() {
                     continue;
@@ -2392,8 +2454,54 @@ mod tests {
         // --map-drive also inherits every conflict of its required --image.
         assert_eq!(
             checked,
-            (1 + 2 + 7 + 9) * (outputs.len() - 1) + 1 + 2 * 20 + conflicts("image").len()
+            (7 + 9) * (outputs.len() - 1) + 3 + 2 * 4 + 1 + 2 * 20 + conflicts("image").len()
         );
+    }
+
+    #[test]
+    fn image_zip_preserves_ntfs_output_and_accepts_one_destination_in_either_order() {
+        for (flag, ext, size) in [
+            ("-x", "vhdx", "--vhdx-size-gib"),
+            ("-E", "E01", "--e01-volume-size-gib"),
+        ] {
+            for extra in [
+                vec![flag, "out", "-z", size, "1"],
+                vec![flag, "-z", "out", "-Z", "key"],
+                vec!["--zip", flag, "out", "-Z", "key"],
+                vec!["-Z", "key", flag, "out"],
+            ] {
+                let cli =
+                    Cli::try_parse_from(["kumade", "collect"].into_iter().chain(extra)).unwrap();
+                let Some(Command::Collect(mut options)) = cli.command else {
+                    unreachable!()
+                };
+                options.normalize_image_zip().unwrap();
+                assert_eq!(options.archive_extension(), Some(ext));
+                assert_eq!(options.zip, Some(None));
+                assert_eq!(
+                    options.vhdx.or(options.e01),
+                    Some(Some(PathBuf::from("out")))
+                );
+            }
+            let cli =
+                Cli::try_parse_from(["kumade", "collect", flag, "out", "--zip", "other"]).unwrap();
+            let Some(Command::Collect(mut options)) = cli.command else {
+                unreachable!()
+            };
+            assert!(options.normalize_image_zip().is_err());
+            for other in [
+                ["--image", "source.dd"],
+                ["-o", "another"],
+                ["--sftp", "host"],
+                ["--s3", "s3://bucket/folder"],
+            ] {
+                assert!(
+                    Cli::try_parse_from(["kumade", "collect", flag, "-z", other[0], other[1]])
+                        .is_err()
+                );
+            }
+        }
+        assert!(Cli::try_parse_from(["kumade", "collect", "-x", "-E", "-z"]).is_err());
     }
 
     #[test]
