@@ -24,7 +24,7 @@ Kumade の[内蔵カタログ](https://yamato-security.github.io/kumade/ja/colle
 
 | 機能 | Kumade | ツール A | ツール B | ツール C | ツール D | MS Defender for Endpoint |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| 既定で収集するディスク上のアーティファクトの種類数 | 64 | 20 | 37 | 13 | 23 | 4 |
+| 既定で収集するディスク上のアーティファクトの種類数 | 63 | 20 | 37 | 13 | 23 | 4 |
 | RAM、稼働中のシステム情報、ディスク上のアーティファクトを揮発性の高い順に自動収集 | ◎ | △ | △ | △ | × | △ |
 | Windows で実行ファイル 1 つで基本収集 | ○ | ○ | △ | × | △ | × |
 | Linux マシンを証拠の収集先にできる Linux 版バイナリ | ◎ | × | × | × | ○ | × |
@@ -77,7 +77,7 @@ Kumade の [`custom-collector`](docs/commands/custom-collector.ja.md) で作成�
 14. **[NTFS 形式の VHDX 出力](docs/vhdx-output.md)**　動的拡張イメージに直接書き込み、NTFS の代替データストリーム（ADS）と対応するメタデータを保持します。
 15. **[圧縮 E01 出力](docs/e01-output.md)**　VHDX と同じ NTFS メタデータを保持し、分割 EWF1 セグメントに出力します。ハッシュを自動で検証し、結果を記録します。
 16. **[Amazon S3](docs/S3.md)／[SFTP](docs/SFTP.md) への転送**　S3 では一時的な AWS 認証情報を、SFTP ではアップロード専用の一時アカウントを使います。転送先のデータを読み返して検証できます。
-17. **[ZIP 出力](docs/output/zip.md)**　Deflate 圧縮と ZIP64 に対応し、保存したデータを読み返して SHA-256 を照合してから出力します。
+17. **[ZIP 出力](docs/output/zip.md)**　Deflate 圧縮と ZIP64 に対応し、読み戻して SHA-256 を照合します。age の公開鍵を指定すると、耐量子暗号で ZIP 全体を暗号化できます（`-Z`）。鍵ペアの作成（[`create-encryption-keys`](docs/commands/create-encryption-keys.md)）も復号（[`decrypt`](docs/commands/decrypt.md)）も Kumade だけで行えます。 [VHDX または E01 の全セグメント](docs/output/zip.md#packaging-images)も 1 つの ZIP にまとめて暗号化できます。`--zip-split-mib` を指定すると、どの ZIP も上限サイズ以下の番号付きファイルに[分割](docs/output/zip.md#split-archives)できます。
 18. **[IIS ログの Sigma スキャン](docs/commands/sigma-scan.md)**　`sigma-scan` は、稼働中のサーバー、マウントしたボリューム、ディスクイメージ、ログフォルダーにある IIS の Web ログを、内蔵の NemesIIS、IIS2Bleed、CVE-2026-105519、SigmaHQ の Web サーバールール（相関ルールを含む）と照合します。ログを先にコピーする必要はありません。
 
 19. **[YARA ファイルスキャン](docs/commands/scan-files.ja.md)**　`scan-files` で稼働中のボリューム、ディレクトリ、またはファイルを調べます。`collect` に `--scan-files` を追加すると、一致したファイルを保全してスキャン時と収集時の SHA-256 を照合します。

@@ -22,10 +22,16 @@
 |---|---|---|
 | フォルダ | なし | `.\kumade.exe collect -w -o E:\Evidence` |
 | フォルダ | あり | `.\kumade.exe collect -w -m --dumpit E:\Tools\Comae-Toolkit -o E:\Evidence` |
+| [暗号化 ZIP](../output/zip.md#post-quantum-encryption) | なし | `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` |
+| [VHDX の暗号化](../output/zip.md#packaging-images) | なし | `.\kumade.exe collect -w --vhdx E:\Evidence -Z .\encryption-key.pub` |
+| [E01 の全セグメントを ZIP にまとめる](../output/zip.md#packaging-images) | なし | `.\kumade.exe collect -w --e01 E:\Evidence --zip` |
+| [1 GiB ごとに分割した ZIP](../output/zip.md#split-archives) | なし | `.\kumade.exe collect -w --zip E:\Evidence --zip-split-mib 1024` |
 | VHDX | なし | `.\kumade.exe collect -w --vhdx E:\Evidence` |
 | VHDX | あり | `.\kumade.exe collect -w -m --dumpit E:\Tools\Comae-Toolkit --vhdx E:\Evidence` |
 
 `-m` を指定すると、DumpIt の実行中に使用中のページファイルと Windows のスワップファイルの取得も試みる。RAM に加えてこれらを保存できる空き容量を確保する。[物理 RAM の取得](../memory-acquisition.md) · [VHDX 出力](../vhdx-output.md)
+
+**ZIP を暗号化する場合**は分析用の端末で [`create-encryption-keys`](../commands/create-encryption-keys.md) を実行し、USB ドライブには `encryption-key.pub` だけをコピーする。収集後は分析用の端末で `private-encryption-key` を指定して [`decrypt`](../commands/decrypt.md) を実行する。[3 つのコマンドの使用例](../output/zip.md#post-quantum-encryption)を参照。
 
 ## 2. SFTP 経由でパーティションを DD または E01 として保存する { #partition-over-sftp }
 
@@ -120,7 +126,7 @@ $rules = Read-Host 'Path to the downloaded rules ZIP on this host'
 .\kumade.exe collect -w --image D:\Images\HOST01.E01 --computer HOST01 -o E:\Evidence
 ```
 
-分割 E01 では先頭の `.E01` を指定し、後続のセグメントは元の名前のまま同じディレクトリに置く。RAW 入力には単一の DD ファイルを使う。BitLocker ボリュームは先に復号する。表示された収集先で `Manifest.csv` と `Errors.csv` を確認する。Linux と macOS では `./kumade` と各 OS のパス表記で同じオプションを使う。[オフラインイメージと対応ファイルシステム](../collection/offline.md)
+分割 E01 では先頭の `.E01` を指定し、後続のセグメントは元の名前のまま同じディレクトリに置く。RAW 入力には単一の DD ファイルを使う。BitLocker ボリュームは先に復号する。表示された収集先で `Kumade/Manifest.csv` と `Kumade/Errors.csv` を確認する。Linux と macOS では `./kumade` と各 OS のパス表記で同じオプションを使う。[オフラインイメージと対応ファイルシステム](../collection/offline.md)
 
 ## 短縮オプション一覧 { #short-options }
 
@@ -142,11 +148,13 @@ $rules = Read-Host 'Path to the downloaded rules ZIP on this host'
 | オフラインのホスト名指定 | `-c`, `--computer` | `collect`, `collect-test`, `hunt-persistence`, `scan-files`, `sigma-scan` |
 | カタログ指定 | `-C`, `--catalog` | `collect`, `collect-test`, `list-artifacts` |
 | アーティファクトの選択（複数指定可） | `-a`, `--artifact` | `collect`, `collect-test` |
+| DPAPI の鍵と保存済みの資格情報を含める（既定では無効） | `-k`, `--dpapi` | `collect`, `collect-test` |
 | ライブインベントリを省略 | `-L`, `--no-live-info` | `collect`, `collect-test` |
 | 永続化の調査と関連ファイルの収集を省略 | `-P`, `--no-persistence-files` | `collect`, `collect-test` |
 | 同一ボリュームへの出力を許可 | `-X`, `--allow-same-volume-output` | `collect`, `collect-test`, `scan-files`, `hunt-persistence` |
 | 計画の出力形式 | `-t`, `--plan-format` | `collect-test` |
 | ZIP 出力 | `-z`, `--zip` | `collect` |
+| age の公開鍵で ZIP を暗号化 | `-Z`, `--zip-recipient` | `collect --zip` |
 | VHDX または E01 出力 | `-x`, `--vhdx`<br>`-E`, `--e01` | `collect`, `verify-delivery` |
 | RAM の圧縮（`-m` が必要） | `-M`, `--memory-compress` | `collect`, `collect-test` |
 | 新規スナップショットから読み取る | `-S`, `--create-vss-snapshot` | `collect`, `forensic-copy` |

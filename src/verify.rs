@@ -30,6 +30,21 @@ pub fn verify(root: &Path) -> Result<(usize, bool)> {
     verify_with(root, |_| Ok(None))
 }
 
+// The standalone command creates a new directory containing only LiveInfo.
+// If any other evidence remains, the inventory seal cannot verify the collection.
+fn inventory_only(root: &Path) -> Result<bool> {
+    if !root.join("LiveInfo/Seal.json").is_file() {
+        return Ok(false);
+    }
+    for entry in root.read_dir()? {
+        let entry = entry?;
+        if entry.file_name() != "LiveInfo" || !entry.file_type()?.is_dir() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 // Recovery can bind streamed payloads to durable upload acknowledgements.
 // Ordinary verification always opens and hashes the actual restored files.
 pub(crate) fn verify_with(
@@ -37,22 +52,20 @@ pub(crate) fn verify_with(
     acknowledged: impl Fn(&Record) -> Result<Option<(u64, String)>>,
 ) -> Result<(usize, bool)> {
     let root = crate::platform::canonicalize(root)?;
-    // Inventory-only output from `live-info` has no Run.json. A collection that
-    // stopped before writing its outer seal must not pass on the inner seal alone.
-    if !root.join("Run.json").exists()
-        && !root.join("MemoryRequest.json").exists()
-        && !root.join("Seal.json").exists()
-        && root.join("LiveInfo/Seal.json").is_file()
-    {
+    if inventory_only(&root)? {
         let (datasets, failed) = crate::live_info::verify(&root)?;
         return Ok((datasets, failed == 0));
     }
+    // Collections from Kumade 1.1 and earlier keep their records at the root.
+    let layout = paths::Layout::of(&root);
+    let record = |name: &str| layout.record(name);
+    let open_record =
+        |name: &str| -> Result<File> { Ok(File::open(paths::safe_join(&root, &record(name))?)?) };
     ensure!(
-        root.join("Seal.json").is_file(),
+        root.join(record("Seal.json")).is_file(),
         "Collection has no completed seal"
     );
-    let seal: serde_json::Value =
-        serde_json::from_reader(File::open(paths::safe_join(&root, "Seal.json")?)?)?;
+    let seal: serde_json::Value = serde_json::from_reader(open_record("Seal.json")?)?;
     if seal["Kind"] == "KumadeEarlyVolatile" {
         return crate::early::verify(&root);
     }
@@ -74,8 +87,9 @@ pub(crate) fn verify_with(
         "Summary.json",
     ] {
         ensure!(
-            digests.contains_key(file),
-            "Missing required seal digest: {file}"
+            digests.contains_key(&record(file)),
+            "Missing required seal digest: {}",
+            record(file)
         );
     }
     for (file, expected) in digests {
@@ -85,7 +99,7 @@ pub(crate) fn verify_with(
             "Sealed metadata differs: {file}"
         );
     }
-    let run: serde_json::Value = serde_json::from_reader(File::open(root.join("Run.json"))?)?;
+    let run: serde_json::Value = serde_json::from_reader(open_record("Run.json")?)?;
     ensure!(
         run["RemoteDelivery"].is_null(),
         "Use `kumade verify-delivery` for SFTP or `kumade verify-s3` for S3 to verify the uploaded evidence"
@@ -122,7 +136,7 @@ pub(crate) fn verify_with(
                 "Live-info file omitted from the collection seal"
             );
         }
-        let summary: Summary = serde_json::from_reader(File::open(root.join("Summary.json"))?)?;
+        let summary: Summary = serde_json::from_reader(open_record("Summary.json")?)?;
         ensure!(
             failed == summary.live_info_failed_providers,
             "Live-info failure count differs"
@@ -138,17 +152,18 @@ pub(crate) fn verify_with(
         crate::platform::enable_backup_privilege()?;
         for name in metadata::FILES {
             ensure!(
-                digests.contains_key(name),
+                digests.contains_key(&record(name)),
                 "Missing NTFS metadata inventory seal"
             );
         }
     }
-    let summary: Summary = serde_json::from_reader(File::open(root.join("Summary.json"))?)?;
+    let summary: Summary = serde_json::from_reader(open_record("Summary.json")?)?;
     ensure!(
         seal["RunId"].as_str() == Some(summary.run_id.as_str()),
         "Run identity mismatch"
     );
-    let plan: Plan = serde_json::from_reader(File::open(root.join("Plan.json"))?)?;
+    let plan: Plan = serde_json::from_reader(open_record("Plan.json")?)?;
+    let scan_result = |name: &str| layout.scan_result(name);
     if run["UnsignedPEDeferred"] == true {
         ensure!(
             plan.unsigned_pe.is_some(),
@@ -158,7 +173,7 @@ pub(crate) fn verify_with(
     if let Some(scan) = &plan.unsigned_pe {
         for name in crate::unsigned_pe::FILES {
             ensure!(
-                digests.contains_key(name),
+                digests.contains_key(&scan_result(name)),
                 "Missing sealed PE signature report: {name}"
             );
         }
@@ -176,7 +191,7 @@ pub(crate) fn verify_with(
     if let Some(scan) = &plan.file_scan {
         for name in crate::yara_scan::files::REPORT_FILES {
             ensure!(
-                digests.contains_key(name),
+                digests.contains_key(&scan_result(name)),
                 "Missing sealed file YARA report: {name}"
             );
         }
@@ -197,7 +212,7 @@ pub(crate) fn verify_with(
             .then_some(crate::persistence::WMI_FILE);
         for name in crate::persistence::REPORT_FILES.into_iter().chain(wmi) {
             ensure!(
-                digests.contains_key(name),
+                digests.contains_key(&scan_result(name)),
                 "Missing sealed persistence report: {name}"
             );
         }
@@ -211,14 +226,14 @@ pub(crate) fn verify_with(
         || run["PersistenceDeferred"] == true
     {
         ensure!(
-            digests.contains_key("InitialPlan.json"),
+            digests.contains_key(&record("InitialPlan.json")),
             "Missing initial acquisition plan"
         );
     }
     if plan.entropy_scan.is_some() {
         for name in crate::entropy::FILES {
             ensure!(
-                digests.contains_key(*name),
+                digests.contains_key(&scan_result(name)),
                 "Missing sealed entropy report: {name}"
             );
         }
@@ -232,18 +247,22 @@ pub(crate) fn verify_with(
             matches!(status, "Success" | "Partial" | "Failed"),
             "Invalid process-scan status"
         );
-        let required = if status == "Failed" {
-            "YaraScan/Failure.json"
-        } else {
-            "YaraScan/Summary.json"
-        };
+        let required = scan_result(&format!(
+            "{}/{}",
+            crate::yara_scan::COLLECTION_FOLDER,
+            if status == "Failed" {
+                "Failure.json"
+            } else {
+                "Summary.json"
+            }
+        ));
         ensure!(
-            digests.contains_key(required),
+            digests.contains_key(&required),
             "Missing sealed process-scan completion report"
         );
         if status != "Failed" {
             let scan: serde_json::Value =
-                serde_json::from_reader(File::open(paths::safe_join(&root, required)?)?)?;
+                serde_json::from_reader(File::open(paths::safe_join(&root, &required)?)?)?;
             let incomplete = scan["Incomplete"]
                 .as_u64()
                 .context("Invalid process-scan incomplete count")?;
@@ -263,7 +282,7 @@ pub(crate) fn verify_with(
         .iter()
         .filter_map(|f| f.expected_sha256.as_ref().map(|h| (&f.id, h)))
         .collect();
-    let reader = BufReader::new(File::open(root.join("Manifest.jsonl"))?);
+    let reader = BufReader::new(open_record("Manifest.jsonl")?);
     let mut observations = HashSet::new();
     let mut checked = 0;
     let mut acquired = 0;
@@ -354,7 +373,7 @@ pub(crate) fn verify_with(
         "Summary counters do not match the manifest"
     );
     if native_streams {
-        let inventory = BufReader::new(File::open(root.join(metadata::FILES[0]))?);
+        let inventory = BufReader::new(open_record(metadata::FILES[0])?);
         let mut errors = 0u64;
         for line in inventory.lines() {
             let row: metadata::Snapshot = serde_json::from_str(&line?)?;

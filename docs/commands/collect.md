@@ -23,16 +23,23 @@ Write to a separate volume whenever possible. `-X` (`--allow-same-volume-output`
 `--pause-on-exit` waits for Enter before the command exits, so the window of a [shortcut](custom-collector.md) stays open.
 `-b` (`--background`) also skips them and leaves stdout empty, for [scripts](../collection-wizard.md#running-from-a-script).
 Default disk collection includes the swapfile, hibernation file, existing crash dump and minidumps. The [wizard defaults](../collection-wizard.md#defaults) list the independent switches.
+DPAPI master keys, saved credentials and vaults are off by default. Add `-k` (`--dpapi`) to include them.
 Use `-m` to acquire live RAM, active pagefiles and the system swapfile together. The two companions have independent opt-outs: `--no-memory-pagefile` and `--no-memory-swapfile`. Add `--memory-compress` to save RAM as a smaller [compressed dump](../memory-acquisition.md#compressed-ram-dumps) (`Memory.zdmp`).
 Use `--create-vss-snapshot` for a new snapshot, `--vss-snapshots` for historical snapshots,
 `-p` or `--scan-processes` for process memory, and `-e` or `--high-entropy` for PE entropy scanning. Directory (`-o`), [ZIP](../output/zip.md), VHDX, E01, SFTP and S3 are
-alternative outputs, and one of them is required. With an output, `collect` runs the wizard
+output choices. Select a destination for each run. With an output, `collect` runs the wizard
 unless `--no-wizard` or `--background` is given. Read [the wizard](../collection-wizard.md),
 [collection guide](../collection/index.md), [RAM](../memory-acquisition.md),
 [hibernation](../hibernation-acquisition.md), [S3 delivery and recovery](../S3.md)
 and [output guide](../output/index.md).
 
-By default, `collect` also [hunts persistence](hunt-persistence.md) after the selected artifacts are saved and collects the files that define or are launched by persistence entries, at `LOW` severity and above. Use `--persistence-min-severity` to change the threshold or `-P` (`--no-persistence-files`) to turn the step off. The collection root then holds `Persistence.csv`, `PersistenceCoverage.csv`, `PersistenceSummary.json` and, when WMI persistence is found, `WmiSubscriptions.txt`.
+Use `-Z` or `--zip-recipient` with `--zip` to [encrypt the entire ZIP](../output/zip.md#post-quantum-encryption) with a post-quantum age public key. For example, `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` writes a `.zip.age` file. Use [`create-encryption-keys`](create-encryption-keys.md) and [`decrypt`](decrypt.md) on the analyst workstation. Keep the private key there.
+
+With `--vhdx` or `--e01`, add `--zip` for a plain [image ZIP](../output/zip.md#packaging-images) or `-Z encryption-key.pub` to encrypt it. For example, `.\kumade.exe collect -w --e01 E:\Evidence\case.E01 -Z .\encryption-key.pub` writes `case.E01.zip.age`. Plain `--vhdx` and `--e01` output also works on an exFAT USB drive, but an image ZIP needs an NTFS drive. A VHDX ZIP needs free space of at least twice the collection size.
+
+Add `--zip-split-mib 1024` to save any ZIP as numbered files of at most 1,024 MiB each (`.zip.001`, `.zip.002`, …). See [split archives](../output/zip.md#split-archives).
+
+By default, `collect` also [hunts persistence](hunt-persistence.md) after the selected artifacts are saved and collects the files that define or are launched by persistence entries, at `LOW` severity and above. Use `--persistence-min-severity` to change the threshold or `-P` (`--no-persistence-files`) to turn the step off. The collection's `ScanResults` folder then holds `Persistence.csv`, `PersistenceCoverage.csv`, `PersistenceSummary.json` and, when WMI persistence is found, `WmiSubscriptions.txt`.
 
 Add [`--scan-files`](scan-files.md) to scan the selected sources after catalog acquisition and collect YARA matches. Use `--yara-rules` for a local rule file, directory or Forge ZIP. The file scan is off by default. It can find files outside the selected artifact families.
 
@@ -82,7 +89,7 @@ Directory output uses the sum of saved file lengths. ZIP and VHDX use the finish
 
 ## Full command help
 
-Snapshot from `kumade 1.1.2`. Check your binary's `--help` when using a different source/release revision.
+Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a different source/release revision.
 
 ??? info "Show Windows help"
 
@@ -95,7 +102,7 @@ Snapshot from `kumade 1.1.2`. Check your binary's `--help` when using a differen
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.1.2
+    Version: 1.2.0
 
     Collect DFIR artifacts
 
@@ -122,6 +129,7 @@ Snapshot from `kumade 1.1.2`. Check your binary's `--help` when using a differen
     Artifact Selection:
       -C, --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded
       -a, --artifact <ID>      Limit disk collection to these artifact families (repeatable). Live inventory runs unless --no-live-info is set
+      -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition
           --hibernation        Include hiberfil.sys in disk collection (default: on)
@@ -132,14 +140,16 @@ Snapshot from `kumade 1.1.2`. Check your binary's `--help` when using a differen
           --no-minidumps       Exclude Windows/Minidump files from disk collection
 
     Local Output:
-      -o, --output <DIR>               Output parent directory (required unless --zip, --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
-      -X, --allow-same-volume-output   Permit collection output or staging on a selected source volume (may overwrite recoverable evidence)
-          --reserve-mib <RESERVE_MIB>  Keep this much destination space free (MiB) [default: 2048]
-      -z, --zip [<FILE_OR_DIR>]        Save a verified ZIP archive (directory or filename; default: Kumade-Results beside the executable)
-      -x, --vhdx [<FILE_OR_DIR>]       Save to an NTFS VHDX; a directory (or no value: Kumade-Results beside the executable) names it by hostname and UTC start time
-          --vhdx-size-gib <GIB>        Virtual capacity in GiB (default: automatic, dynamically allocated)
-      -E, --e01 [<FILE_OR_DIR>]        Save to compressed E01 segments; a directory (or no value: Kumade-Results beside the executable) names them by hostname and UTC start time
-          --e01-volume-size-gib <GIB>  Virtual volume capacity in GiB before E01 compression (default: automatic)
+      -o, --output <DIR>                 Output parent directory (required unless --zip, --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
+      -X, --allow-same-volume-output     Permit collection output or staging on a selected source volume (may overwrite recoverable evidence)
+          --reserve-mib <RESERVE_MIB>    Keep this much destination space free (MiB) [default: 2048]
+      -z, --zip [<FILE_OR_DIR>]          Save a verified ZIP (default: Kumade-Results beside the executable). With --vhdx or --e01, wrap the image and give the destination once
+      -Z, --zip-recipient <KEY_OR_FILE>  Encrypt as .zip.age with a post-quantum age public key or key file (implies --zip for --vhdx or --e01)
+          --zip-split-mib <MIB>          Split the ZIP into numbered files of at most this many MiB: NAME.zip.001, NAME.zip.002, … (implies --zip for --vhdx or --e01)
+      -x, --vhdx [<FILE_OR_DIR>]         Save to an NTFS VHDX; a directory (or no value: Kumade-Results beside the executable) names it by hostname and UTC start time
+          --vhdx-size-gib <GIB>          Virtual capacity in GiB (default: automatic, dynamically allocated)
+      -E, --e01 [<FILE_OR_DIR>]          Save to compressed E01 segments; a directory (or no value: Kumade-Results beside the executable) names them by hostname and UTC start time
+          --e01-volume-size-gib <GIB>    Virtual volume capacity in GiB before E01 compression (default: automatic)
 
     RAM Acquisition:
       -m, --memory                           Acquire physical RAM first with a separately supplied DumpIt toolkit

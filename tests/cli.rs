@@ -14,7 +14,7 @@
 
 use std::{
     fs,
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, Output},
 };
 
@@ -87,7 +87,9 @@ fn root_lists_commands_and_bare_commands_with_options_print_help() {
         "check-support",
         "collect",
         "collect-test",
+        "create-encryption-keys",
         "custom-collector",
+        "decrypt",
         "forensic-copy",
         "help",
         "list-artifacts",
@@ -126,6 +128,8 @@ fn root_lists_commands_and_bare_commands_with_options_print_help() {
         .unwrap();
     for command in [
         "collect",
+        "create-encryption-keys",
+        "decrypt",
         "forensic-copy",
         "list-artifacts",
         "list-vss",
@@ -487,6 +491,75 @@ fn root_and_subcommand_options_cannot_silently_conflict() {
     let o = run(&["--computer", "IGNORED", "collect-test"]);
     assert!(!o.status.success());
 }
+#[test]
+fn dpapi_files_are_planned_only_with_the_dpapi_flag() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("source");
+    let protect = Path::new("Users/analyst/AppData/Roaming/Microsoft/Protect/S-1-5-21-1/key");
+    let registry = Path::new("Users/analyst/NTUSER.DAT");
+    for path in [protect, registry] {
+        fs::create_dir_all(source.join(path).parent().unwrap()).unwrap();
+        fs::write(source.join(path), b"fixture").unwrap();
+    }
+    let plan = |name: &str, extra: &[&str]| {
+        let output = temp.path().join(name);
+        let mut args = vec![
+            "collect-test",
+            "--allow-same-volume-output",
+            "-d",
+            arg(&source),
+            "-o",
+            arg(&output),
+            "--computer",
+            "HOST01",
+        ];
+        args.extend(extra);
+        let out = run(&args);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let plan: kumade::model::Plan =
+            serde_json::from_slice(&fs::read(output.join("Plan.json")).unwrap()).unwrap();
+        let has = |path: &Path| {
+            plan.files
+                .iter()
+                .any(|f| f.relative_path.ends_with(path) || f.source_path.ends_with(path))
+        };
+        (has(protect), has(registry))
+    };
+    assert_eq!(plan("default", &[]), (false, true));
+    assert_eq!(plan("short", &["-k"]), (true, true));
+    assert_eq!(plan("long", &["--dpapi"]), (true, true));
+    // An explicit scope stays narrow. --dpapi only adds the DPAPI family to it.
+    assert_eq!(
+        plan("narrow", &["-a", "windows.prefetch", "--dpapi"]),
+        (true, false)
+    );
+    let catalog = temp.path().join("catalog.yaml");
+    fs::write(
+        &catalog,
+        "SchemaVersion: 1\nArtifacts:\n - {Id: windows.prefetch, Name: Prefetch, Category: Core, Patterns: ['Windows/Prefetch/*']}\n",
+    )
+    .unwrap();
+    let out = run(&[
+        "collect-test",
+        "--allow-same-volume-output",
+        "-d",
+        arg(&source),
+        "-o",
+        arg(&temp.path().join("custom")),
+        "--catalog",
+        arg(&catalog),
+        "--dpapi",
+    ]);
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("--dpapi requires the windows.dpapi family")
+    );
+}
+
 #[test]
 fn cli_can_plan_collect_and_verify_offline() {
     let temp = tempfile::tempdir().unwrap();
@@ -1093,7 +1166,7 @@ fn offline_memory_never_runs_a_provider_on_the_analyst_host() {
         .unwrap()
         .unwrap()
         .path();
-    let data = fs::read_to_string(root.join("Manifest.jsonl")).unwrap();
+    let data = fs::read_to_string(root.join(kumade::paths::record("Manifest.jsonl"))).unwrap();
     let first: serde_json::Value = serde_json::from_str(data.lines().next().unwrap()).unwrap();
     assert_eq!(first["Status"], "Failed");
     assert!(
@@ -1290,8 +1363,8 @@ fn csv_preview_exports_files_coverage_and_live_choices_and_can_be_refreshed() {
         String::from_utf8_lossy(&result.stderr)
     );
     let root = fs::read_dir(&dest).unwrap().next().unwrap().unwrap().path();
-    assert!(root.join("Plan.json").is_file());
-    let saved = fs::read(root.join("Coverage.csv")).unwrap();
+    assert!(root.join(kumade::paths::record("Plan.json")).is_file());
+    let saved = fs::read(root.join(kumade::paths::record("Coverage.csv"))).unwrap();
     let blocked = run(&[
         "collect-test",
         "--allow-same-volume-output",
@@ -1303,7 +1376,10 @@ fn csv_preview_exports_files_coverage_and_live_choices_and_can_be_refreshed() {
         "csv",
     ]);
     assert!(!blocked.status.success());
-    assert_eq!(fs::read(root.join("Coverage.csv")).unwrap(), saved);
+    assert_eq!(
+        fs::read(root.join(kumade::paths::record("Coverage.csv"))).unwrap(),
+        saved
+    );
     assert!(run(&["verify", arg(&root)]).status.success());
 }
 
@@ -1405,7 +1481,7 @@ fn background_collects_without_stdout_or_wizard_and_keeps_exit_status() {
             assert!(dest.join("Plan.json").is_file());
         } else {
             let case = fs::read_dir(dest).unwrap().next().unwrap().unwrap().path();
-            assert!(case.join("Manifest.jsonl").is_file());
+            assert!(case.join(kumade::paths::record("Manifest.jsonl")).is_file());
         }
     }
 
@@ -1696,4 +1772,519 @@ fn bare_custom_collector_starts_the_wizard_instead_of_printing_help() {
         String::from_utf8_lossy(&output.stderr)
             .contains("Wizard input ended; no shortcut was created")
     );
+}
+
+#[test]
+fn encrypted_zip_requires_post_quantum_key_and_zip_destination() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("collection");
+    let source = temp.path().join("source");
+    fs::create_dir_all(&source).unwrap();
+    let keyfile = temp.path().join("encryption-key.pub");
+    let public = age::pq::Identity::generate().to_public().to_string();
+    #[allow(deprecated)]
+    let classic = age::x25519::Identity::generate().to_public().to_string();
+    for text in [
+        classic,
+        "AGE-SECRET-KEY-PQ-1private-data-not-to-echo".into(),
+        format!("{public}\n{public}"),
+        format!("{public}\n# AGE-SECRET-KEY-PQ-1private-data-not-to-echo"),
+        "# just a comment".into(),
+        "age1pq1corrupted".into(),
+        "x".repeat(8193),
+    ] {
+        fs::write(&keyfile, text).unwrap();
+        let out = run(&[
+            "collect",
+            "-X",
+            "-w",
+            "-d",
+            arg(&source),
+            "--zip",
+            arg(&dir),
+            "--zip-recipient",
+            arg(&keyfile),
+        ]);
+        assert_eq!(out.status.code(), Some(2));
+        let error = String::from_utf8_lossy(&out.stderr);
+        assert!(error.contains("key"), "{error}");
+        assert!(!error.contains("private-data-not-to-echo"));
+        assert!(!dir.exists());
+    }
+    for flags in [
+        vec!["collect", "-w", "-Z", &public],
+        vec!["collect", "-w", "-Z", &public, "-o", arg(&dir)],
+        vec!["collect-test", "-w", "--zip", arg(&dir), "-Z", &public],
+    ] {
+        assert_eq!(run(&flags).status.code(), Some(2));
+        assert!(!dir.exists());
+    }
+}
+
+#[test]
+fn image_zip_never_downgrades_a_bad_key_or_accepts_two_destinations() {
+    for flag in ["--vhdx", "--e01"] {
+        let out = run(&["collect", flag, "--zip-recipient", "age1pq1invalid", "-w"]);
+        assert_eq!(out.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("public key"));
+        let out = run(&["collect", flag, "first", "--zip", "other", "-w"]);
+        assert_eq!(out.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("only once"));
+    }
+}
+
+#[cfg(target_pointer_width = "64")]
+#[test]
+fn verify_delivery_zip_options_need_an_image_and_exclude_directory_restore() {
+    let base = [
+        "verify-delivery",
+        "--incoming",
+        "incoming",
+        "--receipt",
+        "receipt",
+        "--delivery",
+        "delivery",
+        "--delivery-sha256",
+        "sha",
+        "--uploader-revoked",
+    ];
+    for args in [
+        vec!["--zip"],
+        vec!["-Z", "pub"],
+        vec!["--restore", "here", "--zip"],
+        vec!["--restore", "here", "-Z", "pub"],
+        vec!["--zip", "--vhdx", "a.vhdx", "--e01", "b.e01"],
+    ] {
+        let out = run(&[base.as_slice(), &args].concat());
+        assert_eq!(out.status.code(), Some(2));
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("Usage:"),
+            "unexpected error: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+}
+
+fn create_key_pair(dir: &Path) -> (PathBuf, PathBuf) {
+    let out = run(&["create-encryption-keys", "-o", arg(dir)]);
+    assert!(out.status.success(), "key generation failed");
+    let private = dir.join("private-encryption-key");
+    let public = dir.join("encryption-key.pub");
+    let console = String::from_utf8_lossy(&out.stdout);
+    assert!(out.stderr.is_empty() && !console.contains("AGE-SECRET-KEY"));
+    assert!(console.contains("private-encryption-key") && console.contains("encryption-key.pub"));
+    let key = fs::read_to_string(&public).unwrap();
+    assert!(key.starts_with("age1pq1") && !key.contains("AGE-SECRET-KEY"));
+    assert!(console.contains(&kumade::model::sha256(key.trim().as_bytes())));
+    let secret = fs::read_to_string(&private).unwrap();
+    assert!(secret.starts_with("AGE-SECRET-KEY-PQ-"));
+    let identity = secret.trim().parse::<age::pq::Identity>().unwrap();
+    assert_eq!(key.trim(), identity.to_public().to_string());
+    assert_eq!(fs::read_dir(dir).unwrap().count(), 2);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            fs::metadata(dir).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        assert_eq!(
+            fs::metadata(&private).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+    (private, public)
+}
+
+fn decrypt_zip(input: &Path, keyfile: &Path, output: &Path) -> Output {
+    run(&[
+        "decrypt",
+        "-f",
+        arg(input),
+        "-k",
+        arg(keyfile),
+        "-o",
+        arg(output),
+    ])
+}
+
+#[test]
+fn generated_key_directories_are_unique_and_never_replaced() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("investigator 鍵");
+    let (secret, public) = create_key_pair(&dir);
+    let saved = fs::read(&secret).unwrap();
+    let (_, other) = create_key_pair(&temp.path().join("other"));
+    assert_ne!(fs::read(public).unwrap(), fs::read(other).unwrap());
+    for used in [&dir, &secret] {
+        let out = run(&["create-encryption-keys", "--output", arg(used)]);
+        assert_eq!(out.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("already exists"));
+        assert!(fs::read(&secret).unwrap() == saved);
+    }
+    assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 2);
+}
+
+#[cfg(unix)]
+#[test]
+fn neither_key_generation_nor_decryption_follows_a_dangling_destination_link() {
+    let temp = tempfile::tempdir().unwrap();
+    let target = temp.path().join("missing");
+    let link = temp.path().join("existing.zip");
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    for out in [
+        run(&["create-encryption-keys", "-o", arg(&link)]),
+        decrypt_zip(&target, &target, &link),
+    ] {
+        assert_eq!(out.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("already exists"));
+        assert!(link.is_symlink() && !target.exists());
+    }
+}
+
+#[test]
+fn decrypt_rejects_invalid_keys_and_non_zip_payloads_without_disclosing_secrets() {
+    use age::secrecy::ExposeSecret;
+    let temp = tempfile::tempdir().unwrap();
+    let input = temp.path().join("collection.zip.age");
+    let output = temp.path().join("collection.zip");
+    let keyfile = temp.path().join("invalid.key");
+    let identity = age::pq::Identity::generate();
+    let secret = identity.to_string();
+    let key = secret.expose_secret();
+    fs::write(
+        &input,
+        age::encrypt(&identity.to_public(), b"plain text").unwrap(),
+    )
+    .unwrap();
+    #[allow(deprecated)]
+    let classic = age::x25519::Identity::generate().to_string();
+    for invalid in [
+        "# Empty\n".to_owned(),
+        "AGE-SECRET-KEY-PQ-1never-echo".to_owned(),
+        format!("{key}\n{key}"),
+        classic.expose_secret().to_owned(),
+        identity.to_public().to_string(),
+        format!("# {}\n{key}", "x".repeat(8192)),
+    ] {
+        fs::write(&keyfile, invalid).unwrap();
+        let out = decrypt_zip(&input, &keyfile, &output);
+        assert_eq!(out.status.code(), Some(2));
+        let error = String::from_utf8_lossy(&out.stderr);
+        assert!(error.contains("key"));
+        assert!(!error.contains("AGE-SECRET") && !error.contains("never-echo"));
+        assert!(!output.exists());
+    }
+    fs::write(&keyfile, format!("\u{feff}# comment\r\n\r\n{key}\r\n")).unwrap();
+    let out = decrypt_zip(&input, &keyfile, &output);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("not a ZIP"));
+    fs::write(
+        &input,
+        b"age-encryption.org/v1\n-> "
+            .iter()
+            .copied()
+            .chain(std::iter::repeat_n(b'x', 65536))
+            .collect::<Vec<_>>(),
+    )
+    .unwrap();
+    let out = decrypt_zip(&input, &keyfile, &output);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("header"));
+    assert!(!output.exists());
+    assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 2);
+}
+
+#[test]
+fn split_zip_volumes_stay_under_the_limit_and_decrypt_from_the_first_volume() {
+    use ring::rand::{SecureRandom, SystemRandom};
+
+    const MIB: u64 = 1024 * 1024;
+    let temp = tempfile::tempdir().unwrap();
+    let input = temp.path().join("C");
+    let pf = input.join("Windows/Prefetch");
+    fs::create_dir_all(&pf).unwrap();
+    // About 2.5 MiB of incompressible data needs three 1 MiB volumes.
+    let mut data = vec![0; (5 * MIB / 2) as usize];
+    SystemRandom::new().fill(&mut data).unwrap();
+    fs::write(pf.join("LARGE.EXE-0000BEEF.pf"), &data).unwrap();
+    let (private, public) = create_key_pair(&temp.path().join("keys"));
+    let volumes = |base: &Path| -> Vec<PathBuf> {
+        let mut found = Vec::new();
+        loop {
+            let mut name = base.as_os_str().to_owned();
+            name.push(format!(".{:03}", found.len() + 1));
+            let path = PathBuf::from(name);
+            if !path.exists() {
+                break found;
+            }
+            found.push(path);
+        }
+    };
+    for encrypted in [false, true] {
+        let parent = temp
+            .path()
+            .join(if encrypted { "encrypted" } else { "plain" });
+        let base = parent.join(if encrypted {
+            "case.zip.age"
+        } else {
+            "case.zip"
+        });
+        let target = parent.join("case.zip");
+        let mut args = vec![
+            "collect",
+            "-w",
+            "-X",
+            "-P",
+            "-a",
+            "windows.prefetch",
+            "-c",
+            "TEST",
+            "-d",
+            arg(&input),
+            "-z",
+            arg(&target),
+            "--zip-split-mib",
+            "1",
+            "--reserve-mib",
+            "0",
+        ];
+        if encrypted {
+            args.extend(["-Z", arg(&public)]);
+        }
+        let out = run(&args);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let console = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            console.contains("ZIP volumes") && console.contains("files /"),
+            "{console}"
+        );
+        let found = volumes(&base);
+        assert!(found.len() >= 3, "{found:?}");
+        assert!(!base.exists());
+        // Only the volumes are published. The workspace is gone.
+        assert_eq!(fs::read_dir(&parent).unwrap().count(), found.len());
+        let (last, full) = found.split_last().unwrap();
+        assert!(full.iter().all(|p| fs::metadata(p).unwrap().len() == MIB));
+        assert!(fs::metadata(last).unwrap().len() <= MIB);
+        let zip = temp.path().join(if encrypted {
+            "decrypted.zip"
+        } else {
+            "joined.zip"
+        });
+        if encrypted {
+            let out = decrypt_zip(&found[0], &private, &zip);
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        } else {
+            let mut joined = Vec::new();
+            for volume in &found {
+                joined.extend(fs::read(volume).unwrap());
+            }
+            fs::write(&zip, joined).unwrap();
+        }
+        let mut archive = zip::ZipArchive::new(fs::File::open(&zip).unwrap()).unwrap();
+        let name = archive
+            .file_names()
+            .filter_map(Result::ok)
+            .find(|n| n.ends_with("LARGE.EXE-0000BEEF.pf"))
+            .unwrap()
+            .into_owned();
+        let mut restored = Vec::new();
+        std::io::Read::read_to_end(&mut archive.by_name(&name).unwrap(), &mut restored).unwrap();
+        assert!(restored == data);
+        // A second run must not mix with the existing volumes.
+        let again = run(&args);
+        assert!(!again.status.success());
+        assert!(String::from_utf8_lossy(&again.stderr).contains("already exists"));
+        assert_eq!(volumes(&base).len(), found.len());
+    }
+    let encrypted = volumes(&temp.path().join("encrypted/case.zip.age"));
+    // Never substitute .001 for a different name, even if the latter is absent.
+    let alias = encrypted[0].with_extension("0001");
+    let rejected = temp.path().join("rejected.zip");
+    for create_alias in [false, true] {
+        if create_alias {
+            fs::write(&alias, b"unrelated file").unwrap();
+        }
+        let out = decrypt_zip(&alias, &private, &rejected);
+        assert!(!out.status.success());
+        assert!(String::from_utf8_lossy(&out.stderr).contains(".001"));
+        assert!(!rejected.exists());
+    }
+    fs::remove_file(alias).unwrap();
+    // An intact archive followed by a distant stray part must also be rejected.
+    let extra = encrypted[0].with_extension("007");
+    fs::write(&extra, b"another archive").unwrap();
+    let out = decrypt_zip(&encrypted[0], &private, &rejected);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Missing ZIP volume"));
+    assert!(!rejected.exists());
+    fs::remove_file(extra).unwrap();
+    // Decryption reports a missing middle volume rather than guessing.
+    fs::rename(&encrypted[1], temp.path().join("moved")).unwrap();
+    let out = decrypt_zip(&encrypted[0], &private, &temp.path().join("gap.zip"));
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Missing ZIP volume"));
+    assert!(!temp.path().join("gap.zip").exists());
+}
+
+#[test]
+fn zip_split_needs_a_zip_target_and_a_positive_size() {
+    for args in [
+        &["collect", "-w", "-o", "out", "--zip-split-mib", "100"][..],
+        &["collect", "-w", "--zip-split-mib", "100"],
+        &["collect", "-w", "--zip", "out", "--zip-split-mib", "0"],
+    ] {
+        let out = run(args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+    }
+}
+
+#[test]
+fn encrypted_zip_includes_reports_preserves_data_and_rejects_tampering() {
+    use ring::rand::{SecureRandom, SystemRandom};
+
+    let temp = tempfile::tempdir().unwrap();
+    let input = temp.path().join("C");
+    let pf = input.join("Windows/Prefetch");
+    fs::create_dir_all(&pf).unwrap();
+    // Incompressible data exceeds the in-memory threshold for a staged member.
+    let mut data = vec![0; 1024 * 1024 + 65537];
+    SystemRandom::new().fill(&mut data).unwrap();
+    fs::write(pf.join("SENSITIVE.EXE.pf"), &data).unwrap();
+    fs::write(pf.join("空.pf"), []).unwrap();
+    let (private, public_file) = create_key_pair(&temp.path().join("analysis keys"));
+    let identity = fs::read_to_string(&private)
+        .unwrap()
+        .trim()
+        .parse::<age::pq::Identity>()
+        .unwrap();
+    let public = fs::read_to_string(&public_file).unwrap().trim().to_owned();
+    let keyfile = temp.path().join("analyst public.txt");
+    fs::write(&keyfile, format!("\u{feff}# DFIR\r\n\r\n{public}\r\n")).unwrap();
+    let parent = temp.path().join("collections");
+    let zip = parent.join("case.zip");
+    let result = parent.join("case.zip.age");
+    let collect = |target: &Path, recipient: &str| {
+        run(&[
+            "collect",
+            "-w",
+            "-X",
+            "-P",
+            "-a",
+            "windows.prefetch",
+            "-c",
+            "TEST",
+            "-d",
+            arg(&input),
+            "-z",
+            arg(target),
+            "-Z",
+            recipient,
+            "--reserve-mib",
+            "0",
+        ])
+    };
+    let out = collect(&zip, arg(&public_file));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let console = String::from_utf8_lossy(&out.stdout);
+    assert!(console.contains("ML-KEM-768 + X25519"));
+    assert!(console.contains(&kumade::model::sha256(public.as_bytes())));
+    assert_eq!(fs::read_dir(&parent).unwrap().count(), 1);
+    assert!(!zip.exists());
+    let mut bytes = fs::read(&result).unwrap();
+    assert!(bytes.starts_with(b"age-encryption.org/v1\n-> mlkem768x25519 "));
+    for name in ["SENSITIVE.EXE.pf", "Manifest.jsonl", "Seal.json"] {
+        assert!(!bytes.windows(name.len()).any(|s| s == name.as_bytes()));
+    }
+    assert!(!collect(&result, &public).status.success());
+    assert_eq!(fs::read(&result).unwrap(), bytes);
+    assert!(age::decrypt(&age::pq::Identity::generate(), &bytes).is_err());
+    let plain = age::decrypt(&identity, &bytes).unwrap();
+    assert_eq!(
+        kumade::zip_output::Recipient::resolve(arg(&keyfile))
+            .unwrap()
+            .public_key(),
+        public
+    );
+    let (wrong, _) = create_key_pair(&temp.path().join("wrong key"));
+    for key in [&wrong, &public_file] {
+        let out = decrypt_zip(&result, key, &zip);
+        assert_eq!(out.status.code(), Some(2));
+        assert!(!zip.exists());
+    }
+    let out = decrypt_zip(&result, &private, &zip);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(fs::read(&zip).unwrap(), plain);
+    assert_eq!(fs::read(&result).unwrap(), bytes);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            fs::metadata(&zip).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+    let existing = parent.join("existing.zip");
+    fs::write(&existing, b"keep").unwrap();
+    assert!(!decrypt_zip(&result, &private, &existing).status.success());
+    assert_eq!(fs::read(&existing).unwrap(), b"keep");
+    // ZIP64 and sequential readers must get the final sizes in local headers.
+    assert_eq!(&plain[..4], b"PK\x03\x04");
+    assert_eq!(plain[6] & 8, 0, "unexpected data descriptor");
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(plain)).unwrap();
+    let extracted = temp.path().join("extracted");
+    archive.extract(&extracted).unwrap();
+    let root = fs::read_dir(&extracted)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    assert_eq!(kumade::verify::verify(&root).unwrap().0, 2);
+    assert_eq!(
+        fs::read(root.join("C/Windows/Prefetch/SENSITIVE.EXE.pf")).unwrap(),
+        data
+    );
+    assert_eq!(
+        fs::metadata(root.join("C/Windows/Prefetch/空.pf"))
+            .unwrap()
+            .len(),
+        0
+    );
+    let damaged = parent.join("damaged.zip.age");
+    let rejected = parent.join("rejected.zip");
+    let reject = |data: &[u8]| {
+        fs::write(&damaged, data).unwrap();
+        assert_eq!(
+            decrypt_zip(&damaged, &private, &rejected).status.code(),
+            Some(2)
+        );
+        assert!(!rejected.exists());
+        assert_eq!(fs::read_dir(&parent).unwrap().count(), 4);
+    };
+    let middle = bytes.len() / 2;
+    bytes[middle] ^= 1;
+    assert!(age::decrypt(&identity, &bytes).is_err());
+    reject(&bytes);
+    bytes[middle] ^= 1;
+    bytes.pop();
+    assert!(age::decrypt(&identity, &bytes).is_err());
+    reject(&bytes);
 }

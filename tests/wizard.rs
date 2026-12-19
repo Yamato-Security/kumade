@@ -62,6 +62,8 @@ fn choices() -> Choices {
         yara: false,
         yara_ruleset: kumade::yara_scan::RuleSet::Core,
         output: Output::Directory,
+        zip_image: false,
+        zip_recipient: None,
         output_explicit: false,
         threads: 4,
     }
@@ -111,6 +113,18 @@ fn default_selection_excludes_paging_but_honors_explicit_selection() {
     assert_eq!(
         wizard::default_artifacts(&r, &["windows.paging".into()]),
         vec!["windows.paging"]
+    );
+}
+#[test]
+fn dpapi_is_collected_only_on_request() {
+    let r = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    assert!(r.has_family(wizard::DPAPI));
+    let defaults = wizard::default_artifacts(&r, &[]);
+    assert!(!defaults.iter().any(|id| id == wizard::DPAPI));
+    assert!(defaults.iter().any(|id| id == "windows.registry.profiles"));
+    assert_eq!(
+        wizard::default_artifacts(&r, &[wizard::DPAPI.into()]),
+        [wizard::DPAPI]
     );
 }
 #[test]
@@ -232,8 +246,10 @@ fn incomplete_discovery_survives_wizard_selection_and_reports_partial() {
         .unwrap()
         .unwrap()
         .path();
-    let plan: Plan =
-        serde_json::from_reader(fs::File::open(run.join("Plan.json")).unwrap()).unwrap();
+    let plan: Plan = serde_json::from_reader(
+        fs::File::open(run.join(kumade::paths::record("Plan.json"))).unwrap(),
+    )
+    .unwrap();
     assert!(plan.issues.iter().any(|i| i.status == "Unsupported"));
     assert!(
         plan.coverage
@@ -353,8 +369,10 @@ fn declining_credentials_keeps_system_profile_secrets_out_of_registry_collection
         persistence: false,
         ..choices()
     };
-    // Accept Registry, decline Process Execution (WER) and Credentials, then accept defaults.
-    let answers = format!("y\nn\nn\n{}", "\n".repeat(10));
+    assert!(!initial.artifacts.iter().any(|id| id == wizard::DPAPI));
+    // Accept Registry and decline Process Execution (WER). Credentials (DPAPI)
+    // defaults to No like the remaining questions, so Enter declines it.
+    let answers = format!("y\nn\n{}", "\n".repeat(11));
     let mut prompt = Prompt::new(Cursor::new(answers), Vec::new());
     let preflight = |_: &Choices| Ok(preview.clone());
     let selected = wizard::run(&mut prompt, preflight, &rules, initial, false, false).unwrap();
@@ -372,7 +390,7 @@ fn declining_credentials_keeps_system_profile_secrets_out_of_registry_collection
     };
     let expected = registry.map(|p| config.join(p));
     assert_eq!(paths(&plan.files), expected.clone().into());
-    // The default preview still includes DPAPI and WER minidumps, and always skips heap dumps.
+    // The full discovery preview includes DPAPI and WER minidumps, and always skips heap dumps.
     let all = expected
         .into_iter()
         .chain(credentials.map(|p| config.join(p)))
@@ -417,7 +435,7 @@ fn manifest(t: &Path) -> Vec<Record> {
         .unwrap()
         .unwrap()
         .path();
-    fs::read_to_string(root.join("Manifest.jsonl"))
+    fs::read_to_string(root.join(kumade::paths::record("Manifest.jsonl")))
         .unwrap()
         .lines()
         .map(|r| serde_json::from_str(r).unwrap())
@@ -629,7 +647,11 @@ fn failed_embedded_process_scan_remains_sealed_and_partial() {
     assert_eq!(s.process_scan_status.as_deref(), Some("Failed"));
     assert_eq!(s.completeness, "Partial");
     assert_eq!(kumade::verify::verify(&root).unwrap(), (2, false));
-    fs::write(root.join("YaraScan/Failure.json"), b"tampered").unwrap();
+    fs::write(
+        root.join(kumade::paths::scan_result("YaraScan/Failure.json")),
+        b"tampered",
+    )
+    .unwrap();
     assert!(kumade::verify::verify(&root).is_err());
 }
 
@@ -707,7 +729,11 @@ fn successful_embedded_process_scan_is_sealed_and_verified() {
     let (root, s) = kumade::collect::collect(&p, &t.path().join("results"), &options).unwrap();
     assert_eq!(s.process_scan_status.as_deref(), Some("Success"));
     assert_eq!(kumade::verify::verify(&root).unwrap(), (2, true));
-    fs::write(root.join("YaraScan/Summary.json"), b"tampered").unwrap();
+    fs::write(
+        root.join(kumade::paths::scan_result("YaraScan/Summary.json")),
+        b"tampered",
+    )
+    .unwrap();
     assert!(kumade::verify::verify(&root).is_err());
 }
 

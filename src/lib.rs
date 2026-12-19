@@ -69,4 +69,5 @@ pub mod pagefile;
 
 pub mod s3_phases;
 
+mod zip_encryption;
 pub mod zip_output;

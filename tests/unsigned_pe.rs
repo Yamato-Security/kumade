@@ -75,7 +75,14 @@ fn json(path: impl AsRef<Path>) -> Value {
     serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
 }
 fn rows(root: &Path) -> Vec<Value> {
-    fs::read_to_string(root.join("UnsignedPE.jsonl"))
+    // A collection keeps the report in ScanResults; a plan keeps it beside Plan.json.
+    let collected = root.join(kumade::paths::scan_result("UnsignedPE.jsonl"));
+    let report = if collected.exists() {
+        collected
+    } else {
+        root.join("UnsignedPE.jsonl")
+    };
+    fs::read_to_string(report)
         .unwrap()
         .lines()
         .map(|v| serde_json::from_str(v).unwrap())
@@ -290,7 +297,11 @@ fn collection_is_opt_in_reuses_catalog_copies_and_seals_its_reports() {
         .unwrap()
         .unwrap()
         .path();
-    assert!(!ordinary.join("UnsignedPE.csv").exists());
+    assert!(
+        !ordinary
+            .join(kumade::paths::scan_result("UnsignedPE.csv"))
+            .exists()
+    );
     assert_eq!(verify::verify(&ordinary).unwrap(), (1, true));
     success(
         root,
@@ -323,11 +334,11 @@ fn collection_is_opt_in_reuses_catalog_copies_and_seals_its_reports() {
     assert_eq!(rr[1]["AlreadyPlanned"], false);
     assert_eq!(rr[1]["RelativePath"], "sub/also.EXE");
     assert_eq!(
-        json(dir.join("Plan.json"))["UnsignedPE"]["Sources"][0]["AdditionalFiles"],
+        json(dir.join(kumade::paths::record("Plan.json")))["UnsignedPE"]["Sources"][0]["AdditionalFiles"],
         1
     );
     assert_eq!(
-        csv::Reader::from_path(dir.join("UnsignedPE.csv"))
+        csv::Reader::from_path(dir.join(kumade::paths::scan_result("UnsignedPE.csv")))
             .unwrap()
             .records()
             .count(),
@@ -342,7 +353,11 @@ fn collection_is_opt_in_reuses_catalog_copies_and_seals_its_reports() {
             pe()
         );
     }
-    fs::write(dir.join("UnsignedPE.jsonl"), b"tampered").unwrap();
+    fs::write(
+        dir.join(kumade::paths::scan_result("UnsignedPE.jsonl")),
+        b"tampered",
+    )
+    .unwrap();
     assert!(verify::verify(&dir).is_err());
 }
 
@@ -481,7 +496,7 @@ fn malformed_pe_is_reported_and_does_not_block_remaining_evidence() {
         .path();
     assert_eq!(rows(&dir)[0]["RelativePath"], "present.exe");
     assert!(
-        fs::read_to_string(dir.join("DiscoveryIssues.csv"))
+        fs::read_to_string(dir.join(kumade::paths::record("DiscoveryIssues.csv")))
             .unwrap()
             .contains("broken.exe")
     );

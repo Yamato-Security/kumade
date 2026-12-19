@@ -137,9 +137,101 @@ pub fn encode_component(name: &str) -> String {
     }
 }
 
+/// Kumade's own records of a collection: the plan, run settings, manifests, coverage,
+/// errors, summary and seal. Analysts rarely need to open them; `verify` reads them.
+pub const RECORDS_DIR: &str = "Kumade";
+/// Reports of the persistence hunt and the optional scans that analysts review.
+pub const SCAN_RESULTS_DIR: &str = "ScanResults";
+
+/// The path of one of Kumade's records, relative to the collection root.
+pub fn record(name: &str) -> String {
+    format!("{RECORDS_DIR}/{name}")
+}
+
+/// The path of one scan report, relative to the collection root.
+pub fn scan_result(name: &str) -> String {
+    format!("{SCAN_RESULTS_DIR}/{name}")
+}
+
+/// `Run.json` is written when a collection starts and `Seal.json` when it is complete.
+const MARKERS: [&str; 2] = ["Run.json", "Seal.json"];
+
+/// Reject plan writes in any part of a collection, in either layout. Resolve the
+/// existing prefix before walking up so a link to a report folder is covered too.
+pub(crate) fn check_plan_destination(output: &Path, primary: &str) -> Result<PathBuf> {
+    let output = resolve_future(output)?;
+    for ancestor in output.ancestors() {
+        for dir in [ancestor, &ancestor.join(RECORDS_DIR)] {
+            for name in MARKERS {
+                let marker = dir.join(name);
+                match marker.symlink_metadata() {
+                    Ok(_) => bail!(
+                        "Cannot replace '{}' inside a Kumade collection. Choose a separate plan directory.",
+                        output.join(primary).display()
+                    ),
+                    // An unrelated file named Kumade can exist beside the output.
+                    Err(e)
+                        if matches!(
+                            e.kind(),
+                            std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+                        ) => {}
+                    Err(e) => {
+                        return Err(e)
+                            .with_context(|| format!("Cannot check '{}'", marker.display()));
+                    }
+                }
+            }
+        }
+    }
+    Ok(output)
+}
+
+/// Where a collection keeps its records and scan reports. Kumade 1.1 and earlier wrote
+/// them at the collection root, beside the drive folders.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Layout {
+    Folders,
+    Root,
+}
+
+impl Layout {
+    /// Root markers take precedence. New collections reserve these names, but
+    /// older collections could contain a drive named Kumade with its own files.
+    pub fn of(root: &Path) -> Self {
+        Self::choose(MARKERS.iter().any(|name| root.join(name).is_file()))
+    }
+
+    /// The same choice for an uploaded collection, from the paths it contains.
+    pub fn of_paths<'a>(paths: impl IntoIterator<Item = &'a str>) -> Self {
+        Self::choose(paths.into_iter().any(|path| MARKERS.contains(&path)))
+    }
+
+    fn choose(legacy: bool) -> Self {
+        if legacy { Self::Root } else { Self::Folders }
+    }
+
+    pub fn record(self, name: &str) -> String {
+        match self {
+            Self::Folders => record(name),
+            Self::Root => name.into(),
+        }
+    }
+
+    pub fn scan_result(self, name: &str) -> String {
+        match self {
+            Self::Folders => scan_result(name),
+            Self::Root => name.into(),
+        }
+    }
+}
+
 /// Files and directories Kumade itself writes at the root of a collection.
 /// Drive directories sit beside them, so no source may take one of these names.
-pub const RUN_ROOT_NAMES: [&str; 35] = [
+/// The record and report names of earlier versions stay reserved, so that `verify`
+/// can recognize their collections.
+pub const RUN_ROOT_NAMES: [&str; 37] = [
+    RECORDS_DIR,
+    SCAN_RESULTS_DIR,
     "Plan.json",
     "client_info.json",
     "Run.json",
@@ -261,4 +353,52 @@ pub fn safe_join(root: &Path, relative: &str) -> Result<PathBuf> {
         bail!("Manifest payload escapes the collection");
     }
     Ok(canonical)
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    #[test]
+    fn records_and_scan_reports_have_separate_folders() {
+        assert_eq!(record("Seal.json"), "Kumade/Seal.json");
+        assert_eq!(
+            scan_result("Persistence.csv"),
+            "ScanResults/Persistence.csv"
+        );
+        assert_eq!(Layout::Root.record("Seal.json"), "Seal.json");
+        assert_eq!(
+            Layout::Root.scan_result("YaraScan/Summary.json"),
+            "YaraScan/Summary.json"
+        );
+    }
+
+    #[test]
+    fn earlier_collections_are_recognized_by_records_at_the_root() {
+        let root = tempfile::tempdir().unwrap();
+        assert_eq!(Layout::of(root.path()), Layout::Folders);
+        std::fs::write(root.path().join("Run.json"), "{}").unwrap();
+        assert_eq!(Layout::of(root.path()), Layout::Root);
+        // A source directory named Kumade in an earlier collection is not a records folder.
+        std::fs::create_dir(root.path().join(RECORDS_DIR)).unwrap();
+        assert_eq!(Layout::of(root.path()), Layout::Root);
+        std::fs::write(root.path().join("Kumade/Run.json"), "{}").unwrap();
+        assert_eq!(Layout::of(root.path()), Layout::Root);
+
+        assert_eq!(Layout::of_paths(["C/x", "Seal.json"]), Layout::Root);
+        assert_eq!(
+            Layout::of_paths(["Kumade/Seal.json", "Seal.json"]),
+            Layout::Root
+        );
+        assert_eq!(
+            Layout::of_paths(["Run.json", "Kumade/Run.json"]),
+            Layout::Root
+        );
+        assert_eq!(
+            Layout::of_paths(["Kumade/Windows/x", "Seal.json"]),
+            Layout::Root
+        );
+        assert_eq!(Layout::of_paths(["Kumade/Run.json"]), Layout::Folders);
+        assert_eq!(Layout::of_paths(["C/Seal.json"]), Layout::Folders);
+    }
 }

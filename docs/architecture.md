@@ -445,15 +445,6 @@ Start with an ordinary directory layout for easy analysis. Preserve selected ori
 
 ```text
 HOST01_2026-11-20_15-23-12/
-  Run.json
-  Volumes.csv
-  Profiles.csv
-  Manifest.jsonl
-  Manifest.csv
-  Coverage.csv
-  Errors.csv
-  Footprint.jsonl
-  Collection.txt
   C/
     Windows/...
     Users/...
@@ -471,10 +462,23 @@ HOST01_2026-11-20_15-23-12/
     EventLogExports/...
     RegistryExports/...
     Parsed/...
-  State/                       internal journal/database, not source evidence
-  Seal.json
-  Seal.sig                     when a signing identity is configured
+  ScanResults/                 persistence hunt and scan reports for analysts to review
+  Kumade/                      the collector's own records of the run
+    Run.json
+    Volumes.csv
+    Profiles.csv
+    Manifest.jsonl
+    Manifest.csv
+    Coverage.csv
+    Errors.csv
+    Footprint.jsonl
+    Collection.txt
+    State/                     internal journal/database, not source evidence
+    Seal.json
+    Seal.sig                   when a signing identity is configured
 ```
+
+Keep the collector's records and the scan reports out of the top level, so that an analyst opening the run folder first sees the evidence and the results to review.
 
 Named streams need portable encoded payload paths plus an exact source-stream mapping. Do not rely on an analyst's destination filesystem supporting Windows ADS. Preserve original owner/ACL information as metadata; do not apply a hostile source DACL to the analyst's evidence directory.
 

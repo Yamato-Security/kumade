@@ -59,7 +59,7 @@ fn read(
         let index = file.directory_index(disk)?;
         let mut finder = index.finder();
         let entry = NtfsFileNameIndex::find(&mut finder, ntfs, disk, component)
-            .context("missing collected path")??;
+            .with_context(|| format!("missing {component} while reading {path}"))??;
         file = entry.to_file(ntfs, disk)?;
     }
     let item = file
@@ -85,6 +85,11 @@ fn read(
 
 #[test]
 fn e01_cli_preserves_sealed_payloads_named_streams_and_ntfs_metadata() -> Result<()> {
+    round_trip(false)?;
+    round_trip(true)
+}
+
+fn round_trip(encrypted: bool) -> Result<()> {
     let temp = tempfile::tempdir()?;
     let source = temp.path().join("source");
     let prefetch = source.join("Windows/Prefetch");
@@ -98,8 +103,15 @@ fn e01_cli_preserves_sealed_payloads_named_streams_and_ntfs_metadata() -> Result
     let output = temp.path().join("Evidence 'quoted'.e01");
     let binary = std::env::var_os("KUMADE_E01_WINDOWS_BINARY")
         .unwrap_or_else(|| env!("CARGO_BIN_EXE_kumade").into());
-    let run = Command::new(binary)
-        .args(["collect", "--allow-same-volume-output", "-d"])
+    let mut cmd = Command::new(binary);
+    let keys = temp.path().join("keys");
+    cmd.arg("collect");
+    if encrypted {
+        kumade::zip_output::create_encryption_keys(&keys)?;
+        cmd.arg("-Z").arg(keys.join("encryption-key.pub"));
+    }
+    let run = cmd
+        .args(["--allow-same-volume-output", "-d"])
         .arg(&source)
         .args([
             "--computer",
@@ -126,6 +138,20 @@ fn e01_cli_preserves_sealed_payloads_named_streams_and_ntfs_metadata() -> Result
         String::from_utf8_lossy(&run.stdout),
         String::from_utf8_lossy(&run.stderr)
     );
+    if encrypted {
+        let package = output.with_extension("e01.zip.age");
+        assert!(!output.exists() && !output.with_extension("e01.json").exists());
+        assert!(package.is_file() && !output.with_extension("e01.zip").exists());
+        assert!(
+            !fs::read_dir(temp.path())?
+                .flatten()
+                .any(|e| e.file_name().to_string_lossy().starts_with(".kumade-"))
+        );
+        let zip = temp.path().join("extracted.zip");
+        kumade::zip_output::decrypt(&package, &keys.join("private-encryption-key"), &zip)?;
+        let mut archive = zip::ZipArchive::new(fs::File::open(zip)?)?;
+        archive.extract(temp.path())?;
+    }
     let mut receipt = output.as_os_str().to_owned();
     receipt.push(".json");
     let report: ContainerReport = serde_json::from_slice(&fs::read(receipt)?)?;
@@ -186,14 +212,11 @@ fn e01_cli_preserves_sealed_payloads_named_streams_and_ntfs_metadata() -> Result
         }
     }
     let root = collection.context("missing collection root")?;
-    let saved: Summary = serde_json::from_slice(&read(
-        &ntfs,
-        &mut disk,
-        &format!("{root}/Summary.json"),
-        None,
-    )?)?;
+    let record_path = |name: &str| format!("{root}/{}", kumade::paths::record(name));
+    let saved: Summary =
+        serde_json::from_slice(&read(&ntfs, &mut disk, &record_path("Summary.json"), None)?)?;
     assert_eq!(saved.run_id, summary.run_id);
-    let manifest = read(&ntfs, &mut disk, &format!("{root}/Manifest.jsonl"), None)?;
+    let manifest = read(&ntfs, &mut disk, &record_path("Manifest.jsonl"), None)?;
     let records: Vec<Record> = String::from_utf8(manifest)?
         .lines()
         .map(serde_json::from_str)
@@ -208,12 +231,7 @@ fn e01_cli_preserves_sealed_payloads_named_streams_and_ntfs_metadata() -> Result
         let data = read(&ntfs, &mut disk, &format!("{root}/{base}"), stream)?;
         assert_eq!(Some(sha256(&data)), record.sha256);
     }
-    let inventory = read(
-        &ntfs,
-        &mut disk,
-        &format!("{root}/NTFS-Metadata.jsonl"),
-        None,
-    )?;
+    let inventory = read(&ntfs, &mut disk, &record_path("NTFS-Metadata.jsonl"), None)?;
     let snapshots: Vec<Snapshot> = String::from_utf8(inventory)?
         .lines()
         .map(serde_json::from_str)
@@ -248,7 +266,7 @@ fn e01_cli_preserves_sealed_payloads_named_streams_and_ntfs_metadata() -> Result
         );
     }
     let seal: serde_json::Value =
-        serde_json::from_slice(&read(&ntfs, &mut disk, &format!("{root}/Seal.json"), None)?)?;
+        serde_json::from_slice(&read(&ntfs, &mut disk, &record_path("Seal.json"), None)?)?;
     for (name, hash) in seal["MetadataSHA256"].as_object().unwrap() {
         assert_eq!(
             sha256(&read(&ntfs, &mut disk, &format!("{root}/{name}"), None)?),

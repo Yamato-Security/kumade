@@ -49,7 +49,7 @@ Read [size estimation](../collection-wizard.md#size-estimation).
 
 ## Full command help
 
-Snapshot from `kumade 1.1.2`. Check your binary's `--help` when using a different source/release revision.
+Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a different source/release revision.
 
 ??? info "Show Windows help"
 
@@ -62,7 +62,7 @@ Snapshot from `kumade 1.1.2`. Check your binary's `--help` when using a differen
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.1.2
+    Version: 1.2.0
 
     Discover files and write a plan without copying evidence
 
@@ -89,6 +89,7 @@ Snapshot from `kumade 1.1.2`. Check your binary's `--help` when using a differen
     Artifact Selection:
       -C, --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded
       -a, --artifact <ID>      Limit the disk artifacts included in the plan (repeatable)
+      -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition
           --hibernation        Include hiberfil.sys in disk collection (default: on)

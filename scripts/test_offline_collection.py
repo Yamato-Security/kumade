@@ -50,10 +50,10 @@ def run(binary, *args):
 
 def check_collection(binary, root, label):
     """Every planned file is acquired byte for byte, and `verify` accepts the run."""
-    hunt = json.loads((root / "PersistenceSummary.json").read_text(encoding="utf-8"))
+    hunt = json.loads((root / "ScanResults/PersistenceSummary.json").read_text(encoding="utf-8"))
     if hunt["Status"] != "Complete" or not hunt["Findings"]:
         raise SystemExit(f"{label}: the persistence hunt did not read the test hives")
-    rows = [json.loads(line) for line in (root / "Manifest.jsonl").read_text(encoding="utf-8").splitlines()]
+    rows = [json.loads(line) for line in (root / "Kumade/Manifest.jsonl").read_text(encoding="utf-8").splitlines()]
     acquired = {}
     for row in rows:
         if row["Status"] != "Acquired":

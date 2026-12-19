@@ -18,6 +18,8 @@ NTFS volumes also contain their filesystem metadata files. In automatic live dis
 .\kumade.exe -d C:\OfflineVolume --computer HOST01 --vhdx E:\Evidence\HOST01.vhdx
 ```
 
+Run `.\kumade.exe collect -w --vhdx E:\Evidence\HOST01.vhdx -Z .\encryption-key.pub` to create `HOST01.vhdx.zip.age`. Replace the public key option and its value with `--zip` for an unencrypted archive. Plain `--vhdx` output can be saved to an exFAT USB drive, but a VHDX ZIP needs an NTFS drive and free space of at least twice the collection size. See [image packaging and staging requirements](output/zip.md#packaging-images).
+
 `--vhdx` replaces the `-o` directory destination. `collect-test` continues to write a
 plan with `-o DIR` and does not create containers. Existing images are never
 overwritten or reformatted. Directory output remains the default.

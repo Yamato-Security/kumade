@@ -87,12 +87,15 @@ See [acquisition order](acquisition-order.md) for every step.
 | Hibernation file (`hiberfil.sys`) | On. Disable with `--no-hibernation`. |
 | Existing crash dump (`Windows/MEMORY.DMP`) | On. Disable with `--no-crash-dump`. |
 | Existing minidumps (`Windows/Minidump`) | On. Disable with `--no-minidumps`. |
+| DPAPI keys and saved credentials (`windows.dpapi`) | Off. Enable with `-k` or `--dpapi`. |
 | Full-drive PE entropy discovery | Off. Enable with `-e` or `--high-entropy`. |
 | Unsigned EXE collection | Off. Enable with [`-u` or `--unsigned-pe`](commands/collect.md#collect-unsigned-exe-files). |
 | File YARA scan | Off. [`--scan-files`](commands/scan-files.md) adds matching files after catalog acquisition. |
 | Persistence hunt | On. [Collects the files](commands/hunt-persistence.md#collect-the-files) that persistence entries at `LOW` or above are or start. Disable with `--no-persistence-files`. |
 | SHA-256 and destination readback | Local copies are checked by the collector. Remote readback uses the SFTP receiver or `verify-s3` on the analyst workstation. |
 | Destination | Defaults to directory output. Windows also offers ZIP, VHDX and E01. Select SFTP or S3 with explicit connection options. |
+| [Image packaging](output/zip.md#packaging-images) | After VHDX or E01, choose whether to save one ZIP. The default is No. Yes enables the encryption question. An explicit `-Z` enables both options. A ZIP needs an NTFS destination drive. Plain VHDX and E01 output also works on exFAT. |
+| [ZIP encryption](output/zip.md#post-quantum-encryption) | Off by default. For ZIP output, answer Yes and provide one post-quantum age public key or its file. An explicit `--zip-recipient` locks in that key and skips the question. |
 
 Each disk family has its own wizard choice and estimate. With an explicit `--artifact` selection, use
 `--swapfile`, `--hibernation`, `--crash-dump` or `--minidumps` to add just that family.
@@ -113,9 +116,9 @@ into a container.
 
 ### Sensitive files
 
-The built-in catalog treats `systemprofile` as a profile. You can keep **Registry hives**
-and decline **DPAPI keys and saved credentials** to skip the DPAPI files for SYSTEM
-and other profiles. Choose **Process execution artifacts** to collect Windows Error Reporting
+The built-in catalog treats `systemprofile` as a profile. **DPAPI keys and saved credentials**
+defaults to No. Answer Yes, or pass `-k` (`--dpapi`), to collect the DPAPI master keys,
+saved credentials and vaults for SYSTEM and other profiles. Choose **Process execution artifacts** to collect Windows Error Reporting
 (WER) reports and minidumps. The WER rule skips heap dumps.
 
 Under **Network**, `windows.remoteaccess` collects remote support logs, connection
@@ -151,7 +154,8 @@ Collect unsigned EXE candidates? (y/N/?):
 Hunt persistence and collect the files it starts? (Y/n/?):
 VHDX output? (y/N/?):
 E01 output? (y/N/?):
-ZIP output? (y/N/?):
+ZIP output? (y/N/?): y
+Encrypt ZIP with a post-quantum age public key? (y/N/?):
 Acquisition workers [4, ?]:
 Estimated transfer: 35.0 GiB (430 files/streams)
 Start collection? (Y/n/?):
@@ -219,11 +223,11 @@ workers, 16 MiB chunks and a 60-second per-process deadline, matching the
 standalone defaults. Use standalone `scan-processes` for additional tuning or
 selected PIDs.
 
-Results are stored under the collection's `YaraScan/` directory, including
+Results are stored under the collection's `ScanResults/YaraScan/` directory, including
 inside VHDX/E01 or a ZIP archive. Its files are included in the outer integrity seal. Success,
-partial coverage and failure are tracked in `Summary.json` as
+partial coverage and failure are tracked in `Kumade/Summary.json` as
 `ProcessScanStatus`; partial/failed scans make the overall collection partial.
-Fatal scan setup/compilation errors retain a sealed `YaraScan/Failure.json`
+Fatal scan setup/compilation errors retain a sealed `ScanResults/YaraScan/Failure.json`
 instead of silently becoming a clean scan. `verify` checks the scan completion
 marker and hashes, and checks that its incomplete count agrees with the outer
 status.

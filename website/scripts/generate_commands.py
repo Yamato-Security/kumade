@@ -46,16 +46,23 @@ Write to a separate volume whenever possible. `-X` (`--allow-same-volume-output`
 `--pause-on-exit` waits for Enter before the command exits, so the window of a [shortcut](custom-collector.md) stays open.
 `-b` (`--background`) also skips them and leaves stdout empty, for [scripts](../collection-wizard.md#running-from-a-script).
 Default disk collection includes the swapfile, hibernation file, existing crash dump and minidumps. The [wizard defaults](../collection-wizard.md#defaults) list the independent switches.
+DPAPI master keys, saved credentials and vaults are off by default. Add `-k` (`--dpapi`) to include them.
 Use `-m` to acquire live RAM, active pagefiles and the system swapfile together. The two companions have independent opt-outs: `--no-memory-pagefile` and `--no-memory-swapfile`. Add `--memory-compress` to save RAM as a smaller [compressed dump](../memory-acquisition.md#compressed-ram-dumps) (`Memory.zdmp`).
 Use `--create-vss-snapshot` for a new snapshot, `--vss-snapshots` for historical snapshots,
 `-p` or `--scan-processes` for process memory, and `-e` or `--high-entropy` for PE entropy scanning. Directory (`-o`), [ZIP](../output/zip.md), VHDX, E01, SFTP and S3 are
-alternative outputs, and one of them is required. With an output, `collect` runs the wizard
+output choices. Select a destination for each run. With an output, `collect` runs the wizard
 unless `--no-wizard` or `--background` is given. Read [the wizard](../collection-wizard.md),
 [collection guide](../collection/index.md), [RAM](../memory-acquisition.md),
 [hibernation](../hibernation-acquisition.md), [S3 delivery and recovery](../S3.md)
 and [output guide](../output/index.md).
 
-By default, `collect` also [hunts persistence](hunt-persistence.md) after the selected artifacts are saved and collects the files that define or are launched by persistence entries, at `LOW` severity and above. Use `--persistence-min-severity` to change the threshold or `-P` (`--no-persistence-files`) to turn the step off. The collection root then holds `Persistence.csv`, `PersistenceCoverage.csv`, `PersistenceSummary.json` and, when WMI persistence is found, `WmiSubscriptions.txt`.
+Use `-Z` or `--zip-recipient` with `--zip` to [encrypt the entire ZIP](../output/zip.md#post-quantum-encryption) with a post-quantum age public key. For example, `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` writes a `.zip.age` file. Use [`create-encryption-keys`](create-encryption-keys.md) and [`decrypt`](decrypt.md) on the analyst workstation. Keep the private key there.
+
+With `--vhdx` or `--e01`, add `--zip` for a plain [image ZIP](../output/zip.md#packaging-images) or `-Z encryption-key.pub` to encrypt it. For example, `.\kumade.exe collect -w --e01 E:\Evidence\case.E01 -Z .\encryption-key.pub` writes `case.E01.zip.age`. Plain `--vhdx` and `--e01` output also works on an exFAT USB drive, but an image ZIP needs an NTFS drive. A VHDX ZIP needs free space of at least twice the collection size.
+
+Add `--zip-split-mib 1024` to save any ZIP as numbered files of at most 1,024 MiB each (`.zip.001`, `.zip.002`, …). See [split archives](../output/zip.md#split-archives).
+
+By default, `collect` also [hunts persistence](hunt-persistence.md) after the selected artifacts are saved and collects the files that define or are launched by persistence entries, at `LOW` severity and above. Use `--persistence-min-severity` to change the threshold or `-P` (`--no-persistence-files`) to turn the step off. The collection's `ScanResults` folder then holds `Persistence.csv`, `PersistenceCoverage.csv`, `PersistenceSummary.json` and, when WMI persistence is found, `WmiSubscriptions.txt`.
 
 Add [`--scan-files`](scan-files.md) to scan the selected sources after catalog acquisition and collect YARA matches. Use `--yara-rules` for a local rule file, directory or Forge ZIP. The file scan is off by default. It can find files outside the selected artifact families.
 
@@ -103,6 +110,21 @@ The startup header shows the hostname and the used, unused, and total capacity o
 
 Directory output uses the sum of saved file lengths. ZIP and VHDX use the finished container length, E01 includes every segment, and remote deliveries count the stored objects referenced by the acknowledged delivery. An extracted offline folder has no original drive usage to measure, so its reduction is shown as unavailable. The percentage describes collection size and does not measure evidence completeness.
 '''),
+    'create-encryption-keys': ('Generate a post-quantum key pair for encrypted ZIP collections', r'''Run this once on the analyst computer in a trusted, encrypted workspace. Kumade generates a hybrid ML-KEM-768 + X25519 key pair locally. No additional tool or online service is required.
+
+```powershell
+.\kumade.exe create-encryption-keys -o .\keys
+```
+
+`-o` names a **new** directory. Kumade reads both files back and checks that the keys match before publishing the directory. It refuses to replace an existing directory or to use a filesystem without suitable access controls.
+
+| File | Where it belongs |
+|---|---|
+| `keys\encryption-key.pub` | Copy this public key to the collection kit. Compare its SHA-256 fingerprint with the one printed by `collect`. |
+| `keys\private-encryption-key` | Keep this unencrypted private key and a protected backup on the analyst side. Anyone with a copy can decrypt collections made with that public key. |
+
+On the endpoint, pass the public key to `collect --zip` with `-Z`. Back on the analyst computer, run [`decrypt`](decrypt.md). See the [encrypted ZIP walkthrough](../output/zip.md#post-quantum-encryption) for the complete workflow. Keep old private keys for as long as you need to read older cases.
+'''),
     'custom-collector': ('Ask the collection questions and save a Windows shortcut that runs them', r'''Prepare a collection for someone else to run. Answer the collection questions once, and `custom-collector` saves a Windows shortcut (`.lnk`) that runs the same collection without questions. Keep the shortcut in the same folder as the Kumade program, for example on a USB drive or a network share. On the computer to collect from, open the shortcut and allow the administrator prompt.
 
 ```powershell
@@ -115,7 +137,9 @@ The questions follow the [collection wizard](../collection-wizard.md) in the sam
 The shortcut runs `collect --no-wizard --pause-on-exit` with the flags for your answers. `--pause-on-exit` keeps the console window open at the end, so the person who opened it can read the results. Before saving the file, `custom-collector` shows the command and checks that it parses.
 
 - **ZIP and directory output** accept a local folder such as `E:\Evidence` or a network share such as `\\server\share\Evidence`. For a directory, specify the full path. For ZIP, press Enter to save in `Kumade-Results` beside the program.
+- **[ZIP encryption](../output/zip.md#post-quantum-encryption)** is optional. Supply the post-quantum age public key or its file when creating the shortcut. The shortcut embeds the validated public key as `--zip-recipient`, so the collection computer needs no key file. Create a new shortcut when rotating keys.
 - **VHDX and E01** require a local drive on the computer being collected. If the program runs from a share, enter a local path. The default folder beside the program works only on a local drive. Kumade checks the destination again at launch because a drive letter can point to a share.
+- **[Package the image](../output/zip.md#packaging-images)** in one ZIP when prompted. Answer Yes to the next question to encrypt it. Both questions default to No. Format the collection drive as NTFS for a ZIP. A plain VHDX or E01 also works on exFAT. A VHDX ZIP needs free space of at least twice the collection size.
 - **SFTP** asks for the receiver, account, host-key fingerprint, port and remote upload folder. Also enter an existing staging folder such as `E:\Staging` on an external NTFS drive attached to the target computer. Kumade uses it for protected upload metadata (`--sftp-staging-dir`). With RAM capture, the same folder also holds the dump (`--memory-staging-dir`). Allow enough space for the dump. Without RAM, you can use Windows TEMP if you explicitly accept writing to the source volume (`--allow-same-volume-output`). These writes can overwrite recoverable evidence. Kumade prompts for the SFTP password at launch and never saves it in the shortcut. S3 requires credentials from environment variables and is unavailable in this wizard.
 - **Disk swapfile** controls the disk pass. With RAM enabled, Kumade still captures the active swapfile alongside RAM. To skip both copies, run `collect` directly with `--no-swapfile`.
 - **Run as administrator** is on by default. Verify the program and its location before approving elevation. If you turn this off, right-click the shortcut and choose **Run as administrator**.
@@ -124,6 +148,18 @@ The shortcut runs `collect --no-wizard --pause-on-exit` with the flags for your 
 Kumade saves the shortcut as **read-only** so Windows cannot replace the relative target with the path it used on the first computer. Keep the shortcut beside the trusted program. If a copy or archive tool drops the read-only attribute, restore it in Windows Properties before the first launch. If you already opened a writable copy, generate a fresh shortcut before moving it. RAM capture also requires DumpIt in `tools\DumpIt` beside the program. See [RAM acquisition](../memory-acquisition.md).
 
 Kumade asks before replacing an existing shortcut. It writes the new shortcut separately, then replaces the directory entry so other files linked to the original keep their contents.
+'''),
+    'decrypt': ('Decrypt an encrypted collection to a ZIP on the analyst computer', r'''Use the private key from [`create-encryption-keys`](create-encryption-keys.md) on a trusted analyst computer. Choose a protected location with room for the plaintext ZIP.
+
+```powershell
+.\kumade.exe decrypt -f E:\Evidence\case-017.zip.age -k .\keys\private-encryption-key -o .\case-017.zip
+```
+
+`-f` selects the encrypted file. `-k` takes a **file path** to one hybrid age private key. `-o` must name a new `.zip` file. Kumade checks the authentication tags and opens the ZIP directory before publishing the file. It leaves the encrypted original intact and never overwrites an existing output. For a [split archive](../output/zip.md#split-archives), pass the first volume, such as `case-017.zip.age.001`. Kumade reads the remaining volumes in order.
+
+The result is an **unencrypted archive**. No files are extracted automatically. Use a ZIP64-capable extractor in a protected directory and run [`verify`](verify.md) on the extracted host folder. See the [encrypted ZIP walkthrough](../output/zip.md#post-quantum-encryption) for examples.
+
+For [packaged images](../output/zip.md#packaging-images), extract the VHDX or the complete E01 set first. Open the image read-only to access the NTFS volume.
 '''),
     'forensic-copy': ('Create a bit-for-bit image of a partition on Windows or Linux', r'''This is separate from artifact collection. It writes a logical partition image
 and a receipt, not the physical whole disk and not only catalogue files.
@@ -187,7 +223,7 @@ Exit code `0` means the hunt completed within its scope. Code `3` means the hunt
 
 ## Collect the files
 
-`collect` hunts persistence after the selected artifacts are saved, reading their verified copies where it can. It then collects every file at `LOW` or above that an entry is or starts, such as programs, scripts, task definitions, startup items and PowerShell profiles. A file that is already part of the collection is not copied twice. The collection root also holds `Persistence.csv`, `PersistenceCoverage.csv`, `PersistenceSummary.json` and, when WMI persistence is found, `WmiSubscriptions.txt`. All of them are sealed with the collection.
+`collect` hunts persistence after the selected artifacts are saved, reading their verified copies where it can. It then collects every file at `LOW` or above that an entry is or starts, such as programs, scripts, task definitions, startup items and PowerShell profiles. A file that is already part of the collection is not copied twice. The collection's `ScanResults` folder also holds `Persistence.csv`, `PersistenceCoverage.csv`, `PersistenceSummary.json` and, when WMI persistence is found, `WmiSubscriptions.txt`. All of them are sealed with the collection.
 
 ```powershell
 .\kumade.exe collect -w -o E:\Evidence
@@ -327,7 +363,15 @@ Standard names such as `httperr1.log` also support headers after the first 4 KiB
 
 For correlation, Kumade uses the server name from `s-computername`, the live computer name or the offline label supplied with `--computer`. If the name is unknown, Kumade groups rotated logs in the same folder and keeps separate source directories apart. Use `--computer` only when all inputs belong to one computer. If a path contains invalid UTF-8 bytes, `SourceFile` shows the escaped bytes with an `escaped:` prefix.
 
-The built-in rules detect CVE-2026-142748 (NemesIIS) and CVE-2026-145705 (IIS2Bleed) requests, plus 13 generic SigmaHQ webserver rules. A correlation rule reports an IIS2Bleed short-name request followed by a partial-content reply to the same client within five minutes. Add your own webserver rules, including correlation rules, with `--rules`. Rules for other log sources are skipped. Run `kumade sigma-scan --rule-notices` for the source and license of each built-in rule.
+Kumade includes 13 generic SigmaHQ webserver rules and checks for NemesIIS (CVE-2026-142748) and IIS2Bleed (CVE-2026-145705). The IIS2Bleed correlation looks for an 8.3 short-name request followed by a partial-content response to the same client on the same site within five minutes.
+
+The [shared IIS rules](https://github.com/Yamato-Security/iis-sigma-rules) look for SQL injection, cross-site scripting, OS command injection, path traversal and server-side request forgery in the decoded URI. The six payload rules suppress ordinary `404` responses. When the payload matches, they still alert on `404.5`, `404.11`, `404.18` and `404.19` because IIS request filtering may have blocked the attempt. Keep `sc-substatus` when exporting logs. Standard W3C logs omit POST bodies.
+
+The rules also detect Exchange ProxyShell routing, unusual POSTs to static Exchange resources, SharePoint ToolShell indicators, wildcard probes for 8.3 filenames and POSTs to the F5 iControl Bash endpoint. These checks use IIS logs. Keep `cs-uri-query` and `cs(Referer)` when available.
+
+Other rules flag requests for sensitive paths, forced browsing, scripts in upload folders and scanner user agents. A `304` response contains no file content. A successful `PUT` to a script path has higher priority than a WebDAV `MOVE` or `COPY`. Check file activity to identify the destination. The password guessing rule looks for at least 20 failed IIS logons from one client on one site within five minutes.
+
+Use `--rules` to add webserver rules, including correlations. Kumade skips rules for other log sources. Run `kumade sigma-scan --rule-notices` for the source and license of each built-in rule.
 
 The CVE-2026-105519 rule checks `cs-uri-stem` and `cs-uri-query` together for a traversal pattern at the query boundary. It flags attempts even if the server returns an error. A `200` response alone cannot prove an authorization bypass.
 
@@ -416,7 +460,7 @@ After confirming which run to skip, add a source-relative exclusion such as `--y
 
 In a collection, hot evidence and ordinary catalog files come first. A combined process and file scan reuses the same compiled rules with separate evaluation settings. Kumade scans available preserved copies and reads other files from the selected source. Each new matching path enters the normal copy, hashing and delivery workflow once, regardless of the number of hits.
 
-Review `YaraFileSummary.json` and `YaraFileDetections.csv` at the collection root. Use `ObservationId` to join the detections to the manifest. Compare `SHA256` with `AcquiredSHA256`. A false `HashMatchesAnalysis` means the bytes differ, for example because the source changed after upload. The collection is partial. A blank comparison means no captured hash was available. Check `DiscoveryIssues.csv` for failures and oversized files. Protect the output and avoid executing recovered files.
+Review `YaraFileSummary.json` and `YaraFileDetections.csv` in the collection's `ScanResults` folder. Use `ObservationId` to join the detections to the manifest. Compare `SHA256` with `AcquiredSHA256`. A false `HashMatchesAnalysis` means the bytes differ, for example because the source changed after upload. The collection is partial. A blank comparison means no captured hash was available. Check `DiscoveryIssues.csv` for failures and oversized files. Protect the output and avoid executing recovered files.
 '''),
     'scan-processes': ('Scan running Windows processes with YARA Forge or local YARA rules', r'''Run a native Windows build with suitable privileges. This is a live memory
 scan, not disk-file scanning or an offline RAM-image parser.
@@ -478,6 +522,8 @@ Add `--restore D:\Evidence\RestoredCase` for a separate working copy, or use `--
 all example identifiers and paths. Do not reconstruct files over the originals.
 The verifier checks stored/decoded hashes and metadata bindings; it does not
 prove source authenticity or atomic acquisition.
+
+For an [image ZIP on the receiver](../SFTP-Receiver.md#package-a-receiver-image), add `--zip` or `-Z encryption-key.pub` to the image export. The independent `--receipt` file stays in plaintext.
 
 See [SFTP receiver verification/restoration](../SFTP-Receiver.md#independent-readback-and-restoration)
 and [remote output](../SFTP.md).

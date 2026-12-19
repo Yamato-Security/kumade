@@ -73,7 +73,7 @@ fn options() -> Options {
     }
 }
 fn read_records(root: &Path) -> Vec<Record> {
-    fs::read_to_string(root.join("Manifest.jsonl"))
+    fs::read_to_string(root.join(paths::record("Manifest.jsonl")))
         .unwrap()
         .lines()
         .map(|l| serde_json::from_str(l).unwrap())
@@ -537,9 +537,36 @@ fn collection_names_share_a_utc_start_time_without_random_suffixes() {
         serde_json::from_reader(File::open(root.join("client_info.json")).unwrap()).unwrap();
     assert_eq!(host["hostname"], "HOST01");
     let seal: serde_json::Value =
-        serde_json::from_reader(File::open(root.join("Seal.json")).unwrap()).unwrap();
+        serde_json::from_reader(File::open(root.join(paths::record("Seal.json"))).unwrap())
+            .unwrap();
     assert!(seal["MetadataSHA256"]["client_info.json"].is_string());
     assert!(!root.join("Evidence").exists());
+    // The drive folder and host marker sit beside one folder of Kumade's own records.
+    let mut top: Vec<_> = fs::read_dir(&root)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    top.sort();
+    assert_eq!(top, ["C", "Kumade", "client_info.json"]);
+    let mut records: Vec<_> = fs::read_dir(root.join(paths::RECORDS_DIR))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    records.sort();
+    assert_eq!(
+        records,
+        [
+            "Coverage.csv",
+            "DiscoveryIssues.csv",
+            "Errors.csv",
+            "Manifest.csv",
+            "Manifest.jsonl",
+            "Plan.json",
+            "Run.json",
+            "Seal.json",
+            "Summary.json",
+        ]
+    );
     assert_eq!(verify::verify(&root).unwrap(), (2, true));
     // An identical host/start time must never replace earlier evidence.
     assert!(collect::collect(&plan, &parent, &options()).is_err());
@@ -632,6 +659,8 @@ fn reserved_collection_names_cannot_become_source_directories() {
     for name in kumade::metadata::FILES {
         assert!(paths::is_run_root_name(name));
     }
+    assert!(paths::is_run_root_name("kumade"));
+    assert!(paths::is_run_root_name("ScanResults"));
     assert!(paths::is_run_root_name("liveinfo"));
     assert!(paths::is_run_root_name("PLAN.JSON"));
     assert!(!paths::is_run_root_name("C"));
@@ -788,7 +817,7 @@ fn payload_tampering_is_detected() {
 fn coverage_tampering_is_detected() {
     let (temp, s) = fixture();
     let (root, _) = collect::collect(&plan(s), &temp.path().join("results"), &options()).unwrap();
-    fs::write(root.join("Coverage.csv"), b"tampered").unwrap();
+    fs::write(root.join(paths::record("Coverage.csv")), b"tampered").unwrap();
     assert!(verify::verify(&root).is_err());
 }
 #[test]
@@ -1178,7 +1207,7 @@ fn progress_labels_respect_cjk_width_and_remove_terminal_control_chars() {
 fn acquired_coverage_is_not_left_in_planned_state() {
     let (temp, s) = fixture();
     let (root, _) = collect::collect(&plan(s), &temp.path().join("results"), &options()).unwrap();
-    let data = fs::read_to_string(root.join("Coverage.csv")).unwrap();
+    let data = fs::read_to_string(root.join(paths::record("Coverage.csv"))).unwrap();
     assert!(data.contains("Acquired"));
     let mut csv = csv::Reader::from_reader(data.as_bytes());
     let status = csv
@@ -1245,7 +1274,7 @@ fn unavailable_volume_is_a_partial_collection_with_a_durable_issue() {
     assert_eq!(summary.discovery_errors, 1);
     assert_eq!(summary.completeness, "Partial");
     assert!(
-        fs::read_to_string(root.join("DiscoveryIssues.csv"))
+        fs::read_to_string(root.join(paths::record("DiscoveryIssues.csv")))
             .unwrap()
             .contains("UnavailableVolume")
     );
@@ -1277,12 +1306,12 @@ fn verifier_checks_additional_sealed_metadata_inventories() {
     let (temp, source) = fixture();
     let (root, _) =
         collect::collect(&plan(source), &temp.path().join("output"), &options()).unwrap();
-    let inventory = root.join("NTFS-Metadata.jsonl");
+    let inventory = root.join(paths::record("NTFS-Metadata.jsonl"));
     fs::write(&inventory, "{}\n").unwrap();
-    let seal_path = root.join("Seal.json");
+    let seal_path = root.join(paths::record("Seal.json"));
     let mut seal: serde_json::Value =
         serde_json::from_reader(File::open(&seal_path).unwrap()).unwrap();
-    seal["MetadataSHA256"]["NTFS-Metadata.jsonl"] =
+    seal["MetadataSHA256"]["Kumade/NTFS-Metadata.jsonl"] =
         serde_json::Value::String(collect::hash_file(&inventory).unwrap().1);
     fs::write(&seal_path, serde_json::to_vec(&seal).unwrap()).unwrap();
     assert!(verify::verify(&root).is_ok());
@@ -1341,7 +1370,7 @@ fn container_host_writes_remain_part_of_live_source_provenance() {
     let (root, _) =
         collect::collect(&plan(source), &temp.path().join("container-volume"), &opts).unwrap();
     let run: serde_json::Value =
-        serde_json::from_reader(File::open(root.join("Run.json")).unwrap()).unwrap();
+        serde_json::from_reader(File::open(root.join(paths::record("Run.json"))).unwrap()).unwrap();
     assert_eq!(run["DestinationOnLiveSource"], true);
     assert_eq!(
         run["PhysicalHostDestination"],
@@ -1419,6 +1448,61 @@ fn raw_candidate_sizes_come_from_the_raw_provider_before_the_container_exists() 
     );
 }
 
+// Small enough that headers, members and the central directory all cross
+// volume boundaries.
+const TEST_VOLUME: u64 = 4096;
+
+/// Join `base.001`, `base.002`, … and check that only the last is short.
+fn join_volumes(base: &Path) -> Vec<u8> {
+    assert!(!base.exists(), "a split archive has no unsuffixed file");
+    let mut joined = Vec::new();
+    let mut sizes = Vec::new();
+    for i in 1.. {
+        let mut name = base.as_os_str().to_owned();
+        name.push(format!(".{i:03}"));
+        let Ok(bytes) = fs::read(PathBuf::from(name)) else {
+            break;
+        };
+        sizes.push(bytes.len() as u64);
+        joined.extend(bytes);
+    }
+    assert!(sizes.len() > 1, "expected several volumes");
+    let (last, full) = sizes.split_last().unwrap();
+    assert!(full.iter().all(|&n| n == TEST_VOLUME) && *last <= TEST_VOLUME);
+    joined
+}
+
+// Simulate the analyst on a separate computer. Only the public recipient
+// is passed to Kumade. Exercise the regular ZIP readers on the decrypted file.
+fn collect_test_zip_split(
+    plan: &Plan,
+    path: &Path,
+    encrypted: bool,
+    split: Option<u64>,
+) -> Summary {
+    let identity = age::pq::Identity::generate();
+    let key = encrypted.then(|| {
+        kumade::zip_output::Recipient::resolve(&identity.to_public().to_string()).unwrap()
+    });
+    let target = if encrypted {
+        path.with_extension("zip.age")
+    } else {
+        path.to_owned()
+    };
+    let summary = kumade::zip_output::collect_split(plan, &target, &options(), key, split).unwrap();
+    if split.is_some() {
+        let joined = join_volumes(&target);
+        fs::write(&target, joined).unwrap();
+    }
+    if encrypted {
+        assert!(!path.exists());
+        let bytes = fs::read(&target).unwrap();
+        let zip = age::decrypt(&identity, &bytes).unwrap();
+        fs::write(path, zip).unwrap();
+    }
+    summary
+}
+
 #[test]
 fn zip_round_trip_preserves_paths_hashes_and_seal_without_overwriting() {
     let (temp, s) = fixture();
@@ -1479,6 +1563,25 @@ fn zip_round_trip_preserves_paths_hashes_and_seal_without_overwriting() {
 
 #[test]
 fn zip_recovers_raw_mft_and_named_stream_and_reports_missing_source() {
+    check_zip_streams(false);
+}
+
+#[test]
+fn encrypted_zip_recovers_raw_mft_and_named_stream_and_reports_missing_source() {
+    check_zip_streams(true);
+}
+
+#[test]
+fn split_zip_volumes_join_into_the_same_verified_archive() {
+    check_zip_streams_split(false, Some(TEST_VOLUME));
+    check_zip_streams_split(true, Some(TEST_VOLUME));
+}
+
+fn check_zip_streams(encrypted: bool) {
+    check_zip_streams_split(encrypted, None);
+}
+
+fn check_zip_streams_split(encrypted: bool, split: Option<u64>) {
     let (temp, mut s) = fixture();
     s.raw_device = Some(ntfs_image());
     let mut p = discovery::build_plan(
@@ -1501,7 +1604,7 @@ fn zip_recovers_raw_mft_and_named_stream_and_reports_missing_source() {
     missing.source_path = s.root.join("vanished");
     p.files.extend([stream, missing]);
     let output = temp.path().join("raw.zip");
-    let summary = kumade::zip_output::collect(&p, &output, &options()).unwrap();
+    let summary = collect_test_zip_split(&p, &output, encrypted, split);
     assert_eq!((summary.collected, summary.failed), (2, 1));
     assert_eq!(summary.completeness, "Partial");
     let restored = temp.path().join("restored");
@@ -1551,6 +1654,30 @@ fn lock_range(file: &File, offset: u64, len: u64) {
 #[test]
 #[cfg(any(windows, target_os = "linux"))]
 fn zip_keeps_the_bytes_of_a_failed_read_under_a_partial_name() {
+    check_zip_partial_read(false);
+}
+
+#[test]
+#[cfg(any(windows, target_os = "linux"))]
+fn encrypted_zip_keeps_the_bytes_of_a_failed_read_under_a_partial_name() {
+    check_zip_partial_read(true);
+}
+
+// Replacing a partial member truncates the archive, which can remove volumes.
+#[test]
+#[cfg(any(windows, target_os = "linux"))]
+fn split_zip_keeps_the_bytes_of_a_failed_read_under_a_partial_name() {
+    check_zip_partial_read_split(false, Some(TEST_VOLUME));
+    check_zip_partial_read_split(true, Some(TEST_VOLUME));
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+fn check_zip_partial_read(encrypted: bool) {
+    check_zip_partial_read_split(encrypted, None);
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+fn check_zip_partial_read_split(encrypted: bool, split: Option<u64>) {
     let (temp, s) = fixture();
     // Each source read fails after some bytes. On Windows another handle locks
     // the second half of the file; /proc on Linux reports size 0 but returns data.
@@ -1606,7 +1733,7 @@ fn zip_keeps_the_bytes_of_a_failed_read_under_a_partial_name() {
         (p, "short-read".to_string(), opens)
     };
     let output = temp.path().join("case.zip");
-    let summary = kumade::zip_output::collect(&p, &output, &options()).unwrap();
+    let summary = collect_test_zip_split(&p, &output, encrypted, split);
     assert_eq!(
         (summary.failed, summary.completeness.as_str()),
         (1, "Partial")

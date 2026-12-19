@@ -22,10 +22,16 @@ Run the live Windows examples in an elevated PowerShell with the native Kumade b
 |---|---|---|
 | Directory | No | `.\kumade.exe collect -w -o E:\Evidence` |
 | Directory | Yes | `.\kumade.exe collect -w -m --dumpit E:\Tools\Comae-Toolkit -o E:\Evidence` |
+| [Encrypted ZIP](../output/zip.md#post-quantum-encryption) | No | `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` |
+| [Encrypted VHDX ZIP](../output/zip.md#packaging-images) | No | `.\kumade.exe collect -w --vhdx E:\Evidence -Z .\encryption-key.pub` |
+| [ZIP containing all E01 segments](../output/zip.md#packaging-images) | No | `.\kumade.exe collect -w --e01 E:\Evidence --zip` |
+| [ZIP split into 1 GiB files](../output/zip.md#split-archives) | No | `.\kumade.exe collect -w --zip E:\Evidence --zip-split-mib 1024` |
 | VHDX | No | `.\kumade.exe collect -w --vhdx E:\Evidence` |
 | VHDX | Yes | `.\kumade.exe collect -w -m --dumpit E:\Tools\Comae-Toolkit --vhdx E:\Evidence` |
 
 With `-m`, Kumade also attempts to capture active pagefiles and the Windows swapfile while DumpIt runs. Allow space for these as well as RAM. [RAM acquisition](../memory-acquisition.md) · [VHDX output](../vhdx-output.md)
+
+**For encrypted ZIPs**, run [`create-encryption-keys`](../commands/create-encryption-keys.md) on the analyst workstation. Copy only `encryption-key.pub` to the USB drive. After collection, return to the analyst workstation and run [`decrypt`](../commands/decrypt.md) with `private-encryption-key`. [See all three commands](../output/zip.md#post-quantum-encryption).
 
 ## 2. Image a partition over SFTP as DD or E01 { #partition-over-sftp }
 
@@ -120,7 +126,7 @@ On the analyst machine, choose the input format below. Kumade reads the NTFS vol
 .\kumade.exe collect -w --image D:\Images\HOST01.E01 --computer HOST01 -o E:\Evidence
 ```
 
-For segmented E01, select the first `.E01` and keep the remaining segments beside it with their original names. Raw input accepts a single DD file. BitLocker volumes must be decrypted first. Check the reported collection directory for `Manifest.csv` and `Errors.csv`. On Linux and macOS, use `./kumade` and native paths with the same options. [Offline images and supported filesystems](../collection/offline.md)
+For segmented E01, select the first `.E01` and keep the remaining segments beside it with their original names. Raw input accepts a single DD file. BitLocker volumes must be decrypted first. Check `Kumade/Manifest.csv` and `Kumade/Errors.csv` in the reported collection directory. On Linux and macOS, use `./kumade` and native paths with the same options. [Offline images and supported filesystems](../collection/offline.md)
 
 ## Short option reference { #short-options }
 
@@ -142,11 +148,13 @@ For example, select Windows event logs and Prefetch, skip live inventory and per
 | Name the offline host | `-c`, `--computer` | `collect`, `collect-test`, `hunt-persistence`, `scan-files`, `sigma-scan` |
 | Load a catalog | `-C`, `--catalog` | `collect`, `collect-test`, `list-artifacts` |
 | Select artifact families (repeatable) | `-a`, `--artifact` | `collect`, `collect-test` |
+| Include DPAPI keys and saved credentials (off by default) | `-k`, `--dpapi` | `collect`, `collect-test` |
 | Skip live inventory | `-L`, `--no-live-info` | `collect`, `collect-test` |
 | Skip persistence hunting and its associated files | `-P`, `--no-persistence-files` | `collect`, `collect-test` |
 | Allow same-volume output | `-X`, `--allow-same-volume-output` | `collect`, `collect-test`, `scan-files`, `hunt-persistence` |
 | Set the plan format | `-t`, `--plan-format` | `collect-test` |
 | Write a ZIP archive | `-z`, `--zip` | `collect` |
+| Encrypt a ZIP for an age public key | `-Z`, `--zip-recipient` | `collect --zip` |
 | Write a VHDX or E01 | `-x`, `--vhdx`<br>`-E`, `--e01` | `collect`, `verify-delivery` |
 | Compress RAM (requires `-m`) | `-M`, `--memory-compress` | `collect`, `collect-test` |
 | Read from a new snapshot | `-S`, `--create-vss-snapshot` | `collect`, `forensic-copy` |

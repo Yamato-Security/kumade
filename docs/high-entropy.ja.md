@@ -93,7 +93,7 @@ kumade collect -d /cases/HOST/C --computer HOST --high-entropy -o /cases/output
 
 候補には、アーティファクト ID `windows.binaries.high_entropy` が付きます。通常のマニフェスト、収集元のメタデータの扱い、読み戻しによる検証、カバレッジ、整合性のシールもそのまま適用されます。元の収集レイアウトは維持され、バイナリを実行したりアンパックしたりすることはありません。
 
-実行ルートに次の 3 つのファイルが追加され、シールの対象になります。
+収集結果の `ScanResults` フォルダーに次の 3 つのファイルが追加され、シールの対象になります。
 
 - `HighEntropyBinaries.csv`: 解析した PE、走査エラー、上限、明示的なパスの除外ごとに 1 行を記録します。PE 以外のファイルは個別の行ではなく、カウンターに反映されます。
 - `HighEntropyBinaries.jsonl`: 自動解析用の同等の行です。`Sections` には、CSV のフィールドと同じく、JSON でエンコードしたセクションの配列が入ります。

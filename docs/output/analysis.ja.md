@@ -21,7 +21,7 @@ New-Item -ItemType Directory -Path $analysis -ErrorAction Stop | Out-Null
 kumade verify $collection
 ```
 
-実行ルートには、`Manifest.jsonl`、`Coverage.csv`、`Seal.json`、`client_info.json` と、収集したドライブごとのフォルダーが含まれます。典型的なパスには、`C/Windows/System32/config/SYSTEM`、`C/Windows/System32/winevt/Logs/System.evtx`、`C/$MFT` があります。実際に保存された名前は、マニフェストの `RelativeOutputPath` で確認してください。レジストリのトランザクションログ、ESE の復旧用ファイル、SQLite の WAL ファイルは、主ファイルの隣に置いたままにしてください。欠けている証拠や部分的な証拠がないか、取得時の終了コードと `Coverage.csv` を確認してください。
+実行ルートには、収集したドライブごとのフォルダー、`client_info.json`、`Manifest.jsonl`、`Coverage.csv`、`Seal.json` を含む `Kumade` フォルダーが含まれます。永続化の調査やスキャンを実行した場合は、`ScanResults` フォルダーも含まれます。典型的なパスには、`C/Windows/System32/config/SYSTEM`、`C/Windows/System32/winevt/Logs/System.evtx`、`C/$MFT` があります。実際に保存された名前は、マニフェストの `RelativeOutputPath` で確認してください。レジストリのトランザクションログ、ESE の復旧用ファイル、SQLite の WAL ファイルは、主ファイルの隣に置いたままにしてください。欠けている証拠や部分的な証拠がないか、取得時の終了コードと `Kumade/Coverage.csv` を確認してください。
 
 ```powershell
 juntei auto-parse -d $collection -o "$analysis\Juntei" -t csv

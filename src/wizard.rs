@@ -73,9 +73,9 @@ versions of files. Yes means all existing snapshots. Their files are saved
 separately, even when the content is identical.";
     pub const PROCESS_YARA: &str =
         "Scan the memory of running processes with YARA rules after the hot disk artifacts
-are saved. Results go to the YaraScan folder. Matches are hunting leads, not
-malware verdicts. It needs an elevated, native-architecture build. Rules come from
-the binary's bundled pack, --yara-rules or a YARA Forge download.";
+are saved. Results go to the ScanResults/YaraScan folder. Matches are hunting
+leads, not malware verdicts. It needs an elevated, native-architecture build.
+Rules come from the binary's bundled pack, --yara-rules or a YARA Forge download.";
     pub const RULESET: &str =
         "YARA Forge packages: 1 Core has the rules with the fewest false positives,
 2 Extended adds more rules and 3 Full has every rule. A larger package finds more
@@ -95,7 +95,7 @@ malware.";
     pub const PERSISTENCE: &str =
         "Check Run keys, services, scheduled tasks, startup folders, WMI subscriptions and
 other autostart locations, rate each entry and collect the files that entries rated
-LOW or higher are or start. The results include Persistence.csv.";
+LOW or higher are or start. The results include ScanResults/Persistence.csv.";
     pub const VHDX: &str =
         "Save the collection in an NTFS VHDX virtual disk. It keeps NTFS streams and
 metadata in one image file. Answer No to all three formats for a plain folder.";
@@ -105,6 +105,12 @@ VHDX. Answer No to all three formats for a plain folder.";
     pub const ZIP: &str =
         "Save the collection as one compressed ZIP archive. Kumade reads it back to check the
 SHA-256 of every file. Answer No for a plain folder.";
+    pub const ZIP_RECIPIENT: &str =
+        "Encrypt the ZIP, including file names and reports, for the analyst's age public key.
+On the analyst computer, run kumade create-encryption-keys -o keys.
+Use encryption-key.pub or its age1pq1… public key. Shortcuts store the public key.
+Keep private-encryption-key on the analyst computer for kumade decrypt.
+Back it up. If you lose the private key, you cannot recover the ZIP.";
     pub const WORKERS: &str =
         "How many files Kumade copies at the same time (1-128). More workers can be faster
 on SSDs but add load to the computer being collected. The default is the number of
@@ -151,6 +157,8 @@ pub struct Choices {
     pub yara_ruleset: crate::yara_scan::RuleSet,
     pub output: Output,
     pub output_explicit: bool,
+    pub zip_image: bool,
+    pub zip_recipient: Option<crate::zip_output::Recipient>,
     pub threads: usize,
 }
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
@@ -235,13 +243,18 @@ impl Sizes {
     }
 }
 
+/// DPAPI master keys and saved credentials let an analyst decrypt user secrets.
+/// Collect them only on request, with `--dpapi` or an explicit `--artifact`.
+pub const DPAPI: &str = "windows.dpapi";
+
 pub fn default_artifacts(rules: &Rules, explicit: &[String]) -> Vec<String> {
     let ids: Vec<String> = if explicit.is_empty() {
+        // windows.paging is a legacy alias for the separate disk memory families.
         rules
             .catalog
             .artifacts
             .iter()
-            .filter(|d| d.id != "windows.paging")
+            .filter(|d| d.id != "windows.paging" && d.id != DPAPI)
             .map(|d| d.id.clone())
             .collect()
     } else {
@@ -680,6 +693,11 @@ pub fn finish_with_preview<R: BufRead, W: Write>(
             Output::Directory
         };
     }
+    match choices.output {
+        Output::Vhdx | Output::E01 => ask_image_zip(prompt, &mut choices)?,
+        Output::Zip => ask_zip_recipient(prompt, &mut choices)?,
+        _ => {}
+    }
     choices.threads = prompt.number("Acquisition workers", choices.threads, 128, help::WORKERS)?;
     let disk = sizes.selected(&plan, &choices.artifacts.iter().cloned().collect())?;
     if live_windows && choices.memory {
@@ -727,6 +745,54 @@ pub fn finish_with_preview<R: BufRead, W: Write>(
     Ok((choices, plan))
 }
 
+/// An explicit recipient must never be downgraded to plain ZIP by the wizard.
+pub(crate) fn ask_image_zip<R: BufRead, W: Write>(
+    prompt: &mut Prompt<R, W>,
+    choices: &mut Choices,
+) -> Result<()> {
+    choices.zip_image = choices.zip_recipient.is_some() || choices.zip_image || prompt.yes(
+        "Package the image in one ZIP",
+        false,
+        "Save a VHDX or all E01 segments and their report in one verified ZIP. You can encrypt it next. The destination must be an NTFS drive, not exFAT. A VHDX ZIP needs free space of at least twice the collection size.",
+    )?;
+    if choices.zip_image {
+        ask_zip_recipient(prompt, choices)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn ask_zip_recipient<R: BufRead, W: Write>(
+    prompt: &mut Prompt<R, W>,
+    choices: &mut Choices,
+) -> Result<()> {
+    if choices.zip_recipient.is_none()
+        && prompt.yes(
+            "Encrypt ZIP with a post-quantum age public key",
+            false,
+            help::ZIP_RECIPIENT,
+        )?
+    {
+        loop {
+            let input = prompt.text(
+                "age public key or public key file",
+                None,
+                help::ZIP_RECIPIENT,
+            )?;
+            match crate::zip_output::Recipient::resolve(&input) {
+                Ok(key) => {
+                    choices.zip_recipient = Some(key);
+                    break;
+                }
+                Err(error) => prompt.error(&error.to_string())?,
+            }
+        }
+    }
+    if let Some(key) = &choices.zip_recipient {
+        prompt.say(&format!("ZIP encryption: {}", key.description()), WHITE)?;
+    }
+    Ok(())
+}
+
 /// Ask the collection questions for a shortcut that runs on another computer later.
 /// Nothing on this computer is checked or discovered, so there are no size estimates.
 pub fn shortcut_choices<R: BufRead, W: Write>(
@@ -755,6 +821,8 @@ pub fn shortcut_choices<R: BufRead, W: Write>(
         yara_ruleset: crate::yara_scan::RuleSet::default(),
         output: Output::Zip,
         output_explicit: true,
+        zip_image: false,
+        zip_recipient: None,
         threads: 0,
     };
     ask_volatile(prompt, &mut choices, true)?;

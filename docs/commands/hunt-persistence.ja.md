@@ -42,7 +42,7 @@
 
 ## ファイルの収集 { #collect-the-files }
 
-`collect` は、選択したアーティファクトを保存した後に永続化を調査します。収集済みの検証されたコピーがあれば、それを読み取ります。続いて、評価が `LOW` 以上のエントリについて、エントリそのもののファイルやエントリが起動するファイルをすべて収集します。プログラム、スクリプト、タスクの定義、スタートアップの項目、PowerShell のプロファイルなどが対象です。収集済みのファイルは重複してコピーしません。収集結果のルートには `Persistence.csv`、`PersistenceCoverage.csv`、`PersistenceSummary.json` も保存し、WMI による永続化が見つかった場合は `WmiSubscriptions.txt` も保存します。これらはすべて収集結果とともに封印されます。
+`collect` は、選択したアーティファクトを保存した後に永続化を調査します。収集済みの検証されたコピーがあれば、それを読み取ります。続いて、評価が `LOW` 以上のエントリについて、エントリそのもののファイルやエントリが起動するファイルをすべて収集します。プログラム、スクリプト、タスクの定義、スタートアップの項目、PowerShell のプロファイルなどが対象です。収集済みのファイルは重複してコピーしません。収集結果の `ScanResults` フォルダーには `Persistence.csv`、`PersistenceCoverage.csv`、`PersistenceSummary.json` も保存し、WMI による永続化が見つかった場合は `WmiSubscriptions.txt` も保存します。これらはすべて収集結果とともに封印されます。
 
 ```powershell
 .\kumade.exe collect -w -o E:\Evidence
@@ -54,7 +54,7 @@
 
 ## コマンドヘルプ全文 { #full-command-help }
 
-`kumade 1.1.2` 時点のスナップショットです。別のバージョンでは、お使いのバイナリの `--help` を確認してください。
+`kumade 1.2.0` 時点のスナップショットです。別のバージョンでは、お使いのバイナリの `--help` を確認してください。
 
 ??? info "Windows 版のヘルプを表示"
 
@@ -67,7 +67,7 @@
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.1.2
+    Version: 1.2.0
 
     Find persistence entries, rate how suspicious they are and save them as CSV
 

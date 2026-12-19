@@ -78,14 +78,16 @@ fn assert_image_collection(root: &Path, output: &str) {
         .unwrap()
         .unwrap()
         .path();
-    assert!(run.join("Seal.json").is_file());
+    assert!(run.join(kumade::paths::record("Seal.json")).is_file());
     success(root, &["verify", run.to_str().unwrap()]);
-    let plan: Plan = serde_json::from_slice(&fs::read(run.join("Plan.json")).unwrap()).unwrap();
+    let plan: Plan =
+        serde_json::from_slice(&fs::read(run.join(kumade::paths::record("Plan.json"))).unwrap())
+            .unwrap();
     assert_eq!(plan.sources.len(), 1);
     assert_eq!(plan.sources[0].image.as_ref().unwrap().offset, 0);
     assert_eq!(plan.files.len(), 5);
     assert!(plan.issues.is_empty());
-    let records = fs::read_to_string(run.join("Manifest.jsonl")).unwrap();
+    let records = fs::read_to_string(run.join(kumade::paths::record("Manifest.jsonl"))).unwrap();
     let mut hashes = vec![];
     for line in records.lines() {
         let row: Record = serde_json::from_str(line).unwrap();
@@ -284,7 +286,9 @@ fn a_bitlocker_partition_makes_the_collection_partial_instead_of_disappearing() 
         .unwrap()
         .unwrap()
         .path();
-    let plan: Plan = serde_json::from_slice(&fs::read(run.join("Plan.json")).unwrap()).unwrap();
+    let plan: Plan =
+        serde_json::from_slice(&fs::read(run.join(kumade::paths::record("Plan.json"))).unwrap())
+            .unwrap();
     assert_eq!(plan.sources.len(), 1);
     assert_eq!(
         plan.sources[0].image.as_ref().unwrap().offset,
@@ -300,7 +304,8 @@ fn a_bitlocker_partition_makes_the_collection_partial_instead_of_disappearing() 
         plan.issues
     );
     let summary: serde_json::Value =
-        serde_json::from_slice(&fs::read(run.join("Summary.json")).unwrap()).unwrap();
+        serde_json::from_slice(&fs::read(run.join(kumade::paths::record("Summary.json"))).unwrap())
+            .unwrap();
     assert_eq!(summary["Completeness"], "Partial");
 }
 
@@ -625,7 +630,9 @@ fn missing_partition_in_truncated_dd_makes_readable_collection_partial() {
         .unwrap()
         .unwrap()
         .path();
-    let plan: Plan = serde_json::from_slice(&fs::read(run.join("Plan.json")).unwrap()).unwrap();
+    let plan: Plan =
+        serde_json::from_slice(&fs::read(run.join(kumade::paths::record("Plan.json"))).unwrap())
+            .unwrap();
     assert_eq!(plan.issues.len(), 1);
     assert!(plan.issues[0].reason.contains("partition at byte 4194304"));
     assert_eq!(
@@ -633,7 +640,8 @@ fn missing_partition_in_truncated_dd_makes_readable_collection_partial() {
         HASHES[3]
     );
     let summary: serde_json::Value =
-        serde_json::from_slice(&fs::read(run.join("Summary.json")).unwrap()).unwrap();
+        serde_json::from_slice(&fs::read(run.join(kumade::paths::record("Summary.json"))).unwrap())
+            .unwrap();
     assert_eq!(summary["Completeness"], "Partial");
 }
 
@@ -754,7 +762,10 @@ Artifacts:
             .unwrap()
             .path();
         success(root, &["verify", run.to_str().unwrap()]);
-        let plan: Plan = serde_json::from_slice(&fs::read(run.join("Plan.json")).unwrap()).unwrap();
+        let plan: Plan = serde_json::from_slice(
+            &fs::read(run.join(kumade::paths::record("Plan.json"))).unwrap(),
+        )
+        .unwrap();
         assert!(plan.issues.is_empty());
         assert_eq!(plan.files.iter().filter(|f| f.app_exec_link).count(), 1);
         assert!(!run.join("Volume-1/empty-file").exists());
@@ -764,7 +775,7 @@ Artifacts:
             fs::read(run.join("Volume-1/file-with-12345")).unwrap(),
             expected
         );
-        let rows = fs::read_to_string(run.join("Manifest.jsonl")).unwrap();
+        let rows = fs::read_to_string(run.join(kumade::paths::record("Manifest.jsonl"))).unwrap();
         let rows: Vec<_> = rows
             .lines()
             .map(|s| serde_json::from_str::<Record>(s).unwrap())
@@ -854,14 +865,16 @@ fn image_reparse_point_is_reported_without_creating_an_empty_payload() {
         .unwrap()
         .unwrap()
         .path();
-    let plan: Plan = serde_json::from_slice(&fs::read(run.join("Plan.json")).unwrap()).unwrap();
+    let plan: Plan =
+        serde_json::from_slice(&fs::read(run.join(kumade::paths::record("Plan.json"))).unwrap())
+            .unwrap();
     assert!(plan.issues.iter().any(|i| i.path.ends_with("note-link.txt")
         && i.status == "Unsupported"
         && i.reason.contains("reparse")));
     assert!(!run.join("Volume-1/note-link.txt").exists());
     assert_eq!(fs::read(run.join("Volume-1/note.txt")).unwrap(), b"hello");
     assert_eq!(
-        fs::read_to_string(run.join("Manifest.jsonl"))
+        fs::read_to_string(run.join(kumade::paths::record("Manifest.jsonl")))
             .unwrap()
             .lines()
             .count(),
@@ -1006,7 +1019,9 @@ fn downloaded_onedrive_files_and_folders_are_collected_from_images() {
         String::from_utf8_lossy(&result.stderr)
     );
     success(root, &["verify", run.to_str().unwrap()]);
-    let plan: Plan = serde_json::from_slice(&fs::read(run.join("Plan.json")).unwrap()).unwrap();
+    let plan: Plan =
+        serde_json::from_slice(&fs::read(run.join(kumade::paths::record("Plan.json"))).unwrap())
+            .unwrap();
     assert!(plan.issues.is_empty(), "{:?}", plan.issues);
     assert_eq!(
         fs::read(run.join("Volume-1/OneDrive/notes.txt")).unwrap(),
@@ -1025,7 +1040,9 @@ fn missing_onedrive_extent_makes_the_collection_partial_without_an_empty_payload
         "{}",
         String::from_utf8_lossy(&result.stderr)
     );
-    let plan: Plan = serde_json::from_slice(&fs::read(run.join("Plan.json")).unwrap()).unwrap();
+    let plan: Plan =
+        serde_json::from_slice(&fs::read(run.join(kumade::paths::record("Plan.json"))).unwrap())
+            .unwrap();
     assert!(
         plan.issues
             .iter()
@@ -1118,7 +1135,10 @@ fn raw_sector_probe_does_not_lose_a_second_native_4kn_volume() {
             .unwrap()
             .unwrap()
             .path();
-        let plan: Plan = serde_json::from_slice(&fs::read(run.join("Plan.json")).unwrap()).unwrap();
+        let plan: Plan = serde_json::from_slice(
+            &fs::read(run.join(kumade::paths::record("Plan.json"))).unwrap(),
+        )
+        .unwrap();
         let offsets: Vec<_> = plan
             .sources
             .iter()

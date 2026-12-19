@@ -761,19 +761,23 @@ mod memory_tests {
             assert_eq!(summary.failed, 0);
             assert_eq!(crate::verify::verify(&root).unwrap(), (1, true));
             assert_eq!(verify(capture.path()).unwrap(), (1, true));
-            let rows = fs::read_to_string(root.join("Manifest.jsonl")).unwrap();
+            let rows =
+                fs::read_to_string(root.join(crate::paths::record("Manifest.jsonl"))).unwrap();
             let row: Record = serde_json::from_str(rows.trim()).unwrap();
             assert_eq!(row.artifact_ids, "windows.memory");
             assert_eq!(row.status, "Acquired");
             let dump = format!("Memory/{name}");
             assert_eq!(row.relative_output_path.as_deref(), Some(dump.as_str()));
             // The dump is a manifest payload; only its sidecars are sealed as metadata.
-            let seal: serde_json::Value =
-                serde_json::from_reader(fs::File::open(root.join("Seal.json")).unwrap()).unwrap();
+            let seal: serde_json::Value = serde_json::from_reader(
+                fs::File::open(root.join(crate::paths::record("Seal.json"))).unwrap(),
+            )
+            .unwrap();
             let sealed = seal["MetadataSHA256"].as_object().unwrap();
             assert!(sealed.contains_key("Memory/Acquisition.json"), "{seal}");
             assert!(!sealed.contains_key(&dump), "{seal}");
-            let coverage = fs::read_to_string(root.join("Coverage.csv")).unwrap();
+            let coverage =
+                fs::read_to_string(root.join(crate::paths::record("Coverage.csv"))).unwrap();
             assert!(coverage.contains("Memory,windows.memory,1,1,0,0,0,Acquired"));
             fs::write(root.join("Memory/Acquisition.json"), b"tampered").unwrap();
             assert!(crate::verify::verify(&root).is_err());
@@ -1008,7 +1012,7 @@ mod memory_tests {
             assert!(!root.join(&dump).exists());
             assert!(capture.path().join(&dump).exists());
             let row: Record = serde_json::from_str(
-                fs::read_to_string(root.join("Manifest.jsonl"))
+                fs::read_to_string(root.join(crate::paths::record("Manifest.jsonl")))
                     .unwrap()
                     .lines()
                     .next()
@@ -1043,6 +1047,8 @@ mod memory_tests {
                 restore: None,
                 vhdx: None,
                 e01: None,
+                zip: false,
+                zip_recipient: None,
                 max_uncompressed_gib: 1,
                 uploader_revoked: true,
             })

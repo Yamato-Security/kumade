@@ -223,18 +223,18 @@ fn collections_seal_the_reports_and_acquire_each_matching_path_only_once() {
     let t = fixture();
     collect(&t, "collect", &["-o", "output", "--reserve-mib", "1"], 0);
     let root = case(&t, "output");
-    let s = json(root.join("YaraFileSummary.json"));
+    let s = json(root.join(kumade::paths::scan_result("YaraFileSummary.json")));
     assert_eq!(s["MatchedFiles"], 2);
     assert_eq!(s["SelectedNew"], 1);
     assert_eq!(s["SelectedBytes"], MATCH.len());
     assert_eq!(
-        json(root.join("InitialPlan.json"))["Files"]
+        json(root.join(kumade::paths::record("InitialPlan.json")))["Files"]
             .as_array()
             .unwrap()
             .len(),
         1
     );
-    let plan = json(root.join("Plan.json"));
+    let plan = json(root.join(kumade::paths::record("Plan.json")));
     assert_eq!(plan["Files"].as_array().unwrap().len(), 2);
     assert_eq!(plan["KnownBytes"], MATCH.len() * 2);
     assert!(plan["Files"].as_array().unwrap().iter().all(|f| {
@@ -249,7 +249,7 @@ fn collections_seal_the_reports_and_acquire_each_matching_path_only_once() {
         MATCH
     );
     assert!(!root.join("C/Samples/other.txt").exists());
-    let hits = rows(root.join("YaraFileDetections.csv"));
+    let hits = rows(root.join(kumade::paths::scan_result("YaraFileDetections.csv")));
     assert_eq!(hits.len(), 4);
     for h in &hits {
         assert_eq!(h["CollectionStatus"], "Acquired");
@@ -262,7 +262,11 @@ fn collections_seal_the_reports_and_acquire_each_matching_path_only_once() {
         );
     }
     assert_eq!(verify::verify(&root).unwrap(), (2, true));
-    fs::write(root.join("YaraFileDetections.csv"), "changed").unwrap();
+    fs::write(
+        root.join(kumade::paths::scan_result("YaraFileDetections.csv")),
+        "changed",
+    )
+    .unwrap();
     assert!(verify::verify(&root).is_err());
 }
 
@@ -314,7 +318,16 @@ fn live_output_siblings_stay_visible_in_both_preview_and_collection() {
     let none = files::exclusion_set(&[]).unwrap();
     assert!(files::previous_collection(&plan.sources, &desktop, &none).is_none());
     // Even deliberately forged metadata must never suppress matches.
-    for name in ["client_info.json", "Run.json", "Seal.json"] {
+    fs::create_dir(prior.join("Kumade")).unwrap();
+    for name in ["client_info.json", "Kumade/Run.json"] {
+        fs::write(prior.join(name), "{}").unwrap();
+    }
+    assert!(files::previous_collection(&plan.sources, &desktop, &none).is_none());
+    fs::write(prior.join("Kumade/Seal.json"), "{}").unwrap();
+    assert!(files::previous_collection(&plan.sources, &desktop, &none).is_some());
+    // Kumade 1.1 and earlier kept these records at the collection root.
+    fs::remove_dir_all(prior.join("Kumade")).unwrap();
+    for name in ["Run.json", "Seal.json"] {
         fs::write(prior.join(name), "{}").unwrap();
     }
     assert!(files::previous_collection(&plan.sources, &desktop, &none).is_some());
@@ -361,7 +374,10 @@ fn live_output_siblings_stay_visible_in_both_preview_and_collection() {
         MATCH
     );
     // The new run has a copy of the Prefetch marker. It must not add a fifth hit.
-    assert_eq!(json(root.join("YaraFileSummary.json"))["MatchedFiles"], 4);
+    assert_eq!(
+        json(root.join(kumade::paths::scan_result("YaraFileSummary.json")))["MatchedFiles"],
+        4
+    );
 
     settings.excludes = vec![
         "Desktop/Earlier/**".into(),
@@ -446,7 +462,10 @@ fn invalid_rules_fail_standalone_and_preserve_prior_evidence_with_partial_status
     assert!(!t.path().join("reports/Summary.json").exists());
     collect(&t, "collect", &["-o", "output", "--reserve-mib", "1"], 3);
     let root = case(&t, "output");
-    assert_eq!(json(root.join("YaraFileSummary.json"))["Status"], "Failed");
+    assert_eq!(
+        json(root.join(kumade::paths::scan_result("YaraFileSummary.json")))["Status"],
+        "Failed"
+    );
     assert_eq!(verify::verify(&root).unwrap(), (1, false));
 }
 

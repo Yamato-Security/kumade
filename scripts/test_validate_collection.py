@@ -70,9 +70,9 @@ def check_gate(args, work):
         (root,) = collected.iterdir()
         run(collection_exit, args.kumade, "verify", root)
         if partial_hunt:
-            hunt = json.loads((root / "PersistenceSummary.json").read_text(encoding="utf-8"))
+            hunt = json.loads((root / "ScanResults/PersistenceSummary.json").read_text(encoding="utf-8"))
             assert hunt["Status"] == "Partial" and hunt["Checks"].get("failed", 0) > 0, hunt
-            with (root / "PersistenceCoverage.csv").open(encoding="utf-8-sig", newline="") as coverage:
+            with (root / "ScanResults/PersistenceCoverage.csv").open(encoding="utf-8-sig", newline="") as coverage:
                 assert any(row["CheckID"] == "context" and row["Status"] == "failed"
                            and "SYSTEM" in row["Detail"] for row in csv.DictReader(coverage))
         output = work / (case + "-report")
@@ -128,7 +128,7 @@ def main():
             "--artifact", "windows.eventlogs", "--computer", "NEGATIVE")
         (root,) = collected.iterdir()
         run(0, args.kumade, "verify", root)
-        manifest = json.loads((root / "Manifest.jsonl").read_text(encoding="utf-8"))
+        manifest = json.loads((root / "Kumade/Manifest.jsonl").read_text(encoding="utf-8"))
         assert manifest["Status"] == "Acquired"
         output = work / "validation"
         command = [sys.executable, Path(__file__).with_name("validate_collection.py"),
@@ -141,6 +141,19 @@ def main():
         run(2, *command, "--output", root / "analysis")
         assert not (root / "analysis").exists()
         run(0, args.kumade, "verify", root)
+
+        # The previous layout allowed a source named Kumade with its own manifest.
+        legacy = work / "legacy"
+        shutil.copytree(root, legacy)
+        for name in ["Run.json", "Seal.json", "Manifest.jsonl"]:
+            (legacy / "Kumade" / name).rename(legacy / name)
+        (legacy / "Kumade/Manifest.jsonl").write_text("ordinary evidence", encoding="utf-8")
+        legacy_report = work / "legacy-validation"
+        run(1, sys.executable, Path(__file__).with_name("validate_collection.py"), legacy,
+            "--juntei", args.juntei, "--hayabusa", args.hayabusa, "--output", legacy_report)
+        with (legacy_report / "Validation.csv").open(encoding="utf-8", newline="") as report:
+            (row,) = csv.DictReader(report)
+        assert row["ObservationId"] == manifest["ObservationId"]
 
         # Windows 10 1803 and later leave the RegBack hives as 0-byte files.
         regback = work / "R/Windows/System32/config/RegBack/SYSTEM"

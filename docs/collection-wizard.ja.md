@@ -60,12 +60,15 @@ $LASTEXITCODE
 | 休止状態ファイル（`hiberfil.sys`） | 有効。`--no-hibernation` で無効にします。 |
 | 既存のクラッシュダンプ（`Windows/MEMORY.DMP`） | 有効。`--no-crash-dump` で無効にします。 |
 | 既存のミニダンプ（`Windows/Minidump`） | 有効。`--no-minidumps` で無効にします。 |
+| DPAPI の鍵と保存済みの資格情報（`windows.dpapi`） | 無効。`-k` または `--dpapi` で有効にします。 |
 | ドライブ全体の PE エントロピー検出 | 無効。`-e` または `--high-entropy` で有効にします。 |
 | 署名のない EXE ファイルの収集 | 既定では無効です。[`-u` または `--unsigned-pe`](commands/collect.md#collect-unsigned-exe-files) で有効にします。 |
 | YARA ファイルスキャン | 既定では無効です。[`--scan-files`](commands/scan-files.md) を指定すると、カタログの収集後に一致したファイルを追加します。 |
 | 永続化の調査 | 有効。評価が `LOW` 以上の永続化エントリについて、[エントリそのもののファイルや起動するファイルを収集](commands/hunt-persistence.md#collect-the-files)します。`--no-persistence-files` で無効にします。 |
 | SHA-256 と保存先での読み戻し | ローカルのコピーは収集ツールが確認します。リモートの読み戻しには、SFTP の受信サーバー、または解析用端末での `verify-s3` を使います。 |
 | 保存先 | 既定はディレクトリ出力です。Windows では ZIP、VHDX、E01 も選べます。SFTP や S3 は、接続オプションを明示して選択します。 |
+| [イメージの ZIP 化](output/zip.md#packaging-images) | VHDX または E01 を選ぶと、ZIP にまとめるかどうかを尋ねます。既定は No です。Yes と答えると、次に暗号化するかどうかを尋ねます。`-Z` を指定すると、両方とも有効になります。ZIP にまとめるには、保存先が NTFS のドライブである必要があります。ZIP にまとめない VHDX と E01 は exFAT にも保存できます。 |
+| [ZIP の暗号化](output/zip.md#post-quantum-encryption) | 既定はオフです。ZIP 出力で Yes を選択し、耐量子暗号に対応した age 公開鍵またはそのファイルを 1 つ指定します。`--zip-recipient` を明示すると、その鍵に固定して質問を省略します。 |
 
 ディスク上の各ファミリーには、ウィザードでの個別の選択肢と見積もりがあります。`--artifact` で明示的に選択している場合は、`--swapfile`、`--hibernation`、`--crash-dump`、`--minidumps` で、そのファミリーだけを追加できます。旧カタログ ID の `windows.paging` は、ディスク上の 4 つのファミリーをすべて選択します。旧 ID の `windows.crashdumps` は、既存のダンプの 2 つのファミリーを選択します。個別の除外指定が優先されます。`--no-swapfile` は、RAM のフェーズでのスワップファイルのコピーも無効にします。使用中のページファイルは、`-m` を指定すると RAM と並行して取得します。`--no-memory-pagefile`（別名 `--no-pagefile`）で省略できます。VSS での除外については、[休止状態ファイルの取得](hibernation-acquisition.md)を参照してください。
 
@@ -73,7 +76,7 @@ $LASTEXITCODE
 
 ### 機密性の高いファイルの収集範囲 { #sensitive-files }
 
-組み込みのカタログでは、`systemprofile` を独立したプロファイルとして扱います。**Registry hives** を有効にしたまま **DPAPI keys and saved credentials** を無効にすると、SYSTEM を含む各プロファイルの DPAPI 関連ファイルを収集対象から外せます。Windows エラー報告（WER）のレポートとミニダンプは **Process execution artifacts** で選択します。組み込みの WER 収集定義ではヒープダンプを除外します。
+組み込みのカタログでは、`systemprofile` を独立したプロファイルとして扱います。**DPAPI keys and saved credentials** の既定の回答は No です。SYSTEM を含む各プロファイルの DPAPI マスターキー、保存済みの資格情報、資格情報コンテナーを収集するには、Yes と答えるか `-k`（`--dpapi`）を指定します。Windows エラー報告（WER）のレポートとミニダンプは **Process execution artifacts** で選択します。組み込みの WER 収集定義ではヒープダンプを除外します。
 
 **Network** の `windows.remoteaccess` は、リモートサポートツールのログと接続記録に加え、AnyDesk の `user.conf` と RustDesk の `RustDesk_local.toml` の 2 種類の設定ファイルを収集します。設定ファイルを除外するには、[カタログ](collection/catalogue.md)のコピーから該当するファイル名を削除し、`--catalog` でそのコピーを指定してください。
 
@@ -103,7 +106,8 @@ Collect unsigned EXE candidates? (y/N/?):
 Hunt persistence and collect the files it starts? (Y/n/?):
 VHDX output? (y/N/?):
 E01 output? (y/N/?):
-ZIP output? (y/N/?):
+ZIP output? (y/N/?): y
+Encrypt ZIP with a post-quantum age public key? (y/N/?):
 Acquisition workers [4, ?]:
 Estimated transfer: 35.0 GiB (430 files/streams)
 Start collection? (Y/n/?):
@@ -136,7 +140,7 @@ ZIP のサイズは圧縮率によって変わります。Kumade は作業領域
 
 `--scan-processes` は無人収集でも使えます。追加のフラグとして、`--yara-ruleset core|extended|full`、`--yara-release <TAG>`、ダウンロードせずにローカルのルールを使う `--yara-rules <FILE>` があります。ローカルのルールは、パッケージやリリースの明示的な選択とは同時に指定できません。収集に組み込まれたスキャンでは、単独実行時の既定値と同じく、2 つのプロセスワーカー、16 MiB のチャンク、プロセスごとに 60 秒の制限時間を使います。さらに細かく調整する場合や特定の PID を選ぶ場合は、単独の `scan-processes` を使ってください。
 
-結果は、収集結果の `YaraScan/` ディレクトリに保存されます。VHDX／E01 や ZIP アーカイブの中でも同様です。これらのファイルは、外側の整合性シールの対象に含まれます。成功、一部のみのカバレッジ、失敗は、`Summary.json` の `ProcessScanStatus` に記録されます。スキャンが一部のみ、または失敗した場合は、収集全体が一部のみの結果となります。スキャンの準備やルールのコンパイルで致命的なエラーが発生した場合は、検出なしのスキャンとして黙って扱うのではなく、シールされた `YaraScan/Failure.json` を残します。`verify` は、スキャンの完了マーカーとハッシュを確認し、未完了の件数が外側のステータスと一致するかも確認します。
+結果は、収集結果の `ScanResults/YaraScan/` ディレクトリに保存されます。VHDX／E01 や ZIP アーカイブの中でも同様です。これらのファイルは、外側の整合性シールの対象に含まれます。成功、一部のみのカバレッジ、失敗は、`Kumade/Summary.json` の `ProcessScanStatus` に記録されます。スキャンが一部のみ、または失敗した場合は、収集全体が一部のみの結果となります。スキャンの準備やルールのコンパイルで致命的なエラーが発生した場合は、検出なしのスキャンとして黙って扱うのではなく、シールされた `ScanResults/YaraScan/Failure.json` を残します。`verify` は、スキャンの完了マーカーとハッシュを確認し、未完了の件数が外側のステータスと一致するかも確認します。
 
 最初に高速なライブ情報の取得、次に更新頻度の高いディスク上のアーティファクト、その後にこの組み込みのプロセススキャンと時間のかかる設定情報の取得を行います。オプションのエントロピー解析、EXE の署名の確認、YARA ファイルスキャンは、選択したアーティファクトの取得が終わるまで後回しにします。各段階の区切りと、保護された初期データの一時保存については、[取得順序](acquisition-order.md)を参照してください。一致した YARA ルールはハンティングの手がかりであり、自動的なマルウェアの判定ではありません。[プロセススキャンの意味](yara-process-scan.md)を参照してください。
 

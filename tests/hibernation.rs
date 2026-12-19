@@ -77,7 +77,7 @@ fn records(temp: &Path) -> (PathBuf, Vec<Record>) {
         .unwrap()
         .unwrap()
         .path();
-    let rows = fs::read_to_string(root.join("Manifest.jsonl"))
+    let rows = fs::read_to_string(root.join(kumade::paths::record("Manifest.jsonl")))
         .unwrap()
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
@@ -271,7 +271,8 @@ fn missing_hiberfil_is_not_fabricated_or_reported_as_acquired() {
     );
     let (root, rows) = records(temp.path());
     assert!(rows.iter().all(|r| r.status != "Acquired"));
-    let mut coverage = csv::Reader::from_path(root.join("Coverage.csv")).unwrap();
+    let mut coverage =
+        csv::Reader::from_path(root.join(kumade::paths::record("Coverage.csv"))).unwrap();
     let headers = coverage.headers().unwrap().clone();
     let status = headers.iter().position(|v| v == "Status").unwrap();
     let artifact = headers.iter().position(|v| v == "ArtifactId").unwrap();
@@ -357,6 +358,8 @@ fn wizard_can_choose_hibernation_without_the_broad_paging_group() {
         yara: false,
         yara_ruleset: kumade::yara_scan::RuleSet::Core,
         output: Output::Directory,
+        zip_image: false,
+        zip_recipient: None,
         output_explicit: true,
         threads: 2,
     };
@@ -413,7 +416,7 @@ fn raw_ntfs_hibernation_fallback_preserves_nonresident_bytes_without_native_acce
     assert_eq!(summary.failed, 0);
     assert_eq!(summary.metadata_errors, 0);
     let record: Record = serde_json::from_str(
-        fs::read_to_string(output.join("Manifest.jsonl"))
+        fs::read_to_string(output.join(kumade::paths::record("Manifest.jsonl")))
             .unwrap()
             .lines()
             .next()

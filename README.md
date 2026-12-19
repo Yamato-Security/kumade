@@ -25,7 +25,7 @@ Kumade’s [built-in catalog](https://yamato-security.github.io/kumade/collectio
 
 | Capability | Kumade | Tool A | Tool B | Tool C | Tool D | MS Defender for Endpoint |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Default disk artifact types | 64 | 20 | 37 | 13 | 23 | 4 |
+| Default disk artifact types | 63 | 20 | 37 | 13 | 23 | 4 |
 | Automatic collection in order of volatility across RAM, live system state, and disk artifacts | ◎ | △ | △ | △ | × | △ |
 | Single-file Windows collector | ○ | ○ | △ | × | △ | × |
 | Native Linux binary for collecting evidence to a Linux machine | ◎ | × | × | × | ○ | × |
@@ -101,7 +101,7 @@ for Kumade's measurements.
 
 16.  **[S3](docs/S3.md) and [SFTP](docs/SFTP.md) delivery** with a temporary upload-only account and receiver verification.
 
-17.  **[ZIP output](docs/output/zip.md)** with Deflate compression, ZIP64 support and SHA-256 readback before publication.
+17.  **[ZIP output](docs/output/zip.md)** with Deflate compression, ZIP64, SHA-256 readback and optional post-quantum encryption using an age public key (`-Z`). Generate the pair with [`create-encryption-keys`](docs/commands/create-encryption-keys.md) and recover the ZIP with [`decrypt`](docs/commands/decrypt.md). Both commands are built into Kumade. You can also [package a VHDX or all E01 segments](docs/output/zip.md#packaging-images) in one plain or encrypted ZIP, and [split any ZIP](docs/output/zip.md#split-archives) into numbered files of a maximum size with `--zip-split-mib`.
 
 18.  **[Sigma scanning of IIS logs](docs/commands/sigma-scan.md)**: `sigma-scan` checks IIS web logs on a live server, a mounted volume, a disk image or a log folder against built-in NemesIIS, IIS2Bleed, CVE-2026-105519 and SigmaHQ webserver rules, including correlation rules, without copying the logs first.
 

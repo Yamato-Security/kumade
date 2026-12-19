@@ -81,7 +81,8 @@ fn case(t: &TempDir, dir: &str) -> PathBuf {
 
 /// The manifest's artifact IDs by collected path.
 fn manifest(root: &Path) -> HashMap<String, String> {
-    let mut reader = csv::Reader::from_path(root.join("Manifest.csv")).unwrap();
+    let mut reader =
+        csv::Reader::from_path(root.join(kumade::paths::record("Manifest.csv"))).unwrap();
     let headers = reader.headers().unwrap().clone();
     let path = headers.iter().position(|h| h == "SourcePath").unwrap();
     let artifacts = headers.iter().position(|h| h == "ArtifactIds").unwrap();
@@ -220,15 +221,19 @@ fn collect_adds_started_files_once_and_seals_the_reports() {
     assert_eq!(code, 0, "{text}");
     let root = case(&t, "out");
     for name in [
-        "Persistence.csv",
-        "PersistenceCoverage.csv",
-        "PersistenceSummary.json",
-        "InitialPlan.json",
+        "ScanResults/Persistence.csv",
+        "ScanResults/PersistenceCoverage.csv",
+        "ScanResults/PersistenceSummary.json",
+        "Kumade/InitialPlan.json",
     ] {
         assert!(root.join(name).is_file(), "{name}");
     }
-    assert!(!root.join("WmiSubscriptions.txt").exists());
-    let seal = json(root.join("Seal.json"));
+    assert!(
+        !root
+            .join(kumade::paths::scan_result("WmiSubscriptions.txt"))
+            .exists()
+    );
+    let seal = json(root.join(kumade::paths::record("Seal.json")));
     assert!(seal.to_string().contains("PersistenceSummary.json"));
     let collected = manifest(&root);
     let by_suffix = |suffix: &str| {
@@ -252,16 +257,65 @@ fn collect_adds_started_files_once_and_seals_the_reports() {
             "{file}"
         );
     }
-    let summary = json(root.join("PersistenceSummary.json"));
+    let summary = json(root.join(kumade::paths::scan_result("PersistenceSummary.json")));
     assert_eq!(summary["Status"], "Complete");
     assert_eq!(summary["CollectMinSeverity"], "LOW");
-    let plan = json(root.join("Plan.json"));
+    let plan = json(root.join(kumade::paths::record("Plan.json")));
     assert_eq!(plan["Persistence"]["Computer"], "HOST01");
-    let run_json = json(root.join("Run.json"));
+    let run_json = json(root.join(kumade::paths::record("Run.json")));
     assert_eq!(run_json["PersistenceDeferred"], true);
     let (verified, complete) = verify::verify(&root).unwrap();
     assert!(complete);
     assert!(verified >= 8, "{verified}");
+}
+
+/// Kumade 1.1 and earlier wrote the records and scan reports at the collection root.
+fn move_to_the_root_layout(root: &Path) {
+    let records = root.join(kumade::paths::RECORDS_DIR);
+    let reports = root.join(kumade::paths::SCAN_RESULTS_DIR);
+    for folder in [&records, &reports] {
+        for entry in fs::read_dir(folder).unwrap() {
+            let entry = entry.unwrap();
+            fs::rename(entry.path(), root.join(entry.file_name())).unwrap();
+        }
+        fs::remove_dir(folder).unwrap();
+    }
+    let mut seal = json(root.join("Seal.json"));
+    let digests = seal["MetadataSHA256"].as_object().unwrap().clone();
+    seal["MetadataSHA256"] = digests
+        .into_iter()
+        .map(|(name, digest)| {
+            let name = name
+                .strip_prefix("Kumade/")
+                .or_else(|| name.strip_prefix("ScanResults/"))
+                .map_or(name.clone(), str::to_owned);
+            (name, digest)
+        })
+        .collect();
+    fs::write(root.join("Seal.json"), serde_json::to_vec(&seal).unwrap()).unwrap();
+}
+
+#[test]
+fn collections_with_records_at_the_root_still_verify() {
+    let t = fixture();
+    let (code, text) = collect(&t, &[]);
+    assert_eq!(code, 0, "{text}");
+    let root = case(&t, "out");
+    let (verified, _) = verify::verify(&root).unwrap();
+    move_to_the_root_layout(&root);
+    assert!(root.join("Persistence.csv").is_file());
+    assert_eq!(verify::verify(&root).unwrap(), (verified, true));
+    // Earlier versions allowed a source named Kumade. Its files are evidence.
+    fs::create_dir(root.join("Kumade")).unwrap();
+    for name in ["Run.json", "Seal.json"] {
+        fs::write(root.join("Kumade").join(name), b"ordinary data").unwrap();
+        assert_eq!(verify::verify(&root).unwrap(), (verified, true));
+    }
+    let (code, text) = run(&t, &["verify", root.to_str().unwrap()]);
+    assert_eq!(code, 0, "{text}");
+    fs::write(root.join("PersistenceCoverage.csv"), b"tampered").unwrap();
+    let error = verify::verify(&root).unwrap_err().to_string();
+    assert!(error.contains("PersistenceCoverage.csv"), "{error}");
 }
 
 #[test]
@@ -283,10 +337,21 @@ fn collect_honors_the_severity_threshold_and_can_turn_the_step_off() {
     let (code, text) = collect(&t, &["--no-persistence-files"]);
     assert_eq!(code, 0, "{text}");
     let root = case(&t, "out");
-    assert!(!root.join("Persistence.csv").exists());
-    assert!(!root.join("InitialPlan.json").exists());
+    assert!(
+        !root
+            .join(kumade::paths::scan_result("Persistence.csv"))
+            .exists()
+    );
+    assert!(
+        !root
+            .join(kumade::paths::record("InitialPlan.json"))
+            .exists()
+    );
     assert_eq!(manifest(&root).len(), 1);
-    assert_eq!(json(root.join("Run.json"))["PersistenceDeferred"], false);
+    assert_eq!(
+        json(root.join(kumade::paths::record("Run.json")))["PersistenceDeferred"],
+        false
+    );
     assert_eq!(verify::verify(&root).unwrap(), (1, true));
 }
 
@@ -432,7 +497,7 @@ fn a_damaged_input_preserves_other_findings_and_marks_both_commands_partial() {
         assert_eq!(code, 3, "{path}: {text}");
         let root = case(&t, "out");
         assert_eq!(
-            json(root.join("PersistenceSummary.json"))["Status"],
+            json(root.join(kumade::paths::scan_result("PersistenceSummary.json")))["Status"],
             "Partial"
         );
         assert!(!verify::verify(&root).unwrap().1);
@@ -473,10 +538,10 @@ fn verify_requires_the_live_wmi_report_even_if_its_digest_was_omitted() {
     let (code, text) = collect(&t, &[]);
     assert_eq!(code, 0, "{text}");
     let root = case(&t, "out");
-    let mut seal = json(root.join("Seal.json"));
-    for name in ["Plan.json", "PersistenceSummary.json"] {
+    let mut seal = json(root.join(kumade::paths::record("Seal.json")));
+    for name in ["Kumade/Plan.json", "ScanResults/PersistenceSummary.json"] {
         let mut data = json(root.join(name));
-        let report = if name == "Plan.json" {
+        let report = if name == "Kumade/Plan.json" {
             &mut data["Persistence"]
         } else {
             &mut data
@@ -487,16 +552,28 @@ fn verify_requires_the_live_wmi_report_even_if_its_digest_was_omitted() {
         fs::write(root.join(name), &bytes).unwrap();
         seal["MetadataSHA256"][name] = kumade::model::sha256(&bytes).into();
     }
-    fs::write(root.join("Seal.json"), serde_json::to_vec(&seal).unwrap()).unwrap();
+    fs::write(
+        root.join(kumade::paths::record("Seal.json")),
+        serde_json::to_vec(&seal).unwrap(),
+    )
+    .unwrap();
     let err = verify::verify(&root).unwrap_err().to_string();
     assert!(
         err.contains("Missing sealed persistence report: WmiSubscriptions.txt"),
         "{err}"
     );
     let data = b"example subscription";
-    fs::write(root.join("WmiSubscriptions.txt"), data).unwrap();
-    seal["MetadataSHA256"]["WmiSubscriptions.txt"] = kumade::model::sha256(data).into();
-    fs::write(root.join("Seal.json"), serde_json::to_vec(&seal).unwrap()).unwrap();
+    fs::write(
+        root.join(kumade::paths::scan_result("WmiSubscriptions.txt")),
+        data,
+    )
+    .unwrap();
+    seal["MetadataSHA256"]["ScanResults/WmiSubscriptions.txt"] = kumade::model::sha256(data).into();
+    fs::write(
+        root.join(kumade::paths::record("Seal.json")),
+        serde_json::to_vec(&seal).unwrap(),
+    )
+    .unwrap();
     assert!(verify::verify(&root).unwrap().1);
 }
 

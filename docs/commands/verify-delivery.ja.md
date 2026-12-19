@@ -12,11 +12,13 @@ SFTP で転送された証拠をローカルで検証し、必要に応じてフ
 
 別の作業用コピーを作るには、`--restore D:\Evidence\RestoredCase` を追加します。`--e01 FILE` または `--vhdx FILE` を指定すると、受信側で検証済みのイメージを作成できます。macOS と Linux のどちらでも内蔵のライブラリを使います。[E01 の書き出し](../SFTP-Receiver.md#export-a-verified-delivery-to-e01)と[VHDX のレイアウトとメタデータ](../SFTP-Receiver.md#export-a-verified-delivery-to-vhdx)を参照してください。例の識別子とパスは、すべて実際の値に置き換えてください。元のファイルを上書きする形で復元しないでください。検証では、保存されたデータとデコード後のデータのハッシュ、およびメタデータとの対応関係を確認します。収集元の真正性や、すべてを同一時点で取得したことを証明するものではありません。
 
+[受信側でイメージを ZIP にまとめる](../SFTP-Receiver.md#package-a-receiver-image)には、イメージ出力のオプションに `--zip` または `-Z encryption-key.pub` を追加してください。`--receipt` で指定したファイルは別途平文で保存されます。
+
 [SFTP 受信サーバーでの検証と復元](../SFTP-Receiver.md#independent-readback-and-restoration)と[リモート出力](../SFTP.md)を参照してください。
 
 ## コマンドヘルプ全文 { #full-command-help }
 
-`kumade 1.1.2` 時点のスナップショットです。別のソースやリリースのリビジョンを使う場合は、お使いのバイナリの `--help` を確認してください。
+`kumade 1.2.0` 時点のスナップショットです。別のソースやリリースのリビジョンを使う場合は、お使いのバイナリの `--help` を確認してください。
 
 ??? info "ヘルプ全文を表示"
 
@@ -29,7 +31,7 @@ SFTP で転送された証拠をローカルで検証し、必要に応じてフ
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.1.2
+    Version: 1.2.0
 
     Verify an SFTP delivery locally and optionally reconstruct files
 
@@ -49,6 +51,8 @@ SFTP で転送された証拠をローカルで検証し、必要に応じてフ
           --restore <RESTORE>                            Optional new directory in which to reconstruct files (extra server disk space)
       -x, --vhdx <FILE>                                  Export the verified delivery to a new VHDX on the receiver
       -E, --e01 <FILE>                                   Export the verified delivery to a new compressed E01 segment set on the receiver
+      -z, --zip                                          Package the exported VHDX or E01 set in one verified ZIP
+      -Z, --zip-recipient <KEY_OR_FILE>                  Encrypt the image ZIP with a post-quantum age public key or key file (implies --zip)
           --max-uncompressed-gib <MAX_UNCOMPRESSED_GIB>  Maximum uncompressed GiB to verify, including sparse zero ranges [default: 1024]
     ```
 

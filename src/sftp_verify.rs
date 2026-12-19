@@ -31,6 +31,7 @@ use std::{
 };
 pub const MAX_METADATA: u64 = 128 * 1024 * 1024;
 #[derive(clap::Args)]
+#[cfg_attr(target_pointer_width = "64", command(group(clap::ArgGroup::new("image_export").args(["vhdx", "e01"]))))]
 pub struct Options {
     /// Flat incoming object directory from an SFTP delivery
     #[arg(help_heading = "Delivery Verification", long)]
@@ -72,6 +73,33 @@ pub struct Options {
     #[cfg_attr(target_pointer_width = "64", arg(help_heading = "Output and Restore", short = 'E', long, value_name = "FILE", conflicts_with_all = ["restore", "vhdx"]))]
     #[cfg_attr(not(target_pointer_width = "64"), arg(skip))]
     pub e01: Option<PathBuf>,
+    /// Package the exported VHDX or E01 set in one verified ZIP
+    #[cfg_attr(
+        target_pointer_width = "64",
+        arg(
+            help_heading = "Output and Restore",
+            short = 'z',
+            long,
+            requires = "image_export",
+            conflicts_with = "restore"
+        )
+    )]
+    #[cfg_attr(not(target_pointer_width = "64"), arg(skip))]
+    pub zip: bool,
+    /// Encrypt the image ZIP with a post-quantum age public key or key file (implies --zip)
+    #[cfg_attr(
+        target_pointer_width = "64",
+        arg(
+            help_heading = "Output and Restore",
+            short = 'Z',
+            long,
+            value_name = "KEY_OR_FILE",
+            requires = "image_export",
+            conflicts_with = "restore"
+        )
+    )]
+    #[cfg_attr(not(target_pointer_width = "64"), arg(skip))]
+    pub zip_recipient: Option<String>,
     /// Maximum uncompressed GiB to verify, including sparse zero ranges
     #[arg(help_heading = "Output and Restore", long,default_value_t=1024,value_parser=clap::value_parser!(u64).range(1..=1048576))]
     pub max_uncompressed_gib: u64,
@@ -233,6 +261,20 @@ pub fn run(options: &Options) -> Result<u8> {
         options.uploader_revoked,
         "Revoke the uploader before readback verification"
     );
+    let image = options
+        .vhdx
+        .as_deref()
+        .map(|p| (ImageFormat::Vhdx, p, options))
+        .or_else(|| {
+            options
+                .e01
+                .as_deref()
+                .map(|p| (ImageFormat::E01, p, options))
+        });
+    ensure!(
+        image.is_some() || (!options.zip && options.zip_recipient.is_none()),
+        "Image ZIP output requires --vhdx or --e01"
+    );
     let root = platform::canonicalize(&options.incoming)?;
     verify_to_receipt(
         Source::Local(&root),
@@ -240,11 +282,7 @@ pub fn run(options: &Options) -> Result<u8> {
         &options.sha256,
         options.max_uncompressed_gib,
         options.restore.as_deref(),
-        options
-            .vhdx
-            .as_deref()
-            .map(|p| (ImageFormat::Vhdx, p))
-            .or_else(|| options.e01.as_deref().map(|p| (ImageFormat::E01, p))),
+        image,
         &options.receipt,
     )
 }
@@ -269,7 +307,7 @@ fn verify_to_receipt(
     sha256: &str,
     max_uncompressed_gib: u64,
     restore: Option<&Path>,
-    image: Option<(ImageFormat, &Path)>,
+    image: Option<(ImageFormat, &Path, &Options)>,
     receipt_path: &Path,
 ) -> Result<u8> {
     let receipt_path = crate::paths::resolve_future(receipt_path)?;
@@ -291,7 +329,7 @@ fn verify_to_receipt(
     ensure!(image.is_none(), "Image export requires a 64-bit receiver");
     #[cfg(target_pointer_width = "64")]
     let export = image
-        .map(|(format, path)| {
+        .map(|(format, path, options)| {
             crate::receiver_image::Export::prepare(
                 format,
                 path,
@@ -300,6 +338,8 @@ fn verify_to_receipt(
                     Source::Local(root) => Some(root),
                     Source::S3(_) => None,
                 },
+                options.zip,
+                options.zip_recipient.as_deref(),
             )
         })
         .transpose()?;
@@ -675,6 +715,9 @@ fn verify_collection(
     objects: &HashMap<&str, &Object>,
     delivery_summary: &Summary,
 ) -> Result<usize> {
+    // Collections from Kumade 1.1 and earlier keep their records at the root.
+    let layout = crate::paths::Layout::of_paths(objects.keys().copied());
+    let record = |name: &str| layout.record(name);
     for name in [
         "Plan.json",
         "Run.json",
@@ -685,17 +728,20 @@ fn verify_collection(
         "Summary.json",
         "Seal.json",
         "DiscoveryIssues.csv",
-        "client_info.json",
-    ] {
+    ]
+    .map(record)
+    .into_iter()
+    .chain(["client_info.json".to_owned()])
+    {
         ensure!(
-            objects.contains_key(name),
+            objects.contains_key(name.as_str()),
             "Missing required collection metadata: {name}"
         );
     }
     let metadata = |name: &str| -> Result<Vec<u8>> {
         read_metadata(source, objects.get(name).context("Missing metadata")?)
     };
-    let summary: Summary = serde_json::from_slice(&metadata("Summary.json")?)?;
+    let summary: Summary = serde_json::from_slice(&metadata(&record("Summary.json"))?)?;
     ensure!(
         serde_json::to_value(&summary)? == serde_json::to_value(delivery_summary)?,
         "Summary differs from delivery"
@@ -707,7 +753,7 @@ fn verify_collection(
         ),
         "Invalid collector acquisition state"
     );
-    let seal: serde_json::Value = serde_json::from_slice(&metadata("Seal.json")?)?;
+    let seal: serde_json::Value = serde_json::from_slice(&metadata(&record("Seal.json"))?)?;
     for (name, expected) in seal["MetadataSHA256"]
         .as_object()
         .context("Missing seal inventory")?
@@ -728,13 +774,15 @@ fn verify_collection(
         "Errors.csv",
         "Summary.json",
         "DiscoveryIssues.csv",
-    ] {
+    ]
+    .map(record)
+    {
         ensure!(
-            seal["MetadataSHA256"].get(name).is_some(),
+            seal["MetadataSHA256"].get(&name).is_some(),
             "Required metadata not sealed: {name}"
         );
     }
-    let plan: Plan = serde_json::from_slice(&metadata("Plan.json")?)?;
+    let plan: Plan = serde_json::from_slice(&metadata(&record("Plan.json"))?)?;
     let mut expected: HashSet<_> = plan.files.iter().map(|f| f.id.as_str()).collect();
     ensure!(
         expected.len() == plan.files.len(),
@@ -756,7 +804,7 @@ fn verify_collection(
     let mut seen = HashSet::new();
     let (mut count, mut acquired, mut partial, mut failed, mut bytes) =
         (0usize, 0u64, 0u64, 0u64, 0u64);
-    let manifest = objects["Manifest.jsonl"];
+    let manifest = objects[record("Manifest.jsonl").as_str()];
     let mut manifest_bytes = HashedReader::new(
         decoded(source.open(&manifest.name)?, &manifest.encoding)?,
         manifest.logical_bytes,
@@ -998,6 +1046,8 @@ mod tests {
                 max_uncompressed_gib: 1,
                 restore: None,
                 receipt: image_receipt.clone(),
+                zip: false,
+                zip_recipient: None,
                 vhdx: Some(vhdx),
                 e01: None,
                 uploader_revoked: true,
@@ -1023,6 +1073,8 @@ mod tests {
                 restore: None,
                 vhdx: None,
                 e01: Some(output.clone()),
+                zip: false,
+                zip_recipient: None,
                 receipt: temp.path().join("partition.e02"),
                 uploader_revoked: true,
             };

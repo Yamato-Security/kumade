@@ -78,10 +78,40 @@ fn inventory_only_output_verifies_and_detects_tampering() {
 }
 
 #[test]
+fn missing_records_never_downgrade_a_collection_to_inventory_only() {
+    for name in ["client_info.json", "C", "Memory", "ScanResults", "Kumade"] {
+        let temp = tempfile::tempdir().unwrap();
+        write_inventory(temp.path());
+        // Simulate an incomplete copy which retained just one other item.
+        let item = temp.path().join(name);
+        if name == "client_info.json" {
+            fs::write(item, "{}").unwrap();
+        } else {
+            fs::create_dir(&item).unwrap();
+            fs::write(item.join("unverified"), b"changed").unwrap();
+        }
+        let error = kumade::verify::verify(temp.path()).unwrap_err();
+        assert!(
+            error.to_string().contains("no completed seal"),
+            "{name}: {error}"
+        );
+    }
+}
+
+#[test]
 fn an_unsealed_collection_does_not_pass_on_its_inventory_seal() {
     let temp = tempfile::tempdir().unwrap();
     write_inventory(temp.path());
     // A collection that stopped after the inventory has Run.json but no outer Seal.json.
+    fs::create_dir(temp.path().join("Kumade")).unwrap();
+    fs::write(temp.path().join("Kumade/Run.json"), "{}").unwrap();
+    let error = kumade::verify::verify(temp.path()).unwrap_err();
+    assert!(
+        format!("{error:#}").contains("no completed seal"),
+        "{error:#}"
+    );
+    // Kumade 1.1 and earlier wrote Run.json at the collection root.
+    fs::remove_dir_all(temp.path().join("Kumade")).unwrap();
     fs::write(temp.path().join("Run.json"), "{}").unwrap();
     let error = kumade::verify::verify(temp.path()).unwrap_err();
     assert!(

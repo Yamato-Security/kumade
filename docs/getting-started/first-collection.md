@@ -46,9 +46,12 @@ See [directory output](../output/directory.md).
 The new run folder is named with the computer and UTC start time, for example
 `HOST01_2026-11-25_09-00-00`. Do not reuse an existing run directory.
 
-Open `Summary.json` and `Coverage.csv`, then inspect `DiscoveryIssues.csv` and
-`Errors.csv`. Exit code `3` means a partial result. A stored file may be verified
-while its source changed during the read.
+Open `Kumade/Summary.json` and `Kumade/Coverage.csv`, then inspect
+`Kumade/DiscoveryIssues.csv` and `Kumade/Errors.csv`. Exit code `3` means a
+partial result. A stored file may be verified while its source changed during
+the read. Review the persistence hunt in `ScanResults/Persistence.csv`, together
+with the reports of any optional scans in the same folder. The
+[directory layout](../output/directory.md) shows where everything is saved.
 
 ## 4. Optional: Verify the collection
 

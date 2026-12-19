@@ -155,7 +155,7 @@ source metadata handling, readback verification, coverage and integrity seals
 still apply. The original collection layout is preserved; binaries are not
 executed or unpacked.
 
-Three additional run-root files are sealed:
+Three additional files in the collection's `ScanResults` folder are sealed:
 
 - `HighEntropyBinaries.csv`: one row per analyzed PE, scan error, cap or explicit
   path exclusion. Non-PE files contribute to counters rather than individual rows.

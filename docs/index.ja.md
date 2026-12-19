@@ -5,7 +5,7 @@ hide:
 
 # Kumade { #kumade }
 
-**v1.1.2 — 嵐リリース**
+**v1.2.0 — 冬リリース**
 
 <div class="km-hero" markdown>
 

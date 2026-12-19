@@ -1124,13 +1124,18 @@ impl Target {
         self.event(
             &serde_json::json!({"Event":"End","FinishedUtc":utc_now(),"AcquisitionState":state}),
         )?;
-        let journal = self
+        let mut journal = self
             .journal
             .lock()
             .map_err(|_| anyhow::anyhow!("SFTP journal poisoned"))?
             .take()
             .context("Journal already published")?
             .finish()?;
+        // A restored collection keeps the journal with Kumade's other records. A partition
+        // image delivery holds only the image, its report and the journal.
+        if kind != crate::forensic_copy::SFTP_KIND {
+            journal.relative_path = crate::paths::record("RemoteJournal.jsonl");
+        }
         self.retain("journal".into(), journal)?;
         let objects: Vec<_> = self
             .objects

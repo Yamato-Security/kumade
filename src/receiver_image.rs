@@ -8,6 +8,7 @@ use crate::{
     paths,
     sftp::Object,
     sftp_verify::{E01Report, ImageFormat, ImageReport, Receipt},
+    zip_output::{Recipient, image::Package},
 };
 use ::vhdx::Medium;
 use anyhow::{Context, Result, ensure};
@@ -34,6 +35,7 @@ pub struct Export {
     format: ImageFormat,
     dir: TempDir,
     destination: PathBuf,
+    package: Option<Package>,
     receipt_stage: NamedTempFile,
     receipt_path: PathBuf,
 }
@@ -44,6 +46,8 @@ impl Export {
         output: &Path,
         receipt: &Path,
         incoming: Option<&Path>,
+        zip: bool,
+        zip_recipient: Option<&str>,
     ) -> Result<Self> {
         let label = match format {
             ImageFormat::Vhdx => {
@@ -66,6 +70,17 @@ impl Export {
             Err(e) => return Err(e.into()),
         }
         let destination = paths::resolve_future(output)?;
+        let package = if zip || zip_recipient.is_some() {
+            let key = zip_recipient.map(Recipient::resolve).transpose()?;
+            let package = Package::new(&destination, key, None)?;
+            ensure!(
+                !package.output().starts_with(receipt) && !receipt.starts_with(package.output()),
+                "Receipt and image ZIP must be separate"
+            );
+            Some(package)
+        } else {
+            None
+        };
         ensure!(
             !destination.starts_with(receipt) && !receipt.starts_with(&destination),
             "Receipt and {label} must be separate"
@@ -96,6 +111,7 @@ impl Export {
             format,
             dir,
             destination,
+            package,
             receipt_stage,
             receipt_path: receipt.to_owned(),
         })
@@ -162,11 +178,15 @@ impl Export {
                 .destination
                 .parent()
                 .context("Missing E01 output directory")?;
-            let files: Vec<_> = segments
-                .into_iter()
-                .zip(&report.segments)
-                .map(|(from, seg)| (from, parent.join(&seg.file)))
-                .collect();
+            let archive = self
+                .package
+                .as_ref()
+                .map(|package| {
+                    package
+                        .e01(self.dir.path(), &segments, &report, 0, false)
+                        .and_then(crate::zip_output::image::Staged::into_file)
+                })
+                .transpose()?;
             receipt.e01 = Some(E01Report {
                 media: ImageReport {
                     layout: layout.into(),
@@ -178,6 +198,14 @@ impl Export {
                 segments: report.segments,
             });
             collect::write_json(self.receipt_stage.as_file().try_clone()?, receipt)?;
+            if let Some(archive) = archive {
+                return self.publish_zip(archive);
+            }
+            let files: Vec<_> = segments
+                .into_iter()
+                .zip(&receipt.e01.as_ref().context("Missing E01 report")?.segments)
+                .map(|(from, seg)| (from, parent.join(&seg.file)))
+                .collect();
             crate::e01::validate_new_image_path(&self.destination)?;
             publish_e01(self.receipt_stage, &self.receipt_path, &files)?;
             crate::ui::field("E01", self.destination.display());
@@ -202,6 +230,13 @@ impl Export {
             metadata: metadata.into(),
         });
         collect::write_json(self.receipt_stage.as_file().try_clone()?, receipt)?;
+        if let Some(package) = &self.package {
+            let archive = package
+                .vhdx(self.dir.path(), image.path(), 0, false)?
+                .into_file()?;
+            drop(image);
+            return self.publish_zip(archive);
+        }
         publish_pair(
             self.receipt_stage,
             &self.receipt_path,
@@ -210,6 +245,24 @@ impl Export {
         )?;
         crate::ui::field("VHDX", self.destination.display());
         Ok(())
+    }
+
+    fn publish_zip(self, archive: NamedTempFile) -> Result<()> {
+        let target = self
+            .package
+            .as_ref()
+            .context("Missing image ZIP destination")?
+            .output();
+        publish_pair(self.receipt_stage, &self.receipt_path, archive, target)?;
+        crate::ui::field("ZIP saved", target.display());
+        let work = self.dir.path().to_owned();
+        self.dir.close().with_context(|| {
+            format!(
+                "Image ZIP saved at {}. Check for unencrypted staging left at {}",
+                target.display(),
+                work.display()
+            )
+        })
     }
 }
 

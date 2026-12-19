@@ -68,7 +68,8 @@ def catalogue(lang='en'):
         lines = ['# アーティファクト一覧', '',
                  f"Kumade の内蔵カタログには **{len(data['Artifacts'])} 個の収集定義**があります。このページは、ドキュメントをビルドするたびに"
                  '[組み込みのカタログ](https://github.com/Yamato-Security/kumade/blob/main/artifacts/default.yaml)から生成されます。', '',
-                 '収集定義は、1 つの ID にまとめたパスの検索条件です。既定では該当する定義をすべて使用します。'
+                 '収集定義は、1 つの ID にまとめたパスの検索条件です。既定では、`windows.dpapi` を除く該当する定義をすべて使用します。'
+                 'DPAPI のマスターキーと保存済みの資格情報は `-k`（`--dpapi`）を指定した場合だけ収集します。'
                  '実際に取得できるファイルは端末によって異なります。'
                  '稼働中のシステム情報や永続化の調査、オプションのスキャンは別に集計します。使用中のページファイルは `-m` で RAM と一緒に取得します。', '',
                  *checklist_coverage(lang),
@@ -86,7 +87,8 @@ def catalogue(lang='en'):
         lines = ['# Artifact catalogue', '',
                  f"Kumade ships **{len(data['Artifacts'])} collection definitions** in its built-in catalog. This reference is generated from "
                  '[the embedded catalogue](https://github.com/Yamato-Security/kumade/blob/main/artifacts/default.yaml) on every documentation build.', '',
-                 'Each definition groups path patterns under one artifact ID. Kumade uses all applicable definitions by default. '
+                 'Each definition groups path patterns under one artifact ID. Kumade uses all applicable definitions by default except '
+                 '`windows.dpapi`. Add `-k` (`--dpapi`) to collect DPAPI master keys and saved credentials. '
                  'Which files it can recover depends on the host. Live inventory, persistence hunting and optional scans '
                  'are counted separately. Use `-m` to acquire active pagefiles alongside RAM.', '',
                  *checklist_coverage(lang),
@@ -120,6 +122,9 @@ def catalogue(lang='en'):
                               'For other profiles, this definition matches only `.txt` and `.log` files directly in that folder. '
                               'In `Windows`, `Windows/Temp` and `Users/Public`, it matches only files directly in each folder with the extensions listed above.', '',
                               'Legitimate installers and logs can also match. Check the path, timestamps and contents before treating a file as suspicious.']
+            if item['Id'] == 'windows.dpapi':
+                lines += ['', '既定では収集しません。`-k`（`--dpapi`）、ウィザードの質問への Yes、または `--artifact windows.dpapi` で収集します。'
+                          if lang == 'ja' else 'Off by default. Collect it with `-k` (`--dpapi`), a Yes in the wizard or `--artifact windows.dpapi`.']
             if item['Id'] == 'windows.ransomware':
                 lines += ['', 'Documents 直下のファイルを名前と拡張子で選びます。別の拡張子や保存場所が判明した場合はカスタムカタログに追加してください。'
                           if lang == 'ja' else 'Selection uses the filename and extension directly under Documents. Add incident-specific extensions or directories to a custom catalog when known.']

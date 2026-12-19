@@ -64,11 +64,11 @@ Windows のローカル固定ボリュームをスキャンするには管理者
 
 収集時には変化しやすい証拠や通常のカタログのファイルを先に取得します。プロセスとファイルの両方を調べる場合、コンパイル済みの同じルールを、それぞれに適した設定で評価します。保全済みのコピーを利用できる場合はそのコピーを、それ以外は収集元を読み取ります。同じファイルが複数のルールに一致しても、通常のコピー、ハッシュ計算、転送の対象にはパスごとに 1 回だけ追加します。
 
-収集結果の直下にある `YaraFileSummary.json` と `YaraFileDetections.csv` を確認します。`ObservationId` でマニフェストと照合し、`SHA256` と `AcquiredSHA256` を比較します。`HashMatchesAnalysis` が false なら、アップロード後にファイルが変化した場合など、バイト列の相違があり、収集結果は一部未完了となります。空欄は取得時のハッシュがないことを示します。失敗やサイズ超過の詳細は `DiscoveryIssues.csv` で確認します。結果は安全に保管し、回収したファイルは実行しないでください。
+収集結果の `ScanResults` フォルダーにある `YaraFileSummary.json` と `YaraFileDetections.csv` を確認します。`ObservationId` でマニフェストと照合し、`SHA256` と `AcquiredSHA256` を比較します。`HashMatchesAnalysis` が false なら、アップロード後にファイルが変化した場合など、バイト列の相違があり、収集結果は一部未完了となります。空欄は取得時のハッシュがないことを示します。失敗やサイズ超過の詳細は `DiscoveryIssues.csv` で確認します。結果は安全に保管し、回収したファイルは実行しないでください。
 
 ## コマンドヘルプ全文 { #full-command-help }
 
-`kumade 1.1.2` 時点のスナップショットです。別のバージョンでは、お使いのバイナリの `--help` を確認してください。
+`kumade 1.2.0` 時点のスナップショットです。別のバージョンでは、お使いのバイナリの `--help` を確認してください。
 
 ??? info "Windows 版のヘルプを表示"
 
@@ -81,7 +81,7 @@ Windows のローカル固定ボリュームをスキャンするには管理者
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.1.2
+    Version: 1.2.0
 
     Scan live Windows volumes, a directory or a file with YARA
 
