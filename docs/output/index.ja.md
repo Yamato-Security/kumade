@@ -6,6 +6,7 @@
 |---|---|---|---|
 | ディレクトリ | `-o E:\Evidence` | パーサーへの入力や閲覧が簡単 | ペイロードと、別に保存される取得元情報。一般的な ADS の検出と忠実度には制限がある |
 | [ZIP](zip.md) | `--zip E:\Evidence` | 持ち運べる 1 つの圧縮アーカイブ | SHA-256 による読み戻し、ドライブごとのフォルダー、収集元のメタデータの個別記録 |
+| [分割 ZIP](zip.md#split-archives) | `--zip E:\Evidence --zip-split-mib 1024` | FAT32 のドライブやアップロードの制限に合わせる | 指定したサイズ以下の番号付きファイル。7-Zip では最初のファイルを開く |
 | [暗号化 ZIP](zip.md#post-quantum-encryption) | `--zip E:\Evidence -Z .\encryption-key.pub` | 輸送中の内容とファイル名を保護 | 展開前に秘密鍵で `.zip.age` を復号する |
 | NTFS VHDX | `--vhdx E:\Evidence` | NTFS のネイティブなストリームとメタデータを 1 つのイメージに保持 | 動的拡張の NTFS コンテナー。作成、最終処理、空き容量の余裕が必要 |
 | E01 | `--e01 E:\Evidence` | 圧縮・分割されたコンテナー | VHDX と同じく選択したファイルを NTFS に収集するモデルに、圧縮と読み戻しの処理が加わる |

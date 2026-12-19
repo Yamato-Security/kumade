@@ -164,8 +164,8 @@ const IMAGE_CONFLICTS: [&str; 18] = [
 // 4`). Each group gives those options their parent's conflicts so that such a line fails.
 #[derive(Args, Clone)]
 #[command(
-    group(clap::ArgGroup::new("zip_options")
-        .args(["zip_recipient"])
+    group(clap::ArgGroup::new("zip_options").multiple(true)
+        .args(["zip_recipient", "zip_split_mib"])
         .conflicts_with_all(["output", "sftp", "s3"])),
     group(clap::ArgGroup::new("zip_targets").multiple(true)
         .args(["zip", "vhdx", "e01"])),
@@ -311,6 +311,21 @@ struct CollectionArgs {
         requires = "zip_targets"
     )]
     zip_recipient: Option<String>,
+    /// Split the ZIP into numbered files of at most this many MiB: NAME.zip.001, NAME.zip.002, … (implies --zip for --vhdx or --e01)
+    #[cfg_attr(
+        target_os = "linux",
+        arg(
+            help = "Split the ZIP into numbered files of at most this many MiB: NAME.zip.001, NAME.zip.002, …"
+        )
+    )]
+    #[arg(
+        help_heading = "Local Output",
+        long,
+        value_name = "MIB",
+        requires = "zip_targets",
+        value_parser = clap::value_parser!(u64).range(1..=1048576)
+    )]
+    zip_split_mib: Option<u64>,
     /// Save to an NTFS VHDX; a directory (or no value: Kumade-Results beside the executable) names it by hostname and UTC start time
     #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(
@@ -719,7 +734,7 @@ impl CollectionArgs {
     // An image remains an NTFS collection even when its final container is a ZIP.
     fn normalize_image_zip(&mut self) -> Result<()> {
         if let Some(image) = self.vhdx.as_mut().or(self.e01.as_mut()) {
-            if self.zip_recipient.is_some() {
+            if self.zip_recipient.is_some() || self.zip_split_mib.is_some() {
                 self.zip.get_or_insert(None);
             }
             if let Some(path) = self.zip.as_mut().and_then(Option::take) {
@@ -948,6 +963,7 @@ fn plan_help_arg(arg: clap::Arg) -> clap::Arg {
         Some(
             "zip"
             | "zip-recipient"
+            | "zip-split-mib"
             | "vhdx"
             | "vhdx-size-gib"
             | "e01"
@@ -1603,10 +1619,18 @@ fn run() -> Result<u8> {
             ui::field("ZIP encryption", key.description());
         }
     }
+    let zip_split = options.zip_split_mib.map(|mib| mib * 1024 * 1024);
+    if let Some(mib) = options.zip_split_mib
+        && !options.quiet
+        && !interactive
+    {
+        ui::field("ZIP volumes", format!("{mib} MiB each (.001, .002, …)"));
+    }
     let image_zip = if options.zip.is_some() && (options.vhdx.is_some() || options.e01.is_some()) {
         Some(kumade::zip_output::image::Package::new(
             image_output.as_deref().context("Missing image path")?,
             zip_recipient.take(),
+            zip_split,
         )?)
     } else {
         None
@@ -1736,7 +1760,7 @@ fn run() -> Result<u8> {
         );
     }
     if options.zip.is_some() {
-        kumade::zip_output::check_destination(&early_output)?;
+        kumade::zip_output::check_output(&early_output, zip_split)?;
     }
     let image_zip = image_zip
         .map(kumade::zip_output::image::Package::stage)
@@ -1975,7 +1999,13 @@ fn run() -> Result<u8> {
             &collect_options,
         )
     } else if options.zip.is_some() {
-        kumade::zip_output::collect_with_recipient(&plan, &output, &collect_options, zip_recipient)
+        kumade::zip_output::collect_split(
+            &plan,
+            &output,
+            &collect_options,
+            zip_recipient,
+            zip_split,
+        )
     } else if options.e01.is_some() {
         e01::collect(
             &plan,
@@ -2421,7 +2451,7 @@ mod tests {
         let mut checked = 0;
         for dependent in &args {
             for parent in requires(dependent) {
-                // A recipient accepts any of the three local archive outputs.
+                // A recipient or volume size accepts any of the three local archive outputs.
                 let parent = if parent == "zip_targets" {
                     "zip".to_owned()
                 } else {
@@ -2467,7 +2497,7 @@ mod tests {
         // --map-drive also inherits every conflict of its required --image.
         assert_eq!(
             checked,
-            (7 + 9) * (outputs.len() - 1) + 3 + 2 * 4 + 1 + 2 * 20 + conflicts("image").len()
+            (7 + 9) * (outputs.len() - 1) + 2 * 3 + 2 * 4 + 1 + 2 * 20 + conflicts("image").len()
         );
     }
 
@@ -2482,6 +2512,7 @@ mod tests {
                 vec![flag, "-z", "out", "-Z", "key"],
                 vec!["--zip", flag, "out", "-Z", "key"],
                 vec!["-Z", "key", flag, "out"],
+                vec![flag, "out", "--zip-split-mib", "1024"],
             ] {
                 let cli =
                     Cli::try_parse_from(["kumade", "collect"].into_iter().chain(extra)).unwrap();

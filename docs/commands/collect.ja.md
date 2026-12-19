@@ -24,6 +24,8 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
 
 `--vhdx` または `--e01` に `--zip` を追加すると通常の [ZIP にイメージを格納](../output/zip.md#packaging-images)し、`-Z encryption-key.pub` を追加すると暗号化します。例えば `.\kumade.exe collect -w --e01 E:\Evidence\case.E01 -Z .\encryption-key.pub` を実行すると `case.E01.zip.age` が作成されます。ZIP にまとめない `--vhdx` と `--e01` の出力は exFAT の USB ドライブにも保存できますが、イメージを ZIP にまとめるには NTFS のドライブが必要です。VHDX を ZIP にまとめる場合は、収集サイズの 2 倍以上の空き容量を確保してください。
 
+`--zip-split-mib 1024` を追加すると、ZIP を 1,024 MiB 以下の番号付きファイル（`.zip.001`、`.zip.002`、…）に分けて保存します。[分割アーカイブ](../output/zip.md#split-archives)を参照してください。
+
 既定では、`collect` は選択したアーティファクトを保存した後に[永続化を調査](hunt-persistence.md)し、評価が `LOW` 以上の永続化エントリについて、エントリそのもののファイルやエントリが起動するファイルを収集します。基準は `--persistence-min-severity` で変更でき、`-P`（`--no-persistence-files`）を指定するとこの処理を行いません。収集結果のルートには `Persistence.csv`、`PersistenceCoverage.csv`、`PersistenceSummary.json` を保存し、WMI による永続化が見つかった場合は `WmiSubscriptions.txt` も保存します。
 
 [`--scan-files`](scan-files.md) を追加すると、カタログの収集後に選択した収集元をスキャンし、YARA ルールに一致したファイルを保全します。ローカルのルールファイル、ディレクトリ、または Forge の ZIP は `--yara-rules` で指定します。ファイルスキャンは既定で無効です。収集対象に選択したアーティファクト以外のファイルも調べます。
@@ -126,6 +128,7 @@ Kumade は署名の整合性をオフラインで検証します。ファイル�
           --reserve-mib <RESERVE_MIB>    Keep this much destination space free (MiB) [default: 2048]
       -z, --zip [<FILE_OR_DIR>]          Save a verified ZIP (default: Kumade-Results beside the executable). With --vhdx or --e01, wrap the image and give the destination once
       -Z, --zip-recipient <KEY_OR_FILE>  Encrypt as .zip.age with a post-quantum age public key or key file (implies --zip for --vhdx or --e01)
+          --zip-split-mib <MIB>          Split the ZIP into numbered files of at most this many MiB: NAME.zip.001, NAME.zip.002, … (implies --zip for --vhdx or --e01)
       -x, --vhdx [<FILE_OR_DIR>]         Save to an NTFS VHDX; a directory (or no value: Kumade-Results beside the executable) names it by hostname and UTC start time
           --vhdx-size-gib <GIB>          Virtual capacity in GiB (default: automatic, dynamically allocated)
       -E, --e01 [<FILE_OR_DIR>]          Save to compressed E01 segments; a directory (or no value: Kumade-Results beside the executable) names them by hostname and UTC start time

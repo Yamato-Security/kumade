@@ -72,7 +72,7 @@ impl Export {
         let destination = paths::resolve_future(output)?;
         let package = if zip || zip_recipient.is_some() {
             let key = zip_recipient.map(Recipient::resolve).transpose()?;
-            let package = Package::new(&destination, key)?;
+            let package = Package::new(&destination, key, None)?;
             ensure!(
                 !package.output().starts_with(receipt) && !receipt.starts_with(package.output()),
                 "Receipt and image ZIP must be separate"
@@ -181,7 +181,11 @@ impl Export {
             let archive = self
                 .package
                 .as_ref()
-                .map(|package| package.e01(self.dir.path(), &segments, &report, 0, false))
+                .map(|package| {
+                    package
+                        .e01(self.dir.path(), &segments, &report, 0, false)
+                        .and_then(crate::zip_output::image::Staged::into_file)
+                })
                 .transpose()?;
             receipt.e01 = Some(E01Report {
                 media: ImageReport {
@@ -227,7 +231,9 @@ impl Export {
         });
         collect::write_json(self.receipt_stage.as_file().try_clone()?, receipt)?;
         if let Some(package) = &self.package {
-            let archive = package.vhdx(self.dir.path(), image.path(), 0, false)?;
+            let archive = package
+                .vhdx(self.dir.path(), image.path(), 0, false)?
+                .into_file()?;
             drop(image);
             return self.publish_zip(archive);
         }

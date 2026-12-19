@@ -1993,6 +1993,159 @@ fn decrypt_rejects_invalid_keys_and_non_zip_payloads_without_disclosing_secrets(
 }
 
 #[test]
+fn split_zip_volumes_stay_under_the_limit_and_decrypt_from_the_first_volume() {
+    use ring::rand::{SecureRandom, SystemRandom};
+
+    const MIB: u64 = 1024 * 1024;
+    let temp = tempfile::tempdir().unwrap();
+    let input = temp.path().join("C");
+    let pf = input.join("Windows/Prefetch");
+    fs::create_dir_all(&pf).unwrap();
+    // About 2.5 MiB of incompressible data needs three 1 MiB volumes.
+    let mut data = vec![0; (5 * MIB / 2) as usize];
+    SystemRandom::new().fill(&mut data).unwrap();
+    fs::write(pf.join("LARGE.EXE-0000BEEF.pf"), &data).unwrap();
+    let (private, public) = create_key_pair(&temp.path().join("keys"));
+    let volumes = |base: &Path| -> Vec<PathBuf> {
+        let mut found = Vec::new();
+        loop {
+            let mut name = base.as_os_str().to_owned();
+            name.push(format!(".{:03}", found.len() + 1));
+            let path = PathBuf::from(name);
+            if !path.exists() {
+                break found;
+            }
+            found.push(path);
+        }
+    };
+    for encrypted in [false, true] {
+        let parent = temp
+            .path()
+            .join(if encrypted { "encrypted" } else { "plain" });
+        let base = parent.join(if encrypted {
+            "case.zip.age"
+        } else {
+            "case.zip"
+        });
+        let target = parent.join("case.zip");
+        let mut args = vec![
+            "collect",
+            "-w",
+            "-X",
+            "-P",
+            "-a",
+            "windows.prefetch",
+            "-c",
+            "TEST",
+            "-d",
+            arg(&input),
+            "-z",
+            arg(&target),
+            "--zip-split-mib",
+            "1",
+            "--reserve-mib",
+            "0",
+        ];
+        if encrypted {
+            args.extend(["-Z", arg(&public)]);
+        }
+        let out = run(&args);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let console = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            console.contains("ZIP volumes") && console.contains("files /"),
+            "{console}"
+        );
+        let found = volumes(&base);
+        assert!(found.len() >= 3, "{found:?}");
+        assert!(!base.exists());
+        // Only the volumes are published. The workspace is gone.
+        assert_eq!(fs::read_dir(&parent).unwrap().count(), found.len());
+        let (last, full) = found.split_last().unwrap();
+        assert!(full.iter().all(|p| fs::metadata(p).unwrap().len() == MIB));
+        assert!(fs::metadata(last).unwrap().len() <= MIB);
+        let zip = temp.path().join(if encrypted {
+            "decrypted.zip"
+        } else {
+            "joined.zip"
+        });
+        if encrypted {
+            let out = decrypt_zip(&found[0], &private, &zip);
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        } else {
+            let mut joined = Vec::new();
+            for volume in &found {
+                joined.extend(fs::read(volume).unwrap());
+            }
+            fs::write(&zip, joined).unwrap();
+        }
+        let mut archive = zip::ZipArchive::new(fs::File::open(&zip).unwrap()).unwrap();
+        let name = archive
+            .file_names()
+            .filter_map(Result::ok)
+            .find(|n| n.ends_with("LARGE.EXE-0000BEEF.pf"))
+            .unwrap()
+            .into_owned();
+        let mut restored = Vec::new();
+        std::io::Read::read_to_end(&mut archive.by_name(&name).unwrap(), &mut restored).unwrap();
+        assert!(restored == data);
+        // A second run must not mix with the existing volumes.
+        let again = run(&args);
+        assert!(!again.status.success());
+        assert!(String::from_utf8_lossy(&again.stderr).contains("already exists"));
+        assert_eq!(volumes(&base).len(), found.len());
+    }
+    let encrypted = volumes(&temp.path().join("encrypted/case.zip.age"));
+    // Never substitute .001 for a different name, even if the latter is absent.
+    let alias = encrypted[0].with_extension("0001");
+    let rejected = temp.path().join("rejected.zip");
+    for create_alias in [false, true] {
+        if create_alias {
+            fs::write(&alias, b"unrelated file").unwrap();
+        }
+        let out = decrypt_zip(&alias, &private, &rejected);
+        assert!(!out.status.success());
+        assert!(String::from_utf8_lossy(&out.stderr).contains(".001"));
+        assert!(!rejected.exists());
+    }
+    fs::remove_file(alias).unwrap();
+    // An intact archive followed by a distant stray part must also be rejected.
+    let extra = encrypted[0].with_extension("007");
+    fs::write(&extra, b"another archive").unwrap();
+    let out = decrypt_zip(&encrypted[0], &private, &rejected);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Missing ZIP volume"));
+    assert!(!rejected.exists());
+    fs::remove_file(extra).unwrap();
+    // Decryption reports a missing middle volume rather than guessing.
+    fs::rename(&encrypted[1], temp.path().join("moved")).unwrap();
+    let out = decrypt_zip(&encrypted[0], &private, &temp.path().join("gap.zip"));
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Missing ZIP volume"));
+    assert!(!temp.path().join("gap.zip").exists());
+}
+
+#[test]
+fn zip_split_needs_a_zip_target_and_a_positive_size() {
+    for args in [
+        &["collect", "-w", "-o", "out", "--zip-split-mib", "100"][..],
+        &["collect", "-w", "--zip-split-mib", "100"],
+        &["collect", "-w", "--zip", "out", "--zip-split-mib", "0"],
+    ] {
+        let out = run(args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+    }
+}
+
+#[test]
 fn encrypted_zip_includes_reports_preserves_data_and_rejects_tampering() {
     use ring::rand::{SecureRandom, SystemRandom};
 

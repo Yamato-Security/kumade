@@ -84,6 +84,54 @@ Kumade stores the already-compressed E01 segments without recompressing them. It
 
 Extract the entire ZIP with a ZIP64-capable tool. Open the VHDX read-only or open the first E01 segment with the others in the same directory. For a local triage collection, run `kumade verify` on the host folder inside the mounted NTFS volume. Use the [receiver instructions](../SFTP-Receiver.md#package-a-receiver-image) for SFTP exports.
 
+## Split archives
+
+Add `--zip-split-mib` to save the archive as numbered files of at most that many MiB, for example to fit a FAT32 drive, an upload limit or removable media. It works with plain, encrypted and image ZIPs. With `--vhdx` or `--e01`, it implies `--zip`.
+
+```powershell
+.\kumade.exe collect -w --zip E:\Evidence\case-021.zip --zip-split-mib 1024
+.\kumade.exe collect -w --zip E:\Evidence\case-022.zip -Z .\encryption-key.pub --zip-split-mib 1024
+.\kumade.exe collect -w --vhdx E:\Evidence\case-023.vhdx --zip-split-mib 4095
+```
+
+| Result | Contents |
+|---|---|
+| `case-021.zip.001`, `case-021.zip.002`, … | One ZIP in 1,024 MiB pieces |
+| `case-022.zip.age.001`, `case-022.zip.age.002`, … | One encrypted archive in 1,024 MiB pieces |
+| `case-023.vhdx.zip.001`, `case-023.vhdx.zip.002`, … | One VHDX ZIP in 4,095 MiB pieces |
+
+Every volume except the last is exactly the chosen size. Kumade writes the volumes directly and applies the same limit to temporary encrypted members and partial-read ZIPs. It verifies the whole set before publishing it and refuses to overwrite existing volumes.
+
+**Check the destination filesystem.** On FAT32, use `4095` MiB or less per volume. RAM dumps, paging files, reports, journals and disk images can still need individual staging files larger than this limit. Image ZIPs require NTFS. When joining volumes or decrypting, choose a destination that can hold the complete ZIP as one file.
+
+**Opening a split ZIP.** Keep all the volumes together. Open `case-021.zip.001` directly in 7-Zip. To create an ordinary ZIP for other tools, run these commands in the volume directory with a new `Joined` folder. 7-Zip follows the part numbers through `.100`, `.1000` and beyond. The second command tests the joined archive.
+
+```powershell
+7z x -tsplit -oJoined -aos case-021.zip.001
+7z t Joined/case-021.zip
+```
+
+In Bash, you can also join the parts in numeric order. Set `last` to the final number shown by Kumade, without leading zeros. This example expects 103 volumes. If a part is missing, the loop stops and the incomplete output must be discarded.
+
+```bash
+last=103
+(
+    set -C
+    for ((n=1; n<=last; n++)); do
+        printf -v part 'case-021.zip.%03d' "$n"
+        cat "$part" || exit 1
+    done > case-021.zip
+) && unzip -t case-021.zip
+```
+
+**Decrypting a split archive.** Pass the exact `.zip.age.001` file to [`decrypt`](../commands/decrypt.md). Kumade checks all numbered files in the folder for gaps, invalid numbering and inconsistent sizes. It reads the parts in order and authenticates the archive before publishing the decrypted ZIP.
+
+```powershell
+.\kumade.exe decrypt -f E:\Evidence\case-022.zip.age.001 -k .\keys\private-encryption-key -o .\case-022.zip
+```
+
+The wizard and `custom-collector` don't ask about splitting. Add `--zip-split-mib` to the command line.
+
 ## Acquisition and verification
 
 Kumade streams ordinary disk files and raw NTFS streams into the destination archive one member at a time. The separate source drive and snapshot paths remain in the manifest. Source changes, failures and missing artifacts follow the normal collection accounting. If a source read stops early, Kumade keeps the bytes from that read under `NAME.OBSERVATIONID.partial`. If the suffix would exceed a filesystem filename limit, the partial file goes under `_KumadePartial/`. Its exact location is in `RelativeOutputPath`. Kumade uses temporary destination space for one copy of that member’s compressed prefix while replacing the ZIP header. The manifest records the source error, `Failed` status, byte count and SHA-256 of the retained prefix.
