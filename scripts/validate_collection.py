@@ -216,8 +216,9 @@ def main():
     args = parser.parse_args()
     csv.field_size_limit(2**31 - 1)
     root = args.collection.resolve(strict=True)
-    # Kumade keeps its records in a Kumade folder; version 1.1 and earlier kept them at the root.
-    records = "" if (root / "Manifest.jsonl").is_file() and not (root / "Kumade/Manifest.jsonl").is_file() else "Kumade/"
+    # Root records identify the older layout, even for a source named Kumade.
+    legacy = any((root / name).is_file() for name in ("Run.json", "Seal.json"))
+    records = "" if legacy else "Kumade/"
     manifest = evidence_file(root, records + "Manifest.jsonl")
     output = args.output.resolve()
     if output.is_relative_to(root):

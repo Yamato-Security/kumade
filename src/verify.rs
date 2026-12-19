@@ -30,6 +30,21 @@ pub fn verify(root: &Path) -> Result<(usize, bool)> {
     verify_with(root, |_| Ok(None))
 }
 
+// The standalone command creates a new directory containing only LiveInfo.
+// If any other evidence remains, the inventory seal cannot verify the collection.
+fn inventory_only(root: &Path) -> Result<bool> {
+    if !root.join("LiveInfo/Seal.json").is_file() {
+        return Ok(false);
+    }
+    for entry in root.read_dir()? {
+        let entry = entry?;
+        if entry.file_name() != "LiveInfo" || !entry.file_type()?.is_dir() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 // Recovery can bind streamed payloads to durable upload acknowledgements.
 // Ordinary verification always opens and hashes the actual restored files.
 pub(crate) fn verify_with(
@@ -37,13 +52,7 @@ pub(crate) fn verify_with(
     acknowledged: impl Fn(&Record) -> Result<Option<(u64, String)>>,
 ) -> Result<(usize, bool)> {
     let root = crate::platform::canonicalize(root)?;
-    // Inventory-only output from `live-info` has no Run.json. A collection that
-    // stopped before writing its outer seal must not pass on the inner seal alone.
-    let started = ["Run.json", "MemoryRequest.json", "Seal.json"]
-        .into_iter()
-        .chain([paths::RECORDS_DIR])
-        .any(|name| root.join(name).exists());
-    if !started && root.join("LiveInfo/Seal.json").is_file() {
+    if inventory_only(&root)? {
         let (datasets, failed) = crate::live_info::verify(&root)?;
         return Ok((datasets, failed == 0));
     }

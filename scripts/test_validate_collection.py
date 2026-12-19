@@ -142,6 +142,19 @@ def main():
         assert not (root / "analysis").exists()
         run(0, args.kumade, "verify", root)
 
+        # The previous layout allowed a source named Kumade with its own manifest.
+        legacy = work / "legacy"
+        shutil.copytree(root, legacy)
+        for name in ["Run.json", "Seal.json", "Manifest.jsonl"]:
+            (legacy / "Kumade" / name).rename(legacy / name)
+        (legacy / "Kumade/Manifest.jsonl").write_text("ordinary evidence", encoding="utf-8")
+        legacy_report = work / "legacy-validation"
+        run(1, sys.executable, Path(__file__).with_name("validate_collection.py"), legacy,
+            "--juntei", args.juntei, "--hayabusa", args.hayabusa, "--output", legacy_report)
+        with (legacy_report / "Validation.csv").open(encoding="utf-8", newline="") as report:
+            (row,) = csv.DictReader(report)
+        assert row["ObservationId"] == manifest["ObservationId"]
+
         # Windows 10 1803 and later leave the RegBack hives as 0-byte files.
         regback = work / "R/Windows/System32/config/RegBack/SYSTEM"
         regback.parent.mkdir(parents=True)

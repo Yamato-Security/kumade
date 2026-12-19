@@ -53,6 +53,13 @@ The verifier checks metadata seals, accounting, safe paths and referenced
 payload hashes. Keep the whole collection together. Do not modify manifests
 or remove a failed/partial record merely to make the summary appear complete.
 
+For a standalone `live-info` export, point `verify` at the folder containing
+only `LiveInfo/`. If the folder also contains other files or directories, Kumade
+requires the collection seal. The seal in `LiveInfo/` covers only the live data.
+
+Save `collect-test` plans outside the collection. Kumade refuses to write a
+plan anywhere inside an existing collection, including `ScanResults/`.
+
 A hash seal is not currently an authenticated signing identity. Hash agreement
 is not structural validation of a hive, database, EVTX or memory image. An
 attacker or administrator controlling both payload and seal is outside that

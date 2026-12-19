@@ -165,6 +165,10 @@ class RestoreTests(unittest.TestCase):
     def test_reads_records_at_the_root_from_earlier_versions(self):
         self.partial_collection("")
 
+    def test_old_source_named_kumade_can_contain_a_seal_file(self):
+        self.object("Kumade/Seal.json", b"ordinary evidence")
+        self.partial_collection("")
+
 
 if __name__ == "__main__":
     unittest.main()

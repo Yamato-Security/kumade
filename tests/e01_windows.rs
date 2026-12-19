@@ -59,7 +59,7 @@ fn read(
         let index = file.directory_index(disk)?;
         let mut finder = index.finder();
         let entry = NtfsFileNameIndex::find(&mut finder, ntfs, disk, component)
-            .context("missing collected path")??;
+            .with_context(|| format!("missing {component} while reading {path}"))??;
         file = entry.to_file(ntfs, disk)?;
     }
     let item = file
@@ -212,14 +212,11 @@ fn round_trip(encrypted: bool) -> Result<()> {
         }
     }
     let root = collection.context("missing collection root")?;
-    let saved: Summary = serde_json::from_slice(&read(
-        &ntfs,
-        &mut disk,
-        &format!("{root}/Summary.json"),
-        None,
-    )?)?;
+    let record_path = |name: &str| format!("{root}/{}", kumade::paths::record(name));
+    let saved: Summary =
+        serde_json::from_slice(&read(&ntfs, &mut disk, &record_path("Summary.json"), None)?)?;
     assert_eq!(saved.run_id, summary.run_id);
-    let manifest = read(&ntfs, &mut disk, &format!("{root}/Manifest.jsonl"), None)?;
+    let manifest = read(&ntfs, &mut disk, &record_path("Manifest.jsonl"), None)?;
     let records: Vec<Record> = String::from_utf8(manifest)?
         .lines()
         .map(serde_json::from_str)
@@ -234,12 +231,7 @@ fn round_trip(encrypted: bool) -> Result<()> {
         let data = read(&ntfs, &mut disk, &format!("{root}/{base}"), stream)?;
         assert_eq!(Some(sha256(&data)), record.sha256);
     }
-    let inventory = read(
-        &ntfs,
-        &mut disk,
-        &format!("{root}/Kumade/NTFS-Metadata.jsonl"),
-        None,
-    )?;
+    let inventory = read(&ntfs, &mut disk, &record_path("NTFS-Metadata.jsonl"), None)?;
     let snapshots: Vec<Snapshot> = String::from_utf8(inventory)?
         .lines()
         .map(serde_json::from_str)
@@ -274,7 +266,7 @@ fn round_trip(encrypted: bool) -> Result<()> {
         );
     }
     let seal: serde_json::Value =
-        serde_json::from_slice(&read(&ntfs, &mut disk, &format!("{root}/Seal.json"), None)?)?;
+        serde_json::from_slice(&read(&ntfs, &mut disk, &record_path("Seal.json"), None)?)?;
     for (name, hash) in seal["MetadataSHA256"].as_object().unwrap() {
         assert_eq!(
             sha256(&read(&ntfs, &mut disk, &format!("{root}/{name}"), None)?),

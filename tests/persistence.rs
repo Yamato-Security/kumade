@@ -305,6 +305,12 @@ fn collections_with_records_at_the_root_still_verify() {
     move_to_the_root_layout(&root);
     assert!(root.join("Persistence.csv").is_file());
     assert_eq!(verify::verify(&root).unwrap(), (verified, true));
+    // Earlier versions allowed a source named Kumade. Its files are evidence.
+    fs::create_dir(root.join("Kumade")).unwrap();
+    for name in ["Run.json", "Seal.json"] {
+        fs::write(root.join("Kumade").join(name), b"ordinary data").unwrap();
+        assert_eq!(verify::verify(&root).unwrap(), (verified, true));
+    }
     let (code, text) = run(&t, &["verify", root.to_str().unwrap()]);
     assert_eq!(code, 0, "{text}");
     fs::write(root.join("PersistenceCoverage.csv"), b"tampered").unwrap();

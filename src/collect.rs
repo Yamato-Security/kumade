@@ -157,6 +157,7 @@ pub fn save_discovery_plan(output: &Path, plan: &Plan) -> Result<()> {
 }
 
 pub fn save_discovery_plan_as(output: &Path, plan: &Plan, format: PlanFormat) -> Result<()> {
+    let output = &paths::check_plan_destination(output, format.primary_file())?;
     let plan_path = output.join(format.primary_file());
     std::fs::create_dir_all(output).with_context(|| {
         format!(
@@ -164,21 +165,6 @@ pub fn save_discovery_plan_as(output: &Path, plan: &Plan, format: PlanFormat) ->
             plan_path.display()
         )
     })?;
-    for marker in [
-        "Run.json",
-        "Seal.json",
-        "Kumade/Run.json",
-        "Kumade/Seal.json",
-    ] {
-        let marker = output.join(marker);
-        ensure!(
-            !marker
-                .try_exists()
-                .with_context(|| format!("Cannot check '{}'", marker.display()))?,
-            "Cannot replace '{}' inside a Kumade collection. Choose a separate plan directory.",
-            plan_path.display()
-        );
-    }
 
     // Stage individual files alongside their targets. Some Windows share providers
     // allow renames but cannot recursively remove a temporary directory.
@@ -2218,6 +2204,8 @@ fn process_scan(
     config: &crate::yara_scan::Options,
 ) -> Result<(String, Option<crate::yara_scan::Prepared>)> {
     let mut config = config.clone();
+    // The scanner creates YaraScan exclusively. Other reports are written later.
+    fs::create_dir(root.join(paths::SCAN_RESULTS_DIR))?;
     config.output = root.join(paths::scan_result(crate::yara_scan::COLLECTION_FOLDER));
     config.quiet = true;
     Ok(match crate::yara_scan::run_for_collection(&config) {

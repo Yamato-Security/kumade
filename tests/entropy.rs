@@ -655,6 +655,37 @@ fn non_image_pe_counts_as_non_pe_and_malformed_pe_is_not_a_failure() {
 }
 
 #[test]
+fn discovery_plans_cannot_replace_reports_inside_a_collection() {
+    let (temp, mut plan, out) = fixture();
+    scan(&mut plan, &out, &Settings::default());
+    let (root, _) = collect::collect(&plan, &out, &options()).unwrap();
+    let reports = root.join("ScanResults");
+    assert!(reports.join("EntropySummary.json").is_file());
+    let nested = reports.join("new/preview");
+    let control = verify::verify(&root).unwrap();
+    for dir in [&reports, &nested, &root.join("Kumade"), &root.join("C")] {
+        let error = collect::save_discovery_plan(dir, &plan).unwrap_err();
+        assert!(
+            error.to_string().contains("inside a Kumade collection"),
+            "{error}"
+        );
+    }
+    #[cfg(unix)]
+    {
+        let link = temp.path().join("reports-link");
+        std::os::unix::fs::symlink(&reports, &link).unwrap();
+        assert!(collect::save_discovery_plan(&link, &plan).is_err());
+    }
+    assert!(!reports.join("Plan.json").exists());
+    assert!(!reports.join("new").exists());
+    assert_eq!(verify::verify(&root).unwrap(), control);
+    // An unrelated plan can still be refreshed, even with the same directory name.
+    let preview = temp.path().join("ScanResults");
+    collect::save_discovery_plan(&preview, &plan).unwrap();
+    collect::save_discovery_plan(&preview, &plan).unwrap();
+}
+
+#[test]
 fn plan_json_omits_the_inventory_and_plan_mode_writes_the_reports() {
     let (temp, mut plan, out) = fixture();
     scan(&mut plan, &out, &Settings::default());

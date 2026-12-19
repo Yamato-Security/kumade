@@ -156,6 +156,36 @@ pub fn scan_result(name: &str) -> String {
 /// `Run.json` is written when a collection starts and `Seal.json` when it is complete.
 const MARKERS: [&str; 2] = ["Run.json", "Seal.json"];
 
+/// Reject plan writes in any part of a collection, in either layout. Resolve the
+/// existing prefix before walking up so a link to a report folder is covered too.
+pub(crate) fn check_plan_destination(output: &Path, primary: &str) -> Result<PathBuf> {
+    let output = resolve_future(output)?;
+    for ancestor in output.ancestors() {
+        for dir in [ancestor, &ancestor.join(RECORDS_DIR)] {
+            for name in MARKERS {
+                let marker = dir.join(name);
+                match marker.symlink_metadata() {
+                    Ok(_) => bail!(
+                        "Cannot replace '{}' inside a Kumade collection. Choose a separate plan directory.",
+                        output.join(primary).display()
+                    ),
+                    // An unrelated file named Kumade can exist beside the output.
+                    Err(e)
+                        if matches!(
+                            e.kind(),
+                            std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+                        ) => {}
+                    Err(e) => {
+                        return Err(e)
+                            .with_context(|| format!("Cannot check '{}'", marker.display()));
+                    }
+                }
+            }
+        }
+    }
+    Ok(output)
+}
+
 /// Where a collection keeps its records and scan reports. Kumade 1.1 and earlier wrote
 /// them at the collection root, beside the drive folders.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -165,33 +195,19 @@ pub enum Layout {
 }
 
 impl Layout {
-    /// A collection with records at the root and none in the records folder comes from an
-    /// earlier version, even if it stopped before its seal. Those versions did not reserve
-    /// the folder name, so a source directory could have taken it.
+    /// Root markers take precedence. New collections reserve these names, but
+    /// older collections could contain a drive named Kumade with its own files.
     pub fn of(root: &Path) -> Self {
-        let has = |dir: &Path| MARKERS.iter().any(|name| dir.join(name).is_file());
-        Self::choose(has(&root.join(RECORDS_DIR)), has(root))
+        Self::choose(MARKERS.iter().any(|name| root.join(name).is_file()))
     }
 
     /// The same choice for an uploaded collection, from the paths it contains.
     pub fn of_paths<'a>(paths: impl IntoIterator<Item = &'a str>) -> Self {
-        let (mut folders, mut legacy) = (false, false);
-        for path in paths {
-            legacy |= MARKERS.contains(&path);
-            folders |= path
-                .strip_prefix(RECORDS_DIR)
-                .and_then(|rest| rest.strip_prefix('/'))
-                .is_some_and(|name| MARKERS.contains(&name));
-        }
-        Self::choose(folders, legacy)
+        Self::choose(paths.into_iter().any(|path| MARKERS.contains(&path)))
     }
 
-    fn choose(folders: bool, legacy: bool) -> Self {
-        if legacy && !folders {
-            Self::Root
-        } else {
-            Self::Folders
-        }
+    fn choose(legacy: bool) -> Self {
+        if legacy { Self::Root } else { Self::Folders }
     }
 
     pub fn record(self, name: &str) -> String {
@@ -367,12 +383,16 @@ mod layout_tests {
         std::fs::create_dir(root.path().join(RECORDS_DIR)).unwrap();
         assert_eq!(Layout::of(root.path()), Layout::Root);
         std::fs::write(root.path().join("Kumade/Run.json"), "{}").unwrap();
-        assert_eq!(Layout::of(root.path()), Layout::Folders);
+        assert_eq!(Layout::of(root.path()), Layout::Root);
 
         assert_eq!(Layout::of_paths(["C/x", "Seal.json"]), Layout::Root);
         assert_eq!(
             Layout::of_paths(["Kumade/Seal.json", "Seal.json"]),
-            Layout::Folders
+            Layout::Root
+        );
+        assert_eq!(
+            Layout::of_paths(["Run.json", "Kumade/Run.json"]),
+            Layout::Root
         );
         assert_eq!(
             Layout::of_paths(["Kumade/Windows/x", "Seal.json"]),
