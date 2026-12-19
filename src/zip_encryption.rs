@@ -250,9 +250,20 @@ pub fn decrypt(input: &Path, private_key: &Path, output: &Path) -> Result<u64> {
     let output = new_destination(output)?;
     let parent = output.parent().context("Missing ZIP parent")?;
     let identity = read_identity(private_key)?;
-    ensure!(input.is_file(), "Expected a readable .zip.age file");
-    let file = File::open(input).context("Opening encrypted collection")?;
-    let length = file.metadata()?.len();
+    // A split collection starts at NAME.zip.age.001. Read every volume in order.
+    let (file, length): (Box<dyn Read>, u64) = if input
+        .extension()
+        .is_some_and(|ext| !ext.is_empty() && ext.as_encoded_bytes().iter().all(u8::is_ascii_digit))
+    {
+        let parts = crate::zip_output::parts::open_existing(input)?;
+        let length = parts.len();
+        (Box::new(parts), length)
+    } else {
+        ensure!(input.is_file(), "Expected a readable .zip.age file");
+        let file = File::open(input).context("Opening encrypted collection")?;
+        let length = file.metadata()?.len();
+        (Box::new(file), length)
+    };
     let bar = crate::ui::progress_bar(length, !io::stdout().is_terminal());
     bar.set_message("Decrypting ZIP…");
     let payload = Cell::new(false);

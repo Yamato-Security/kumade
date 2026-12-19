@@ -37,6 +37,8 @@ Use `-Z` or `--zip-recipient` with `--zip` to [encrypt the entire ZIP](../output
 
 With `--vhdx` or `--e01`, add `--zip` for a plain [image ZIP](../output/zip.md#packaging-images) or `-Z encryption-key.pub` to encrypt it. For example, `.\kumade.exe collect -w --e01 E:\Evidence\case.E01 -Z .\encryption-key.pub` writes `case.E01.zip.age`. Plain `--vhdx` and `--e01` output also works on an exFAT USB drive, but an image ZIP needs an NTFS drive. A VHDX ZIP needs free space of at least twice the collection size.
 
+Add `--zip-split-mib 1024` to save any ZIP as numbered files of at most 1,024 MiB each (`.zip.001`, `.zip.002`, …). See [split archives](../output/zip.md#split-archives).
+
 By default, `collect` also [hunts persistence](hunt-persistence.md) after the selected artifacts are saved and collects the files that define or are launched by persistence entries, at `LOW` severity and above. Use `--persistence-min-severity` to change the threshold or `-P` (`--no-persistence-files`) to turn the step off. The collection's `ScanResults` folder then holds `Persistence.csv`, `PersistenceCoverage.csv`, `PersistenceSummary.json` and, when WMI persistence is found, `WmiSubscriptions.txt`.
 
 Add [`--scan-files`](scan-files.md) to scan the selected sources after catalog acquisition and collect YARA matches. Use `--yara-rules` for a local rule file, directory or Forge ZIP. The file scan is off by default. It can find files outside the selected artifact families.
@@ -143,6 +145,7 @@ Snapshot from `kumade 1.1.2`. Check your binary's `--help` when using a differen
           --reserve-mib <RESERVE_MIB>    Keep this much destination space free (MiB) [default: 2048]
       -z, --zip [<FILE_OR_DIR>]          Save a verified ZIP (default: Kumade-Results beside the executable). With --vhdx or --e01, wrap the image and give the destination once
       -Z, --zip-recipient <KEY_OR_FILE>  Encrypt as .zip.age with a post-quantum age public key or key file (implies --zip for --vhdx or --e01)
+          --zip-split-mib <MIB>          Split the ZIP into numbered files of at most this many MiB: NAME.zip.001, NAME.zip.002, … (implies --zip for --vhdx or --e01)
       -x, --vhdx [<FILE_OR_DIR>]         Save to an NTFS VHDX; a directory (or no value: Kumade-Results beside the executable) names it by hostname and UTC start time
           --vhdx-size-gib <GIB>          Virtual capacity in GiB (default: automatic, dynamically allocated)
       -E, --e01 [<FILE_OR_DIR>]          Save to compressed E01 segments; a directory (or no value: Kumade-Results beside the executable) names them by hostname and UTC start time

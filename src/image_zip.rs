@@ -3,7 +3,9 @@
 
 //! Package a finalized image using the same verified ZIP and age writers as
 //! file collection. Never enumerate the destination to find E01 continuations.
-use super::{CompressionMethod, DiskFile, Recipient, ZipArchive, ZipWriter, member_options};
+use super::{
+    CompressionMethod, DiskFile, Output, Recipient, ZipArchive, ZipWriter, member_options,
+};
 use crate::{
     collect::{self, HashedReader, Options, hash_reader},
     e01::{self, ContainerReport},
@@ -22,6 +24,37 @@ pub struct Package {
     image: PathBuf,
     output: PathBuf,
     recipient: Option<Recipient>,
+    split: Option<u64>,
+}
+
+/// A verified archive waiting for publication: one file, or numbered volumes.
+pub(crate) enum Staged {
+    File(NamedTempFile),
+    Parts(PathBuf, u64),
+}
+
+impl Staged {
+    /// Publish without replacing anything. Returns the final files in order.
+    #[cfg_attr(not(any(windows, test)), allow(dead_code))]
+    pub(crate) fn publish(self, output: &Path) -> Result<Vec<PathBuf>> {
+        match self {
+            Self::File(file) => {
+                file.persist_noclobber(output)?;
+                Ok(vec![output.to_owned()])
+            }
+            Self::Parts(base, size) => super::publish(&base, output, Some(size)),
+        }
+    }
+
+    /// The receiver publishes a single archive together with its receipt.
+    /// Image export on a receiver needs a 64-bit build.
+    #[cfg_attr(not(target_pointer_width = "64"), allow(dead_code))]
+    pub(crate) fn into_file(self) -> Result<NamedTempFile> {
+        match self {
+            Self::File(file) => Ok(file),
+            Self::Parts(..) => anyhow::bail!("A split image ZIP cannot be paired with a receipt"),
+        }
+    }
 }
 
 pub struct Local {
@@ -48,7 +81,9 @@ fn filename(path: &Path) -> Result<&str> {
 }
 
 impl Package {
-    pub fn new(image: &Path, recipient: Option<Recipient>) -> Result<Self> {
+    /// With `split`, the archive is saved as `NAME.001`, `NAME.002`, … of at
+    /// most that many bytes each.
+    pub fn new(image: &Path, recipient: Option<Recipient>, split: Option<u64>) -> Result<Self> {
         let name = filename(image)?;
         ensure!(
             image.extension().is_some_and(
@@ -62,11 +97,12 @@ impl Package {
             ".zip"
         };
         let output = image.with_file_name(format!("{name}{suffix}"));
-        super::check_destination(&output)?;
+        super::check_output(&output, split)?;
         Ok(Self {
             image: image.to_owned(),
             output,
             recipient,
+            split,
         })
     }
 
@@ -90,7 +126,7 @@ impl Package {
         source: &Path,
         reserve: u64,
         quiet: bool,
-    ) -> Result<NamedTempFile> {
+    ) -> Result<Staged> {
         self.build(
             work,
             &[Member {
@@ -111,7 +147,7 @@ impl Package {
         report: &ContainerReport,
         reserve: u64,
         quiet: bool,
-    ) -> Result<NamedTempFile> {
+    ) -> Result<Staged> {
         ensure!(
             report.verified && !segments.is_empty() && segments.len() == report.segments.len(),
             "Incomplete E01 segment set"
@@ -140,7 +176,7 @@ impl Package {
         report: Option<&ContainerReport>,
         reserve: u64,
         quiet: bool,
-    ) -> Result<NamedTempFile> {
+    ) -> Result<Staged> {
         // E01 members are stored verbatim. Their exact combined size is
         // known before opening the archive. DiskFile also guards each write.
         let stored_bytes = members.iter().try_fold(22u64, |n, m| {
@@ -148,9 +184,21 @@ impl Package {
                 .context("Image ZIP size overflow")
         })?;
         collect::check_destination_space(work, stored_bytes, reserve)?;
-        let file = NamedTempFile::new_in(work)?;
+        let (file, staged) = match self.split {
+            None => {
+                let file = NamedTempFile::new_in(work)?;
+                (Output::File(file.reopen()?), Staged::File(file))
+            }
+            Some(size) => {
+                let base = work.join(filename(&self.output)?);
+                (
+                    Output::create(&base, Some(size))?,
+                    Staged::Parts(base, size),
+                )
+            }
+        };
         let disk = DiskFile {
-            file: file.reopen()?,
+            file,
             parent: work.to_owned(),
             allowance: 0,
             reserve,
@@ -176,12 +224,15 @@ impl Package {
         if !quiet {
             ui::status("Verifying the image ZIP…");
         }
-        let reader = file.reopen()?;
+        let reader = match &staged {
+            Staged::File(file) => Output::File(file.reopen()?),
+            Staged::Parts(base, size) => Output::open(base, Some(*size), false)?,
+        };
         match key {
             Some(key) => verify(key.open(reader)?, &expected, quiet)?,
             None => verify(reader, &expected, quiet)?,
         }
-        Ok(file)
+        Ok(staged)
     }
 
     fn write_members<W: Write + Seek>(
@@ -285,7 +336,7 @@ impl Local {
                 ui::field("Image ZIP", output.display());
                 ui::field("Unencrypted image staging", work.path().display());
             }
-            let result = (|| -> Result<Summary> {
+            let result = (|| -> Result<(Summary, Vec<PathBuf>)> {
                 let (summary, archive) = if source
                     .extension()
                     .is_some_and(|s| s.eq_ignore_ascii_case("e01"))
@@ -327,13 +378,13 @@ impl Local {
                         package.vhdx(work.path(), &source, options.reserve_bytes, options.quiet)?,
                     )
                 };
-                archive
-                    .persist_noclobber(output)
+                let published = archive
+                    .publish(output)
                     .with_context(|| format!("Publishing {}", output.display()))?;
-                Ok(summary)
+                Ok((summary, published))
             })();
-            let summary = match result {
-                Ok(summary) => summary,
+            let (summary, published) = match result {
+                Ok(done) => done,
                 Err(e) if work.path().read_dir().is_ok_and(|mut i| i.next().is_none()) => {
                     return Err(e);
                 }
@@ -354,20 +405,7 @@ impl Local {
                     path.display()
                 )
             })?;
-            if options.quiet {
-                ui::field("ZIP saved", output.display());
-            } else {
-                let bytes = fs::metadata(output)?.len();
-                ui::field(
-                    "Results saved",
-                    format!(
-                        "{} ( 1 file / {} )",
-                        output.display(),
-                        crate::collect::human_bytes(bytes)
-                    ),
-                );
-                crate::reduction::print(plan.source_volume_used_bytes, bytes);
-            }
+            super::report_saved(&published, options.quiet, plan.source_volume_used_bytes)?;
             Ok(summary)
         }
     }
@@ -405,19 +443,47 @@ mod tests {
         fs::write(work.path().join("試験 Case.E04"), b"unrelated")?;
         let keys = dir.path().join("keys");
         let key = create_encryption_keys(&keys)?;
-        for encrypted in [false, true] {
-            let package = Package::new(&dir.path().join(name), encrypted.then(|| key.clone()))?;
+        const VOLUME: u64 = 1024;
+        for (encrypted, split) in [
+            (false, None),
+            (true, None),
+            (false, Some(VOLUME)),
+            (true, Some(VOLUME)),
+        ] {
+            let out = tempfile::tempdir_in(dir.path())?;
+            let package = Package::new(
+                &out.path().join(name),
+                encrypted.then(|| key.clone()),
+                split,
+            )?;
             let staged = package.e01(work.path(), &segments, &report, 0, true)?;
             assert!(!package.output().exists());
-            staged.persist_noclobber(package.output())?;
-            let restored = tempfile::tempdir_in(dir.path())?;
-            let zip = if encrypted {
-                let zip = restored.path().join("decrypted.zip");
-                decrypt(package.output(), &keys.join("private-encryption-key"), &zip)?;
-                zip
+            let published = staged.publish(package.output())?;
+            if split.is_some() {
+                // Every volume except the last is full, and none is larger.
+                assert!(published.len() > 1, "{published:?}");
+                let sizes: Vec<_> = published
+                    .iter()
+                    .map(|p| fs::metadata(p).map(|m| m.len()))
+                    .collect::<std::io::Result<_>>()?;
+                assert!(sizes[..sizes.len() - 1].iter().all(|&n| n == VOLUME));
+                assert!(*sizes.last().unwrap() <= VOLUME);
+                assert!(!package.output().exists());
             } else {
-                package.output().to_owned()
-            };
+                assert_eq!(published, [package.output()]);
+            }
+            let restored = tempfile::tempdir_in(dir.path())?;
+            let zip = restored.path().join("restored.zip");
+            if encrypted {
+                decrypt(&published[0], &keys.join("private-encryption-key"), &zip)?;
+            } else {
+                // Joining the volumes in order gives the ordinary ZIP.
+                let mut joined = File::create(&zip)?;
+                std::io::copy(
+                    &mut Output::open(package.output(), split, false)?,
+                    &mut joined,
+                )?;
+            }
             let mut archive = ZipArchive::new(File::open(zip)?)?;
             assert_eq!(archive.len(), 4);
             archive.extract(restored.path())?;
@@ -437,13 +503,13 @@ mod tests {
             assert_eq!(copied, raw);
             assert_eq!(image.bytes_per_sector(), Some(4096));
         }
-        let wrong_name = Package::new(&dir.path().join("different.E01"), None)?;
+        let wrong_name = Package::new(&dir.path().join("different.E01"), None, None)?;
         assert!(
             wrong_name
                 .e01(work.path(), &segments, &report, 0, true)
                 .is_err()
         );
-        let package = Package::new(&work.path().join(name), None)?;
+        let package = Package::new(&work.path().join(name), None, None)?;
         assert!(
             package
                 .e01(work.path(), &segments[..2], &report, 0, true)
@@ -452,9 +518,9 @@ mod tests {
         let mut damaged = fs::read(&segments[1])?;
         damaged[0] ^= 1;
         fs::write(&segments[1], damaged)?;
-        let err = package
-            .e01(work.path(), &segments, &report, 0, true)
-            .unwrap_err();
+        let Err(err) = package.e01(work.path(), &segments, &report, 0, true) else {
+            panic!("A changed segment must fail");
+        };
         assert!(
             err.to_string().contains("changed after verification"),
             "{err:#}"
@@ -467,19 +533,23 @@ mod tests {
     fn image_zip_refuses_collisions_and_unsafe_names_and_checks_reserve() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("case.vhdx");
-        let package = Package::new(&path, None)?;
+        let package = Package::new(&path, None, None)?;
         assert_eq!(package.output(), dir.path().join("case.vhdx.zip"));
         for bad in ["file.txt", "CON.vhdx", "image:stream.E01"] {
-            assert!(Package::new(&dir.path().join(bad), None).is_err());
+            assert!(Package::new(&dir.path().join(bad), None, None).is_err());
         }
         let staged = dir.path().join("stage");
         fs::write(&staged, b"partial")?;
         assert!(package.vhdx(dir.path(), &staged, u64::MAX, true).is_err());
         assert!(!package.output().exists());
         fs::write(package.output(), b"existing")?;
-        assert!(Package::new(&path, None).is_err());
+        assert!(Package::new(&path, None, None).is_err());
+        // An existing archive also blocks a split set, and vice versa.
+        assert!(Package::new(&path, None, Some(1024)).is_err());
+        fs::write(dir.path().join("other.vhdx.zip.007"), b"volume")?;
+        assert!(Package::new(&dir.path().join("other.vhdx"), None, Some(1024)).is_err());
         let archive = package.vhdx(dir.path(), &staged, 0, true)?;
-        assert!(archive.persist_noclobber(package.output()).is_err());
+        assert!(archive.publish(package.output()).is_err());
         assert_eq!(fs::read(package.output())?, b"existing");
         assert_eq!(fs::read(staged)?, b"partial");
         Ok(())

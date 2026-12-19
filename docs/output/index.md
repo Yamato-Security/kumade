@@ -7,6 +7,7 @@ keep provenance, but the modes have different storage and fidelity behavior.
 |---|---|---|---|
 | Directory | `-o E:\Evidence` | Straightforward parser input and browsing | Payloads plus separate provenance; generic ADS discovery/fidelity is limited |
 | [ZIP](zip.md) | `--zip E:\Evidence` | One portable compressed archive | SHA-256 readback, drive folders, and separate source-metadata records |
+| [Split ZIP](zip.md#split-archives) | `--zip E:\Evidence --zip-split-mib 1024` | Fit a FAT32 drive or an upload limit | Numbered files of at most the given size. 7-Zip opens the first file. |
 | [Encrypted ZIP](zip.md#post-quantum-encryption) | `--zip E:\Evidence -Z .\encryption-key.pub` | Protect contents and filenames in transit | Decrypt `.zip.age` with the private key before extraction |
 | NTFS VHDX | `--vhdx E:\Evidence` | Native NTFS streams and metadata in one image | Dynamic NTFS container; needs creation, finalization and headroom |
 | E01 | `--e01 E:\Evidence` | Compressed segmented container | Same selected NTFS collection model, with compression and readback work |
