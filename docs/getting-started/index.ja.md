@@ -2,7 +2,7 @@
 
 ## リリースパッケージのダウンロード { #download-a-release-package }
 
-この手順は **Kumade v1.1.2 — 嵐リリース** を対象としています。[GitHub のリリースページ](https://github.com/Yamato-Security/kumade/releases)で、対応するバージョンを探してください。公開前のビルドを使う場合は、成功した [Release packages ワークフローの実行結果](https://github.com/Yamato-Security/kumade/actions/workflows/release.yml)から使用するプラットフォーム用のアーティファクトをダウンロードし、`kumade --version` でバージョンを確認してください。
+この手順は **Kumade v1.2.0 — 冬リリース** を対象としています。[GitHub のリリースページ](https://github.com/Yamato-Security/kumade/releases)で、対応するバージョンを探してください。公開前のビルドを使う場合は、成功した [Release packages ワークフローの実行結果](https://github.com/Yamato-Security/kumade/actions/workflows/release.yml)から使用するプラットフォーム用のアーティファクトをダウンロードし、`kumade --version` でバージョンを確認してください。
 
 | コンピューター | パッケージ名 |
 |---|---|
@@ -21,7 +21,7 @@
 オプション：ダウンロードしたファイルを `SHA256SUMS.txt` の該当する行と照合します。
 
 ```powershell
-Get-FileHash .\kumade-1.1.2-win-x64.exe -Algorithm SHA256
+Get-FileHash .\kumade-1.2.0-win-x64.exe -Algorithm SHA256
 ```
 
 このサイトの例に合わせて、実行ファイルの名前を `kumade.exe` に変更してください。収集ツール本体には、Python や .NET ランタイムのインストールは不要です。オプションの RAM 取得ツールは別途必要です。[RAM の取得の準備](../memory-acquisition.md)に従ってください。
@@ -43,9 +43,9 @@ Rust の標準の Windows 向けターゲットには Windows 10 が必要なた
 Linux 版の実行ファイルは musl で静的リンクしているため、ライブラリをインストールせずにどのディストリビューションでも動作します。[E01、DD イメージ、マウントした Windows ボリュームからの収集](../collection/offline.md)、[マウントしていないパーティションのイメージ取得](../forensic-copy.md#linux-live-boot)、収集結果の検証、[SFTP 受信サーバー](../commands/receive-sftp.md)、S3 の検証に使えます。稼働中の Windows からの取得、稼働中の Windows ボリュームの NTFS 直接読み取り、VSS、VHDX／E01 への直接の収集には Windows が必要です。Linux の受信側では、[検証済みの SFTP 転送データを VHDX に書き出す](../SFTP-Receiver.md#export-a-verified-delivery-to-vhdx)ことも、[E01 に書き出す](../SFTP-Receiver.md#export-a-verified-delivery-to-e01)ことができます。
 
 ```sh
-sha256sum kumade-1.1.2-linux-x64-musl
-chmod +x kumade-1.1.2-linux-x64-musl
-mv kumade-1.1.2-linux-x64-musl kumade
+sha256sum kumade-1.2.0-linux-x64-musl
+chmod +x kumade-1.2.0-linux-x64-musl
+mv kumade-1.2.0-linux-x64-musl kumade
 ./kumade --version
 ```
 
@@ -54,8 +54,8 @@ mv kumade-1.1.2-linux-x64-musl kumade
 実行権限を保つため、お使いの Mac 用の ZIP をダウンロードして展開してください。たとえば、Apple Silicon では次のようにします。
 
 ```sh
-unzip kumade-1.1.2-macos-aarch64.zip
-./kumade-1.1.2-macos-aarch64 --version
+unzip kumade-1.2.0-macos-aarch64.zip
+./kumade-1.2.0-macos-aarch64 --version
 ```
 
 単体の実行ファイルをダウンロードした場合は、先に `chmod +x` を実行してください。`SHA256SUMS.txt` とハッシュを照合するには、`shasum -a 256 <filename>` を使います。Mac では、[SFTP で証拠を受信して検証](../SFTP-Receiver.md)したり、[E01、DD イメージ、マウントした Windows ボリュームから収集](../collection/offline.md)したりできます。

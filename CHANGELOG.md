@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 — Winter Release — 2026-12-19
 
 - Make the collection folder easier to read. Kumade's own records (the plan, run settings, manifests, coverage, discovery issues, errors, summary, seal and NTFS metadata inventory) are now in a `Kumade` folder. The persistence hunt and the unsigned EXE, high-entropy and file YARA scans save their reports in a `ScanResults` folder, and the process scan saves its reports in `ScanResults/YaraScan`. The drive folders, `LiveInfo`, `Memory` and `client_info.json` stay at the top level. `verify`, `verify-s3`, `verify-delivery`, `resume-s3` and `scripts/sftp_restore.py` still accept collections from earlier versions, which keep these files at the top level.
 - Split any ZIP into numbered files of at most a given size with `--zip-split-mib`. For example, `--zip-split-mib 1024` writes `case.zip.001`, `case.zip.002` and so on. Plain, encrypted and image ZIPs are supported. Kumade applies the size limit to the archive volumes and temporary ZIP members, then verifies the complete set before publishing it. 7-Zip opens the first volume, and `decrypt` accepts the first `.zip.age.001` volume of an encrypted set.
@@ -12,6 +12,7 @@
 - Resolve Windows drive letters for NTFS partitions in DD and E01 images using `SYSTEM\MountedDevices`. Collect registered NTDS and IIS locations on other partitions in the same image. A volume with a known letter is collected into a folder named after it, such as `C` or `D`, instead of `Volume-N`. Record the drive letter and its source in the collection plan. Use `--map-drive D=Volume-3` for a known assignment when automatic mapping is unavailable or incorrect. If multiple Windows installations share an image, Kumade flags ambiguous IIS and NTDS paths before following them into another installation.
 - Follow the Active Directory database, log and checkpoint folders that a domain controller's registry names in `Services\NTDS\Parameters` (`DSA Database file`, `Database log files path` and `DSA Working Directory`). `windows.dc` now also collects the database files in those folders (`ntds.dit`, `edb*.log`, `edb*.jrs`, `edb.chk`, `temp.edb` and `*.jfm`), for example when the logs are on their own drive or in `C:\Windows\Logs`. Kumade reads the values from the registry on a live system and from the `SYSTEM` hive for directory and image input. A folder that can't be mapped to a selected volume, such as one on a network share, is listed in `DiscoveryIssues.csv`. Missing custom locations, unreliable control sets and unsuccessful hive recovery are reported without abandoning other readable evidence.
 - Update the shared NTFS image reader to ys-vhdx-parser 1.5.0.
+- Update compatible Rust crates and the third-party notices, including the stable releases of the SSH key and cipher libraries used for SFTP (`ssh-key` 0.7.0 with `russh` 0.66.2).
 - Fix build warnings for unused volume space code on macOS and the older `binrw` dependency in the raw NTFS reader.
 
 ## 1.1.2 — Arashi Release — 2026-12-17

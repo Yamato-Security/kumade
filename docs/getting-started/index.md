@@ -2,7 +2,7 @@
 
 ## Download a release package
 
-These instructions are for **Kumade v1.1.2 — Arashi Release**.
+These instructions are for **Kumade v1.2.0 — Winter Release**.
 Look for the matching version on the [GitHub Releases page](https://github.com/Yamato-Security/kumade/releases). For builds awaiting publication, download the artifact for your platform from a successful [Release packages run](https://github.com/Yamato-Security/kumade/actions/workflows/release.yml) and check the version with `kumade --version`.
 
 | Computer | Package name |
@@ -25,7 +25,7 @@ Native 32-bit live acquisition requires further testing even when a package buil
 Optional: check the downloaded file against its entry in `SHA256SUMS.txt`:
 
 ```powershell
-Get-FileHash .\kumade-1.1.2-win-x64.exe -Algorithm SHA256
+Get-FileHash .\kumade-1.2.0-win-x64.exe -Algorithm SHA256
 ```
 
 Rename your executable to `kumade.exe` for the examples in this site.
@@ -53,9 +53,9 @@ collection, and for the [SFTP receiver](../commands/receive-sftp.md) and S3
 verification. Live Windows acquisition, raw NTFS access to a live Windows volume, VSS and direct collection into VHDX/E01 require Windows. A Linux receiver can [export a verified SFTP delivery to VHDX](../SFTP-Receiver.md#export-a-verified-delivery-to-vhdx) or [E01](../SFTP-Receiver.md#export-a-verified-delivery-to-e01).
 
 ```sh
-sha256sum kumade-1.1.2-linux-x64-musl
-chmod +x kumade-1.1.2-linux-x64-musl
-mv kumade-1.1.2-linux-x64-musl kumade
+sha256sum kumade-1.2.0-linux-x64-musl
+chmod +x kumade-1.2.0-linux-x64-musl
+mv kumade-1.2.0-linux-x64-musl kumade
 ./kumade --version
 ```
 
@@ -65,8 +65,8 @@ Download the ZIP for your Mac and extract it to keep the executable permission.
 For example, on Apple Silicon:
 
 ```sh
-unzip kumade-1.1.2-macos-aarch64.zip
-./kumade-1.1.2-macos-aarch64 --version
+unzip kumade-1.2.0-macos-aarch64.zip
+./kumade-1.2.0-macos-aarch64 --version
 ```
 
 For a standalone download, run `chmod +x` on the executable first. To check its

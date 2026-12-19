@@ -24,7 +24,7 @@ and [remote output](../SFTP.md).
 
 ## Full command help
 
-Snapshot from `kumade 1.1.2`. Check your binary's `--help` when using a different source/release revision.
+Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a different source/release revision.
 
 ??? info "Show full help"
 
@@ -37,7 +37,7 @@ Snapshot from `kumade 1.1.2`. Check your binary's `--help` when using a differen
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.1.2
+    Version: 1.2.0
 
     Verify an SFTP delivery locally and optionally reconstruct files
 
