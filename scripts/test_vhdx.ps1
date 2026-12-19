@@ -234,4 +234,31 @@ try {
 }
 if ((Get-FileHash -LiteralPath $image -Algorithm SHA256).Hash -ne $imageBeforeReadOnly) { throw 'Read-only inspection changed image bytes' }
 $result | Add-Member -NotePropertyName ReadOnlyImageUnchanged -NotePropertyValue 'passed'
+# Also exercise the encrypted CLI with a fresh image name. Decrypt it and
+# verify that Windows can mount the extracted image and read its collection.
+$keys = Join-Path $WorkDirectory 'keys'
+if ((Invoke-Collector @('create-encryption-keys','-o',$keys) 'keys.txt') -ne 0) { throw 'Key generation failed' }
+$wrapped = Join-Path $WorkDirectory 'Wrapped evidence.vhdx'
+$packageArgs = $arguments.Clone()
+$packageArgs[[Array]::IndexOf($packageArgs,$image)] = $wrapped
+$packageArgs += @('--zip','-Z',(Join-Path $keys 'encryption-key.pub'))
+$code = Invoke-Collector $packageArgs 'package.txt'
+if ($code -ne 0) { throw (Get-Content -Raw -LiteralPath (Join-Path $WorkDirectory 'package.txt')) }
+if ((Test-Path -LiteralPath $wrapped) -or (Test-Path -LiteralPath ($wrapped+'.zip'))) { throw 'Plaintext image or ZIP was published' }
+if (Get-ChildItem -LiteralPath $WorkDirectory -Force -Filter '.kumade-private-*') { throw 'Unencrypted staging was left behind' }
+$zip = Join-Path $WorkDirectory 'Decrypted.zip'
+if ((Invoke-Collector @('decrypt','-f',($wrapped+'.zip.age'),'-k',(Join-Path $keys 'private-encryption-key'),'-o',$zip) 'decrypt.txt') -ne 0) { throw 'Image ZIP decryption failed' }
+Expand-Archive -LiteralPath $zip -DestinationPath $WorkDirectory
+$mounted = $false
+try {
+    $null = Mount-DiskImage -ImagePath $wrapped -Access ReadOnly -NoDriveLetter
+    $mounted = $true
+    $ntfs = @(Get-DiskImage -ImagePath $wrapped | Get-Disk | Get-Partition | Get-Volume | Where-Object FileSystem -eq 'NTFS')
+    if ($ntfs.Count -ne 1) { throw 'Missing NTFS volume in encrypted VHDX' }
+    $runs = @(Get-ChildItem -LiteralPath $ntfs[0].UniqueId -Directory | Where-Object Name -like 'SYNTHETIC_*')
+    if ($runs.Count -ne 1 -or (Invoke-Collector @('verify',$runs[0].FullName) 'verify-encrypted.txt') -ne 0) { throw 'Packaged VHDX verification failed' }
+} finally {
+    if ($mounted) { $null = Dismount-DiskImage -ImagePath $wrapped }
+}
+$result | Add-Member -NotePropertyName EncryptedVhdx -NotePropertyValue 'passed'
 $result | ConvertTo-Json | Tee-Object -FilePath (Join-Path $WorkDirectory 'result.json')

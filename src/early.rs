@@ -1043,6 +1043,8 @@ mod memory_tests {
                 restore: None,
                 vhdx: None,
                 e01: None,
+                zip: false,
+                zip_recipient: None,
                 max_uncompressed_gib: 1,
                 uploader_revoked: true,
             })

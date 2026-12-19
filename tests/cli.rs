@@ -1749,6 +1749,50 @@ fn encrypted_zip_requires_post_quantum_key_and_zip_destination() {
     }
 }
 
+#[test]
+fn image_zip_never_downgrades_a_bad_key_or_accepts_two_destinations() {
+    for flag in ["--vhdx", "--e01"] {
+        let out = run(&["collect", flag, "--zip-recipient", "age1pq1invalid", "-w"]);
+        assert_eq!(out.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("public key"));
+        let out = run(&["collect", flag, "first", "--zip", "other", "-w"]);
+        assert_eq!(out.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("only once"));
+    }
+}
+
+#[cfg(target_pointer_width = "64")]
+#[test]
+fn verify_delivery_zip_options_need_an_image_and_exclude_directory_restore() {
+    let base = [
+        "verify-delivery",
+        "--incoming",
+        "incoming",
+        "--receipt",
+        "receipt",
+        "--delivery",
+        "delivery",
+        "--delivery-sha256",
+        "sha",
+        "--uploader-revoked",
+    ];
+    for args in [
+        vec!["--zip"],
+        vec!["-Z", "pub"],
+        vec!["--restore", "here", "--zip"],
+        vec!["--restore", "here", "-Z", "pub"],
+        vec!["--zip", "--vhdx", "a.vhdx", "--e01", "b.e01"],
+    ] {
+        let out = run(&[base.as_slice(), &args].concat());
+        assert_eq!(out.status.code(), Some(2));
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("Usage:"),
+            "unexpected error: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+}
+
 fn create_key_pair(dir: &Path) -> (PathBuf, PathBuf) {
     let out = run(&["create-encryption-keys", "-o", arg(dir)]);
     assert!(out.status.success(), "key generation failed");

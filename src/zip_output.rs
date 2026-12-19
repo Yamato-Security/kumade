@@ -12,6 +12,9 @@
 // PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights
 // and limitations under the RPL.
 
+#[path = "image_zip.rs"]
+pub mod image;
+
 pub use crate::zip_encryption::{Recipient, create_encryption_keys, decrypt};
 use crate::{
     collect::{self, Options, hash_reader},
