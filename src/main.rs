@@ -910,7 +910,7 @@ fn sources(
         };
         let mut id = label.clone();
         let mut suffix = i + 1;
-        // Collection metadata (Plan.json, LiveInfo, ...) sits beside the drive
+        // Collection folders (Kumade, ScanResults, LiveInfo, ...) sit beside the drive
         // directories, so a source directory may not take one of those names.
         while paths::is_run_root_name(&id) || sources.iter().any(|s: &Source| s.id == id) {
             id = format!("{label}-{suffix}");
@@ -1189,12 +1189,17 @@ fn run() -> Result<u8> {
                 "Integrity verified",
                 format!("{} payloads", ui::count(files as u64)),
             );
+            let layout = paths::Layout::of(&directory);
             ui::field(
                 "Acquisition completeness",
                 if complete {
-                    "Complete"
+                    "Complete".to_owned()
                 } else {
-                    "Partial — consult Summary.json and Errors.csv"
+                    format!(
+                        "Partial — consult {} and {}",
+                        layout.record("Summary.json"),
+                        layout.record("Errors.csv")
+                    )
                 },
             );
             return Ok(if complete { 0 } else { 3 });
@@ -2032,7 +2037,7 @@ fn run() -> Result<u8> {
         (Err(error), Ok(_)) => return Err(error),
         (Ok(_), Err(error)) => {
             return Err(error).context(
-                "Evidence was saved, but VSS cleanup failed; consult snapshot IDs in Plan.json",
+                "Evidence was saved, but VSS cleanup failed; consult snapshot IDs in Kumade/Plan.json",
             );
         }
         (Err(error), Err(cleanup)) => {

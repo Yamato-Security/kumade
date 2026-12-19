@@ -715,6 +715,9 @@ fn verify_collection(
     objects: &HashMap<&str, &Object>,
     delivery_summary: &Summary,
 ) -> Result<usize> {
+    // Collections from Kumade 1.1 and earlier keep their records at the root.
+    let layout = crate::paths::Layout::of_paths(objects.keys().copied());
+    let record = |name: &str| layout.record(name);
     for name in [
         "Plan.json",
         "Run.json",
@@ -725,17 +728,20 @@ fn verify_collection(
         "Summary.json",
         "Seal.json",
         "DiscoveryIssues.csv",
-        "client_info.json",
-    ] {
+    ]
+    .map(record)
+    .into_iter()
+    .chain(["client_info.json".to_owned()])
+    {
         ensure!(
-            objects.contains_key(name),
+            objects.contains_key(name.as_str()),
             "Missing required collection metadata: {name}"
         );
     }
     let metadata = |name: &str| -> Result<Vec<u8>> {
         read_metadata(source, objects.get(name).context("Missing metadata")?)
     };
-    let summary: Summary = serde_json::from_slice(&metadata("Summary.json")?)?;
+    let summary: Summary = serde_json::from_slice(&metadata(&record("Summary.json"))?)?;
     ensure!(
         serde_json::to_value(&summary)? == serde_json::to_value(delivery_summary)?,
         "Summary differs from delivery"
@@ -747,7 +753,7 @@ fn verify_collection(
         ),
         "Invalid collector acquisition state"
     );
-    let seal: serde_json::Value = serde_json::from_slice(&metadata("Seal.json")?)?;
+    let seal: serde_json::Value = serde_json::from_slice(&metadata(&record("Seal.json"))?)?;
     for (name, expected) in seal["MetadataSHA256"]
         .as_object()
         .context("Missing seal inventory")?
@@ -768,13 +774,15 @@ fn verify_collection(
         "Errors.csv",
         "Summary.json",
         "DiscoveryIssues.csv",
-    ] {
+    ]
+    .map(record)
+    {
         ensure!(
-            seal["MetadataSHA256"].get(name).is_some(),
+            seal["MetadataSHA256"].get(&name).is_some(),
             "Required metadata not sealed: {name}"
         );
     }
-    let plan: Plan = serde_json::from_slice(&metadata("Plan.json")?)?;
+    let plan: Plan = serde_json::from_slice(&metadata(&record("Plan.json"))?)?;
     let mut expected: HashSet<_> = plan.files.iter().map(|f| f.id.as_str()).collect();
     ensure!(
         expected.len() == plan.files.len(),
@@ -796,7 +804,7 @@ fn verify_collection(
     let mut seen = HashSet::new();
     let (mut count, mut acquired, mut partial, mut failed, mut bytes) =
         (0usize, 0u64, 0u64, 0u64, 0u64);
-    let manifest = objects["Manifest.jsonl"];
+    let manifest = objects[record("Manifest.jsonl").as_str()];
     let mut manifest_bytes = HashedReader::new(
         decoded(source.open(&manifest.name)?, &manifest.encoding)?,
         manifest.logical_bytes,

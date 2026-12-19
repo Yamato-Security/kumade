@@ -207,7 +207,7 @@ def tool_path(value):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("collection", type=Path, help="verified directory containing Manifest.jsonl")
+    parser.add_argument("collection", type=Path, help="verified Kumade collection directory")
     parser.add_argument("--output", required=True, type=Path, help="new report directory outside the collection")
     parser.add_argument("--juntei", default="juntei")
     parser.add_argument("--hayabusa", default="hayabusa")
@@ -216,7 +216,10 @@ def main():
     args = parser.parse_args()
     csv.field_size_limit(2**31 - 1)
     root = args.collection.resolve(strict=True)
-    manifest = evidence_file(root, "Manifest.jsonl")
+    # Root records identify the older layout, even for a source named Kumade.
+    legacy = any((root / name).is_file() for name in ("Run.json", "Seal.json"))
+    records = "" if legacy else "Kumade/"
+    manifest = evidence_file(root, records + "Manifest.jsonl")
     output = args.output.resolve()
     if output.is_relative_to(root):
         parser.error("output must be outside the collection")

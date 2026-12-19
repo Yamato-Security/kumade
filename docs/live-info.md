@@ -61,7 +61,7 @@ Each provider has a 32 MiB stdout limit, a 64 KiB stderr limit and a 100,000-row
 
 Optional unsupported features remain visible in the manifest without forcing partial status when the applicable providers complete. Missing required host/OS/process/IP providers, all providers unsupported, failed queries and partial results make inventory incomplete. This contributes to `LiveInfoFailedProviders` in `Summary.json` and acquisition exit code 3. The inventory-only command also returns 3 when incomplete.
 
-`LiveInfo/Seal.json` hashes every inventory table and both manifests. Ordinary collections additionally include all inventory files and that seal in their outer `Seal.json`. `kumade verify` checks both layers, including incomplete-provider counts. These are integrity hashes, not a digital signature or proof of complete acquisition. Files in an E01/VHDX can be verified after exposing the internal collection read-only.
+`LiveInfo/Seal.json` hashes every inventory table and both manifests. Ordinary collections additionally include all inventory files and that seal in their outer `Kumade/Seal.json`. `kumade verify` checks both layers, including incomplete-provider counts. These are integrity hashes, not a digital signature or proof of complete acquisition. Files in an E01/VHDX can be verified after exposing the internal collection read-only.
 
 ## Interpretation and limitations
 

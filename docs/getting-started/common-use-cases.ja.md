@@ -126,7 +126,7 @@ $rules = Read-Host 'Path to the downloaded rules ZIP on this host'
 .\kumade.exe collect -w --image D:\Images\HOST01.E01 --computer HOST01 -o E:\Evidence
 ```
 
-分割 E01 では先頭の `.E01` を指定し、後続のセグメントは元の名前のまま同じディレクトリに置く。RAW 入力には単一の DD ファイルを使う。BitLocker ボリュームは先に復号する。表示された収集先で `Manifest.csv` と `Errors.csv` を確認する。Linux と macOS では `./kumade` と各 OS のパス表記で同じオプションを使う。[オフラインイメージと対応ファイルシステム](../collection/offline.md)
+分割 E01 では先頭の `.E01` を指定し、後続のセグメントは元の名前のまま同じディレクトリに置く。RAW 入力には単一の DD ファイルを使う。BitLocker ボリュームは先に復号する。表示された収集先で `Kumade/Manifest.csv` と `Kumade/Errors.csv` を確認する。Linux と macOS では `./kumade` と各 OS のパス表記で同じオプションを使う。[オフラインイメージと対応ファイルシステム](../collection/offline.md)
 
 ## 短縮オプション一覧 { #short-options }
 

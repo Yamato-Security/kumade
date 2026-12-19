@@ -21,7 +21,7 @@ New-Item -ItemType Directory -Path $analysis -ErrorAction Stop | Out-Null
 kumade verify $collection
 ```
 
-The run root contains `Manifest.jsonl`, `Coverage.csv`, `Seal.json`, `client_info.json` and one folder per collected drive. Typical paths include `C/Windows/System32/config/SYSTEM`, `C/Windows/System32/winevt/Logs/System.evtx` and `C/$MFT`. Consult `RelativeOutputPath` in the manifest for the actual stored name. Keep registry transaction logs, ESE recovery files and SQLite WAL files beside their primary files. Check the acquisition exit code and `Coverage.csv` for missing or partial evidence.
+The run root contains one folder per collected drive, `client_info.json`, the `Kumade` folder with `Manifest.jsonl`, `Coverage.csv` and `Seal.json`, and the `ScanResults` folder when the persistence hunt or a scan ran. Typical paths include `C/Windows/System32/config/SYSTEM`, `C/Windows/System32/winevt/Logs/System.evtx` and `C/$MFT`. Consult `RelativeOutputPath` in the manifest for the actual stored name. Keep registry transaction logs, ESE recovery files and SQLite WAL files beside their primary files. Check the acquisition exit code and `Kumade/Coverage.csv` for missing or partial evidence.
 
 ```powershell
 juntei auto-parse -d $collection -o "$analysis\Juntei" -t csv

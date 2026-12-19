@@ -263,9 +263,10 @@ pub(super) fn recover(workspace: &Path, case: &Path, id: Uuid) -> Result<()> {
     }
     let mut pending = BTreeMap::new();
     let mut planned = false;
-    for name in ["Plan.json", "InitialPlan.json"] {
-        if case.join(name).try_exists()? {
-            let input: model::Plan = match json(&paths::safe_join(case, name)?) {
+    let layout = paths::Layout::of(case);
+    for name in ["Plan.json", "InitialPlan.json"].map(|name| layout.record(name)) {
+        if case.join(&name).try_exists()? {
+            let input: model::Plan = match json(&paths::safe_join(case, &name)?) {
                 Ok(plan) => plan,
                 Err(error) => {
                     crate::ui::diagnostic(format_args!(
@@ -336,21 +337,21 @@ pub(super) fn recover(workspace: &Path, case: &Path, id: Uuid) -> Result<()> {
     if !planned && files.is_empty() {
         return Ok(());
     }
-    let report_name = "DiskRecovery.json";
-    let report = case.join(report_name);
+    let report_name = layout.record("DiskRecovery.json");
+    let report = case.join(&report_name);
     if !report.try_exists()? {
         save(
             &report,
             &serde_json::json!({"AcquisitionComplete":false,"PlanAvailable":planned,"Files":pending.values().collect::<Vec<_>>() }),
         )?;
     }
-    let (bytes, sha256) = collect::hash_file(&paths::safe_join(case, report_name)?)?;
+    let (bytes, sha256) = collect::hash_file(&paths::safe_join(case, &report_name)?)?;
     let source = case
         .file_name()
         .and_then(|s| s.to_str())
         .context("Invalid recovery case")?;
     files.push(Entry {
-        path: report_name.into(),
+        path: report_name,
         bytes,
         sha256,
     });

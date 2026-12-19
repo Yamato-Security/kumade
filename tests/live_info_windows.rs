@@ -303,7 +303,9 @@ fn live_inventory_is_inside_a_normal_collection_seal() {
     assert_eq!(summary.live_info_failed_providers, 0);
     let (_, complete) = kumade::verify::verify(&root).unwrap();
     assert!(complete);
-    let seal: Value = serde_json::from_slice(&fs::read(root.join("Seal.json")).unwrap()).unwrap();
+    let seal: Value =
+        serde_json::from_slice(&fs::read(root.join(kumade::paths::record("Seal.json"))).unwrap())
+            .unwrap();
     assert!(seal["MetadataSHA256"]["LiveInfo/HostInfo.csv"].is_string());
     fs::write(root.join("LiveInfo/HostInfo.csv"), b"modified").unwrap();
     assert!(kumade::verify::verify(&root).is_err());

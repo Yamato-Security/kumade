@@ -139,9 +139,9 @@ def main(binary):
             invoke(["verify", root / "restored"])
             if os.name == "nt":
                 assert (root / "restored/_KumadeStreams/C" / cold / "Zone.Identifier").read_bytes() == b"ZoneId=3"
-                rows = [json.loads(row) for row in (root / "restored/Manifest.jsonl").read_text().splitlines()]
+                rows = [json.loads(row) for row in (root / "restored/Kumade/Manifest.jsonl").read_text().splitlines()]
                 assert all(row["SourceFileId"].startswith("win:") for row in rows)
-                assert json.loads((root / "restored/Summary.json").read_text())["MetadataErrors"] == 0
+                assert json.loads((root / "restored/Kumade/Summary.json").read_text())["MetadataErrors"] == 0
             bad = json.loads((ws / "hot-disk-published.json").read_text())
             manifest = json.loads(next(v for k,v in server.objects.items() if k.endswith(bad["Name"])))
             key = next(k for k in server.objects if k.endswith(manifest["Files"][0]["Chunks"][0]["Key"]))
@@ -205,7 +205,7 @@ def main(binary):
             paged, live = b"original paging snapshot", b"Pid,Image\n17,original.exe\n"
             timestamp = "2026-11-26T01:02:03Z"
             # Use an actual collector Record as the schema for the synthetic provider.
-            template = json.loads((root / "restored/Manifest.jsonl").read_text().splitlines()[0])
+            template = json.loads((root / "restored/Kumade/Manifest.jsonl").read_text().splitlines()[0])
             def record(path, data, artifact):
                 return dict(template, SourceId="Memory", ArtifactIds=artifact, RelativeOutputPath=path,
                             StartedUtc=timestamp, FinishedUtc=timestamp, BytesRead=len(data),

@@ -13,20 +13,36 @@ HOST01_2026-11-25_09-00-00/
     $MFT
   LiveInfo/
   Memory/
-  YaraScan/
+  ScanResults/
+    Persistence.csv
+    PersistenceCoverage.csv
+    PersistenceSummary.json
+    UnsignedPE.csv
+    HighEntropyBinaries.csv
+    YaraFileDetections.csv
+    YaraScan/
+  Kumade/
+    Plan.json
+    Run.json
+    Manifest.csv
+    Manifest.jsonl
+    Coverage.csv
+    DiscoveryIssues.csv
+    Errors.csv
+    Summary.json
+    Seal.json
   client_info.json
-  Plan.json
-  Run.json
-  Manifest.csv
-  Manifest.jsonl
-  Coverage.csv
-  DiscoveryIssues.csv
-  Errors.csv
-  Summary.json
-  Seal.json
 ```
 
 これは例です。実際に存在するのは、選択され、該当し、正常に保持されたパスだけです。オプション機能のディレクトリは、コマンドとその結果によって異なります。ライブ収集では通常、すべての固定収集元ボリュームで、選択したカタログのファミリーをすべて確認します。`D:` が本質的に NTFS メタデータに限定されるわけではありません。
+
+最上位には、3 種類の内容があります。
+
+- **証拠。** ドライブのフォルダーには、コピーしたファイルが入ります。`LiveInfo` にはライブインベントリ、`Memory` には RAM の取得結果が入ります。
+- **`ScanResults`。** 調査はここから始めてください。永続化の調査結果と、オプションのスキャンのレポートが入ります。`UnsignedPE` は署名のないプログラム、`HighEntropyBinaries` はパックされたプログラム、`YaraFileDetections` はファイルの YARA 一致、`YaraScan` はプロセススキャンの結果です。各スキャンのファイルは、そのスキャンを実行したときだけ作成されます。
+- **`Kumade`。** Kumade 自身による収集の記録です。計画、実行時の設定、マニフェスト、カバレッジ、エラー、サマリー、シールが入ります。何を収集し、何が失敗し、その理由が何かを確認するときに開いてください。`kumade verify` もこれらを読み取ります。各ファイルの説明は[検証](verification.md)を参照してください。
+
+Juntei が収集とそのコンピューターを認識できるように、`client_info.json` は最上位に置かれます。Kumade 1.1 以前は、記録とスキャンのレポートを最上位のドライブのフォルダーの横に保存していました。そのような収集も `verify` で検証できます。
 
 ## 収集元と保存先のボリューム { #source-and-destination-volumes }
 

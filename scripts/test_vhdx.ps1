@@ -188,10 +188,10 @@ try {
     $runs = @(Get-ChildItem -LiteralPath $volumes[0].UniqueId -Directory | Where-Object Name -like 'SYNTHETIC_*')
     if ($runs.Count -ne 1) { throw 'Expected one acquisition run' }
     $run = $runs[0].FullName
-    $summary = Get-Content -Raw -LiteralPath (Join-Path $run 'Summary.json') | ConvertFrom-Json
+    $summary = Get-Content -Raw -LiteralPath (Join-Path $run 'Kumade\Summary.json') | ConvertFrom-Json
     if ($summary.MetadataErrors -ne 0 -or $summary.Collected -ne 5) { throw 'Unexpected acquisition/metadata counts' }
-    $reports = @(Get-Content -LiteralPath (Join-Path $run 'NTFS-Metadata.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
-    $csv = @(Import-Csv -LiteralPath (Join-Path $run 'NTFS-Metadata.csv'))
+    $reports = @(Get-Content -LiteralPath (Join-Path $run 'Kumade\NTFS-Metadata.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
+    $csv = @(Import-Csv -LiteralPath (Join-Path $run 'Kumade\NTFS-Metadata.csv'))
     if ($reports.Count -ne 6 -or $csv.Count -ne $reports.Count) { throw 'Missing file/directory metadata records' }
     foreach ($row in $reports) {
         if ($row.CaptureStatus -ne 'Captured' -or $row.RestoreStatus -ne 'Restored') { throw ('Metadata restoration incomplete: '+($row | ConvertTo-Json -Compress)) }
@@ -217,7 +217,7 @@ try {
     # mount. Check stored metadata first, then verify that image bytes stay fixed.
     $verifyCode = Invoke-Collector @('verify',$run) 'verify.txt'
     if ($verifyCode -ne 0) { throw ('Integrity verification failed: '+(Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $WorkDirectory 'verify.txt'))) }
-    foreach ($row in @(Import-Csv -LiteralPath (Join-Path $run 'Manifest.csv'))) {
+    foreach ($row in @(Import-Csv -LiteralPath (Join-Path $run 'Kumade\Manifest.csv'))) {
         $sourcePath = Get-SourceKey $row.SourcePath
         if ($row.StreamName) { $sourcePath += ':'+$row.StreamName }
         $payload = Join-Path $run $row.RelativeOutputPath

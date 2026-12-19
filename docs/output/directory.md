@@ -16,23 +16,39 @@ HOST01_2026-11-25_09-00-00/
     $MFT
   LiveInfo/
   Memory/
-  YaraScan/
+  ScanResults/
+    Persistence.csv
+    PersistenceCoverage.csv
+    PersistenceSummary.json
+    UnsignedPE.csv
+    HighEntropyBinaries.csv
+    YaraFileDetections.csv
+    YaraScan/
+  Kumade/
+    Plan.json
+    Run.json
+    Manifest.csv
+    Manifest.jsonl
+    Coverage.csv
+    DiscoveryIssues.csv
+    Errors.csv
+    Summary.json
+    Seal.json
   client_info.json
-  Plan.json
-  Run.json
-  Manifest.csv
-  Manifest.jsonl
-  Coverage.csv
-  DiscoveryIssues.csv
-  Errors.csv
-  Summary.json
-  Seal.json
 ```
 
 The example is illustrative. Only selected, applicable, successfully retained
 paths exist. Optional feature directories depend on the command and its outcome.
 Live collection normally checks all selected catalogue families on every fixed
 source volume; `D:` is not intrinsically restricted to NTFS metadata.
+
+The top level holds three kinds of content:
+
+- **Evidence.** The drive folders hold the copied files. `LiveInfo` holds the live inventory and `Memory` the RAM capture.
+- **`ScanResults`.** Start your review here. It holds the persistence hunt and the reports of the optional scans: `UnsignedPE` for unsigned programs, `HighEntropyBinaries` for packed programs, `YaraFileDetections` for file YARA matches and `YaraScan` for the process scan. Each scan writes its files only when it runs.
+- **`Kumade`.** Kumade's own records of the collection: the plan, run settings, manifests, coverage, errors, summary and seal. Open them to find out what was collected, what failed and why. `kumade verify` reads them. [Verification](verification.md) explains each file.
+
+`client_info.json` stays at the top level so that Juntei can recognize the collection and its computer. Kumade 1.1 and earlier saved the records and scan reports at the top level, beside the drive folders. `verify` still accepts those collections.
 
 ## Source and destination volumes
 

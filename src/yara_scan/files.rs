@@ -437,7 +437,11 @@ pub fn previous_collection(
     if relative.ancestors().any(|p| excludes.is_match(p)) {
         return None;
     }
-    let markers = ["Run.json", "client_info.json", "Seal.json"];
+    // Collections from Kumade 1.1 and earlier keep their records at the root.
+    let layouts = [
+        ["Kumade/Run.json", "client_info.json", "Kumade/Seal.json"],
+        ["Run.json", "client_info.json", "Seal.json"],
+    ];
     for entry in fs::read_dir(output).ok()?.flatten() {
         if !entry.file_type().is_ok_and(|t| t.is_dir())
             || platform::is_reparse_directory(&entry.path())
@@ -445,15 +449,23 @@ pub fn previous_collection(
             continue;
         }
         let dir = relative.join(entry.file_name());
-        if excludes.is_match(&dir) || markers.iter().all(|m| excludes.is_match(dir.join(m))) {
+        if excludes.is_match(&dir) {
             continue;
         }
-        if markers.iter().all(|name| {
-            let marker = entry.path().join(name);
-            marker.symlink_metadata().is_ok_and(|m| m.is_file())
-                && !platform::is_reparse_directory(&marker)
-        }) {
-            return Some(dir);
+        for markers in &layouts {
+            if markers.iter().all(|m| excludes.is_match(dir.join(m))) {
+                continue;
+            }
+            if markers.iter().all(|name| {
+                let marker = entry.path().join(name);
+                marker.symlink_metadata().is_ok_and(|m| m.is_file())
+                    && !platform::is_reparse_directory(&marker)
+                    && marker
+                        .parent()
+                        .is_none_or(|parent| !platform::is_reparse_directory(parent))
+            }) {
+                return Some(dir);
+            }
         }
     }
     None

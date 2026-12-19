@@ -188,7 +188,7 @@ fn live_and_historical_versions_are_separate_even_when_bytes_match() {
     let (output, summary) =
         kumade::collect::collect(&plan, &temp.path().join("output"), &options).unwrap();
     assert_eq!(summary.collected, 3);
-    let rows = fs::read_to_string(output.join("Manifest.jsonl"))
+    let rows = fs::read_to_string(output.join(kumade::paths::record("Manifest.jsonl")))
         .unwrap()
         .lines()
         .map(|l| serde_json::from_str::<Record>(l).unwrap())
@@ -220,7 +220,8 @@ fn live_and_historical_versions_are_separate_even_when_bytes_match() {
         assert!(root.join("Windows/Prefetch/EVIDENCE.pf").is_file());
     }
     let run: serde_json::Value =
-        serde_json::from_slice(&fs::read(output.join("Run.json")).unwrap()).unwrap();
+        serde_json::from_slice(&fs::read(output.join(kumade::paths::record("Run.json"))).unwrap())
+            .unwrap();
     assert_eq!(run["ExistingVssEnabled"], true);
 }
 #[test]

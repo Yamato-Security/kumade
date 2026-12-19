@@ -15,14 +15,14 @@ alone when different development commits share that version.
 
 ## Access denied or a locked file fails
 
-Run an elevated native Windows binary. Review `Errors.csv`, `DiscoveryIssues.csv`
+Run an elevated native Windows binary. Review `Kumade/Errors.csv`, `Kumade/DiscoveryIssues.csv`
 and the acquisition method in the manifest. Raw NTFS can acquire supported
 locked files, but it does not bypass every inaccessible directory, encryption
 scheme or protected content type. See [locked files](../collection/locked-files.md).
 
 ## The run exits with code 3
 
-This is a partial result, not necessarily corrupt output. Inspect `Errors.csv`, failed families, live-provider failures, YARA coverage and metadata errors. On live volumes, size and timestamp changes on a successful read appear in the manifest as `ChangedDuringRead` and do not by themselves cause exit code 3.
+This is a partial result, not necessarily corrupt output. Inspect `Kumade/Errors.csv`, failed families, live-provider failures, YARA coverage and metadata errors. On live volumes, size and timestamp changes on a successful read appear in the manifest as `ChangedDuringRead` and do not by themselves cause exit code 3.
 Run the applicable verifier. [Integrity and completeness](../output/verification.md)
 are separate conclusions.
 

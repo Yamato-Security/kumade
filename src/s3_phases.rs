@@ -310,12 +310,14 @@ fn folder(workspace: &Path, root: &Path) -> Result<String> {
 }
 
 fn collection_plan(workspace: &Path, root: &Path, summary: &Summary) -> Result<Plan> {
-    let rows: Vec<Record> = BufReader::new(File::open(root.join("Manifest.jsonl"))?)
+    let layout = paths::Layout::of(root);
+    let rows: Vec<Record> = BufReader::new(File::open(root.join(layout.record("Manifest.jsonl")))?)
         .lines()
         .map(|s| Ok(serde_json::from_str(&s?)?))
         .collect::<Result<_>>()?;
     let mut known = recorded(&rows)?;
-    let seal: serde_json::Value = json(&root.join("Seal.json"))?;
+    let seal_path = layout.record("Seal.json");
+    let seal: serde_json::Value = json(&root.join(&seal_path))?;
     for (name, hash) in seal["MetadataSHA256"]
         .as_object()
         .context("Invalid local collection seal")?
@@ -328,10 +330,8 @@ fn collection_plan(workspace: &Path, root: &Path, summary: &Summary) -> Result<P
             ),
         );
     }
-    known.insert(
-        "Seal.json".into(),
-        collect::hash_file(&root.join("Seal.json"))?,
-    );
+    let seal_hash = collect::hash_file(&root.join(&seal_path))?;
+    known.insert(seal_path, seal_hash);
     let mut files: Vec<_> = known
         .into_iter()
         .map(|(path, (bytes, sha256))| Entry {
@@ -835,7 +835,8 @@ pub fn resume(args: &ResumeArgs) -> Result<u8> {
             &up.session.computer,
             &up.session.started_utc,
         )?);
-        if case.join("Seal.json").is_file() {
+        let layout = paths::Layout::of(&case);
+        if case.join(layout.record("Seal.json")).is_file() {
             if up.session.hybrid {
                 if let Err(error) = hybrid::validate_seal(&up.root, &case, up.session.id) {
                     hybrid::recover(&up.root, &case, up.session.id)?;
@@ -845,7 +846,7 @@ pub fn resume(args: &ResumeArgs) -> Result<u8> {
             } else {
                 crate::verify::verify(&case)?;
             }
-            let summary = json(&case.join("Summary.json"))?;
+            let summary = json(&case.join(layout.record("Summary.json")))?;
             save(
                 &up.root.join("collection-plan.json"),
                 &collection_plan(&up.root, &case, &summary)?,
@@ -1024,6 +1025,9 @@ pub(crate) fn verify(args: &VerifyArgs, bucket: &Bucket, name: &str) -> Result<u
         bytes <= args.max_uncompressed_gib * (1 << 30),
         "Phase exceeds --max-uncompressed-gib"
     );
+    // Collections from Kumade 1.1 and earlier keep their records at the root.
+    let layout = paths::Layout::of_paths(m.files.iter().map(|f| f.file.path.as_str()));
+    let summary_path = layout.record("Summary.json");
     if m.phase == "collection" {
         for file in [
             "Plan.json",
@@ -1036,6 +1040,7 @@ pub(crate) fn verify(args: &VerifyArgs, bucket: &Bucket, name: &str) -> Result<u
             "Seal.json",
             "Summary.json",
         ] {
+            let file = layout.record(file);
             ensure!(
                 m.files.iter().any(|f| f.file.path == file),
                 "Incomplete collection manifest: {file}"
@@ -1069,7 +1074,7 @@ pub(crate) fn verify(args: &VerifyArgs, bucket: &Bucket, name: &str) -> Result<u
             platform::validate_open_file(&file, stage.path())?;
             read_member(bucket, obj, &mut file, &mut buffer)?;
             file.sync_all()?;
-        } else if m.phase == "collection" && obj.file.path == "Summary.json" {
+        } else if m.phase == "collection" && obj.file.path == summary_path {
             ensure!(
                 obj.file.bytes <= MAX_METADATA,
                 "Oversized collection summary"

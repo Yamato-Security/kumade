@@ -119,15 +119,17 @@ fn direct_streaming_roundtrip_seals_and_server_restorer() {
         summary.completeness,
         "PendingServerReadbackVerification",
         "{summary:?}\n{}\n{}",
-        fs::read_to_string(root.join("Manifest.jsonl")).unwrap(),
-        fs::read_to_string(root.join("NTFS-Metadata.jsonl")).unwrap_or_default()
+        fs::read_to_string(root.join(kumade::paths::record("Manifest.jsonl"))).unwrap(),
+        fs::read_to_string(root.join(kumade::paths::record("NTFS-Metadata.jsonl")))
+            .unwrap_or_default()
     );
     assert!(!root.join("C").exists());
-    let records: Vec<Record> = fs::read_to_string(root.join("Manifest.jsonl"))
-        .unwrap()
-        .lines()
-        .map(|s| serde_json::from_str(s).unwrap())
-        .collect();
+    let records: Vec<Record> =
+        fs::read_to_string(root.join(kumade::paths::record("Manifest.jsonl")))
+            .unwrap()
+            .lines()
+            .map(|s| serde_json::from_str(s).unwrap())
+            .collect();
     assert_eq!(records[0].status, "Transferred");
     assert!(!records[0].verified);
     assert_eq!(records[0].sha256, Some(sha256(&bytes)));
@@ -259,7 +261,7 @@ fn failed_stream_never_creates_local_payload_or_completion_marker() {
     );
     // The interrupted payload object is retained and the record points at it.
     let record: Record = serde_json::from_str(
-        fs::read_to_string(root.join("Manifest.jsonl"))
+        fs::read_to_string(root.join(kumade::paths::record("Manifest.jsonl")))
             .unwrap()
             .lines()
             .next()
@@ -302,7 +304,7 @@ fn an_empty_source_file_still_becomes_an_empty_remote_object() {
         .unwrap();
         assert_eq!(summary.collected, 1, "{summary:?}");
         let record: Record = serde_json::from_str(
-            fs::read_to_string(root.join("Manifest.jsonl"))
+            fs::read_to_string(root.join(kumade::paths::record("Manifest.jsonl")))
                 .unwrap()
                 .lines()
                 .next()
@@ -405,11 +407,12 @@ fn raw_ntfs_and_absent_candidates_keep_their_status_without_local_payloads() {
     assert_eq!(summary.collected, 1);
     assert_eq!(summary.failed, 0);
     assert!(!root.join("C").exists());
-    let records: Vec<Record> = fs::read_to_string(root.join("Manifest.jsonl"))
-        .unwrap()
-        .lines()
-        .map(|s| serde_json::from_str(s).unwrap())
-        .collect();
+    let records: Vec<Record> =
+        fs::read_to_string(root.join(kumade::paths::record("Manifest.jsonl")))
+            .unwrap()
+            .lines()
+            .map(|s| serde_json::from_str(s).unwrap())
+            .collect();
     let mft = records.iter().find(|r| r.status == "Transferred").unwrap();
     assert_eq!(mft.method, "RawNTFS");
     // The fixture has no $UsnJrnl: both USN streams are absent. An absent
@@ -479,7 +482,7 @@ fn streamed_source_change_is_informational_only_for_live_evidence() {
         );
         assert_eq!(summary.partial, u64::from(!live));
         let r: Record = serde_json::from_str(
-            fs::read_to_string(root.join("Manifest.jsonl"))
+            fs::read_to_string(root.join(kumade::paths::record("Manifest.jsonl")))
                 .unwrap()
                 .lines()
                 .next()
