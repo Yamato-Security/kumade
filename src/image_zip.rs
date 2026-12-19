@@ -47,6 +47,8 @@ impl Staged {
     }
 
     /// The receiver publishes a single archive together with its receipt.
+    /// Image export on a receiver needs a 64-bit build.
+    #[cfg_attr(not(target_pointer_width = "64"), allow(dead_code))]
     pub(crate) fn into_file(self) -> Result<NamedTempFile> {
         match self {
             Self::File(file) => Ok(file),
