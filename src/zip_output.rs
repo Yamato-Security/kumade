@@ -14,6 +14,8 @@
 
 #[path = "image_zip.rs"]
 pub mod image;
+#[path = "zip_parts.rs"]
+pub(crate) mod parts;
 
 pub use crate::zip_encryption::{Recipient, create_encryption_keys, decrypt};
 use crate::{
@@ -36,9 +38,152 @@ use std::{
 };
 use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
 
+/// A staged archive: one file, or numbered volumes of at most `split` bytes.
+pub(crate) enum Output {
+    File(File),
+    Parts(parts::Parts),
+}
+
+impl Output {
+    pub(crate) fn create(path: &Path, split: Option<u64>) -> Result<Self> {
+        if let Some(size) = split {
+            return Ok(Self::Parts(parts::Parts::create(path, size)?));
+        }
+        let mut create = File::options();
+        create.create_new(true).read(true).write(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            create.mode(0o600);
+        }
+        Ok(Self::File(create.open(path)?))
+    }
+
+    pub(crate) fn open(path: &Path, split: Option<u64>, write: bool) -> Result<Self> {
+        Ok(match split {
+            Some(size) => Self::Parts(parts::Parts::open(path, size, write)?),
+            None => Self::File(File::options().read(true).write(write).open(path)?),
+        })
+    }
+
+    /// The staged files, in order.
+    pub(crate) fn staged(path: &Path, split: Option<u64>) -> Result<Vec<PathBuf>> {
+        Ok(match split {
+            Some(size) => parts::Parts::open(path, size, false)?.paths(),
+            None => vec![path.to_owned()],
+        })
+    }
+
+    fn sync_all(&self) -> io::Result<()> {
+        match self {
+            Self::File(file) => file.sync_all(),
+            Self::Parts(parts) => parts.sync_all(),
+        }
+    }
+
+    fn len(&self) -> io::Result<u64> {
+        match self {
+            Self::File(file) => Ok(file.metadata()?.len()),
+            Self::Parts(parts) => Ok(parts.len()),
+        }
+    }
+
+    /// Truncate at the writer's current position.
+    fn truncate_here(&self) -> io::Result<()> {
+        match self {
+            Self::File(file) => {
+                let mut handle = file;
+                file.set_len(handle.stream_position()?)
+            }
+            Self::Parts(parts) => parts.set_len(parts.position()),
+        }
+    }
+}
+
+impl Read for Output {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        match self {
+            Self::File(file) => file.read(buf),
+            Self::Parts(parts) => parts.read(buf),
+        }
+    }
+}
+
+impl Write for Output {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        match self {
+            Self::File(file) => file.write(buf),
+            Self::Parts(parts) => parts.write(buf),
+        }
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        match self {
+            Self::File(file) => file.flush(),
+            Self::Parts(parts) => parts.flush(),
+        }
+    }
+}
+
+impl Seek for Output {
+    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+        match self {
+            Self::File(file) => file.seek(pos),
+            Self::Parts(parts) => parts.seek(pos),
+        }
+    }
+}
+
+/// Publish a staged archive without replacing anything. Returns the final files.
+pub(crate) fn publish(staged: &Path, output: &Path, split: Option<u64>) -> Result<Vec<PathBuf>> {
+    if split.is_some() {
+        return parts::publish(&Output::staged(staged, split)?, output);
+    }
+    // Same-filesystem, no-replace publication, including a racing collector.
+    let mut temp = tempfile::TempPath::try_from_path(staged)?;
+    temp.disable_cleanup(true);
+    temp.persist_noclobber(output)?;
+    Ok(vec![output.to_owned()])
+}
+
+/// Print where the archive went: `case.zip` or `case.zip.001 … case.zip.004`.
+pub(crate) fn report_saved(files: &[PathBuf], quiet: bool, source_used: Option<u64>) -> Result<()> {
+    let name = parts::describe(files);
+    if quiet {
+        ui::field("ZIP saved", name.to_string_lossy());
+        return Ok(());
+    }
+    let mut bytes = 0u64;
+    for file in files {
+        bytes += fs::metadata(file)?.len();
+    }
+    let count = if files.len() == 1 {
+        "1 file".to_owned()
+    } else {
+        format!("{} files", ui::count(files.len() as u64))
+    };
+    ui::field(
+        "Results saved",
+        format!(
+            "{} ( {count} / {} )",
+            name.to_string_lossy(),
+            crate::collect::human_bytes(bytes)
+        ),
+    );
+    crate::reduction::print(source_used, bytes);
+    Ok(())
+}
+
+/// Refuse an existing archive, or with `split`, any of its numbered volumes.
+pub fn check_output(output: &Path, split: Option<u64>) -> Result<()> {
+    match split {
+        Some(_) => parts::check_destination(output),
+        None => check_destination(output),
+    }
+}
+
 // Check the reserve against compressed output, including the central directory.
 struct DiskFile {
-    file: File,
+    file: Output,
     parent: PathBuf,
     reserve: u64,
     allowance: u64,
@@ -133,8 +278,10 @@ fn discard_last_member(zip: &mut ZipWriter<DiskFile>) -> Result<()> {
     // but leaves the old member and any previous central directory on disk.
     // A shorter replacement would leave padding visible to streaming readers.
     zip.abort_file()?;
-    let mut file = &zip.get_ref().context("ZIP writer closed")?.file;
-    file.set_len(file.stream_position()?)?;
+    zip.get_ref()
+        .context("ZIP writer closed")?
+        .file
+        .truncate_here()?;
     Ok(())
 }
 
@@ -150,11 +297,13 @@ fn preserve_partial(
     let disk = zip.get_ref().context("ZIP writer closed")?;
     let scratch = disk.parent.join("captured-prefix.zip");
     let saved = DiskFile {
-        file: File::options()
-            .read(true)
-            .write(true)
-            .create_new(true)
-            .open(&scratch)?,
+        file: Output::File(
+            File::options()
+                .read(true)
+                .write(true)
+                .create_new(true)
+                .open(&scratch)?,
+        ),
         parent: disk.parent.clone(),
         reserve: disk.reserve,
         allowance: 0,
@@ -208,11 +357,7 @@ impl MemberBuffer<'_> {
                 let disk = writer.finish()?;
                 // Budget for copying this compressed member into the final
                 // stream before the temporary handle is closed.
-                collect::check_destination_space(
-                    self.parent,
-                    disk.file.metadata()?.len(),
-                    self.reserve,
-                )?;
+                collect::check_destination_space(self.parent, disk.file.len()?, self.reserve)?;
                 Box::new(readback.open(disk.file)?)
             }
             None => Box::new(io::Cursor::new(self.memory)),
@@ -230,7 +375,7 @@ impl Write for MemberBuffer<'_> {
             return self.memory.write(buf);
         }
         let disk = DiskFile {
-            file: tempfile::tempfile_in(self.parent)?,
+            file: Output::File(tempfile::tempfile_in(self.parent)?),
             parent: self.parent.to_owned(),
             reserve: self.reserve,
             allowance: 0,
@@ -284,7 +429,7 @@ enum Writer {
 }
 
 pub(crate) enum Payloads {
-    Plain(ZipArchive<File>),
+    Plain(ZipArchive<Output>),
     Checked(Digests),
 }
 
@@ -293,6 +438,7 @@ pub(crate) struct Sink {
     run: String,
     writer: Mutex<Option<Writer>>,
     recipient: Option<Recipient>,
+    split: Option<u64>,
     reserve: u64,
     pending: Mutex<BufWriter<File>>,
 }
@@ -443,7 +589,9 @@ impl Sink {
         {
             Writer::Plain(zip) => {
                 zip.finish()?.file.sync_all()?;
-                Ok(Payloads::Plain(ZipArchive::new(File::open(&self.path)?)?))
+                Ok(Payloads::Plain(ZipArchive::new(Output::open(
+                    &self.path, self.split, false,
+                )?)?))
             }
             Writer::Encrypted(mut out) => {
                 let checked = std::mem::take(&mut out.checked);
@@ -501,7 +649,18 @@ pub fn collect_with_recipient(
     options: &Options,
     recipient: Option<Recipient>,
 ) -> Result<Summary> {
-    check_destination(output)?;
+    collect_split(plan, output, options, recipient, None)
+}
+
+/// With `split`, save `OUTPUT.001`, `OUTPUT.002`, … of at most that many bytes.
+pub fn collect_split(
+    plan: &Plan,
+    output: &Path,
+    options: &Options,
+    recipient: Option<Recipient>,
+    split: Option<u64>,
+) -> Result<Summary> {
+    check_output(output, split)?;
     let output = paths::resolve_future(output)?;
     for source in &plan.sources {
         ensure!(
@@ -537,14 +696,7 @@ pub fn collect_with_recipient(
             .map_or("UnknownComputer", |s| &s.computer),
         &plan.created_utc,
     )?;
-    let mut create = File::options();
-    create.create_new(true).read(true).write(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        create.mode(0o600);
-    }
-    let disk = open(create.open(&partial)?);
+    let disk = open(Output::create(&partial, split)?);
     let writer = match &recipient {
         Some(key) => {
             let (file, readback) = key.encrypt(disk)?;
@@ -561,6 +713,7 @@ pub fn collect_with_recipient(
     let sink = Sink {
         writer: Mutex::new(Some(writer)),
         recipient,
+        split,
         reserve: options.reserve_bytes,
         pending: Mutex::new(BufWriter::new(File::create_new(
             work.path().join("ZipPending.jsonl"),
@@ -568,7 +721,7 @@ pub fn collect_with_recipient(
         path: partial.clone(),
         run,
     };
-    let result = (|| -> Result<Summary> {
+    let result = (|| -> Result<(Summary, Vec<PathBuf>)> {
         let (root, summary) = collect::collect_into_zip(plan, work.path(), options, &sink)?;
         // A plain ZIP is re-opened for append. The encrypted stream is still
         // open because no plaintext ZIP (or seekable ciphertext) is needed.
@@ -580,7 +733,7 @@ pub fn collect_with_recipient(
         {
             Some(writer @ Writer::Encrypted(_)) => writer,
             None if sink.recipient.is_none() => {
-                let file = File::options().read(true).write(true).open(&partial)?;
+                let file = Output::open(&partial, split, true)?;
                 Writer::Plain(Box::new(ZipWriter::new_append(open(file))?))
             }
             _ => anyhow::bail!("Unfinished ZIP payloads"),
@@ -604,36 +757,20 @@ pub fn collect_with_recipient(
         if !options.quiet {
             ui::status("Checking the completed ZIP and collection seal…");
         }
-        let file = File::open(&partial)?;
+        let file = Output::open(&partial, split, false)?;
         match readback {
             Some(key) => verify_archive(key.open(file)?, &root, &sink.run, &sidecars)?,
             None => verify_archive(file, &root, &sink.run, &sidecars)?,
         }
-        // Same-filesystem, no-replace publication, including a racing collector.
-        let mut temp = tempfile::TempPath::try_from_path(&partial)?;
-        temp.disable_cleanup(true);
-        temp.persist_noclobber(&output)?;
-        Ok(summary)
+        let published = publish(&partial, &output, split)?;
+        Ok((summary, published))
     })();
     drop(sink);
     match result {
-        Ok(summary) => {
+        Ok((summary, published)) => {
             work.close()
                 .context("ZIP published; removing temporary workspace failed")?;
-            if options.quiet {
-                ui::field("ZIP saved", output.display());
-            } else {
-                let bytes = fs::metadata(&output)?.len();
-                ui::field(
-                    "Results saved",
-                    format!(
-                        "{} ( 1 file / {} )",
-                        output.display(),
-                        crate::collect::human_bytes(bytes)
-                    ),
-                );
-                crate::reduction::print(plan.source_volume_used_bytes, bytes);
-            }
+            report_saved(&published, options.quiet, plan.source_volume_used_bytes)?;
             Ok(summary)
         }
         Err(error) => Err(error).with_context(|| {

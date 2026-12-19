@@ -84,6 +84,42 @@ Windows では管理者としてシェルを開き、イメージ形式を 1 つ
 
 ZIP64 対応のツールで ZIP 全体を展開します。VHDX は読み取り専用で開いてください。E01 は全セグメントを同じフォルダーに置き、最初のセグメントを開きます。ローカルで収集したトリアージデータの場合は、マウントした NTFS ボリューム内のホストフォルダーに対して `kumade verify` を実行します。SFTP 経由のデータについては[受信側の手順](../SFTP-Receiver.md#package-a-receiver-image)を参照してください。
 
+## 分割アーカイブ { #split-archives }
+
+`--zip-split-mib` を指定すると、指定した MiB 以下の番号付きファイルに分けてアーカイブを保存します。FAT32 のドライブ、アップロードのサイズ制限、リムーバブルメディアに合わせる場合に使います。通常の ZIP、暗号化した ZIP、イメージの ZIP のいずれにも使えます。`--vhdx` または `--e01` と一緒に指定すると、`--zip` も有効になります。
+
+```powershell
+.\kumade.exe collect -w --zip E:\Evidence\case-021.zip --zip-split-mib 1024
+.\kumade.exe collect -w --zip E:\Evidence\case-022.zip -Z .\encryption-key.pub --zip-split-mib 1024
+.\kumade.exe collect -w --vhdx E:\Evidence\case-023.vhdx --zip-split-mib 4095
+```
+
+| 出力ファイル | 内容 |
+|---|---|
+| `case-021.zip.001`、`case-021.zip.002`、… | 1 つの ZIP を 1,024 MiB ごとに分割したもの |
+| `case-022.zip.age.001`、`case-022.zip.age.002`、… | 暗号化したアーカイブを 1,024 MiB ごとに分割したもの |
+| `case-023.vhdx.zip.001`、`case-023.vhdx.zip.002`、… | VHDX の ZIP を 4,095 MiB ごとに分割したもの |
+
+最後のファイル以外は、すべて指定したサイズちょうどになります。Kumade は分割したファイルを直接書き込むため、収集中も保存先のファイルが上限を超えることはありません。保存を確定する前にすべてのファイルを読み戻して検証し、既存のファイルは上書きしません。同じ名前の分割ファイルが残っている場合、新しい収集は開始しません。FAT32 では 1 ファイルの上限が 4 GiB から 1 バイトを引いたサイズのため、`4095` 以下を指定してください。イメージの ZIP には引き続き NTFS のドライブが必要です。
+
+**分割したアーカイブを開く手順。** すべてのファイルを同じフォルダーに置きます。7-Zip では `case-021.zip.001` をそのまま開けます。他のツールで扱うには、番号順に連結して通常の ZIP にします。
+
+```powershell
+cmd /c copy /b case-021.zip.001 + case-021.zip.002 + case-021.zip.003 case-021.zip
+```
+
+```bash
+cat case-021.zip.0?? > case-021.zip
+```
+
+暗号化したアーカイブは、最初のファイルを [`decrypt`](../commands/decrypt.md) に指定します。残りのファイルを番号順に読み込み、欠けているファイルや別のアーカイブのファイルがある場合は処理を中止します。
+
+```powershell
+.\kumade.exe decrypt -f E:\Evidence\case-022.zip.age.001 -k .\keys\private-encryption-key -o .\case-022.zip
+```
+
+ウィザードと `custom-collector` では分割について質問しません。コマンドラインで `--zip-split-mib` を指定してください。
+
 ## 取得と検証 { #acquisition-and-verification }
 
 Kumade は、通常のディスク上のファイルと NTFS の RAW ストリームを、1 メンバーずつ保存先のアーカイブにストリーミングします。収集元のドライブとスナップショットのパスは、マニフェストに別に記録されます。収集元の変更、失敗、見つからないアーティファクトは、通常の収集と同じように記録されます。収集元の読み取りが途中で止まった場合、Kumade はその読み取りで得たバイトを `NAME.OBSERVATIONID.partial` として残します。この接尾辞によってファイル名がファイルシステムの上限を超える場合は、`_KumadePartial/` の下に置きます。正確な場所は `RelativeOutputPath` に記録されます。ZIP ヘッダーを置き換える間、Kumade はそのメンバーの圧縮済みの先頭部分 1 つ分の一時領域を、保存先に使います。マニフェストには、収集元のエラー、`Failed` のステータス、バイト数、残した先頭部分の SHA-256 が記録されます。

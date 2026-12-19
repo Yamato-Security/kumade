@@ -47,6 +47,7 @@ Local Output:
       --reserve-mib <RESERVE_MIB>    Keep this much destination space free (MiB) [default: 2048]
   -z, --zip [<FILE_OR_DIR>]          Save a verified ZIP archive (directory or filename; default: Kumade-Results beside the executable)
   -Z, --zip-recipient <KEY_OR_FILE>  Encrypt the ZIP as .zip.age with a post-quantum age public key or public key file
+      --zip-split-mib <MIB>          Split the ZIP into numbered files of at most this many MiB: NAME.zip.001, NAME.zip.002, …
 
 YARA File Scanning:
   -f, --scan-files                   Scan files after catalog acquisition and collect every matching file (default: off)

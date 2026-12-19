@@ -84,6 +84,42 @@ Kumade stores the already-compressed E01 segments without recompressing them. It
 
 Extract the entire ZIP with a ZIP64-capable tool. Open the VHDX read-only or open the first E01 segment with the others in the same directory. For a local triage collection, run `kumade verify` on the host folder inside the mounted NTFS volume. Use the [receiver instructions](../SFTP-Receiver.md#package-a-receiver-image) for SFTP exports.
 
+## Split archives
+
+Add `--zip-split-mib` to save the archive as numbered files of at most that many MiB, for example to fit a FAT32 drive, an upload limit or removable media. It works with plain, encrypted and image ZIPs. With `--vhdx` or `--e01`, it implies `--zip`.
+
+```powershell
+.\kumade.exe collect -w --zip E:\Evidence\case-021.zip --zip-split-mib 1024
+.\kumade.exe collect -w --zip E:\Evidence\case-022.zip -Z .\encryption-key.pub --zip-split-mib 1024
+.\kumade.exe collect -w --vhdx E:\Evidence\case-023.vhdx --zip-split-mib 4095
+```
+
+| Result | Contents |
+|---|---|
+| `case-021.zip.001`, `case-021.zip.002`, … | One ZIP in 1,024 MiB pieces |
+| `case-022.zip.age.001`, `case-022.zip.age.002`, … | One encrypted archive in 1,024 MiB pieces |
+| `case-023.vhdx.zip.001`, `case-023.vhdx.zip.002`, … | One VHDX ZIP in 4,095 MiB pieces |
+
+Every file except the last is exactly the chosen size. Kumade writes the pieces directly, so no file on the destination exceeds the limit, even during collection. It reads the complete set back before publishing it and never replaces existing files. A new run refuses a name whose volumes already exist. FAT32 limits each file to 4 GiB minus one byte, so use `4095` or less. Image ZIPs still need an NTFS drive.
+
+**Opening a split archive.** Keep every volume in the same folder. 7-Zip opens `case-021.zip.001` directly. For other tools, join the volumes in order to get an ordinary ZIP.
+
+```powershell
+cmd /c copy /b case-021.zip.001 + case-021.zip.002 + case-021.zip.003 case-021.zip
+```
+
+```bash
+cat case-021.zip.0?? > case-021.zip
+```
+
+For an encrypted archive, pass the first volume to [`decrypt`](../commands/decrypt.md). It reads the remaining volumes in order and stops if one is missing or comes from another archive.
+
+```powershell
+.\kumade.exe decrypt -f E:\Evidence\case-022.zip.age.001 -k .\keys\private-encryption-key -o .\case-022.zip
+```
+
+The wizard and `custom-collector` don't ask about splitting. Add `--zip-split-mib` to the command line.
+
 ## Acquisition and verification
 
 Kumade streams ordinary disk files and raw NTFS streams into the destination archive one member at a time. The separate source drive and snapshot paths remain in the manifest. Source changes, failures and missing artifacts follow the normal collection accounting. If a source read stops early, Kumade keeps the bytes from that read under `NAME.OBSERVATIONID.partial`. If the suffix would exceed a filesystem filename limit, the partial file goes under `_KumadePartial/`. Its exact location is in `RelativeOutputPath`. Kumade uses temporary destination space for one copy of that member’s compressed prefix while replacing the ZIP header. The manifest records the source error, `Failed` status, byte count and SHA-256 of the retained prefix.
