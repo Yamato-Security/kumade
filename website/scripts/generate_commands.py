@@ -49,13 +49,15 @@ Default disk collection includes the swapfile, hibernation file, existing crash 
 Use `-m` to acquire live RAM, active pagefiles and the system swapfile together. The two companions have independent opt-outs: `--no-memory-pagefile` and `--no-memory-swapfile`. Add `--memory-compress` to save RAM as a smaller [compressed dump](../memory-acquisition.md#compressed-ram-dumps) (`Memory.zdmp`).
 Use `--create-vss-snapshot` for a new snapshot, `--vss-snapshots` for historical snapshots,
 `-p` or `--scan-processes` for process memory, and `-e` or `--high-entropy` for PE entropy scanning. Directory (`-o`), [ZIP](../output/zip.md), VHDX, E01, SFTP and S3 are
-alternative outputs, and one of them is required. With an output, `collect` runs the wizard
+output choices. Select a destination for each run. With an output, `collect` runs the wizard
 unless `--no-wizard` or `--background` is given. Read [the wizard](../collection-wizard.md),
 [collection guide](../collection/index.md), [RAM](../memory-acquisition.md),
 [hibernation](../hibernation-acquisition.md), [S3 delivery and recovery](../S3.md)
 and [output guide](../output/index.md).
 
 Use `-Z` or `--zip-recipient` with `--zip` to [encrypt the entire ZIP](../output/zip.md#post-quantum-encryption) with a post-quantum age public key. For example, `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` writes a `.zip.age` file. Use [`create-encryption-keys`](create-encryption-keys.md) and [`decrypt`](decrypt.md) on the analyst workstation. Keep the private key there.
+
+With `--vhdx` or `--e01`, add `--zip` for a plain [image ZIP](../output/zip.md#packaging-images) or `-Z encryption-key.pub` to encrypt it. For example, `.\kumade.exe collect -w --e01 E:\Evidence\case.E01 -Z .\encryption-key.pub` writes `case.E01.zip.age`. Allow space for a temporary unencrypted image on a protected local volume.
 
 By default, `collect` also [hunts persistence](hunt-persistence.md) after the selected artifacts are saved and collects the files that define or are launched by persistence entries, at `LOW` severity and above. Use `--persistence-min-severity` to change the threshold or `-P` (`--no-persistence-files`) to turn the step off. The collection root then holds `Persistence.csv`, `PersistenceCoverage.csv`, `PersistenceSummary.json` and, when WMI persistence is found, `WmiSubscriptions.txt`.
 
@@ -134,6 +136,7 @@ The shortcut runs `collect --no-wizard --pause-on-exit` with the flags for your 
 - **ZIP and directory output** accept a local folder such as `E:\Evidence` or a network share such as `\\server\share\Evidence`. For a directory, specify the full path. For ZIP, press Enter to save in `Kumade-Results` beside the program.
 - **[ZIP encryption](../output/zip.md#post-quantum-encryption)** is optional. Supply the post-quantum age public key or its file when creating the shortcut. The shortcut embeds the validated public key as `--zip-recipient`, so the collection computer needs no key file. Create a new shortcut when rotating keys.
 - **VHDX and E01** require a local drive on the computer being collected. If the program runs from a share, enter a local path. The default folder beside the program works only on a local drive. Kumade checks the destination again at launch because a drive letter can point to a share.
+- **[Package the image](../output/zip.md#packaging-images)** in one ZIP when prompted. Answer Yes to the next question to encrypt it. Both questions default to No.
 - **SFTP** asks for the receiver, account, host-key fingerprint, port and remote upload folder. Also enter an existing staging folder such as `E:\Staging` on an external NTFS drive attached to the target computer. Kumade uses it for protected upload metadata (`--sftp-staging-dir`). With RAM capture, the same folder also holds the dump (`--memory-staging-dir`). Allow enough space for the dump. Without RAM, you can use Windows TEMP if you explicitly accept writing to the source volume (`--allow-same-volume-output`). These writes can overwrite recoverable evidence. Kumade prompts for the SFTP password at launch and never saves it in the shortcut. S3 requires credentials from environment variables and is unavailable in this wizard.
 - **Disk swapfile** controls the disk pass. With RAM enabled, Kumade still captures the active swapfile alongside RAM. To skip both copies, run `collect` directly with `--no-swapfile`.
 - **Run as administrator** is on by default. Verify the program and its location before approving elevation. If you turn this off, right-click the shortcut and choose **Run as administrator**.
@@ -152,6 +155,8 @@ Kumade asks before replacing an existing shortcut. It writes the new shortcut se
 `-f` selects the encrypted file. `-k` takes a **file path** to one hybrid age private key. `-o` must name a new `.zip` file. Kumade checks the authentication tags and opens the ZIP directory before publishing the file. It leaves the encrypted original intact and never overwrites an existing output.
 
 The result is an **unencrypted archive**. No files are extracted automatically. Use a ZIP64-capable extractor in a protected directory and run [`verify`](verify.md) on the extracted host folder. See the [encrypted ZIP walkthrough](../output/zip.md#post-quantum-encryption) for examples.
+
+For [packaged images](../output/zip.md#packaging-images), extract the VHDX or the complete E01 set first. Open the image read-only to access the NTFS volume.
 '''),
     'forensic-copy': ('Create a bit-for-bit image of a partition on Windows or Linux', r'''This is separate from artifact collection. It writes a logical partition image
 and a receipt, not the physical whole disk and not only catalogue files.
@@ -506,6 +511,8 @@ Add `--restore D:\Evidence\RestoredCase` for a separate working copy, or use `--
 all example identifiers and paths. Do not reconstruct files over the originals.
 The verifier checks stored/decoded hashes and metadata bindings; it does not
 prove source authenticity or atomic acquisition.
+
+For an [image ZIP on the receiver](../SFTP-Receiver.md#package-a-receiver-image), add `--zip` or `-Z encryption-key.pub` to the image export. The independent `--receipt` file stays in plaintext.
 
 See [SFTP receiver verification/restoration](../SFTP-Receiver.md#independent-readback-and-restoration)
 and [remote output](../SFTP.md).

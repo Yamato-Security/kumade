@@ -93,6 +93,7 @@ See [acquisition order](acquisition-order.md) for every step.
 | Persistence hunt | On. [Collects the files](commands/hunt-persistence.md#collect-the-files) that persistence entries at `LOW` or above are or start. Disable with `--no-persistence-files`. |
 | SHA-256 and destination readback | Local copies are checked by the collector. Remote readback uses the SFTP receiver or `verify-s3` on the analyst workstation. |
 | Destination | Defaults to directory output. Windows also offers ZIP, VHDX and E01. Select SFTP or S3 with explicit connection options. |
+| [Image packaging](output/zip.md#packaging-images) | After VHDX or E01, choose whether to save one ZIP. The default is No. Yes enables the encryption question. An explicit `-Z` enables both options. |
 | [ZIP encryption](output/zip.md#post-quantum-encryption) | Off by default. For ZIP output, answer Yes and provide one post-quantum age public key or its file. An explicit `--zip-recipient` locks in that key and skips the question. |
 
 Each disk family has its own wizard choice and estimate. With an explicit `--artifact` selection, use

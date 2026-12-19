@@ -77,7 +77,7 @@ Kumade の [`custom-collector`](docs/commands/custom-collector.ja.md) で作成�
 14. **[NTFS 形式の VHDX 出力](docs/vhdx-output.md)**　動的拡張イメージに直接書き込み、NTFS の代替データストリーム（ADS）と対応するメタデータを保持します。
 15. **[圧縮 E01 出力](docs/e01-output.md)**　VHDX と同じ NTFS メタデータを保持し、分割 EWF1 セグメントに出力します。ハッシュを自動で検証し、結果を記録します。
 16. **[Amazon S3](docs/S3.md)／[SFTP](docs/SFTP.md) への転送**　S3 では一時的な AWS 認証情報を、SFTP ではアップロード専用の一時アカウントを使います。転送先のデータを読み返して検証できます。
-17. **[ZIP 出力](docs/output/zip.md)**　Deflate 圧縮と ZIP64 に対応し、読み戻して SHA-256 を照合します。age の公開鍵を指定すると、耐量子暗号で ZIP 全体を暗号化できます（`-Z`）。鍵ペアの作成（[`create-encryption-keys`](docs/commands/create-encryption-keys.md)）も復号（[`decrypt`](docs/commands/decrypt.md)）も Kumade だけで行えます。
+17. **[ZIP 出力](docs/output/zip.md)**　Deflate 圧縮と ZIP64 に対応し、読み戻して SHA-256 を照合します。age の公開鍵を指定すると、耐量子暗号で ZIP 全体を暗号化できます（`-Z`）。鍵ペアの作成（[`create-encryption-keys`](docs/commands/create-encryption-keys.md)）も復号（[`decrypt`](docs/commands/decrypt.md)）も Kumade だけで行えます。 [VHDX または E01 の全セグメント](docs/output/zip.md#packaging-images)も 1 つの ZIP にまとめて暗号化できます。
 18. **[IIS ログの Sigma スキャン](docs/commands/sigma-scan.md)**　`sigma-scan` は、稼働中のサーバー、マウントしたボリューム、ディスクイメージ、ログフォルダーにある IIS の Web ログを、内蔵の NemesIIS、IIS2Bleed、CVE-2026-105519、SigmaHQ の Web サーバールール（相関ルールを含む）と照合します。ログを先にコピーする必要はありません。
 
 19. **[YARA ファイルスキャン](docs/commands/scan-files.ja.md)**　`scan-files` で稼働中のボリューム、ディレクトリ、またはファイルを調べます。`collect` に `--scan-files` を追加すると、一致したファイルを保全してスキャン時と収集時の SHA-256 を照合します。

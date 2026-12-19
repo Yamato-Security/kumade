@@ -17,6 +17,8 @@ all example identifiers and paths. Do not reconstruct files over the originals.
 The verifier checks stored/decoded hashes and metadata bindings; it does not
 prove source authenticity or atomic acquisition.
 
+For an [image ZIP on the receiver](../SFTP-Receiver.md#package-a-receiver-image), add `--zip` or `-Z encryption-key.pub` to the image export. The independent `--receipt` file stays in plaintext.
+
 See [SFTP receiver verification/restoration](../SFTP-Receiver.md#independent-readback-and-restoration)
 and [remote output](../SFTP.md).
 
@@ -55,6 +57,8 @@ Snapshot from `kumade 1.1.2`. Check your binary's `--help` when using a differen
           --restore <RESTORE>                            Optional new directory in which to reconstruct files (extra server disk space)
       -x, --vhdx <FILE>                                  Export the verified delivery to a new VHDX on the receiver
       -E, --e01 <FILE>                                   Export the verified delivery to a new compressed E01 segment set on the receiver
+      -z, --zip                                          Package the exported VHDX or E01 set in one verified ZIP
+      -Z, --zip-recipient <KEY_OR_FILE>                  Encrypt the image ZIP with a post-quantum age public key or key file (implies --zip)
           --max-uncompressed-gib <MAX_UNCOMPRESSED_GIB>  Maximum uncompressed GiB to verify, including sparse zero ranges [default: 1024]
     ```
 

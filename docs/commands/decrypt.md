@@ -12,6 +12,8 @@ Use the private key from [`create-encryption-keys`](create-encryption-keys.md) o
 
 The result is an **unencrypted archive**. No files are extracted automatically. Use a ZIP64-capable extractor in a protected directory and run [`verify`](verify.md) on the extracted host folder. See the [encrypted ZIP walkthrough](../output/zip.md#post-quantum-encryption) for examples.
 
+For [packaged images](../output/zip.md#packaging-images), extract the VHDX or the complete E01 set first. Open the image read-only to access the NTFS volume.
+
 ## Full command help
 
 Snapshot from `kumade 1.1.2`. Check your binary's `--help` when using a different source/release revision.

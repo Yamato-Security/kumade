@@ -14,6 +14,8 @@ folder and direct drive-letter layout as directory and VHDX collections.
 .\kumade.exe --e01 E:\Evidence\HOST01.e01 -v
 ```
 
+Run `.\kumade.exe collect -w --e01 E:\Evidence\HOST01.E01 -Z .\encryption-key.pub` to create `HOST01.E01.zip.age`. Replace the public key option and its value with `--zip` for an unencrypted archive. See [image packaging and staging requirements](output/zip.md#packaging-images).
+
 E01 collection requires elevated Windows and the same built-in Virtual Disk
 APIs and PowerShell Storage cmdlets as [VHDX output](vhdx-output.md). Compression
 and verification use Yamato Security's Rust EWF writer. The collector needs no

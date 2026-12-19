@@ -23,6 +23,8 @@ Run the live Windows examples in an elevated PowerShell with the native Kumade b
 | Directory | No | `.\kumade.exe collect -w -o E:\Evidence` |
 | Directory | Yes | `.\kumade.exe collect -w -m --dumpit E:\Tools\Comae-Toolkit -o E:\Evidence` |
 | [Encrypted ZIP](../output/zip.md#post-quantum-encryption) | No | `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` |
+| [Encrypted VHDX ZIP](../output/zip.md#packaging-images) | No | `.\kumade.exe collect -w --vhdx E:\Evidence -Z .\encryption-key.pub` |
+| [ZIP containing all E01 segments](../output/zip.md#packaging-images) | No | `.\kumade.exe collect -w --e01 E:\Evidence --zip` |
 | VHDX | No | `.\kumade.exe collect -w --vhdx E:\Evidence` |
 | VHDX | Yes | `.\kumade.exe collect -w -m --dumpit E:\Tools\Comae-Toolkit --vhdx E:\Evidence` |
 
