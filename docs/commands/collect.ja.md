@@ -20,6 +20,8 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
 
 取得のワーカー数は、既定で利用可能な論理 CPU の数（最大 4）です。`-T` には 1～128 を指定できますが、作業項目の数を超えることはありません。`--reserve-mib` の既定値は 2048 です。ディスクやネットワークの速度に制約がある場合、ワーカーを増やしても速くなるとは限りません。
 
+`--zip` と一緒に `-Z` または `--zip-recipient` を指定すると、耐量子暗号に対応した age の公開鍵で [ZIP 全体を暗号化](../output/zip.md#post-quantum-encryption)できます。例えば `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` を実行すると `.zip.age` ファイルが出力されます。分析用の端末で [`create-encryption-keys`](create-encryption-keys.md) と [`decrypt`](decrypt.md) を実行し、秘密鍵はその端末で保管してください。
+
 既定では、`collect` は選択したアーティファクトを保存した後に[永続化を調査](hunt-persistence.md)し、評価が `LOW` 以上の永続化エントリについて、エントリそのもののファイルやエントリが起動するファイルを収集します。基準は `--persistence-min-severity` で変更でき、`-P`（`--no-persistence-files`）を指定するとこの処理を行いません。収集結果のルートには `Persistence.csv`、`PersistenceCoverage.csv`、`PersistenceSummary.json` を保存し、WMI による永続化が見つかった場合は `WmiSubscriptions.txt` も保存します。
 
 [`--scan-files`](scan-files.md) を追加すると、カタログの収集後に選択した収集元をスキャンし、YARA ルールに一致したファイルを保全します。ローカルのルールファイル、ディレクトリ、または Forge の ZIP は `--yara-rules` で指定します。ファイルスキャンは既定で無効です。収集対象に選択したアーティファクト以外のファイルも調べます。
@@ -116,14 +118,15 @@ Kumade は署名の整合性をオフラインで検証します。ファイル�
           --no-minidumps       Exclude Windows/Minidump files from disk collection
 
     Local Output:
-      -o, --output <DIR>               Output parent directory (required unless --zip, --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
-      -X, --allow-same-volume-output   Permit collection output or staging on a selected source volume (may overwrite recoverable evidence)
-          --reserve-mib <RESERVE_MIB>  Keep this much destination space free (MiB) [default: 2048]
-      -z, --zip [<FILE_OR_DIR>]        Save a verified ZIP archive (directory or filename; default: Kumade-Results beside the executable)
-      -x, --vhdx [<FILE_OR_DIR>]       Save to an NTFS VHDX; a directory (or no value: Kumade-Results beside the executable) names it by hostname and UTC start time
-          --vhdx-size-gib <GIB>        Virtual capacity in GiB (default: automatic, dynamically allocated)
-      -E, --e01 [<FILE_OR_DIR>]        Save to compressed E01 segments; a directory (or no value: Kumade-Results beside the executable) names them by hostname and UTC start time
-          --e01-volume-size-gib <GIB>  Virtual volume capacity in GiB before E01 compression (default: automatic)
+      -o, --output <DIR>                 Output parent directory (required unless --zip, --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
+      -X, --allow-same-volume-output     Permit collection output or staging on a selected source volume (may overwrite recoverable evidence)
+          --reserve-mib <RESERVE_MIB>    Keep this much destination space free (MiB) [default: 2048]
+      -z, --zip [<FILE_OR_DIR>]          Save a verified ZIP archive (directory or filename; default: Kumade-Results beside the executable)
+      -Z, --zip-recipient <KEY_OR_FILE>  Encrypt the ZIP as .zip.age with a post-quantum age public key or public key file
+      -x, --vhdx [<FILE_OR_DIR>]         Save to an NTFS VHDX; a directory (or no value: Kumade-Results beside the executable) names it by hostname and UTC start time
+          --vhdx-size-gib <GIB>          Virtual capacity in GiB (default: automatic, dynamically allocated)
+      -E, --e01 [<FILE_OR_DIR>]          Save to compressed E01 segments; a directory (or no value: Kumade-Results beside the executable) names them by hostname and UTC start time
+          --e01-volume-size-gib <GIB>    Virtual volume capacity in GiB before E01 compression (default: automatic)
 
     RAM Acquisition:
       -m, --memory                           Acquire physical RAM first with a separately supplied DumpIt toolkit

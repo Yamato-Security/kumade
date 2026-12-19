@@ -53,8 +53,26 @@ struct Cli {
 enum Command {
     /// Collect DFIR artifacts
     Collect(CollectionArgs),
+    /// Generate a post-quantum key pair for encrypted ZIP collections
+    CreateEncryptionKeys {
+        /// New protected directory for encryption-key.pub and private-encryption-key
+        #[arg(short, long, value_name = "DIR")]
+        output: PathBuf,
+    },
     /// Ask the collection questions and save a Windows shortcut that runs them
     CustomCollector(kumade::shortcut::Options),
+    /// Decrypt an encrypted collection to a ZIP on the analyst computer
+    Decrypt {
+        /// Encrypted collection (.zip.age)
+        #[arg(short, long, value_name = "FILE")]
+        file: PathBuf,
+        /// Path to the analyst's private key file (private-encryption-key)
+        #[arg(short = 'k', long, value_name = "FILE")]
+        private_key: PathBuf,
+        /// New plaintext ZIP to write after authentication
+        #[arg(short, long, value_name = "ZIP")]
+        output: PathBuf,
+    },
     /// Check platform support and acquisition prerequisites
     CheckSupport,
     /// Create a bit-for-bit image of a logical Windows partition
@@ -146,6 +164,9 @@ const IMAGE_CONFLICTS: [&str; 18] = [
 // 4`). Each group gives those options their parent's conflicts so that such a line fails.
 #[derive(Args, Clone)]
 #[command(
+    group(clap::ArgGroup::new("zip_options")
+        .args(["zip_recipient"])
+        .conflicts_with_all(["output", "vhdx", "e01", "sftp", "s3"])),
     group(clap::ArgGroup::new("vhdx_options").multiple(true)
         .args(["vhdx_size_gib"])
         .conflicts_with_all(["output", "e01", "sftp", "s3", "zip"])),
@@ -264,6 +285,15 @@ struct CollectionArgs {
     /// Save a verified ZIP archive (directory or filename; default: Kumade-Results beside the executable)
     #[arg(help_heading = "Local Output", short = 'z', long, value_name = "FILE_OR_DIR", conflicts_with_all = ["output", "vhdx", "e01", "sftp", "s3"])]
     zip: Option<Option<PathBuf>>,
+    /// Encrypt the ZIP as .zip.age with a post-quantum age public key or public key file
+    #[arg(
+        help_heading = "Local Output",
+        short = 'Z',
+        long,
+        value_name = "KEY_OR_FILE",
+        requires = "zip"
+    )]
+    zip_recipient: Option<String>,
     /// Save to an NTFS VHDX; a directory (or no value: Kumade-Results beside the executable) names it by hostname and UTC start time
     #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(
@@ -884,6 +914,7 @@ fn plan_help_arg(arg: clap::Arg) -> clap::Arg {
             .help("Directory for the discovery plan"),
         Some(
             "zip"
+            | "zip-recipient"
             | "vhdx"
             | "vhdx-size-gib"
             | "e01"
@@ -962,6 +993,35 @@ fn run() -> Result<u8> {
         Err(error) => error.exit(),
     };
     let (mut options, plan_format) = match cli.command {
+        Some(Command::CreateEncryptionKeys { output }) => {
+            ui::banner();
+            let recipient = kumade::zip_output::create_encryption_keys(&output)?;
+            ui::field("Public key", output.join("encryption-key.pub").display());
+            ui::field(
+                "Private key",
+                output.join("private-encryption-key").display(),
+            );
+            ui::field("ZIP encryption", recipient.description());
+            ui::status("Copy only encryption-key.pub to the collection kit.");
+            ui::status(
+                "Protect private-encryption-key and its backup. The key file is unencrypted.",
+            );
+            return Ok(0);
+        }
+        Some(Command::Decrypt {
+            file,
+            private_key,
+            output,
+        }) => {
+            ui::banner();
+            let bytes = kumade::zip_output::decrypt(&file, &private_key, &output)?;
+            ui::field("Decrypted ZIP", output.display());
+            ui::field("Size", collect::human_bytes(bytes));
+            ui::status(
+                "Protect this plaintext ZIP. Extract it and run kumade verify on the collection folder.",
+            );
+            return Ok(0);
+        }
         Some(Command::CustomCollector(options)) => {
             ui::banner();
             let rules = rules(None)?;
@@ -1111,6 +1171,11 @@ fn run() -> Result<u8> {
     let yara_exclusions =
         file_yara::exclusion_set(&options.yara_exclude).context("Invalid --yara-exclude glob")?;
     options.sftp.validate()?;
+    let mut zip_recipient = options
+        .zip_recipient
+        .as_deref()
+        .map(kumade::zip_output::Recipient::resolve)
+        .transpose()?;
     let interactive = !plan_only && !options.no_wizard;
     ensure!(
         !interactive || !options.quiet,
@@ -1312,6 +1377,7 @@ fn run() -> Result<u8> {
             } else {
                 kumade::wizard::Output::Directory
             },
+            zip_recipient,
             output_explicit: options.remote() || options.archive_extension().is_some(),
             threads: options.threads,
         };
@@ -1403,6 +1469,7 @@ fn run() -> Result<u8> {
                     .context("Destination space estimate overflow")?;
             }
         }
+        zip_recipient = choices.zip_recipient;
         options.memory = choices.memory;
         options.memory_options.memory_compress = choices.memory && choices.memory_compress;
         selected = choices.artifacts;
@@ -1474,9 +1541,20 @@ fn run() -> Result<u8> {
     let image_output = options
         .archive_extension()
         .map(|ext| {
-            paths::image_destination(&destination, &paths::run_name(computer, &started_utc)?, ext)
+            let run = paths::run_name(computer, &started_utc)?;
+            if zip_recipient.is_some() {
+                kumade::zip_output::encrypted_destination(&destination, &run)
+            } else {
+                paths::image_destination(&destination, &run, ext)
+            }
         })
         .transpose()?;
+    if let Some(key) = &zip_recipient {
+        ensure!(options.zip.is_some(), "ZIP encryption requires --zip");
+        if !options.quiet && !interactive {
+            ui::field("ZIP encryption", key.description());
+        }
+    }
     if options.scan_files
         && !options.quiet
         && image_output.is_none()
@@ -1828,7 +1906,7 @@ fn run() -> Result<u8> {
     };
     let mut remote_root = None;
     let result = if options.zip.is_some() {
-        kumade::zip_output::collect(&plan, &output, &collect_options)
+        kumade::zip_output::collect_with_recipient(&plan, &output, &collect_options, zip_recipient)
     } else if options.e01.is_some() {
         e01::collect(
             &plan,
@@ -2314,7 +2392,7 @@ mod tests {
         // --map-drive also inherits every conflict of its required --image.
         assert_eq!(
             checked,
-            (2 + 7 + 9) * (outputs.len() - 1) + 1 + 2 * 20 + conflicts("image").len()
+            (1 + 2 + 7 + 9) * (outputs.len() - 1) + 1 + 2 * 20 + conflicts("image").len()
         );
     }
 
@@ -2441,6 +2519,7 @@ mod tests {
                     "computer" => 'c',
                     "catalog" => 'C',
                     "zip" => 'z',
+                    "zip-recipient" => 'Z',
                     "vhdx" => 'x',
                     "e01" => 'E',
                     "sftp" => 'F',

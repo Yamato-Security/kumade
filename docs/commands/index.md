@@ -9,7 +9,9 @@ Run `kumade.exe` or `kumade.exe -h` for the command list. Run `kumade.exe check-
 | [`check-support`](check-support.md) | Check platform support and acquisition prerequisites |
 | [`collect`](collect.md) | Collect DFIR artifacts |
 | [`collect-test`](collect-test.md) | Discover files and write a plan without copying evidence |
+| [`create-encryption-keys`](create-encryption-keys.md) | Generate a post-quantum key pair for encrypted ZIP collections |
 | [`custom-collector`](custom-collector.md) | Ask the collection questions and save a Windows shortcut that runs them |
+| [`decrypt`](decrypt.md) | Decrypt an encrypted collection to a ZIP on the analyst computer |
 | [`forensic-copy`](forensic-copy.md) | Create a bit-for-bit image of a partition on Windows or Linux |
 | [`hunt-persistence`](hunt-persistence.md) | Find persistence entries, rate how suspicious they are and save them as CSV |
 | [`list-artifacts`](list-artifacts.md) | List supported DFIR artifacts |

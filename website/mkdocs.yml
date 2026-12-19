@@ -194,7 +194,9 @@ nav:
       - check-support: commands/check-support.md
       - collect: commands/collect.md
       - collect-test: commands/collect-test.md
+      - create-encryption-keys: commands/create-encryption-keys.md
       - custom-collector: commands/custom-collector.md
+      - decrypt: commands/decrypt.md
       - forensic-copy: commands/forensic-copy.md
       - hunt-persistence: commands/hunt-persistence.md
       - list-artifacts: commands/list-artifacts.md

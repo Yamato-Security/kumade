@@ -12,12 +12,14 @@
 // PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights
 // and limitations under the RPL.
 
+pub use crate::zip_encryption::{Recipient, create_encryption_keys, decrypt};
 use crate::{
     collect::{self, Options, hash_reader},
     model::{Plan, PlannedFile, Record, Source, Summary, hex, utc_now},
     paths, platform,
     raw::RawVolume,
     ui,
+    zip_encryption::Readback,
 };
 use anyhow::{Context, Result, ensure};
 use chrono::{Datelike, Timelike};
@@ -69,7 +71,7 @@ impl Read for DiskFile {
 }
 
 struct HashWriter<'a> {
-    zip: &'a mut ZipWriter<DiskFile>,
+    zip: &'a mut dyn Write,
     digest: Sha256,
     bytes: u64,
     write_failed: bool,
@@ -178,10 +180,117 @@ fn preserve_partial(
     Ok(zip)
 }
 
+// age is a forward-only authenticated writer. A ZIP local header must already
+// have the final name when we write it, including for an interrupted read.
+// Stage one compressed member at a time. Small members stay in memory, and
+// only encrypted bytes can spill to a temporary file on the destination.
+const MEMORY_LIMIT: usize = 1024 * 1024;
+type EncryptedFile = age::stream::StreamWriter<DiskFile>;
+type StreamZip<W> = ZipWriter<zip::write::StreamWriter<W>>;
+trait ReadSeek: Read + Seek {}
+impl<R: Read + Seek> ReadSeek for R {}
+
+struct MemberBuffer<'a> {
+    memory: zeroize::Zeroizing<Vec<u8>>,
+    spill: Option<(EncryptedFile, Readback)>,
+    parent: &'a Path,
+    recipient: &'a Recipient,
+    reserve: u64,
+}
+
+impl MemberBuffer<'_> {
+    fn open(self) -> Result<ZipArchive<Box<dyn ReadSeek>>> {
+        let reader: Box<dyn ReadSeek> = match self.spill {
+            Some((writer, readback)) => {
+                let disk = writer.finish()?;
+                // Budget for copying this compressed member into the final
+                // stream before the temporary handle is closed.
+                collect::check_destination_space(
+                    self.parent,
+                    disk.file.metadata()?.len(),
+                    self.reserve,
+                )?;
+                Box::new(readback.open(disk.file)?)
+            }
+            None => Box::new(io::Cursor::new(self.memory)),
+        };
+        Ok(ZipArchive::new(reader)?)
+    }
+}
+
+impl Write for MemberBuffer<'_> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if let Some((writer, _)) = &mut self.spill {
+            return writer.write(buf);
+        }
+        if buf.len() <= MEMORY_LIMIT - self.memory.len() {
+            return self.memory.write(buf);
+        }
+        let disk = DiskFile {
+            file: tempfile::tempfile_in(self.parent)?,
+            parent: self.parent.to_owned(),
+            reserve: self.reserve,
+            allowance: 0,
+        };
+        let (mut writer, readback) = self.recipient.encrypt(disk).map_err(io::Error::other)?;
+        writer.write_all(&self.memory)?;
+        self.memory = Default::default();
+        let (writer, _) = self.spill.insert((writer, readback));
+        writer.write(buf)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        if let Some((writer, _)) = &mut self.spill {
+            writer.flush()?;
+        }
+        Ok(())
+    }
+}
+
+type Digests = HashMap<String, (u64, String)>;
+struct Encrypted {
+    writer: StreamZip<EncryptedFile>,
+    readback: Readback,
+    checked: Digests,
+}
+impl Encrypted {
+    // Raw copy writes known sizes up front. This avoids ambiguous ZIP64 data
+    // descriptors for readers such as 7-Zip, without ever seeking backwards.
+    fn append(
+        &mut self,
+        staged: StreamZip<MemberBuffer<'_>>,
+        name: &str,
+        size: u64,
+        hash: &str,
+    ) -> Result<(u64, String)> {
+        let mut part = staged.finish()?.into_inner().open()?;
+        ensure!(part.len() == 1, "Expected a single staged ZIP member");
+        let digest = hash_reader(part.by_index(0)?)?;
+        ensure!(
+            digest.0 == size && digest.1 == hash,
+            "Staged ZIP payload differs: {name}"
+        );
+        // Even for a partial read, the source is never opened a second time.
+        self.writer
+            .raw_copy_file_rename(part.by_index_raw(0)?, name)?;
+        Ok(digest)
+    }
+}
+enum Writer {
+    Plain(Box<ZipWriter<DiskFile>>),
+    Encrypted(Box<Encrypted>),
+}
+
+pub(crate) enum Payloads {
+    Plain(ZipArchive<File>),
+    Checked(Digests),
+}
+
 pub(crate) struct Sink {
     path: PathBuf,
     run: String,
-    writer: Mutex<Option<ZipWriter<DiskFile>>>,
+    writer: Mutex<Option<Writer>>,
+    recipient: Option<Recipient>,
+    reserve: u64,
     pending: Mutex<BufWriter<File>>,
 }
 impl Sink {
@@ -195,6 +304,19 @@ impl Sink {
         pending.flush()?;
         pending.get_ref().sync_data()?;
         Ok(())
+    }
+
+    fn stage(&self, name: &str, options: SimpleFileOptions) -> Result<StreamZip<MemberBuffer<'_>>> {
+        let buffer = MemberBuffer {
+            memory: Default::default(),
+            spill: None,
+            parent: self.path.parent().context("Missing ZIP workspace")?,
+            recipient: self.recipient.as_ref().context("Missing ZIP recipient")?,
+            reserve: self.reserve,
+        };
+        let mut zip = ZipWriter::new_stream(buffer);
+        zip.start_file(name, options)?;
+        Ok(zip)
     }
 
     pub(crate) fn acquire(
@@ -212,7 +334,7 @@ impl Sink {
                 .map_err(|_| anyhow::anyhow!("ZIP writer poisoned"))?;
             // A destination failure invalidates the archive. A source failure can
             // still leave a useful prefix and must not discard other observations.
-            let mut zip = lock
+            let mut archive = lock
                 .take()
                 .context("ZIP writer stopped after an output error")?;
             let options = member_options(
@@ -220,9 +342,16 @@ impl Sink {
                 true,
             );
             let member_name = format!("{}/{relative}", self.run);
-            zip.start_file(&member_name, options)?;
+            let mut staged = None;
+            let target: &mut dyn Write = match &mut archive {
+                Writer::Plain(zip) => {
+                    zip.start_file(&member_name, options)?;
+                    zip
+                }
+                Writer::Encrypted(_) => staged.insert(self.stage(&member_name, options)?),
+            };
             let mut writer = HashWriter {
-                zip: &mut zip,
+                zip: target,
                 digest: Sha256::new(),
                 bytes: 0,
                 write_failed: false,
@@ -250,7 +379,9 @@ impl Sink {
                     relative
                 }
                 Err(e) if size == 0 => {
-                    discard_last_member(&mut zip)?;
+                    if let Writer::Plain(zip) = &mut archive {
+                        discard_last_member(zip)?;
+                    }
                     if item.before.is_none()
                         && crate::raw::is_missing(&e)
                         && source
@@ -262,48 +393,91 @@ impl Sink {
                         row.status = "NotPresent".into();
                     }
                     row.reason = format!("{e:#}");
-                    *lock = Some(zip);
+                    *lock = Some(archive);
                     return Ok(());
                 }
                 Err(e) => {
                     let partial = partial_path(&relative, &item.id);
-                    zip = preserve_partial(zip, &member_name, &format!("{}/{partial}", self.run))?;
+                    if let Writer::Plain(zip) = archive {
+                        archive = Writer::Plain(Box::new(preserve_partial(
+                            *zip,
+                            &member_name,
+                            &format!("{}/{partial}", self.run),
+                        )?));
+                    }
                     row.reason =
                         format!("{e:#}; retained the first {size} bytes under a .partial name");
                     partial
                 }
             };
+            if let Writer::Encrypted(out) = &mut archive {
+                let part = staged.context("Missing ZIP staging writer")?;
+                let digest = out.append(part, &format!("{}/{relative}", self.run), size, &hash)?;
+                out.checked.insert(relative.clone(), digest);
+            }
             row.relative_output_path = Some(relative);
             row.bytes_read = size;
             row.sha256 = Some(hash);
-            *lock = Some(zip);
+            *lock = Some(archive);
             Ok(())
         })();
         if let Err(e) = result {
+            row.status = "Failed".into();
             row.reason = format!("{e:#}");
         }
         row.finished_utc = utc_now();
         row
     }
 
-    pub(crate) fn finish_payloads(&self) -> Result<ZipArchive<File>> {
-        let zip = self
+    pub(crate) fn finish_payloads(&self) -> Result<Payloads> {
+        let mut guard = self
             .writer
             .lock()
-            .map_err(|_| anyhow::anyhow!("ZIP writer poisoned"))?
+            .map_err(|_| anyhow::anyhow!("ZIP writer poisoned"))?;
+        match guard
             .take()
-            .context("Cannot finalize ZIP after an archive write failure")?;
-        zip.finish()?.file.sync_all()?;
-        Ok(ZipArchive::new(File::open(&self.path)?)?)
+            .context("Cannot finalize ZIP after an archive write failure")?
+        {
+            Writer::Plain(zip) => {
+                zip.finish()?.file.sync_all()?;
+                Ok(Payloads::Plain(ZipArchive::new(File::open(&self.path)?)?))
+            }
+            Writer::Encrypted(mut out) => {
+                let checked = std::mem::take(&mut out.checked);
+                *guard = Some(Writer::Encrypted(out));
+                Ok(Payloads::Checked(checked))
+            }
+        }
     }
+
     pub(crate) fn read_digest(
         &self,
-        archive: &mut ZipArchive<File>,
+        archive: &mut Payloads,
         relative: &str,
     ) -> Result<(u64, String)> {
-        hash_reader(archive.by_name(&format!("{}/{relative}", self.run))?)
-            .with_context(|| format!("Reading ZIP member {relative}"))
+        match archive {
+            Payloads::Plain(zip) => hash_reader(zip.by_name(&format!("{}/{relative}", self.run))?)
+                .with_context(|| format!("Reading ZIP member {relative}")),
+            Payloads::Checked(digests) => digests
+                .remove(relative)
+                .with_context(|| format!("Missing checked ZIP member {relative}")),
+        }
     }
+}
+
+/// Accept either ZIP spelling. An encrypted collection always ends in .zip.age.
+pub fn encrypted_destination(input: &Path, run: &str) -> Result<PathBuf> {
+    if !input.is_dir()
+        && input
+            .file_name()
+            .and_then(|s| s.to_str())
+            .is_some_and(|s| s.to_ascii_lowercase().ends_with(".zip.age"))
+    {
+        return Ok(input.to_owned());
+    }
+    let mut output = paths::image_destination(input, run, "zip")?.into_os_string();
+    output.push(".age");
+    Ok(PathBuf::from(output))
 }
 
 pub fn check_destination(output: &Path) -> Result<()> {
@@ -315,6 +489,15 @@ pub fn check_destination(output: &Path) -> Result<()> {
 }
 
 pub fn collect(plan: &Plan, output: &Path, options: &Options) -> Result<Summary> {
+    collect_with_recipient(plan, output, options, None)
+}
+
+pub fn collect_with_recipient(
+    plan: &Plan,
+    output: &Path,
+    options: &Options,
+    recipient: Option<Recipient>,
+) -> Result<Summary> {
     check_destination(output)?;
     let output = paths::resolve_future(output)?;
     for source in &plan.sources {
@@ -334,7 +517,11 @@ pub fn collect(plan: &Plan, output: &Path, options: &Options) -> Result<Summary>
         .prefix(".kumade-zip-")
         .tempdir_in(parent)?;
     platform::protect_output_root(work.path())?;
-    let partial = work.path().join("collection.zip.partial");
+    let partial = work.path().join(if recipient.is_some() {
+        "collection.zip.age.partial"
+    } else {
+        "collection.zip.partial"
+    });
     let open = |file| DiskFile {
         file,
         parent: work.path().to_owned(),
@@ -354,8 +541,24 @@ pub fn collect(plan: &Plan, output: &Path, options: &Options) -> Result<Summary>
         use std::os::unix::fs::OpenOptionsExt;
         create.mode(0o600);
     }
+    let disk = open(create.open(&partial)?);
+    let writer = match &recipient {
+        Some(key) => {
+            let (file, readback) = key.encrypt(disk)?;
+            Writer::Encrypted(Box::new(Encrypted {
+                // Only raw copies go to the final stream. They have complete
+                // local headers already and only need stream_position().
+                writer: ZipWriter::new(zip::write::StreamWriter::new(file)),
+                readback,
+                checked: HashMap::new(),
+            }))
+        }
+        None => Writer::Plain(Box::new(ZipWriter::new(disk))),
+    };
     let sink = Sink {
-        writer: Mutex::new(Some(ZipWriter::new(open(create.open(&partial)?)))),
+        writer: Mutex::new(Some(writer)),
+        recipient,
+        reserve: options.reserve_bytes,
         pending: Mutex::new(BufWriter::new(File::create_new(
             work.path().join("ZipPending.jsonl"),
         )?)),
@@ -364,93 +567,45 @@ pub fn collect(plan: &Plan, output: &Path, options: &Options) -> Result<Summary>
     };
     let result = (|| -> Result<Summary> {
         let (root, summary) = collect::collect_into_zip(plan, work.path(), options, &sink)?;
-        // The disk payloads are already compressed. Only append generated
-        // metadata and the outputs of providers that require local files.
-        let file = File::options().read(true).write(true).open(&partial)?;
-        let mut zip = ZipWriter::new_append(open(file))?;
-        let mut sidecars = HashMap::new();
-        for item in walkdir::WalkDir::new(&root).follow_links(false) {
-            let item = item?;
-            ensure!(
-                !platform::is_reparse_directory(item.path()),
-                "Unexpected reparse point in ZIP workspace"
-            );
-            if item.file_type().is_dir() {
-                continue;
+        // A plain ZIP is re-opened for append. The encrypted stream is still
+        // open because no plaintext ZIP (or seekable ciphertext) is needed.
+        let mut writer = match sink
+            .writer
+            .lock()
+            .map_err(|_| anyhow::anyhow!("ZIP writer poisoned"))?
+            .take()
+        {
+            Some(writer @ Writer::Encrypted(_)) => writer,
+            None if sink.recipient.is_none() => {
+                let file = File::options().read(true).write(true).open(&partial)?;
+                Writer::Plain(Box::new(ZipWriter::new_append(open(file))?))
             }
-            ensure!(
-                item.file_type().is_file(),
-                "Unexpected non-file in ZIP workspace"
-            );
-            let relative = paths::relative_text(item.path().strip_prefix(&root)?)?;
-            let mut file = File::open(item.path())?;
-            let size = file.metadata()?.len();
-            zip.start_file(
-                format!("{}/{relative}", sink.run),
-                member_options(None, size >= 0xf000_0000),
-            )?;
-            let mut writer = HashWriter {
-                zip: &mut zip,
-                bytes: 0,
-                digest: Sha256::new(),
-                write_failed: false,
-            };
-            ensure!(
-                io::copy(&mut file, &mut writer)? == size,
-                "Workspace file changed: {relative}"
-            );
-            sidecars.insert(relative, (size, hex(&writer.digest.finalize())));
-        }
-        zip.finish()?.file.sync_all()?;
+            _ => anyhow::bail!("Unfinished ZIP payloads"),
+        };
+        let sidecars = append_reports(&mut writer, &root, &sink)?;
+        let readback = match writer {
+            Writer::Encrypted(out) => {
+                out.writer
+                    .finish()?
+                    .into_inner()
+                    .finish()?
+                    .file
+                    .sync_all()?;
+                Some(out.readback)
+            }
+            Writer::Plain(zip) => {
+                zip.finish()?.file.sync_all()?;
+                None
+            }
+        };
         if !options.quiet {
             ui::status("Checking the completed ZIP and collection seal…");
         }
-        let mut archive = ZipArchive::new(File::open(&partial)?)?;
-        let mut hashes = HashMap::new();
-        let mut names = HashSet::new();
-        let prefix = format!("{}/", sink.run);
-        for i in 0..archive.len() {
-            let file = archive.by_index(i)?;
-            let relative = file
-                .name()?
-                .strip_prefix(&prefix)
-                .context("Unexpected ZIP root")?
-                .to_owned();
-            ensure!(
-                names.insert(relative.to_lowercase()),
-                "Case-insensitive ZIP name collision: {relative}"
-            );
-            hashes.insert(relative, hash_reader(file)?);
+        let file = File::open(&partial)?;
+        match readback {
+            Some(key) => verify_archive(key.open(file)?, &root, &sink.run, &sidecars)?,
+            None => verify_archive(file, &root, &sink.run, &sidecars)?,
         }
-        // A Windows extractor cannot materialize both a file and a child
-        // of that file even if the central directory lists both members.
-        for name in &names {
-            for (i, _) in name.match_indices('/') {
-                ensure!(
-                    !names.contains(&name[..i]),
-                    "ZIP file/directory collision: {name}"
-                );
-            }
-        }
-        for (name, expected) in &sidecars {
-            ensure!(
-                hashes.get(name) == Some(expected),
-                "ZIP metadata or staged payload differs: {name}"
-            );
-        }
-        crate::verify::verify_with(&root, |r| {
-            let path = r
-                .relative_output_path
-                .as_deref()
-                .context("Missing ZIP payload path")?;
-            Ok(Some(
-                hashes
-                    .get(path)
-                    .with_context(|| format!("Missing ZIP member {path}"))?
-                    .clone(),
-            ))
-        })?;
-        drop(archive);
         // Same-filesystem, no-replace publication, including a racing collector.
         let mut temp = tempfile::TempPath::try_from_path(&partial)?;
         temp.disable_cleanup(true);
@@ -487,9 +642,129 @@ pub fn collect(plan: &Plan, output: &Path, options: &Options) -> Result<Summary>
     }
 }
 
+fn append_reports(archive: &mut Writer, root: &Path, sink: &Sink) -> Result<Digests> {
+    let mut sidecars = HashMap::new();
+    for item in walkdir::WalkDir::new(root).follow_links(false) {
+        let item = item?;
+        ensure!(
+            !platform::is_reparse_directory(item.path()),
+            "Unexpected reparse point in ZIP workspace"
+        );
+        if item.file_type().is_dir() {
+            continue;
+        }
+        ensure!(
+            item.file_type().is_file(),
+            "Unexpected non-file in ZIP workspace"
+        );
+        let relative = paths::relative_text(item.path().strip_prefix(root)?)?;
+        let mut file = File::open(item.path())?;
+        let size = file.metadata()?.len();
+        let name = format!("{}/{relative}", sink.run);
+        let options = member_options(None, size >= 0xf000_0000);
+        let mut staged = None;
+        let zip: &mut dyn Write = match archive {
+            Writer::Plain(zip) => {
+                zip.start_file(&name, options)?;
+                zip
+            }
+            Writer::Encrypted(_) => staged.insert(sink.stage(&name, options)?),
+        };
+        let mut writer = HashWriter {
+            zip,
+            bytes: 0,
+            digest: Sha256::new(),
+            write_failed: false,
+        };
+        ensure!(
+            io::copy(&mut file, &mut writer)? == size,
+            "Workspace file changed: {relative}"
+        );
+        let hash = hex(&writer.digest.finalize());
+        if let Writer::Encrypted(out) = archive {
+            let part = staged.context("Missing ZIP report writer")?;
+            out.append(part, &name, size, &hash)?;
+        }
+        sidecars.insert(relative, (size, hash));
+    }
+    Ok(sidecars)
+}
+
+fn verify_archive<R: Read + Seek>(
+    reader: R,
+    root: &Path,
+    run: &str,
+    sidecars: &Digests,
+) -> Result<()> {
+    let mut archive = ZipArchive::new(reader)?;
+    let mut hashes = HashMap::new();
+    let mut names = HashSet::new();
+    let prefix = format!("{}/", run);
+    for i in 0..archive.len() {
+        let file = archive.by_index(i)?;
+        let relative = file
+            .name()?
+            .strip_prefix(&prefix)
+            .context("Unexpected ZIP root")?
+            .to_owned();
+        ensure!(
+            names.insert(relative.to_lowercase()),
+            "Case-insensitive ZIP name collision: {relative}"
+        );
+        hashes.insert(relative, hash_reader(file)?);
+    }
+    // A Windows extractor cannot materialize both a file and a child
+    // of that file even if the central directory lists both members.
+    for name in &names {
+        for (i, _) in name.match_indices('/') {
+            ensure!(
+                !names.contains(&name[..i]),
+                "ZIP file/directory collision: {name}"
+            );
+        }
+    }
+    for (name, expected) in sidecars {
+        ensure!(
+            hashes.get(name) == Some(expected),
+            "ZIP metadata or staged payload differs: {name}"
+        );
+    }
+    crate::verify::verify_with(root, |r| {
+        let path = r
+            .relative_output_path
+            .as_deref()
+            .context("Missing ZIP payload path")?;
+        Ok(Some(
+            hashes
+                .get(path)
+                .with_context(|| format!("Missing ZIP member {path}"))?
+                .clone(),
+        ))
+    })?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn encrypted_zip_uses_unambiguous_names() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        for name in ["case.zip", "case.zip.age"] {
+            assert_eq!(
+                encrypted_destination(&root.join(name), "HOST").unwrap(),
+                root.join("case.zip.age")
+            );
+        }
+        assert_eq!(
+            encrypted_destination(root, "HOST").unwrap(),
+            root.join("HOST.zip.age")
+        );
+        assert!(encrypted_destination(&root.join("wrong.age"), "HOST").is_err());
+        assert!(paths::image_destination(&root.join("case.zip.age"), "HOST", "zip").is_err());
+    }
 
     #[test]
     fn partial_member_names_fit_windows_and_unix_component_limits() {

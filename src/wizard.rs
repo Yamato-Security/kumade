@@ -105,6 +105,12 @@ VHDX. Answer No to all three formats for a plain folder.";
     pub const ZIP: &str =
         "Save the collection as one compressed ZIP archive. Kumade reads it back to check the
 SHA-256 of every file. Answer No for a plain folder.";
+    pub const ZIP_RECIPIENT: &str =
+        "Encrypt the ZIP, including file names and reports, for the analyst's age public key.
+On the analyst computer, run kumade create-encryption-keys -o keys.
+Use encryption-key.pub or its age1pq1… public key. Shortcuts store the public key.
+Keep private-encryption-key on the analyst computer for kumade decrypt.
+Back it up. If you lose the private key, you cannot recover the ZIP.";
     pub const WORKERS: &str =
         "How many files Kumade copies at the same time (1-128). More workers can be faster
 on SSDs but add load to the computer being collected. The default is the number of
@@ -151,6 +157,7 @@ pub struct Choices {
     pub yara_ruleset: crate::yara_scan::RuleSet,
     pub output: Output,
     pub output_explicit: bool,
+    pub zip_recipient: Option<crate::zip_output::Recipient>,
     pub threads: usize,
 }
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
@@ -680,6 +687,9 @@ pub fn finish_with_preview<R: BufRead, W: Write>(
             Output::Directory
         };
     }
+    if choices.output == Output::Zip {
+        ask_zip_recipient(prompt, &mut choices)?;
+    }
     choices.threads = prompt.number("Acquisition workers", choices.threads, 128, help::WORKERS)?;
     let disk = sizes.selected(&plan, &choices.artifacts.iter().cloned().collect())?;
     if live_windows && choices.memory {
@@ -727,6 +737,39 @@ pub fn finish_with_preview<R: BufRead, W: Write>(
     Ok((choices, plan))
 }
 
+/// An explicit recipient must never be downgraded to plain ZIP by the wizard.
+pub(crate) fn ask_zip_recipient<R: BufRead, W: Write>(
+    prompt: &mut Prompt<R, W>,
+    choices: &mut Choices,
+) -> Result<()> {
+    if choices.zip_recipient.is_none()
+        && prompt.yes(
+            "Encrypt ZIP with a post-quantum age public key",
+            false,
+            help::ZIP_RECIPIENT,
+        )?
+    {
+        loop {
+            let input = prompt.text(
+                "age public key or public key file",
+                None,
+                help::ZIP_RECIPIENT,
+            )?;
+            match crate::zip_output::Recipient::resolve(&input) {
+                Ok(key) => {
+                    choices.zip_recipient = Some(key);
+                    break;
+                }
+                Err(error) => prompt.error(&error.to_string())?,
+            }
+        }
+    }
+    if let Some(key) = &choices.zip_recipient {
+        prompt.say(&format!("ZIP encryption: {}", key.description()), WHITE)?;
+    }
+    Ok(())
+}
+
 /// Ask the collection questions for a shortcut that runs on another computer later.
 /// Nothing on this computer is checked or discovered, so there are no size estimates.
 pub fn shortcut_choices<R: BufRead, W: Write>(
@@ -755,6 +798,7 @@ pub fn shortcut_choices<R: BufRead, W: Write>(
         yara_ruleset: crate::yara_scan::RuleSet::default(),
         output: Output::Zip,
         output_explicit: true,
+        zip_recipient: None,
         threads: 0,
     };
     ask_volatile(prompt, &mut choices, true)?;

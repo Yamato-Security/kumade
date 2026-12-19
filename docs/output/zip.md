@@ -12,6 +12,42 @@ Use ZIP to transfer a collection as a single file. The archive contains one host
 
 A bare `--zip` uses `Kumade-Results` beside the executable. Choose an external evidence destination with enough free space. Kumade refuses to replace an existing archive. Deflate compression and ZIP64 support large members, archive offsets and entry counts. Use a ZIP64-capable extractor and a destination filesystem that supports your largest file.
 
+## Post-quantum encryption
+
+Use `-Z` or `--zip-recipient` with `--zip` to encrypt the entire archive, including its filenames, manifests and reports. Kumade accepts one hybrid ML-KEM-768 + X25519 public key. The default ZIP is unencrypted.
+
+**1. Create the keys on the analyst workstation.** Run [`create-encryption-keys`](../commands/create-encryption-keys.md) in a trusted, encrypted working directory. Kumade handles generation, encryption and decryption without a separate installation. The format is compatible with [age](https://github.com/FiloSottile/age) 1.4.
+
+```powershell
+.\kumade.exe create-encryption-keys -o .\keys
+```
+
+The `keys` directory must be new. Kumade checks that the saved pair matches and prints the public key fingerprint. **Copy only `encryption-key.pub` to the collection kit.** Compare the fingerprint with the one shown during collection.
+
+Keep `private-encryption-key` and a protected backup on the analyst side. The private key file is unencrypted. Anyone with a copy can decrypt your archives, and losing every copy makes recovery impossible. On Windows, choose NTFS. Kumade refuses to create keys on volumes without persistent permissions, such as exFAT.
+
+**2. Collect on the endpoint.** Kumade handles encryption internally. It needs no password, private key or additional executable.
+
+```powershell
+.\kumade.exe collect -w --zip E:\Evidence\case-017.zip -Z .\encryption-key.pub
+```
+
+The result is `case-017.zip.age`. You can also specify that exact filename or a directory. The outer filename and file size remain visible. Use a neutral filename if the hostname and collection time are sensitive.
+
+The recipient can be an `age1pq1…` public key or a UTF-8 file of up to 8 KiB containing one public key. Blank lines and comments beginning with `#` are allowed. A missing file, a private key or a classic X25519 recipient stops an unattended run. The displayed SHA-256 fingerprint covers the public key text without a trailing newline. The [collection wizard](../collection-wizard.md) also offers encryption. A [custom shortcut](../commands/custom-collector.md) stores the public key itself.
+
+**3. Decrypt on the analyst workstation.** Run [`decrypt`](../commands/decrypt.md) with the path to your private key and a new plaintext ZIP filename. Keep the working directory protected. Kumade checks the authentication tags and the ZIP directory before publishing the file. It leaves the encrypted input untouched. After a successful run, extract the ZIP and substitute the actual host folder in the last command.
+
+```powershell
+.\kumade.exe decrypt -f E:\Evidence\case-017.zip.age -k .\keys\private-encryption-key -o .\case-017.zip
+Expand-Archive -LiteralPath .\case-017.zip -DestinationPath .\Restored
+.\kumade.exe verify .\Restored\HOST01_2026-12-05_09-00-00
+```
+
+During collection, Kumade streams the ZIP into age and uses a one-time key in memory to read it back before publication. The collector never writes a complete plaintext ZIP. It stages one compressed member at a time so that partial reads can be named correctly. Above 1 MiB, the temporary member is encrypted on the destination. Allow extra space for the largest compressed member.
+
+**Protect the workspace too.** Decryption stages a plaintext ZIP in a restricted temporary directory beside the output. A crash can leave temporary data behind. Temporary reports, the recovery journal and files produced by tools such as DumpIt can contain plaintext. A failed run can retain these files. Use an encrypted destination and protect any separate staging volume. A `.zip.age.partial` file may be incomplete. Encryption alone does not establish who collected the evidence.
+
 ## Acquisition and verification
 
 Kumade streams ordinary disk files and raw NTFS streams into the destination archive one member at a time. The separate source drive and snapshot paths remain in the manifest. Source changes, failures and missing artifacts follow the normal collection accounting. If a source read stops early, Kumade keeps the bytes from that read under `NAME.OBSERVATIONID.partial`. If the suffix would exceed a filesystem filename limit, the partial file goes under `_KumadePartial/`. Its exact location is in `RelativeOutputPath`. Kumade uses temporary destination space for one copy of that member’s compressed prefix while replacing the ZIP header. The manifest records the source error, `Failed` status, byte count and SHA-256 of the retained prefix.
