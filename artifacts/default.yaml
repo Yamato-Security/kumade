@@ -287,3 +287,111 @@ Artifacts:
     Name: Developer and AI-assistant local state
     Category: ProcessExecution
     ProfilePatterns: ['.claude/**', '.codex/**', '.bash_history', '.python_history', '.gitconfig', 'AppData/Roaming/Code/User/History/**', 'AppData/Roaming/Code/logs/**']
+
+  # Additional AI assistant data is opt-in. Keep the existing windows.developer
+  # selectors above for compatibility. windows.registry.profiles holds Recall policy.
+  # Locations adapted from https://artefacts.sh/#windows?section=ai (2026-12-19,
+  # https://creativecommons.org/licenses/by/4.0/). Grouped by product, with
+  # recursive profile globs and database companions. See COPYRIGHT.
+  - Id: windows.ai.chatgpt
+    Name: ChatGPT desktop settings, registry hives, cache and local databases
+    Category: AI assistants
+    ProfilePatterns:
+      - 'AppData/Local/Packages/OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0/Settings/settings.dat*'
+      - 'AppData/Local/Packages/OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0/SystemAppData/Helium/*.dat*'
+      - 'AppData/Local/Packages/OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0/LocalCache/Roaming/ChatGPT/Cache/**'
+      - 'AppData/Local/Packages/OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0/LocalCache/Roaming/ChatGPT/IndexedDB/https_chatgpt.com_0.indexeddb.leveldb/**'
+      - 'AppData/Local/Packages/OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0/LocalCache/Roaming/ChatGPT/Local Storage/leveldb/**'
+  - Id: windows.ai.claude
+    Name: Claude Code history, sessions and settings, Claude Desktop and Cowork
+    Category: AI assistants
+    ProfilePatterns:
+      - '.claude.json*'
+      - '.claude/{CLAUDE.md,history.jsonl,keybindings.json,settings*.json,stats-cache.json}'
+      - '.claude/{agents,commands,hooks,rules,skills,workflows}/**'
+      - '.claude/{backups,debug,file-history,paste-cache,plans,projects,session-env,shell-snapshots,statsig,tasks,todos}/**'
+      - '.claude/ide/*.lock'
+      - '.claude/plugins/*.json'
+      - '.claude/sessions/*.json'
+      - 'AppData/Roaming/{Code,Cursor}/User/globalStorage/anthropic.claude-code/**'
+      - 'AppData/Roaming/Claude/{local-agent-mode-sessions,claude-code-sessions}/**'
+      - 'AppData/Roaming/Claude/claude_desktop_config.json'
+      - 'AppData/Local/Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude/{local-agent-mode-sessions,claude-code-sessions}/**'
+      - 'AppData/Local/Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude/claude_desktop_config.json'
+  - Id: windows.ai.cline
+    Name: Cline CLI and VS Code tasks, checkpoints, logs and configuration
+    Category: AI assistants
+    ProfilePatterns:
+      - '.cline/data/globalState.json'
+      - '.cline/data/{logs,sessions,workspaces}/**'
+      - 'Documents/Cline/{Hooks,MCP,Rules,Workflows}/**'
+      - 'AppData/Roaming/Code/User/globalStorage/saoudrizwan.claude-dev/{cache,checkpoints,settings,state,tasks}/**'
+  - Id: windows.ai.codex
+    Name: Codex session rollouts, history, databases, logs and VS Code state
+    Category: AI assistants
+    ProfilePatterns:
+      - '.codex/{AGENTS.md,config.toml,hooks.json,installation_id,version.json,*import*.json,*.jsonl,*.sqlite*}'
+      - '.codex/{agents,archived_sessions,log,memories,rules,sessions,shell_snapshots,skills,thread-writer-locks}/**'
+      - '.codex/sqlite/*.db*'
+      - 'AppData/Roaming/Code/User/globalStorage/openai.chatgpt/**'
+  - Id: windows.ai.copilot
+    Name: GitHub Copilot CLI sessions, commands, configuration and VS Code chat state
+    Category: AI assistants
+    ProfilePatterns:
+      - '.copilot/{*.json,command-history-state*,copilot-instructions.md,session-store.db*}'
+      - '.copilot/{agents,command-history-state,hooks,instructions,logs,plugin-data,session-state,skills}/**'
+      - '.copilot/ide/*.lock'
+      - 'AppData/Roaming/Code/User/globalStorage/github.copilot-chat/**'
+  - Id: windows.ai.cursor
+    Name: Cursor transcripts, tool use, edit history, backups and workspace databases
+    Category: AI assistants
+    Patterns: ['ProgramData/Cursor/hooks.json']
+    ProfilePatterns:
+      - '.cursor/{argv.json,hooks.json,mcp.json}'
+      - '.cursor/{agents,hooks}/**'
+      - '.cursor/ai-tracking/ai-code-tracking.db*'
+      - '.cursor/extensions/extensions.json'
+      - '.cursor/projects/*/{agent-transcripts,mcps,terminals}/**'
+      - 'AppData/Roaming/Cursor/{Backups,logs}/**'
+      - 'AppData/Roaming/Cursor/machineid'
+      - 'AppData/Roaming/Cursor/User/settings.json'
+      - 'AppData/Roaming/Cursor/User/History/**'
+      - 'AppData/Roaming/Cursor/User/globalStorage/{state.vscdb*,storage.json}'
+      - 'AppData/Roaming/Cursor/User/workspaceStorage/*/{state.vscdb*,workspace.json}'
+  - Id: windows.ai.gemini
+    Name: Gemini CLI chats, project history, extensions, settings and policies
+    Category: AI assistants
+    Patterns: ['ProgramData/gemini-cli/**']
+    ProfilePatterns:
+      - '.gemini/{acknowledgments,agents,commands,history,policies,skills,tmp}/**'
+      - '.gemini/{GEMINI.md,google_accounts.json,installation_id,keybindings.json,mcp-server-enablement.json,projects.json,settings.json,trustedFolders.json}'
+      - '.gemini/extensions/*.json'
+      - '.gemini/extensions/*/{gemini-extension.json,.gemini-extension-install.json}'
+  - Id: windows.ai.msty
+    Name: Msty conversation databases and journals
+    Category: AI assistants
+    ProfilePatterns: ['AppData/Roaming/Msty/*.db', 'AppData/Roaming/Msty/*.db-{wal,shm,journal}']
+  - Id: windows.ai.opencode
+    Name: OpenCode sessions, project snapshots, local state and configuration
+    Category: AI assistants
+    ProfilePatterns:
+      - '.opencode/**'
+      - '.local/share/opencode/{log,project,snapshot,storage}/**'
+      - '.local/share/opencode/opencode*.db*'
+      - '.local/state/opencode/**'
+      - '.config/opencode/*.json*'
+      - '.config/opencode/{agents,commands,plugins,skills,tools}/**'
+  - Id: windows.ai.recall
+    Name: Windows Recall local databases, indexes and screen captures
+    Category: AI assistants
+    ProfilePatterns: ['AppData/Local/CoreAIPlatform.00/UKP/**']
+  - Id: windows.ai.roo-code
+    Name: Roo Code tasks, checkpoints, cache and settings
+    Category: AI assistants
+    ProfilePatterns: ['AppData/Roaming/Code/User/globalStorage/rooveterinaryinc.roo-cline/{cache,checkpoints,settings,tasks}/**']
+  - Id: windows.ai.vscode
+    Name: VS Code chat and chat editing sessions
+    Category: AI assistants
+    ProfilePatterns:
+      - 'AppData/Roaming/Code/User/globalStorage/{emptyWindowChatSessions,transferredChatSessions}/**'
+      - 'AppData/Roaming/Code/User/workspaceStorage/*/{chatEditingSessions,chatSessions}/**'

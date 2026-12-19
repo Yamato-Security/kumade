@@ -219,6 +219,123 @@ fn iis_logs_follow_applicationhost_config_and_aspnet_files_are_planned() {
 }
 
 #[test]
+fn ai_catalog_covers_each_product_and_only_its_selected_stores() {
+    use kumade::catalog::AI_FAMILIES;
+    let r = rules();
+    let ids = r.expand_selection(&["windows.ai".into(), "windows.ai.codex".into()]);
+    assert_eq!(ids, AI_FAMILIES);
+    assert_eq!(
+        r.catalog
+            .artifacts
+            .iter()
+            .filter(|d| d.category == "AI assistants")
+            .map(|d| d.id.as_str())
+            .collect::<Vec<_>>(),
+        AI_FAMILIES
+    );
+    let check = |volume_path: &str, profile: Option<&str>, expected: &str| {
+        let matches: Vec<_> = r
+            .matching(volume_path, profile)
+            .into_iter()
+            .map(|i| r.catalog.artifacts[i].id.as_str())
+            .filter(|id| AI_FAMILIES.contains(id))
+            .collect();
+        if expected.is_empty() {
+            assert!(
+                matches.is_empty(),
+                "{volume_path} unexpectedly matched {matches:?}"
+            );
+        } else {
+            assert_eq!(matches, [format!("windows.ai.{expected}")], "{volume_path}");
+        }
+    };
+    check("ProgramData/Cursor/hooks.json", None, "cursor");
+    check(
+        "ProgramData/gemini-cli/policies/managed.toml",
+        None,
+        "gemini",
+    );
+    check("Other/ProgramData/Cursor/hooks.json", None, "");
+    for (application, path) in [
+        (
+            "chatgpt",
+            "AppData/Local/Packages/OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0/SystemAppData/Helium/User.dat.LOG1",
+        ),
+        (
+            "chatgpt",
+            "AppData/Local/Packages/OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0/LocalCache/Roaming/ChatGPT/Local Storage/leveldb/000012.ldb",
+        ),
+        ("claude", ".claude.json.backup.1"),
+        ("claude", ".claude/projects/project/subagents/agent.jsonl"),
+        (
+            "claude",
+            "AppData/Local/Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude/local-agent-mode-sessions/root/turn.json",
+        ),
+        ("cline", "Documents/Cline/Rules/team/instructions.md"),
+        (
+            "cline",
+            "AppData/Roaming/Code/User/globalStorage/saoudrizwan.claude-dev/tasks/4/ui_messages.json",
+        ),
+        ("codex", ".codex/archived_sessions/rollout.jsonl"),
+        ("codex", ".codex/state_5.sqlite-wal"),
+        ("copilot", ".copilot/command-history-state.json"),
+        ("copilot", ".copilot/command-history-state/history.json"),
+        (
+            "cursor",
+            ".cursor/projects/work/agent-transcripts/session/turn.jsonl",
+        ),
+        (
+            "cursor",
+            "AppData/Roaming/Cursor/User/workspaceStorage/id/state.vscdb-shm",
+        ),
+        (
+            "gemini",
+            ".gemini/extensions/project/.gemini-extension-install.json",
+        ),
+        ("gemini", ".gemini/tmp/a/chats/session.jsonl"),
+        ("msty", "AppData/Roaming/Msty/chat.db-journal"),
+        ("opencode", ".local/share/opencode/opencode.db-wal"),
+        (
+            "opencode",
+            ".local/share/opencode/snapshot/project/objects/aa/01",
+        ),
+        (
+            "recall",
+            "AppData/Local/CoreAIPlatform.00/UKP/id/ImageStore/today/picture",
+        ),
+        (
+            "recall",
+            "AppData/Local/CoreAIPlatform.00/UKP/id/ukg.db-shm",
+        ),
+        (
+            "roo-code",
+            "AppData/Roaming/Code/User/globalStorage/rooveterinaryinc.roo-cline/checkpoints/project/a",
+        ),
+        (
+            "vscode",
+            "AppData/Roaming/Code/User/workspaceStorage/1/chatEditingSessions/session/edits.json",
+        ),
+        (
+            "vscode",
+            "AppData/Roaming/Code/User/globalStorage/emptyWindowChatSessions/a.json",
+        ),
+        ("", ".codex/auth.json"),
+        ("", ".claude/sessions/other.key"),
+        ("", ".claude/plugins/cache/src/manifest.json"),
+        ("", ".gemini/extensions/project/index.js"),
+        ("", ".local/share/opencode/auth.json"),
+        (
+            "",
+            "AppData/Roaming/Code/User/workspaceStorage/id/other/file.txt",
+        ),
+        ("", "AppData/Local/Packages/Other/Settings/settings.dat"),
+        ("", "Documents/UKP/id/ukg.db"),
+    ] {
+        check(&format!("Users/Example/{path}"), Some(path), application);
+    }
+}
+
+#[test]
 fn default_catalog_collects_incident_files_with_bounded_scope() {
     let root = TempDir::new().unwrap();
     let included = [

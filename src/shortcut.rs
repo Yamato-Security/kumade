@@ -16,7 +16,7 @@
 //! that runs the same collection without questions, from the folder that holds kumade.exe.
 
 use crate::{
-    catalog::Rules,
+    catalog::{AI_FAMILIES, Rules},
     paths::is_windows_device_name,
     ui::{GREEN, ORANGE, WHITE},
     wizard::{self, Choices, Prompt},
@@ -178,10 +178,14 @@ pub fn collect_arguments(rules: &Rules, settings: &Settings) -> Result<Vec<Strin
         .iter()
         .filter(|id| !disk_memory(id))
         .all(|id| selected.contains(id.as_str()));
-    // --dpapi adds the one opt-in family without listing every default.
-    let extra = selected
-        .iter()
-        .any(|id| *id != wizard::DPAPI && !defaults.iter().any(|default| default == id));
+    // Only abbreviate a complete AI selection. A partial selection must
+    // never enable additional products when the shortcut runs.
+    let all_ai = AI_FAMILIES.iter().all(|id| selected.contains(id));
+    let extra = selected.iter().any(|id| {
+        *id != wizard::DPAPI
+            && !(all_ai && AI_FAMILIES.contains(id))
+            && !defaults.iter().any(|default| default == id)
+    });
     // The disk question controls only the disk pass. --no-swapfile would also
     // disable the paired RAM copy, so spell out the disk selection in that case.
     let pair_swap = choices.memory && !selected.contains("windows.swapfile");
@@ -191,8 +195,13 @@ pub fn collect_arguments(rules: &Rules, settings: &Settings) -> Result<Vec<Strin
                 flag(&["--artifact", &artifact.id]);
             }
         }
-    } else if selected.contains(wizard::DPAPI) {
-        flag(&["--dpapi"]);
+    } else {
+        if all_ai {
+            flag(&["--ai"]);
+        }
+        if selected.contains(wizard::DPAPI) {
+            flag(&["--dpapi"]);
+        }
     }
     // Keep the same exclusions for later file scans regardless of whether
     // another category caused us to emit an explicit --artifact list.
@@ -1012,6 +1021,25 @@ mod tests {
         let rules = rules();
         let args = collect_arguments(&rules, &settings(&rules, Destination::Zip(None))).unwrap();
         assert_eq!(args, ["collect", "--no-wizard", "--pause-on-exit", "--zip"]);
+    }
+
+    #[test]
+    fn ai_shortcuts_reproduce_only_the_products_selected() {
+        let rules = rules();
+        let mut s = settings(&rules, Destination::Zip(None));
+        s.choices.artifacts.extend(AI_FAMILIES.map(str::to_string));
+        s.choices.artifacts.push(wizard::DPAPI.into());
+        let args = collect_arguments(&rules, &s).unwrap();
+        assert!(args.iter().any(|a| a == "--ai"));
+        assert!(args.iter().any(|a| a == "--dpapi"));
+        assert!(!args.iter().any(|a| a == "--artifact"));
+        s.choices.artifacts.retain(|id| id != "windows.ai.recall");
+        let args = collect_arguments(&rules, &s).unwrap();
+        assert!(!args.iter().any(|a| a == "--ai" || a == "windows.ai.recall"));
+        assert!(
+            args.windows(2)
+                .any(|w| w == ["--artifact", "windows.ai.codex"])
+        );
     }
 
     #[test]

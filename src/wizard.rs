@@ -254,7 +254,11 @@ pub fn default_artifacts(rules: &Rules, explicit: &[String]) -> Vec<String> {
             .catalog
             .artifacts
             .iter()
-            .filter(|d| d.id != "windows.paging" && d.id != DPAPI)
+            .filter(|d| {
+                d.id != "windows.paging"
+                    && d.id != DPAPI
+                    && !crate::catalog::AI_FAMILIES.contains(&d.id.as_str())
+            })
             .map(|d| d.id.clone())
             .collect()
     } else {
@@ -511,6 +515,7 @@ fn display_category(s: &str) -> &str {
         "FileAndFolderOpening" => "File and folder opening artifacts",
         "SecurityProducts" => "Security product artifacts",
         "Credentials" => "DPAPI keys and saved credentials",
+        "AI assistants" => "Additional AI assistant data",
         "BrowserActivity" => "Browser artifacts",
         "ServerRoles" => "Server role artifacts",
         "OperatingSystem" => "Operating system logs",
@@ -922,6 +927,12 @@ fn category_help(rules: &Rules, ids: &[String]) -> String {
         .filter(|artifact| ids.contains(&artifact.id))
     {
         text.push_str(&format!("\n- {} ({})", artifact.name, artifact.id));
+    }
+    if ids
+        .iter()
+        .any(|id| crate::catalog::AI_FAMILIES.contains(&id.as_str()))
+    {
+        text.push_str("\nMay include private chats, source code and Recall screenshots. The developer and registry selections can still collect overlapping files independently.");
     }
     if ids.iter().any(|id| id == "windows.swapfile") {
         text.push_str("\nThis choice affects disk collection only. RAM capture also copies the active swapfile by default.");

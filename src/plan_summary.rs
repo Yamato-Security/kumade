@@ -326,6 +326,8 @@ pub fn print_lists(
                 "enable with -e or --high-entropy".to_owned()
             } else if metadata_only && !id.starts_with("windows.ntfs.") {
                 "select a full volume source with -d or --source".to_owned()
+            } else if kumade::catalog::AI_FAMILIES.contains(&id) {
+                format!("select with -a {id} or add all AI applications with --ai")
             } else {
                 let flag = match id {
                     "windows.hibernation" => Some("hibernation"),

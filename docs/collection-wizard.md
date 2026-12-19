@@ -87,6 +87,7 @@ See [acquisition order](acquisition-order.md) for every step.
 | Hibernation file (`hiberfil.sys`) | On. Disable with `--no-hibernation`. |
 | Existing crash dump (`Windows/MEMORY.DMP`) | On. Disable with `--no-crash-dump`. |
 | Existing minidumps (`Windows/Minidump`) | On. Disable with `--no-minidumps`. |
+| [Additional AI assistant data](collection/ai-assistants.md) (`windows.ai`) | Off. Enable with `--ai`. Existing developer and registry selections can still collect some of these files. |
 | DPAPI keys and saved credentials (`windows.dpapi`) | Off. Enable with `-k` or `--dpapi`. |
 | Full-drive PE entropy discovery | Off. Enable with `-e` or `--high-entropy`. |
 | Unsigned EXE collection | Off. Enable with [`-u` or `--unsigned-pe`](commands/collect.md#collect-unsigned-exe-files). |

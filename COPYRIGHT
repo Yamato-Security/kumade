@@ -1,3 +1,10 @@
 Copyright (c) 2026 Shirofune Security Co., Ltd.
 Kumade is a Yamato Security project, licensed under RPL-1.5.
 Third-party dependencies remain under their respective licenses.
+
+Windows AI assistant locations in artifacts/default.yaml were adapted from
+Michael Abbassat, artefacts.sh (https://artefacts.sh/#windows?section=ai,
+2026-12-19), licensed under CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Kumade groups
+locations by product, translates them into volume and profile patterns, and
+includes companion files. The original sources are linked from the guide.

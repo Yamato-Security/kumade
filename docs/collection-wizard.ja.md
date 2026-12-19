@@ -60,6 +60,7 @@ $LASTEXITCODE
 | 休止状態ファイル（`hiberfil.sys`） | 有効。`--no-hibernation` で無効にします。 |
 | 既存のクラッシュダンプ（`Windows/MEMORY.DMP`） | 有効。`--no-crash-dump` で無効にします。 |
 | 既存のミニダンプ（`Windows/Minidump`） | 有効。`--no-minidumps` で無効にします。 |
+| [AI アシスタントの追加データ](collection/ai-assistants.md)（`windows.ai`） | 無効。`--ai` で有効にします。無効でも開発ツールやレジストリの収集対象に含まれるファイルがあります。 |
 | DPAPI の鍵と保存済みの資格情報（`windows.dpapi`） | 無効。`-k` または `--dpapi` で有効にします。 |
 | ドライブ全体の PE エントロピー検出 | 無効。`-e` または `--high-entropy` で有効にします。 |
 | 署名のない EXE ファイルの収集 | 既定では無効です。[`-u` または `--unsigned-pe`](commands/collect.md#collect-unsigned-exe-files) で有効にします。 |

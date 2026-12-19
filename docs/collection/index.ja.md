@@ -14,6 +14,8 @@ Kumade は内蔵の[アーティファクトカタログ](catalogue.md)を使い
 ここに残るのは一部の設定だけです。収集対象を絞る場合も、ポリシーを特定するレジストリの記録を残すため、
 `windows.registry.system` と `windows.registry.profiles` を併せて指定します。
 
+`--ai` を追加すると、[AI アシスタントの利用履歴と Windows Recall のデータ](ai-assistants.md)も収集します。ディスクの収集範囲を AI グループに絞るには `-a windows.ai` を使います。
+
 ## 収集範囲を絞って計画する { #plan-a-narrower-collection }
 
 ```powershell

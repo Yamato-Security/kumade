@@ -71,6 +71,7 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
     .any(|id| has(id))
         || artifacts.iter().any(|a| a.starts_with("windows.browsers."))
         || server_database(path, has)
+        || (artifacts.iter().any(|id| id.starts_with("windows.ai.")) && ai_database(path, name))
     {
         5
     } else if ["windows.prefetch", "windows.pca", "windows.powershell"]
@@ -91,6 +92,7 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
         "windows.collaboration",
         "windows.recycle",
         "windows.shellcache",
+        "windows.ai.recall",
     ]
     .iter()
     .any(|id| has(id))
@@ -100,6 +102,22 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
         7
     }
 }
+// Keep SQLite journals and LevelDB directories in the same acquisition stage
+// as their databases. A large Recall ImageStore can wait for the bulk pass.
+fn ai_database(path: &str, name: &str) -> bool {
+    if path.contains("/leveldb/") || path.contains(".indexeddb.leveldb/") {
+        return true;
+    }
+    let base = ["-wal", "-shm", "-journal"]
+        .iter()
+        .find_map(|suffix| name.strip_suffix(suffix))
+        .unwrap_or(name);
+    base.ends_with(".db")
+        || base.ends_with(".sqlite")
+        || base.ends_with(".vscdb")
+        || base.ends_with(".sidb")
+}
+
 /// SQL Server and AD CS write these database files while the service runs. The rest of
 /// those families, such as SQL Server text and setup logs and published CA certificates,
 /// stays with the other artifacts so it does not delay execution traces or YARA.
