@@ -116,6 +116,18 @@ fn default_selection_excludes_paging_but_honors_explicit_selection() {
     );
 }
 #[test]
+fn dpapi_is_collected_only_on_request() {
+    let r = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    assert!(r.has_family(wizard::DPAPI));
+    let defaults = wizard::default_artifacts(&r, &[]);
+    assert!(!defaults.iter().any(|id| id == wizard::DPAPI));
+    assert!(defaults.iter().any(|id| id == "windows.registry.profiles"));
+    assert_eq!(
+        wizard::default_artifacts(&r, &[wizard::DPAPI.into()]),
+        [wizard::DPAPI]
+    );
+}
+#[test]
 fn estimates_count_shared_files_once_and_keep_unknown_sizes_visible() {
     let (_t, mut p, _r) = fixture();
     p.files[0].artifacts.push("also".into());
@@ -355,8 +367,10 @@ fn declining_credentials_keeps_system_profile_secrets_out_of_registry_collection
         persistence: false,
         ..choices()
     };
-    // Accept Registry, decline Process Execution (WER) and Credentials, then accept defaults.
-    let answers = format!("y\nn\nn\n{}", "\n".repeat(10));
+    assert!(!initial.artifacts.iter().any(|id| id == wizard::DPAPI));
+    // Accept Registry and decline Process Execution (WER). Credentials (DPAPI)
+    // defaults to No like the remaining questions, so Enter declines it.
+    let answers = format!("y\nn\n{}", "\n".repeat(11));
     let mut prompt = Prompt::new(Cursor::new(answers), Vec::new());
     let preflight = |_: &Choices| Ok(preview.clone());
     let selected = wizard::run(&mut prompt, preflight, &rules, initial, false, false).unwrap();
@@ -374,7 +388,7 @@ fn declining_credentials_keeps_system_profile_secrets_out_of_registry_collection
     };
     let expected = registry.map(|p| config.join(p));
     assert_eq!(paths(&plan.files), expected.clone().into());
-    // The default preview still includes DPAPI and WER minidumps, and always skips heap dumps.
+    // The full discovery preview includes DPAPI and WER minidumps, and always skips heap dumps.
     let all = expected
         .into_iter()
         .chain(credentials.map(|p| config.join(p)))

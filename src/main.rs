@@ -268,6 +268,9 @@ struct CollectionArgs {
         value_name = "ID"
     )]
     artifacts: Vec<String>,
+    /// Include DPAPI master keys, saved credentials and vaults (default: off)
+    #[arg(help_heading = "Artifact Selection", short = 'k', long)]
+    dpapi: bool,
 
     /// Output parent directory (required unless --zip, --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
     #[cfg_attr(
@@ -1305,6 +1308,16 @@ fn run() -> Result<u8> {
         .map_err(anyhow::Error::msg)?;
     }
     let mut defaults = kumade::wizard::default_artifacts(&rules, &options.artifacts);
+    if options.dpapi {
+        let id = kumade::wizard::DPAPI;
+        ensure!(
+            rules.has_family(id),
+            "--dpapi requires the {id} family in the selected catalog"
+        );
+        if !defaults.iter().any(|key| key == id) {
+            defaults.push(id.to_owned());
+        }
+    }
     let disk_choices = [
         (
             "windows.swapfile",
@@ -2619,6 +2632,7 @@ mod tests {
                 let Some(long) = arg.get_long() else { continue };
                 let expected = match long {
                     "artifact" => 'a',
+                    "dpapi" => 'k',
                     "allow-same-volume-output" => 'X',
                     "no-live-info" => 'L',
                     "no-persistence-files" => 'P',

@@ -147,6 +147,7 @@ $rules = Read-Host 'Path to the downloaded rules ZIP on this host'
 | オフラインのホスト名指定 | `-c`, `--computer` | `collect`, `collect-test`, `hunt-persistence`, `scan-files`, `sigma-scan` |
 | カタログ指定 | `-C`, `--catalog` | `collect`, `collect-test`, `list-artifacts` |
 | アーティファクトの選択（複数指定可） | `-a`, `--artifact` | `collect`, `collect-test` |
+| DPAPI の鍵と保存済みの資格情報を含める（既定では無効） | `-k`, `--dpapi` | `collect`, `collect-test` |
 | ライブインベントリを省略 | `-L`, `--no-live-info` | `collect`, `collect-test` |
 | 永続化の調査と関連ファイルの収集を省略 | `-P`, `--no-persistence-files` | `collect`, `collect-test` |
 | 同一ボリュームへの出力を許可 | `-X`, `--allow-same-volume-output` | `collect`, `collect-test`, `scan-files`, `hunt-persistence` |

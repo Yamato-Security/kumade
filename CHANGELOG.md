@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- DPAPI master keys, saved credentials and vaults (`windows.dpapi`) are no longer collected by default. Add `-k` or `--dpapi` to include them, answer Yes to the wizard's DPAPI question or select `--artifact windows.dpapi`. `custom-collector` writes `--dpapi` into shortcuts that include them.
 - Package a VHDX or a complete E01 segment set and its report in one verified ZIP. Add `--zip` for plain ZIP output or `-Z encryption-key.pub` for post-quantum encryption. Windows `collect`, the wizard, `custom-collector` and 64-bit `verify-delivery` support both options. Allow space for temporary unencrypted images on a protected destination.
 - Encrypt a complete ZIP, including filenames and reports, with a post-quantum age public key (ML-KEM-768 + X25519). Use `collect --zip` with `-Z` or `--zip-recipient`, the collection wizard or `custom-collector`. On the analyst computer, run `create-encryption-keys` to generate the key pair and `decrypt` to recover the ZIP. Only the public key goes to the endpoint. Both commands refuse to overwrite existing output.
 - `sigma-scan` now uses the same [IIS rules](https://github.com/Yamato-Security/iis-sigma-rules) as Juntei. New detections cover Exchange and SharePoint requests, short-name probes, the F5 iControl Bash endpoint, common web attacks, sensitive paths, WebDAV writes, scanners and password guessing. The URI rules preserve matching payloads blocked by IIS request filtering. Local rules can use `IISDecodedURI`.
