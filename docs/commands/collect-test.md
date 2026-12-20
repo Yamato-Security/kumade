@@ -6,6 +6,8 @@ Pass `--image FILE` to open an E01 or DD file directly. See [collecting from dis
 
 Preview [AI assistant data](../collection/ai-assistants.md) with `--ai` to see the combined scope or `-a windows.ai` for the AI group alone.
 
+Preview [Windows application activity](../collection/apps.md) with `-a windows.apps` and larger content with `-a windows.app-content`. To see their effect on a normal plan, use `--apps` or `--app-content`.
+
 Write the discovery plan to a local directory with `-o DIR`. Preview selected files and streams without copying their contents. The default format is JSON. Use `--plan-format csv` for spreadsheet output.
 Each source line gives its ID, computer, root, acquisition mode, and planned file/stream counts and sizes.
 Each artifact line gives its name, ID, and matches. Both lists show size first, followed by the file/stream count.
@@ -92,6 +94,8 @@ Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a differen
       -C, --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded
       -a, --artifact <ID>      Limit the disk artifacts included in the plan (repeatable)
           --ai                 Add AI assistant activity and Windows Recall files (default: off)
+          --apps               Add Windows application history, logs and settings (default: off)
+          --app-content        Add selected application content, recordings and caches (default: off)
       -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition

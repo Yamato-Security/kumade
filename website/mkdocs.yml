@@ -126,6 +126,7 @@ plugins:
             Collection guide: 収集ガイド
             Artifact catalogue: アーティファクト一覧
             AI assistants: AI アシスタント
+            Windows applications: Windows アプリケーション
             Locked files and NTFS: ロック中のファイルと NTFS
             Offline directories and disk images: オフラインのディレクトリとディスクイメージ
             Live-system inventory: 稼働中のシステム情報
@@ -216,6 +217,7 @@ nav:
       - Collection guide: collection/index.md
       - Artifact catalogue: collection/catalogue.md
       - AI assistants: collection/ai-assistants.md
+      - Windows applications: collection/apps.md
       - Locked files and NTFS: collection/locked-files.md
       - Offline directories and disk images: collection/offline.md
       - Live-system inventory: live-info.md

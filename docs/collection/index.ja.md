@@ -16,6 +16,8 @@ Kumade は内蔵の[アーティファクトカタログ](catalogue.md)を使い
 
 `--ai` を追加すると、[AI アシスタントの利用履歴と Windows Recall のデータ](ai-assistants.md)も収集します。ディスクの収集範囲を AI グループに絞るには `-a windows.ai` を使います。
 
+[Windows アプリケーションの利用履歴](apps.md)を追加するには `--apps`、ファイルやキャッシュの一部も収集するには `--app-content` を指定します。どちらも任意です。製品を 1 つに絞るには、たとえば `-a windows.apps.teracopy` と指定します。
+
 ## 収集範囲を絞って計画する { #plan-a-narrower-collection }
 
 ```powershell
