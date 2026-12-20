@@ -283,6 +283,15 @@ struct CollectionArgs {
     /// Add mailboxes, attachments, recordings and chat caches (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     comms_content: bool,
+    /// Add browser activity, sessions, settings and extension metadata (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    browser_activity: bool,
+    /// Add browser caches, site storage and extensions (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    browser_content: bool,
+    /// Add full browser profiles including sensitive data and caches (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    browser_profiles: bool,
     /// Include DPAPI master keys, saved credentials and vaults (default: off)
     #[arg(help_heading = "Artifact Selection", short = 'k', long)]
     dpapi: bool,
@@ -1358,6 +1367,9 @@ fn run() -> Result<u8> {
         (options.app_content, Bundle::CONTENT),
         (options.comms, Bundle::COMMS),
         (options.comms_content, Bundle::COMMS_CONTENT),
+        (options.browser_activity, Bundle::BROWSER_ACTIVITY),
+        (options.browser_content, Bundle::BROWSER_CONTENT),
+        (options.browser_profiles, Bundle::BROWSER_PROFILES),
     ];
     for (enabled, group) in bundles {
         if enabled {

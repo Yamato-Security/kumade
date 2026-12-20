@@ -28,6 +28,10 @@ pub struct Definition {
     pub category: String,
     #[serde(default)]
     pub patterns: Vec<String>,
+    /// Optional directories under each user profile. When present, every
+    /// ProfilePattern is relative to one of these directories.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub profile_roots: Vec<String>,
     #[serde(default)]
     pub profile_patterns: Vec<String>,
     #[serde(default)]
@@ -90,8 +94,16 @@ impl Pattern {
                 }
             })
             .collect::<Result<_>>()?;
+        // Several browsers share the same relative filenames and subtrees.
+        let whole = if let Some(compiled) = parts_cache.get(value) {
+            Arc::clone(compiled)
+        } else {
+            let compiled = matcher(value)?;
+            parts_cache.insert(value, Arc::clone(&compiled));
+            compiled
+        };
         Ok(Self {
-            whole: matcher(value)?,
+            whole,
             required_extension: None,
             parts,
         })
@@ -126,6 +138,7 @@ pub struct Rules {
     pub catalog: Catalog,
     pub sha256: String,
     pub files: Vec<Vec<Pattern>>,
+    profile_roots: Vec<Vec<Pattern>>,
     pub profiles: Vec<Vec<Pattern>>,
     excluded_paths: Vec<Pattern>,
 }
@@ -182,12 +195,30 @@ impl Bundle {
         flag: "--comms-content",
         description: "communication content",
     };
-    pub const ALL: [Self; 5] = [
+    pub const BROWSER_ACTIVITY: Self = Self {
+        id: "windows.browser-activity",
+        flag: "--browser-activity",
+        description: "browser activity",
+    };
+    pub const BROWSER_CONTENT: Self = Self {
+        id: "windows.browser-content",
+        flag: "--browser-content",
+        description: "browser content",
+    };
+    pub const BROWSER_PROFILES: Self = Self {
+        id: "windows.browser-profiles",
+        flag: "--browser-profiles",
+        description: "full browser profile",
+    };
+    pub const ALL: [Self; 8] = [
         Self::AI,
         Self::APPS,
         Self::CONTENT,
         Self::COMMS,
         Self::COMMS_CONTENT,
+        Self::BROWSER_ACTIVITY,
+        Self::BROWSER_CONTENT,
+        Self::BROWSER_PROFILES,
     ];
 }
 
@@ -205,6 +236,15 @@ impl Definition {
             }
             "Communication content" if self.id.starts_with("windows.comms-content.") => {
                 Some(Bundle::COMMS_CONTENT)
+            }
+            "Browser activity" if self.id.starts_with("windows.browser-activity.") => {
+                Some(Bundle::BROWSER_ACTIVITY)
+            }
+            "Browser content" if self.id.starts_with("windows.browser-content.") => {
+                Some(Bundle::BROWSER_CONTENT)
+            }
+            "Browser profiles" if self.id.starts_with("windows.browser-profiles.") => {
+                Some(Bundle::BROWSER_PROFILES)
             }
             _ if AI_FAMILIES.contains(&self.id.as_str()) => Some(Bundle::AI),
             _ => None,
@@ -282,6 +322,7 @@ impl Rules {
         ensure!(!catalog.artifacts.is_empty(), "Catalog has no artifacts");
         let mut ids = HashSet::new();
         let mut files = Vec::new();
+        let mut profile_roots = Vec::new();
         let mut profiles = Vec::new();
         let mut parts = HashMap::new();
         for d in &catalog.artifacts {
@@ -304,6 +345,25 @@ impl Rules {
                 d.patterns
                     .iter()
                     .map(|p| Pattern::with_parts(p, &mut parts))
+                    .collect::<Result<_>>()?,
+            );
+            ensure!(
+                d.profile_roots.is_empty() || !d.profile_patterns.is_empty(),
+                "Artifact {} has ProfileRoots without ProfilePatterns",
+                d.id
+            );
+            profile_roots.push(
+                d.profile_roots
+                    .iter()
+                    .map(|root| {
+                        // The boundary between the root and the suffix must be
+                        // unambiguous. Recursive globs belong in the suffix only.
+                        ensure!(
+                            !root.contains("**") && !root.split('/').any(|s| s == "."),
+                            "Invalid fixed-depth profile root: {root}"
+                        );
+                        Pattern::with_parts(root, &mut parts)
+                    })
                     .collect::<Result<_>>()?,
             );
             profiles.push(
@@ -331,6 +391,7 @@ impl Rules {
             catalog,
             sha256,
             files,
+            profile_roots,
             profiles,
             // The volume-root pagefile belongs to the RAM acquisition phase.
             excluded_paths: vec![Pattern::new("pagefile.sys")?],
@@ -362,6 +423,31 @@ impl Rules {
             .iter()
             .any(|pattern| pattern.matches(relative))
     }
+    // Test a shared set of suffixes only inside a matching product directory.
+    // Avoid expanding every browser location × every filename into a regex.
+    fn profile_match(&self, i: usize, path: &str, directory: bool) -> bool {
+        let suffix_matches = |suffix: &str| {
+            self.profiles[i].iter().any(|pattern| {
+                if directory {
+                    pattern.can_descend(suffix)
+                } else {
+                    pattern.matches(suffix)
+                }
+            })
+        };
+        let roots = &self.profile_roots[i];
+        if roots.is_empty() {
+            return suffix_matches(path);
+        }
+        roots.iter().any(|root| {
+            let Some((end, _)) = path.match_indices('/').nth(root.parts.len() - 1) else {
+                // Still above, or at, the root. A file here cannot match a suffix.
+                return directory && root.can_descend(path);
+            };
+            root.matches(&path[..end]) && suffix_matches(&path[end + 1..])
+        })
+    }
+
     pub fn matching(&self, relative: &str, profile_relative: Option<&str>) -> Vec<usize> {
         self.matching_in(relative, profile_relative, 0..self.files.len())
     }
@@ -380,8 +466,7 @@ impl Rules {
         selected
             .filter(|&i| {
                 self.files[i].iter().any(|m| m.matches(relative))
-                    || profile_relative
-                        .is_some_and(|r| self.profiles[i].iter().any(|m| m.matches(r)))
+                    || profile_relative.is_some_and(|r| self.profile_match(i, r, false))
             })
             .collect()
     }
@@ -403,16 +488,12 @@ impl Rules {
         &self,
         relative: &str,
         profile_relative: Option<&str>,
-        selected: impl Iterator<Item = usize> + Clone,
+        mut selected: impl Iterator<Item = usize> + Clone,
     ) -> bool {
         selected
             .clone()
             .flat_map(|i| &self.files[i])
             .any(|m| m.can_descend(relative))
-            || profile_relative.is_some_and(|r| {
-                selected
-                    .flat_map(|i| &self.profiles[i])
-                    .any(|m| m.can_descend(r))
-            })
+            || profile_relative.is_some_and(|r| selected.any(|i| self.profile_match(i, r, true)))
     }
 }

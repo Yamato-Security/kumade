@@ -1064,6 +1064,9 @@ mod tests {
             ("windows.app-content", "--app-content"),
             ("windows.comms", "--comms"),
             ("windows.comms-content", "--comms-content"),
+            ("windows.browser-activity", "--browser-activity"),
+            ("windows.browser-content", "--browser-content"),
+            ("windows.browser-profiles", "--browser-profiles"),
         ] {
             s.choices
                 .artifacts

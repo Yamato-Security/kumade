@@ -20,6 +20,8 @@ Kumade は内蔵の[アーティファクトカタログ](catalogue.md)を使い
 
 [通信履歴](comms.md)を追加するには `--comms`、メールボックス、メディア、キャッシュを追加するには `--comms-content` を指定します。どちらも任意です。Outlook とコラボレーションツールは引き続き既定の収集対象です。Thunderbird のプロファイル全体を収集するには、別途選択します。ディスクからの収集を特定のクライアントに絞るには、たとえば `-a windows.comms.zoom` を指定します。
 
+主要なブラウザーの[閲覧履歴とダウンロード履歴](browsers.md)は既定で収集します。利用履歴の追加には `--browser-activity`、キャッシュには `--browser-content`、プロファイル全体には `--browser-profiles` を指定します。
+
 ## 収集範囲を絞って計画する { #plan-a-narrower-collection }
 
 ```powershell

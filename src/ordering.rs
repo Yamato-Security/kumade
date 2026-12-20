@@ -69,7 +69,12 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
     ]
     .iter()
     .any(|id| has(id))
-        || artifacts.iter().any(|a| a.starts_with("windows.browsers."))
+        || artifacts.iter().any(|a| {
+            a.starts_with("windows.browsers.") || a.starts_with("windows.browser-activity.")
+        })
+        || (artifacts.iter().any(|a| {
+            a.starts_with("windows.browser-content.") || a.starts_with("windows.browser-profiles.")
+        }) && browser_database(path, name))
         || server_database(path, has)
         // Preserve Signal's companion settings in the same stage as its database.
         || (path.ends_with("/signal/config.json") && has("windows.comms.signal"))
@@ -109,7 +114,10 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
     .iter()
     .any(|id| has(id))
         || artifacts.iter().any(|id| {
-            id.starts_with("windows.app-content.") || id.starts_with("windows.comms-content.")
+            id.starts_with("windows.app-content.")
+                || id.starts_with("windows.comms-content.")
+                || id.starts_with("windows.browser-content.")
+                || id.starts_with("windows.browser-profiles.")
         })
     {
         8
@@ -123,10 +131,7 @@ fn application_database(path: &str, name: &str) -> bool {
     if path.contains("/leveldb/") || path.contains(".indexeddb.leveldb/") {
         return true;
     }
-    let base = ["-wal", "-shm", "-journal"]
-        .iter()
-        .find_map(|suffix| name.strip_suffix(suffix))
-        .unwrap_or(name);
+    let base = database_name(name);
     base.ends_with(".db")
         || base.ends_with(".sqlite")
         || base.ends_with(".vscdb")
@@ -134,6 +139,63 @@ fn application_database(path: &str, name: &str) -> bool {
         || base.ends_with(".exb")
         || base.ends_with(".ibds")
         || base.ends_with(".idbs")
+}
+
+fn database_name(name: &str) -> &str {
+    ["-wal", "-shm", "-journal"]
+        .iter()
+        .find_map(|suffix| name.strip_suffix(suffix))
+        .unwrap_or(name)
+}
+
+// A full profile can be selected on its own. Acquire the history stores and
+// their journals early even then, leaving bulky cache trees for the bulk pass.
+fn browser_database(path: &str, name: &str) -> bool {
+    if [
+        "/cache/",
+        "/cache2/",
+        "/cache_data/",
+        "/code cache/",
+        "/inetcache/",
+        "/temporary internet files/",
+        "/extensions/",
+    ]
+    .iter()
+    .any(|component| path.contains(component))
+    {
+        return false;
+    }
+    application_database(path, name)
+        || path.contains("/webcache/")
+        || path.contains("/indexeddb/")
+        || path.contains("/session storage/")
+        || path.contains("/sessions/")
+        || path.contains("/dbstore/")
+        || matches!(
+            database_name(name),
+            "history"
+                | "archived history"
+                | "360history"
+                | "downloadmetadata"
+                | "download metadata"
+                | "media history"
+                | "top sites"
+                | "favicons"
+                | "shortcuts"
+                | "extension activity"
+                | "cookies"
+                | "web data"
+                | "login data"
+                | "network action predictor"
+                | "quotamanager"
+                | "reporting and nel"
+                | "collectionssqlite"
+                | "webassistdatabase"
+                | "syncdata.sqlite3"
+                | "publisher_info_db"
+                | "calendar"
+                | "contacts"
+        )
 }
 
 /// SQL Server and AD CS write these database files while the service runs. The rest of

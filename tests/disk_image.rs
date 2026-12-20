@@ -378,6 +378,10 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
                 "/Users/Alice/Videos",
                 "/Users/Alice/AppData/Local",
                 "/Users/Alice/AppData/Local/Microsoft",
+                "/Users/Alice/AppData/Local/Microsoft/Edge Beta",
+                "/Users/Alice/AppData/Local/Microsoft/Edge Beta/User Data",
+                "/Users/Alice/AppData/Local/Microsoft/Edge Beta/User Data/Profile 1",
+                "/Users/Alice/AppData/Local/Microsoft/Edge Beta/User Data/Profile 1/Cache",
                 "/Users/Alice/AppData/Local/Microsoft/Group Policy",
                 "/Users/Alice/AppData/Local/Microsoft/Group Policy/History",
                 "/Windows",
@@ -407,6 +411,18 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
                     payload.as_slice(),
                 ),
                 ("/Users/Alice/Videos/vlc-video.avi", payload.as_slice()),
+                (
+                    "/Users/Alice/AppData/Local/Microsoft/Edge Beta/User Data/Profile 1/History-wal",
+                    payload.as_slice(),
+                ),
+                (
+                    "/Users/Alice/AppData/Local/Microsoft/Edge Beta/User Data/Profile 1/Cache/item",
+                    payload.as_slice(),
+                ),
+                (
+                    "/Users/Alice/AppData/Local/Microsoft/Edge Beta/User Data/Profile 1/Login Data",
+                    payload.as_slice(),
+                ),
                 (
                     "/Users/Alice/AppData/Roaming/Signal/sql/db.sqlite-wal",
                     payload.as_slice(),
@@ -458,6 +474,8 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
             "--artifact",
             "windows.comms.signal",
             "--artifact",
+            "windows.browser-activity.edge",
+            "--artifact",
             "windows.ai.codex",
             "--artifact",
             "windows.eventlogs",
@@ -471,6 +489,11 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
     let names: Vec<_> = zip.file_names().map(|n| n.unwrap().into_owned()).collect();
     assert!(!names.iter().any(|n| n.ends_with("/unrelated.txt")));
     assert!(!names.iter().any(|n| n.ends_with("/vlc-video.avi")));
+    assert!(
+        !names
+            .iter()
+            .any(|n| n.ends_with("/Cache/item") || n.ends_with("/Login Data"))
+    );
     assert!(!names.iter().any(|n| n.ends_with("/01/attachment")));
     assert!(!names.iter().any(|n| n.ends_with("/.codex/other.txt")));
     // Signing catalogs must be read from the image even if collection does not include them.
@@ -496,6 +519,10 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
         ),
         (
             "/Volume-1/Users/Alice/AppData/Roaming/TeraCopy/History/job.db-wal",
+            payload.as_slice(),
+        ),
+        (
+            "/Volume-1/Users/Alice/AppData/Local/Microsoft/Edge Beta/User Data/Profile 1/History-wal",
             payload.as_slice(),
         ),
         ("/Volume-1/Users/Alice/NTUSER.DAT", hive.as_slice()),

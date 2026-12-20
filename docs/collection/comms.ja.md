@@ -14,7 +14,7 @@ Kumade には、**通信履歴の収集定義が 19 個**、**コンテンツの
 | ディスクからの収集を通信関連のコンテンツに絞る | `-a windows.comms-content` |
 | 必要なクライアントとデータだけを選択する | 下表の個別 ID ごとに `-a` を指定する |
 
-**ほかの収集対象も確認してください。** 通常の収集には `windows.outlook`、`windows.collaboration`、`windows.browsers.webcache` が含まれます。調査と無関係なメールやチャットを除外する場合は、必要な ID だけを明示します。
+**ほかの収集対象も確認してください。** 通常の収集には `windows.outlook`、`windows.collaboration`、`windows.browsers.webcache` の履歴データベースが含まれます。`INetCache` にある Outlook の添付ファイルは、別途選択できる[ブラウザーのキャッシュ](browsers.md)と重複する場合があります。調査と無関係なメールやチャットを除外する場合は、必要な ID だけを明示します。
 
 **Signal**　`--comms` または `-a windows.comms.signal` を指定すると、データベースとその関連ファイルに加えて `config.json` も収集します。設定ファイルには後の解析で必要になる機密性の高い鍵情報が含まれる場合があります。データベースと一緒に厳重に管理してください。Kumade はメッセージを復号しません。設定ファイルがあっても復号できるとは限りません。`--comms-content` だけを指定した場合、Signal では添付ファイルのキャッシュのみが対象です。
 

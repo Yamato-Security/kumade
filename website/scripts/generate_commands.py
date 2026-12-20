@@ -62,6 +62,8 @@ Add `--apps` for [Windows application activity](../collection/apps.md) or `--app
 
 Add `--comms` for [communication activity](../collection/comms.md) or `--comms-content` for mailboxes, attachments and recordings. Both default to off. To limit disk scope to one client, use a selector such as `-a windows.comms.zoom`. The activity group includes sensitive Signal settings. Full Thunderbird profiles require separate selection.
 
+[Core browser history and download records](../collection/browsers.md) are on by default. Add more browsers and session records with `--browser-activity`, caches and site storage with `--browser-content` or full profiles with `--browser-profiles`. Full profiles can include saved logins and cookies. To limit activity to Edge, use `-a windows.browser-activity.edge`.
+
 Use `-Z` or `--zip-recipient` with `--zip` to [encrypt the entire ZIP](../output/zip.md#post-quantum-encryption) with a post-quantum age public key. For example, `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` writes a `.zip.age` file. Use [`create-encryption-keys`](create-encryption-keys.md) and [`decrypt`](decrypt.md) on the analyst workstation. Keep the private key there.
 
 With `--vhdx` or `--e01`, add `--zip` for a plain [image ZIP](../output/zip.md#packaging-images) or `-Z encryption-key.pub` to encrypt it. For example, `.\kumade.exe collect -w --e01 E:\Evidence\case.E01 -Z .\encryption-key.pub` writes `case.E01.zip.age`. Plain `--vhdx` and `--e01` output also works on an exFAT USB drive, but an image ZIP needs an NTFS drive. A VHDX ZIP needs free space of at least twice the collection size.
@@ -285,6 +287,8 @@ Preview [AI assistant data](../collection/ai-assistants.md) with `--ai` to see t
 Preview [Windows application activity](../collection/apps.md) with `-a windows.apps` and larger content with `-a windows.app-content`. To see their effect on a normal plan, use `--apps` or `--app-content`.
 
 Preview [communication activity](../collection/comms.md) with `-a windows.comms` and content with `-a windows.comms-content`. Use `--comms` or `--comms-content` to see overlap with the normal collection. The activity group includes sensitive Signal settings. Full Thunderbird profiles require separate selection.
+
+Preview [additional browser activity](../collection/browsers.md), caches and full profiles separately with `-a windows.browser-activity`, `-a windows.browser-content` or `-a windows.browser-profiles`. To estimate the combined size with normal collection, use `--browser-activity`, `--browser-content` or `--browser-profiles`.
 
 Write the discovery plan to a local directory with `-o DIR`. Preview selected files and streams without copying their contents. The default format is JSON. Use `--plan-format csv` for spreadsheet output.
 Each source line gives its ID, computer, root, acquisition mode, and planned file/stream counts and sizes.

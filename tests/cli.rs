@@ -460,7 +460,13 @@ fn verbose_lists_every_file_with_parallel_workers_and_preserves_verification() {
                 1
             );
         }
-        assert!(!stdout.contains(" / 24"));
+        // The catalog can also put the result size in the 240–249 KiB range.
+        // Only a progress-bar line begins with an elapsed time and count.
+        assert!(
+            !stdout
+                .lines()
+                .any(|line| line.starts_with('[') && line.contains(" / 24 "))
+        );
         // Windows checkout can embed CRLF in the logo. Reject progress-bar
         // carriage returns, while allowing ordinary Windows line endings.
         assert!(!stdout.replace("\r\n", "\n").contains('\r'));
@@ -523,6 +529,121 @@ fn preview_one_byte_files(
     }
     assert_eq!(plan.known_bytes, files.len() as u64);
     files
+}
+
+#[test]
+fn browsers_default_to_history_with_independent_opt_ins_and_no_duplicates() {
+    let temp = tempfile::tempdir().unwrap();
+    let volume = temp.path().join("volume");
+    let dest = temp.path().join("plan");
+    let chrome = "Users/Alice/AppData/Local/Google/Chrome/User Data/Profile 2";
+    let firefox = "Users/調査 用/AppData/Roaming/Mozilla/Firefox/Profiles/a.default-release";
+    let history = format!("{chrome}/History-wal");
+    let download = format!("{firefox}/downloads.sqlite-journal");
+    let core = [
+        history.clone(), download.clone(),
+        format!("{firefox}/places.sqlite-shm"),
+        "Users/Alice/AppData/Local/Microsoft/Edge/User Data/Default/History".into(),
+        "Users/Alice/AppData/Roaming/Opera Software/Opera Stable/History".into(),
+        "Users/Alice/AppData/Local/Microsoft/Windows/WebCache/WebCacheV01.dat".into(),
+        "Users/Alice/AppData/Local/Microsoft/Windows/WebCache/V01.log".into(),
+        "Windows/System32/config/systemprofile/AppData/Local/Google/Chrome/User Data/Default/History".into(),
+    ];
+    let session = format!("{chrome}/Sessions/Tabs_1");
+    let extra = [
+        session.clone(),
+        "Users/Alice/AppData/Local/Google/Chrome Beta/User Data/Profile 1/History".into(),
+        "Users/Alice/AppData/Local/Coowon/Coowon/User Data/Default/History".into(),
+        format!("{firefox}/sessionstore-backups/recovery.jsonlz4"),
+    ];
+    let caches = [
+        format!("{chrome}/Cache/Cache_Data/f_1"),
+        format!("{chrome}/IndexedDB/store/000001.ldb"),
+        "Users/Alice/AppData/Local/Microsoft/Windows/INetCache/IE/abc/page.htm".into(),
+    ];
+    let manifest = format!("{chrome}/Extensions/example/1/manifest.json");
+    let private = [
+        format!("{chrome}/Network/Cookies"),
+        format!("{chrome}/Login Data"),
+        format!("{firefox}/logins.json"),
+        format!("{firefox}/key4.db"),
+        format!("{chrome}/History.bak"),
+        format!("{firefox}/places.sqlite-wal-old"),
+    ];
+    let unrelated = [
+        "Users/Alice/Downloads/sample.bin".to_owned(),
+        "Users/Alice/AppData/Local/Google/Chrome Other/User Data/Default/History".into(),
+        "Users/Alice/AppData/Roaming/Mozilla/Thunderbird/Profiles/one/logins.json".into(),
+    ];
+    for file in core
+        .iter()
+        .chain(&extra)
+        .chain(&caches)
+        .chain(&private)
+        .chain(&unrelated)
+        .chain([&manifest])
+    {
+        let path = volume.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"x").unwrap();
+    }
+    let preview = |args: &[&str]| preview_one_byte_files(&volume, &dest, args);
+    let defaults = preview(&[]);
+    assert_eq!(defaults.len(), core.len(), "{defaults:?}");
+    for path in &core {
+        assert!(defaults.contains_key(Path::new(path)), "{path}");
+    }
+    let activity = preview(&["--browser-activity"]);
+    assert_eq!(activity.len(), core.len() + extra.len() + 1);
+    assert!(extra.iter().all(|p| activity.contains_key(Path::new(p))));
+    assert_eq!(
+        activity[Path::new(&manifest)],
+        ["windows.browser-activity.chrome"]
+    );
+    let content = preview(&["--browser-content"]);
+    assert_eq!(content.len(), core.len() + caches.len() + 1);
+    assert!(caches.iter().all(|p| content.contains_key(Path::new(p))));
+    assert_eq!(
+        content[Path::new(&manifest)],
+        ["windows.browser-content.chrome"]
+    );
+    let full = preview(&["--browser-profiles"]);
+    assert_eq!(
+        full.len(),
+        core.len() + extra.len() + caches.len() + private.len() + 1
+    );
+    assert!(private.iter().all(|p| full.contains_key(Path::new(p))));
+    let all = preview(&[
+        "--browser-activity",
+        "--browser-content",
+        "--browser-profiles",
+    ]);
+    assert_eq!(
+        all.keys().collect::<Vec<_>>(),
+        full.keys().collect::<Vec<_>>()
+    );
+    assert_eq!(
+        all[Path::new(&history)],
+        [
+            "windows.browsers.chromium",
+            "windows.browser-activity.chrome",
+            "windows.browser-profiles.chrome"
+        ]
+    );
+    assert_eq!(
+        all[Path::new(&manifest)],
+        [
+            "windows.browser-activity.chrome",
+            "windows.browser-content.chrome",
+            "windows.browser-profiles.chrome"
+        ]
+    );
+    let edge = preview(&["-a", "windows.browser-activity.edge"]);
+    assert_eq!(edge.len(), 1);
+    assert_eq!(edge[Path::new(&core[3])], ["windows.browser-activity.edge"]);
+    let just_caches = preview(&["-a", "windows.browser-content"]);
+    assert_eq!(just_caches.len(), caches.len() + 1);
+    assert!(!just_caches.contains_key(Path::new(&history)));
 }
 
 #[test]
@@ -679,7 +800,15 @@ fn app_bundles_are_independent_additive_and_never_duplicate_legacy_files() {
     );
     let path = tmp.path().join("other.yaml");
     fs::write(&path, "SchemaVersion: 1\nArtifacts:\n - {Id: other, Name: Other, Category: Other, Patterns: ['Other/**']}\n").unwrap();
-    for flag in ["--apps", "--app-content", "--comms", "--comms-content"] {
+    for flag in [
+        "--apps",
+        "--app-content",
+        "--comms",
+        "--comms-content",
+        "--browser-activity",
+        "--browser-content",
+        "--browser-profiles",
+    ] {
         let out = run(&[
             "collect-test",
             "-X",

@@ -207,6 +207,75 @@ fn app_activity_and_content_ask_separately_and_default_to_no() {
 }
 
 #[test]
+fn browser_estimates_distinguish_history_from_opt_ins_and_count_overlap_once() {
+    let root = tempfile::tempdir().unwrap();
+    let profile = root
+        .path()
+        .join("Users/Alice/AppData/Local/Google/Chrome/User Data/Default");
+    for (name, size) in [
+        ("History", 2),
+        ("Bookmarks", 3),
+        ("Cache/entry", 5),
+        ("Cookies", 7),
+    ] {
+        let path = profile.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, vec![0; size]).unwrap();
+    }
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    let preview = discovery::build_plan(vec![source], &rules, &[], false).unwrap();
+    let run = |answers: &str| {
+        let initial = Choices {
+            artifacts: wizard::default_artifacts(&rules, &[]),
+            ..choices()
+        };
+        let mut text = Vec::new();
+        let mut prompt = Prompt::new(
+            Cursor::new(format!("{answers}{}", "\n".repeat(24))),
+            &mut text,
+        );
+        let picked = wizard::run(
+            &mut prompt,
+            |_| Ok(preview.clone()),
+            &rules,
+            initial,
+            false,
+            false,
+        )
+        .unwrap();
+        (picked.artifacts, String::from_utf8(text).unwrap())
+    };
+    let (normal, text) = run("?\n\n?\n\n?\n\n?\n\n");
+    for msg in [
+        "Browser history and download records (2 B; 1 files/streams)? (Y/n/?)",
+        "Additional browser activity and extension metadata (5 B; 2 files/streams)? (y/N/?)",
+        "Browser caches, site storage and extensions (can be large) (5 B; 1 files/streams)? (y/N/?)",
+        "Full browser profiles including saved logins and cookies (17 B; 4 files/streams)? (y/N/?)",
+        "Only select this if authorized",
+        "Estimated transfer: 2 B (1 files/streams)",
+    ] {
+        assert!(text.contains(msg), "missing {msg}");
+    }
+    assert!(normal.iter().any(|id| id == "windows.browsers.chromium"));
+    assert!(!normal.iter().any(|id| id.starts_with("windows.browser-")));
+    for (answers, bytes, count) in [
+        ("n\ny\n\n\n", 5, 2),
+        ("n\n\ny\n\n", 5, 1),
+        ("n\n\n\ny\n", 17, 4),
+        ("y\ny\ny\ny\n", 17, 4),
+    ] {
+        let (_, text) = run(answers);
+        assert!(
+            text.contains(&format!(
+                "Estimated transfer: {bytes} B ({count} files/streams)"
+            )),
+            "{answers:?}"
+        );
+    }
+}
+
+#[test]
 fn communication_prompts_show_sizes_and_total_shared_files_once() {
     let root = tempfile::tempdir().unwrap();
     for (name, size) in [

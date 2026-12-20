@@ -68,7 +68,7 @@ def catalogue(lang='en'):
         lines = ['# アーティファクト一覧', '',
                  f"Kumade の内蔵カタログには **{len(data['Artifacts'])} 個の収集定義**があります。このページは、ドキュメントをビルドするたびに"
                  '[組み込みのカタログ](https://github.com/Yamato-Security/kumade/blob/main/artifacts/default.yaml)から生成されます。', '',
-                 '収集定義は、1 つの ID にまとめたパスの検索条件です。`windows.dpapi`、`windows.thunderbird`、`windows.ai.*`、`windows.apps.*`、`windows.app-content.*`、`windows.comms.*`、`windows.comms-content.*` は既定で無効です。`--ai` で [AI アシスタントの追加データ](ai-assistants.md)を収集します。'
+                 '収集定義は、1 つの ID にまとめたパスの検索条件です。`windows.dpapi`、`windows.thunderbird`、`windows.ai.*`、`windows.apps.*`、`windows.app-content.*`、`windows.comms.*`、`windows.comms-content.*`、`windows.browser-activity.*`、`windows.browser-content.*`、`windows.browser-profiles.*` は既定で無効です。`--ai` で [AI アシスタントの追加データ](ai-assistants.md)を収集します。'
                  'DPAPI のマスターキーと保存済みの資格情報は `-k`（`--dpapi`）を指定した場合だけ収集します。'
                  '実際に取得できるファイルは端末によって異なります。'
                  '稼働中のシステム情報や永続化の調査、オプションのスキャンは別に集計します。使用中のページファイルは `-m` で RAM と一緒に取得します。', '',
@@ -76,6 +76,7 @@ def catalogue(lang='en'):
                  '## パスの読み方 { #how-to-read-the-paths }', '',
                  '- **Volume** のパスは、選択した各ボリュームのルートからの相対パスです（例: `Windows/Prefetch/**`）。',
                  '- **Profile** のパスは、検出した各プロファイルからの相対パスです。該当するサービスのプロファイルも含み、ログオン中のユーザーに限りません。',
+                 '- **Profile roots** はユーザープロファイル内の起点です。それぞれの起点から **Under each root** の相対パスを照合します。',
                  '- **Raw NTFS** のパスは、ロック中のファイルや NTFS を直接読み取るときのメタファイルまたは名前付きストリームを示します。`:$J` は名前付きデータストリームを表します。',
                  '- 大文字と小文字は区別しません。`**` は配下のすべてのパスに一致します。標準のカタログの場所では、独自のアプリケーションのデータ、アクセスできないディレクトリ、リモートやクラウドにしかないデータを見逃すことがあります。',
                  '- データベースの収集定義では、ディレクトリのパターンが一致する場合はトランザクションログなども含みます。復旧に対応したパーサーのために、これらのファイルはまとめて保管してください。', '',
@@ -87,7 +88,7 @@ def catalogue(lang='en'):
         lines = ['# Artifact catalogue', '',
                  f"Kumade ships **{len(data['Artifacts'])} collection definitions** in its built-in catalog. This reference is generated from "
                  '[the embedded catalogue](https://github.com/Yamato-Security/kumade/blob/main/artifacts/default.yaml) on every documentation build.', '',
-                 'Each definition groups path patterns under one artifact ID. `windows.dpapi`, `windows.thunderbird`, `windows.ai.*`, `windows.apps.*`, `windows.app-content.*`, `windows.comms.*` and `windows.comms-content.*` are off by default. '
+                 'Each definition groups path patterns under one artifact ID. `windows.dpapi`, `windows.thunderbird`, `windows.ai.*`, `windows.apps.*`, `windows.app-content.*`, `windows.comms.*`, `windows.comms-content.*`, `windows.browser-activity.*`, `windows.browser-content.*` and `windows.browser-profiles.*` are off by default. '
                  'Use `--ai` for [additional AI assistant data](ai-assistants.md). Add `-k` (`--dpapi`) to collect DPAPI master keys and saved credentials. '
                  'Which files it can recover depends on the host. Live inventory, persistence hunting and optional scans '
                  'are counted separately. Use `-m` to acquire active pagefiles alongside RAM.', '',
@@ -95,6 +96,7 @@ def catalogue(lang='en'):
                  '## How to read the paths', '',
                  '- **Volume** paths are relative to each selected volume root, for example `Windows/Prefetch/**`.',
                  '- **Profile** paths are relative to each discovered profile, including applicable service profiles. They are not restricted to the logged-on user.',
+                 '- **Profile roots** lists starting directories in each user profile. Match each **Under each root** path relative to each of those directories.',
                  '- **Raw NTFS** paths identify metafiles or named streams for the locked-file/raw reader. `:$J` identifies a named data stream.',
                  '- Matching is case-insensitive. `**` covers descendant paths. Standard catalogue locations can miss custom application stores, inaccessible directories or remote/cloud-only data.',
                  '- Database definitions include companion logs where the directory patterns match them. Retain those files together for recovery-aware parsers.', '',
@@ -104,6 +106,8 @@ def catalogue(lang='en'):
                  'See [collection guidance](index.md) and [verification](../output/verification.md).', '']
     for group, items in sorted(groups.items()):
         title = re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', group)
+        if group == 'BrowserActivity':
+            title = 'Browser history and download records'
         lines += ['## ' + title, '']
         if group in ('Applications', 'Application content'):
             name = 'apps' if group == 'Applications' else 'app-content'
@@ -115,6 +119,15 @@ def catalogue(lang='en'):
             lines += [(f'通常の収集に追加するには `--{name}`、このグループに絞るには `-a windows.{name}` を指定します。[クライアント別の収集範囲](comms.md)も参照してください。'
                        if lang == 'ja' else
                        f'Use `--{name}` to add these definitions or `-a windows.{name}` to select this group. See [coverage by client](comms.md).'), '']
+        if group == 'BrowserActivity':
+            lines += [('主要なブラウザーの履歴は既定で収集します。詳しくは[ブラウザーの収集範囲](browsers.md)を参照してください。'
+                       if lang == 'ja' else
+                       'Core history is on by default. See [browser scope and migration](browsers.md).'), '']
+        if group in ('Browser activity', 'Browser content', 'Browser profiles'):
+            name = group.lower().replace(' ', '-')
+            lines += [(f'通常の収集に追加するには `--{name}`、このグループに絞るには `-a windows.{name}` を指定します。[ブラウザーの収集範囲](browsers.md)も参照してください。'
+                       if lang == 'ja' else
+                       f'Use `--{name}` to add these definitions or `-a windows.{name}` to select this group. See [browser scope and migration](browsers.md).'), '']
         if group == 'AI assistants':
             lines += [('通常の収集に追加するには `--ai`、このグループに絞るには `-a windows.ai` を指定します。[製品別の選択と注意点](ai-assistants.md)も参照してください。'
                        if lang == 'ja' else
@@ -122,7 +135,12 @@ def catalogue(lang='en'):
         for item in sorted(items, key=lambda i: i['Id']):
             header = '| 対象 | 一致するパス |' if lang == 'ja' else '| Source | Matching paths |'
             lines += ['### ' + item['Id'], '', item['Name'] + '.', '', header, '|---|---|']
-            for key, label in [('Patterns','Volume'), ('ProfilePatterns','Profile'), ('RawPaths','Raw NTFS')]:
+            for key, label in [
+                ('Patterns', 'Volume'),
+                ('ProfileRoots', 'Profile roots'),
+                ('ProfilePatterns', 'Under each root' if item.get('ProfileRoots') else 'Profile'),
+                ('RawPaths', 'Raw NTFS'),
+            ]:
                 if item.get(key):
                     lines.append('| '+label+' | '+'<br>'.join(code(p)for p in item[key])+' |')
             if item['Id'] == 'windows.staging':
