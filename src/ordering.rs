@@ -119,6 +119,7 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
                 || id.starts_with("windows.comms-content.")
                 || id.starts_with("windows.browser-content.")
                 || id.starts_with("windows.browser-profiles.")
+                || id.starts_with("windows.server-content.")
         })
     {
         8
@@ -199,12 +200,12 @@ fn browser_database(path: &str, name: &str) -> bool {
         )
 }
 
-/// SQL Server and AD CS write these database files while the service runs. The rest of
-/// those families, such as SQL Server text and setup logs and published CA certificates,
-/// stays with the other artifacts so it does not delay execution traces or YARA.
+/// Keep active databases with their recovery files, including MongoDB journals.
+/// Text logs, published certificates and bulk exports can be collected later.
 fn server_database(path: &str, has: impl Fn(&str) -> bool) -> bool {
     (has("windows.sql") && (path.ends_with(".mdf") || path.ends_with(".ldf")))
         || (has("windows.adcs") && path.starts_with("windows/system32/certlog/"))
+        || (!path.is_empty() && has("windows.server-content.mongodb"))
 }
 /// A native file and all its ADS share the earliest priority of the group.
 /// The base/stream barrier then applies *within* that priority, never after all disk files.

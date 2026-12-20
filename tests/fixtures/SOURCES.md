@@ -66,3 +66,13 @@ its full-profile selection. The synthetic paths adapt Michael Abbassat’s
 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). For products
 listed only by directory, examples use representative files in that layout.
 The [browser guide](../../docs/collection/browsers.md) describes the limits.
+
+## Windows server path examples
+
+`windows-servers.tsv` pairs synthetic Windows paths with their expected
+server log or content definition. The examples adapt Michael Abbassat’s
+[Windows Servers reference](https://artefacts.sh/#windows?section=servers)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We substituted
+example installation roots, users, versions, log rotations and filenames.
+The fixture contains paths only. See [Windows servers](../../docs/collection/servers.md)
+for scope and additional references.

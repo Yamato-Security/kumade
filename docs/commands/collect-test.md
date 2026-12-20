@@ -12,6 +12,8 @@ Preview [communication activity](../collection/comms.md) with `-a windows.comms`
 
 Preview [additional browser activity](../collection/browsers.md), caches and full profiles separately with `-a windows.browser-activity`, `-a windows.browser-content` or `-a windows.browser-profiles`. To estimate the combined size with normal collection, use `--browser-activity`, `--browser-content` or `--browser-profiles`.
 
+Preview [server logs and content](../collection/servers.md) separately with `-a windows.server-logs` and `-a windows.server-content`. Add `--server-logs` or `--server-content` to include them in a normal plan.
+
 Write the discovery plan to a local directory with `-o DIR`. Preview selected files and streams without copying their contents. The default format is JSON. Use `--plan-format csv` for spreadsheet output.
 Each source line gives its ID, computer, root, acquisition mode, and planned file/stream counts and sizes.
 Each artifact line gives its name, ID, and matches. Both lists show size first, followed by the file/stream count.
@@ -105,6 +107,8 @@ Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a differen
           --browser-activity   Add browser activity, sessions, settings and extension metadata (default: off)
           --browser-content    Add browser caches, site storage and extensions (default: off)
           --browser-profiles   Add full browser profiles including sensitive data and caches (default: off)
+          --server-logs        Add server application logs, audit trails and diagnostic traces (default: off)
+          --server-content     Add selected server settings, web files and large data stores (default: off)
       -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition

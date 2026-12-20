@@ -97,6 +97,8 @@ See [acquisition order](acquisition-order.md) for every step.
 | [Additional browser activity](collection/browsers.md) (`windows.browser-activity`) | Off. Use `--browser-activity` for more browsers, sessions, settings and extension metadata. |
 | [Browser caches, site storage and extensions](collection/browsers.md) (`windows.browser-content`) | Off. Use `--browser-content`. Check the estimated size before including it. |
 | [Full browser profiles](collection/browsers.md) (`windows.browser-profiles`) | Off. Use `--browser-profiles` only when authorized to collect caches, cookies and saved logins. Overlapping files count once in the total. |
+| [Additional server logs, audit trails and traces](collection/servers.md) (`windows.server-logs`) | Off. Add `--server-logs`. Server role artifacts and Windows event logs remain separate choices. |
+| [Server settings, web files and data stores](collection/servers.md) (`windows.server-content`) | Off. Add `--server-content` only when authorized. Check the size of database files, exports and build artifacts. |
 | Full Thunderbird profiles (`windows.thunderbird`) | Off. Includes saved logins. Choose Yes separately or use `-a windows.thunderbird` to collect only this family from disk. |
 | DPAPI keys and saved credentials (`windows.dpapi`) | Off. Enable with `-k` or `--dpapi`. |
 | Full-drive PE entropy discovery | Off. Enable with `-e` or `--high-entropy`. |

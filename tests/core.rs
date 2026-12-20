@@ -219,7 +219,7 @@ fn iis_logs_follow_applicationhost_config_and_aspnet_files_are_planned() {
 }
 
 #[test]
-fn every_app_communication_and_browser_bundle_member_matches_and_stays_opt_in() {
+fn optional_product_definitions_match_their_examples_and_stay_opt_in() {
     use std::collections::BTreeSet;
     let catalog = rules();
     let groups = [
@@ -230,6 +230,8 @@ fn every_app_communication_and_browser_bundle_member_matches_and_stays_opt_in() 
         "windows.browser-activity",
         "windows.browser-content",
         "windows.browser-profiles",
+        "windows.server-logs",
+        "windows.server-content",
     ];
     let in_scope = |id: &str| {
         id.rsplit_once('.')
@@ -242,6 +244,7 @@ fn every_app_communication_and_browser_bundle_member_matches_and_stays_opt_in() 
         .lines()
         .chain(include_str!("fixtures/windows-comms.tsv").lines())
         .chain(include_str!("fixtures/windows-browsers.tsv").lines())
+        .chain(include_str!("fixtures/windows-servers.tsv").lines())
     {
         let (ids, path) = line.split_once('\t').unwrap();
         let profile = path.strip_prefix("Users/Alice/");

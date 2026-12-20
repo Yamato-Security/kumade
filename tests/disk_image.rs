@@ -365,6 +365,9 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
             for path in [
                 "/Users",
                 "/Users/Alice",
+                "/MOVEitTransfer",
+                "/MOVEitTransfer/Logs",
+                "/MOVEitTransfer/wwwroot",
                 "/Users/Alice/.codex",
                 "/Users/Alice/.codex/sessions",
                 "/Users/Alice/AppData",
@@ -410,6 +413,8 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
                     "/Users/Alice/AppData/Roaming/TeraCopy/History/job.db-wal",
                     payload.as_slice(),
                 ),
+                ("/MOVEitTransfer/Logs/DMZ_WEB.OL2", payload.as_slice()),
+                ("/MOVEitTransfer/wwwroot/human2.aspx", payload.as_slice()),
                 ("/Users/Alice/Videos/vlc-video.avi", payload.as_slice()),
                 (
                     "/Users/Alice/AppData/Local/Microsoft/Edge Beta/User Data/Profile 1/History-wal",
@@ -475,6 +480,7 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
             "windows.comms.signal",
             "--artifact",
             "windows.browser-activity.edge",
+            "--server-logs",
             "--artifact",
             "windows.ai.codex",
             "--artifact",
@@ -489,6 +495,7 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
     let names: Vec<_> = zip.file_names().map(|n| n.unwrap().into_owned()).collect();
     assert!(!names.iter().any(|n| n.ends_with("/unrelated.txt")));
     assert!(!names.iter().any(|n| n.ends_with("/vlc-video.avi")));
+    assert!(!names.iter().any(|n| n.ends_with("/human2.aspx")));
     assert!(
         !names
             .iter()
@@ -505,6 +512,10 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
     let report: serde_json::Value = serde_json::from_reader(zip.by_name(summary).unwrap()).unwrap();
     assert_eq!(report["Catalogs"], 1);
     for (path, expected) in [
+        (
+            "/Volume-1/MOVEitTransfer/Logs/DMZ_WEB.OL2",
+            payload.as_slice(),
+        ),
         (
             "/Volume-1/Users/Alice/.codex/sessions/rollout.jsonl",
             payload.as_slice(),

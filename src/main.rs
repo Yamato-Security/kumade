@@ -201,6 +201,12 @@ struct ArtifactSelection {
     /// Add full browser profiles including sensitive data and caches (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     browser_profiles: bool,
+    /// Add server application logs, audit trails and diagnostic traces (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    server_logs: bool,
+    /// Add selected server settings, web files and large data stores (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    server_content: bool,
     /// Include DPAPI master keys, saved credentials and vaults (default: off)
     #[arg(help_heading = "Artifact Selection", short = 'k', long)]
     dpapi: bool,
@@ -1392,6 +1398,8 @@ fn run_collection(
         (options.selection.browser_activity, Bundle::BROWSER_ACTIVITY),
         (options.selection.browser_content, Bundle::BROWSER_CONTENT),
         (options.selection.browser_profiles, Bundle::BROWSER_PROFILES),
+        (options.selection.server_logs, Bundle::SERVER_LOGS),
+        (options.selection.server_content, Bundle::SERVER_CONTENT),
     ];
     for (enabled, group) in bundles {
         if enabled {

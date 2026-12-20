@@ -1067,6 +1067,8 @@ mod tests {
             ("windows.browser-activity", "--browser-activity"),
             ("windows.browser-content", "--browser-content"),
             ("windows.browser-profiles", "--browser-profiles"),
+            ("windows.server-logs", "--server-logs"),
+            ("windows.server-content", "--server-content"),
         ] {
             s.choices
                 .artifacts
@@ -1076,6 +1078,9 @@ mod tests {
             assert!(!args.iter().any(|arg| arg == "--artifact"));
             if group == "windows.apps" {
                 assert!(!args.iter().any(|arg| arg == "--app-content"));
+            }
+            if group == "windows.server-logs" {
+                assert!(!args.iter().any(|arg| arg == "--server-content"));
             }
             if group == "windows.comms" {
                 assert!(!args.iter().any(|arg| arg == "--comms-content"));

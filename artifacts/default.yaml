@@ -2334,3 +2334,323 @@ Artifacts:
     Category: Browser profiles
     ProfileRoots: *qutebrowser_roots
     ProfilePatterns: ['**']
+
+  # Selected Windows server locations adapted from Michael Abbassat,
+  # https://artefacts.sh/#windows?section=servers (CC BY 4.0,
+  # https://creativecommons.org/licenses/by/4.0/). Concrete installation roots
+  # replace placeholders and whole-drive globs. These two groups are opt-in.
+  # Keep existing Windows role, IIS and event log selectors independent.
+  - Id: windows.server-logs.adselfservice
+    Name: ManageEngine ADSelfService Plus access and service logs
+    Category: Server logs
+    Patterns:
+      - 'ManageEngine/ADSelfService Plus/logs/**'
+      - '{Program Files,Program Files (x86)}/ManageEngine/ADSelfService Plus/logs/**'
+  - Id: windows.server-logs.apache
+    Name: Apache HTTP Server access and error logs
+    Category: Server logs
+    Patterns:
+      - 'Apache*/logs/{access,error}{.log,_log}*'
+      - '{Program Files,Program Files (x86)}/Apache*/logs/{access,error}{.log,_log}*'
+      - '{Program Files,Program Files (x86)}/Apache Software Foundation/Apache*/logs/{access,error}{.log,_log}*'
+      - 'xampp/apache/logs/{access,error}{.log,_log}*'
+      - 'wamp*/logs/apache_{access,error}.log*'
+  - Id: windows.server-logs.azure-iis
+    Name: Azure role instance IIS site logs
+    Category: Server logs
+    Patterns: ['Resources/Directory/*/LogFiles/Web/W3SVC*/*.log']
+  - Id: windows.server-logs.cleo
+    Name: Cleo LexiCom, VLTrader and Harmony logs
+    Category: Server logs
+    Patterns:
+      - '{LexiCom,VLTrader,Harmony}/logs/**'
+      - '{Program Files,Program Files (x86)}/{LexiCom,VLTrader,Harmony}/logs/**'
+  - Id: windows.server-logs.commvault
+    Name: Commvault service logs
+    Category: Server logs
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Commvault/{ContentStore,Simpana}/Log Files/**'
+  - Id: windows.server-logs.confluence
+    Name: Atlassian Confluence application and server logs
+    Category: Server logs
+    Patterns:
+      - 'Program Files/Atlassian/Confluence/logs/**'
+      - 'Atlassian/Confluence/logs/**'
+      - 'Atlassian/Application Data/Confluence/logs/**'
+      - 'Program Files/Atlassian/Application Data/Confluence/logs/**'
+  - Id: windows.server-logs.crushftp
+    Name: CrushFTP server logs
+    Category: Server logs
+    Patterns:
+      - 'CrushFTP*/CrushFTP.log*'
+      - '{Program Files,Program Files (x86)}/CrushFTP*/CrushFTP.log*'
+  - Id: windows.server-logs.cyberark
+    Name: CyberArk Vault, web portal, password manager and session manager logs
+    Category: Server logs
+    Patterns:
+      - '{Program Files,Program Files (x86)}/PrivateArk/Server/Logs/**'
+      - '{Program Files,Program Files (x86)}/CyberArk/{Password Manager,PSM}/Logs/**'
+      - 'Windows/Temp/PVWA/**/*.log*'
+  - Id: windows.server-logs.delinea
+    Name: Delinea Secret Server, Distributed Engine and RDP launcher logs
+    Category: Server logs
+    Patterns:
+      - 'inetpub/wwwroot/SecretServer/log/**'
+      - 'Program Files/Thycotic Software Ltd/Distributed Engine/log/**'
+    ProfilePatterns: ['AppData/Roaming/Thycotic/log/SS-RDPWin.log*']
+  - Id: windows.server-logs.duo
+    Name: Duo Authentication Proxy and Windows Logon logs
+    Category: Server logs
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Duo Security Authentication Proxy/log/**'
+      - 'ProgramData/Duo Security/duo.log*'
+  - Id: windows.server-logs.entra
+    Name: Microsoft Entra Connect, provisioning, authentication and private network connector traces
+    Category: Server logs
+    Patterns:
+      - 'ProgramData/AADConnect/**/*.{log,txt,etl,trc}*'
+      - 'ProgramData/Microsoft/{Azure AD Connect Provisioning Agent,Azure AD Connect Authentication Agent,Microsoft AAD private network connector,Microsoft AAD Application Proxy Connector}/Trace/**'
+  - Id: windows.server-logs.exchange
+    Name: Exchange client access, transport, message tracking and setup logs
+    Category: Server logs
+    Patterns:
+      - 'Program Files/Microsoft/Exchange Server/*/Logging/**/*.{log,csv}*'
+      - 'Program Files/Microsoft/Exchange Server/*/TransportRoles/Logs/**/*.{log,csv}*'
+      - 'ExchangeSetupLogs/ExchangeSetup.log*'
+  - Id: windows.server-logs.filezilla
+    Name: FileZilla Server logs
+    Category: Server logs
+    Patterns:
+      - '{Program Files,Program Files (x86),ProgramData}/FileZilla Server/Logs/*.log*'
+  - Id: windows.server-logs.goanywhere
+    Name: GoAnywhere MFT service and audit logs
+    Category: Server logs
+    Patterns:
+      - '{Program Files,Program Files (x86)}/GoAnywhere*/userdata/logs/**'
+      - '{Program Files,Program Files (x86)}/{Fortra,HelpSystems,Linoma Software}/GoAnywhere*/userdata/logs/**'
+      - 'GoAnywhere*/userdata/logs/**'
+  - Id: windows.server-logs.google-sync
+    Name: Google Password Sync service and LSA traces
+    Category: Server logs
+    Patterns:
+      - 'Windows/ServiceProfiles/NetworkService/AppData/Local/Google/Google Apps Password Sync/Tracing/password_sync_service/**'
+      - 'Windows/System32/config/systemprofile/AppData/Local/Google/Google Apps Password Sync/Tracing/lsass/**'
+  - Id: windows.server-logs.manageengine
+    Name: ManageEngine Password Manager Pro, PAM360 and Access Manager Plus logs
+    Category: Server logs
+    Patterns:
+      - 'ManageEngine/{PMP,PasswordManagerPro,PAM360,AccessManagerPlus,AMP}/logs/**'
+      - '{Program Files,Program Files (x86)}/ManageEngine/{PMP,PasswordManagerPro,PAM360,AccessManagerPlus,AMP}/logs/**'
+  - Id: windows.server-logs.mongodb
+    Name: MongoDB service logs and rotations
+    Category: Server logs
+    Patterns:
+      - '{MongoDB,data}/log/*.log*'
+      - 'ProgramData/MongoDB/log/*.log*'
+      - 'Program Files/MongoDB/Server/*/{log,logs}/*.log*'
+  - Id: windows.server-logs.moveit
+    Name: MOVEit Transfer web, SSH and SFTP logs and rotations
+    Category: Server logs
+    Patterns:
+      - 'MOVEitTransfer/Logs/{*.log,*.OL[1-4]}'
+      - '{Program Files,Program Files (x86)}/MOVEitTransfer/Logs/{*.log,*.OL[1-4]}'
+  - Id: windows.server-logs.nakivo
+    Name: NAKIVO Director backup and controller logs
+    Category: Server logs
+    Patterns:
+      - 'Program Files/NAKIVO Backup & Replication/Director/logs/*/{backup,controller-physical}.log*'
+      - 'Program Files/NAKIVO Backup & Replication/Director/logs/{backup,controller-physical}.log*'
+      - 'Program Files/NAKIVO Backup & Replication/logs/*/{backup,controller-physical}.log*'
+  - Id: windows.server-logs.nginx
+    Name: nginx server logs and rotations
+    Category: Server logs
+    Patterns: ['nginx*/logs/*.log*', 'Program Files/nginx*/logs/*.log*']
+  - Id: windows.server-logs.okta
+    Name: Okta AD, LDAP, RADIUS and Device Access logs
+    Category: Server logs
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Okta/{Okta AD Agent,Okta LDAP Agent}/logs/**'
+      - '{Program Files,Program Files (x86)}/Okta/Okta RADIUS Agent/current/logs/**'
+      - 'Windows/System32/config/systemprofile/AppData/Local/Okta Device Access/Logs/**'
+  - Id: windows.server-logs.oracle
+    Name: Oracle listener, database alert, audit and Data Pump logs
+    Category: Server logs
+    Patterns:
+      - 'app/*/diag/tnslsnr/*/*/trace/listener.log*'
+      - 'app/*/diag/tnslsnr/*/*/alert/log*.xml'
+      - 'app/*/diag/rdbms/*/*/trace/alert_*.log*'
+      - 'app/*/admin/*/adump/**'
+      - 'app/*/product/*/dbhome_*/rdbms/audit/**'
+      - 'app/*/audit/*/*.bin'
+      - 'app/*/admin/*/dpdump/**/*.log'
+      - 'Oracle/diag/tnslsnr/*/*/trace/listener.log*'
+      - 'Oracle/diag/tnslsnr/*/*/alert/log*.xml'
+      - 'Oracle/diag/rdbms/*/*/trace/alert_*.log*'
+      - 'Oracle/admin/*/adump/**'
+      - 'Oracle/product/*/dbhome_*/rdbms/audit/**'
+      - 'Oracle/audit/*/*.bin'
+      - 'Oracle/admin/*/dpdump/**/*.log'
+  - Id: windows.server-logs.qlik
+    Name: Qlik Sense proxy and scheduler logs
+    Category: Server logs
+    Patterns: ['ProgramData/Qlik/Sense/Log/{Proxy,Scheduler}/*.{log,txt}']
+  - Id: windows.server-logs.sap
+    Name: SAP Java, ABAP security audit, gateway, ICM and SAProuter traces
+    Category: Server logs
+    Patterns:
+      - 'usr/sap/*/*/j2ee/cluster/server*/log/system/httpaccess/responses*.trc'
+      - 'usr/sap/*/*/j2ee/cluster/server*/log/{defaultTrace*.trc,applications_*.log}'
+      - 'usr/sap/*/*/j2ee/cluster/server*/log/system/security_audit*.log'
+      - 'usr/sap/*/*/log/audit_*'
+      - 'usr/sap/*/*/log/sec/audit_*'
+      - 'usr/sap/*/*/work/{gw_log*,dev_rd,access_log*,dev_icm}'
+      - 'usr/sap/saprouter/dev_rout'
+  - Id: windows.server-logs.servicenow
+    Name: ServiceNow MID Server agent and wrapper logs
+    Category: Server logs
+    Patterns:
+      - '{Program Files,Program Files (x86)}/ServiceNow/*/agent/logs/{agent*.log*,wrapper.*}'
+      - 'ServiceNow/*/agent/logs/{agent*.log*,wrapper.*}'
+  - Id: windows.server-logs.sharepoint
+    Name: SharePoint Server ULS trace logs
+    Category: Server logs
+    Patterns: ['Program Files/Common Files/Microsoft Shared/Web Server Extensions/{15,16}/LOGS/*.log*']
+  - Id: windows.server-logs.splunk
+    Name: Splunk Universal Forwarder logs
+    Category: Server logs
+    Patterns: ['{Program Files,Program Files (x86)}/SplunkUniversalForwarder/var/log/splunk/**']
+  - Id: windows.server-logs.teamcity
+    Name: TeamCity server, authentication and activity logs
+    Category: Server logs
+    Patterns:
+      - 'TeamCity*/logs/teamcity*.log*'
+      - 'Program Files/JetBrains/TeamCity*/logs/teamcity*.log*'
+  - Id: windows.server-logs.tomcat
+    Name: Tomcat request, Catalina and host logs
+    Category: Server logs
+    Patterns:
+      - '{Program Files,Program Files (x86),ProgramData}/Apache Software Foundation/Tomcat*/logs/**/{*access_log*,catalina.*,localhost.*.log*,manager.*.log*,host-manager.*.log*}'
+      - '{tomcat*,apache-tomcat*}/logs/**/{*access_log*,catalina.*,localhost.*.log*,manager.*.log*,host-manager.*.log*}'
+  - Id: windows.server-logs.veeam
+    Name: Veeam Backup and Replication job, restore audit and setup logs
+    Category: Server logs
+    Patterns:
+      - 'ProgramData/Veeam/Backup/**/*.{log,log.*,txt,csv,etl}'
+      - 'ProgramData/Veeam/Setup/Temp/**/*.{log,txt,etl}'
+    ProfilePatterns: ['AppData/Local/Veeam/Backup/**/*.{log,log.*,txt,csv,etl}']
+  - Id: windows.server-logs.veritas
+    Name: Veritas Backup Exec job reports
+    Category: Server logs
+    Patterns: ['{Program Files,Program Files (x86)}/Veritas/Backup Exec/Data/BEX_*.xml']
+
+  # Separate from logs. Restrict path-based indicators to the recorded locations.
+  # A name match is a collection decision, never a verdict about the file.
+  - Id: windows.server-content.adcs
+    Name: AD CS certificate authority installation policy
+    Category: Server content
+    Patterns: ['Windows/CAPolicy.inf']
+  - Id: windows.server-content.adselfservice
+    Name: ADSelfService Plus report and promotion pages and named service files
+    Category: Server content
+    Patterns:
+      - 'ManageEngine/ADSelfService Plus/webapps/adssp/help/admin-guide/reports/ReportGenerate.jsp'
+      - 'ManageEngine/ADSelfService Plus/webapps/adssp/html/promotion/{adap.jsp,selfsdp.jspx}'
+      - 'ManageEngine/ADSelfService Plus/webapps/adssp/html/error.jsp'
+      - 'ManageEngine/ADSelfService Plus/bin/service.cer'
+      - 'ManageEngine/ADSelfService Plus/lib/tomcat-ant.jar'
+      - '{Program Files,Program Files (x86)}/ManageEngine/ADSelfService Plus/webapps/adssp/help/admin-guide/reports/ReportGenerate.jsp'
+      - '{Program Files,Program Files (x86)}/ManageEngine/ADSelfService Plus/webapps/adssp/html/promotion/{adap.jsp,selfsdp.jspx}'
+      - '{Program Files,Program Files (x86)}/ManageEngine/ADSelfService Plus/webapps/adssp/html/error.jsp'
+      - '{Program Files,Program Files (x86)}/ManageEngine/ADSelfService Plus/bin/service.cer'
+      - '{Program Files,Program Files (x86)}/ManageEngine/ADSelfService Plus/lib/tomcat-ant.jar'
+  - Id: windows.server-content.cleo
+    Name: Cleo host definitions and named autorun files
+    Category: Server content
+    Patterns:
+      - '{LexiCom,VLTrader,Harmony}/hosts/{main,60282967-dc91-40ef-a34c-38e992509c2c}.xml'
+      - '{LexiCom,VLTrader,Harmony}/autorun/{healthchecktemplate,healthcheck}.txt'
+      - '{Program Files,Program Files (x86)}/{LexiCom,VLTrader,Harmony}/hosts/{main,60282967-dc91-40ef-a34c-38e992509c2c}.xml'
+      - '{Program Files,Program Files (x86)}/{LexiCom,VLTrader,Harmony}/autorun/{healthchecktemplate,healthcheck}.txt'
+  - Id: windows.server-content.crushftp
+    Name: Named Windows temporary files reported in CrushFTP incidents
+    Category: Server content
+    Patterns: ['Windows/Temp/mesch.exe', 'Windows/Temp/AnyDesk/AnyDesk.exe']
+  - Id: windows.server-content.cyberark
+    Name: CyberArk Vault server and replication settings
+    Category: Server content
+    Patterns: ['{Program Files,Program Files (x86)}/PrivateArk/Server/Conf/{dbparm,paragent}.ini']
+  - Id: windows.server-content.exchange
+    Name: Exchange Outlook on the web compilation markers
+    Category: Server content
+    Patterns: ['Program Files/Microsoft/Exchange Server/*/FrontEnd/HttpProxy/owa/auth/*.compiled']
+  - Id: windows.server-content.filezilla
+    Name: FileZilla Server settings
+    Category: Server content
+    Patterns: ['ProgramData/FileZilla Server/settings.xml']
+    ProfilePatterns: ['AppData/Roaming/FileZilla Server/settings.xml']
+  - Id: windows.server-content.goanywhere
+    Name: GoAnywhere MFT JSP pages and named Windows staging files
+    Category: Server content
+    Patterns:
+      - '{Program Files,Program Files (x86)}/GoAnywhere*/**/*.jsp'
+      - '{Program Files,Program Files (x86)}/{Fortra,HelpSystems,Linoma Software}/GoAnywhere*/**/*.jsp'
+      - 'GoAnywhere*/**/*.jsp'
+      - 'Windows/{zato_be.exe,jwunst.exe,test.txt}'
+  - Id: windows.server-content.mongodb
+    Name: MongoDB WiredTiger data, catalog and journals
+    Category: Server content
+    Patterns:
+      - 'data/db/{WiredTiger*,*.wt,storage.bson,mongod.lock}'
+      - 'data/db/journal/WiredTigerLog.*'
+      - 'Program Files/MongoDB/Server/*/data/{WiredTiger*,*.wt,storage.bson,mongod.lock}'
+      - 'Program Files/MongoDB/Server/*/data/journal/WiredTigerLog.*'
+  - Id: windows.server-content.moveit
+    Name: Named MOVEit Transfer web pages
+    Category: Server content
+    Patterns:
+      - 'MOVEitTransfer/wwwroot/{human2,_human2}.aspx'
+      - '{Program Files,Program Files (x86)}/MOVEitTransfer/wwwroot/{human2,_human2}.aspx'
+  - Id: windows.server-content.oracle
+    Name: Oracle Data Pump database exports
+    Category: Server content
+    Patterns: ['app/*/admin/*/dpdump/**/*.dmp', 'Oracle/admin/*/dpdump/**/*.dmp']
+  - Id: windows.server-content.redis
+    Name: Redis server configuration
+    Category: Server content
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Redis/conf/{redis,redis.windows,redis.windows-service}.conf'
+      - '{Program Files,Program Files (x86)}/Redis/{redis,redis.windows,redis.windows-service}.conf'
+  - Id: windows.server-content.sap
+    Name: SAP NetWeaver portal JSP and work files, gateway and router access controls
+    Category: Server content
+    Patterns:
+      - 'usr/sap/*/*/j2ee/cluster/apps/sap.com/irj/servlet_jsp/irj/root/*.jsp'
+      - 'usr/sap/*/*/j2ee/cluster/apps/sap.com/irj/servlet_jsp/irj/work/**'
+      - 'usr/sap/*/*/data/{secinfo,reginfo}'
+      - 'usr/sap/saprouter/saprouttab'
+  - Id: windows.server-content.sharepoint
+    Name: Named SharePoint layout pages and scripts
+    Category: Server content
+    Patterns:
+      - 'Program Files/Common Files/Microsoft Shared/Web Server Extensions/{15,16}/TEMPLATE/LAYOUTS/{spinstall*.aspx,debug_dev.js}'
+  - Id: windows.server-content.teamcity
+    Name: TeamCity startup and project settings, plugins, builds and named staging files
+    Category: Server content
+    Patterns:
+      - 'TeamCity*/conf/teamcity-startup.properties'
+      - 'Program Files/JetBrains/TeamCity*/conf/teamcity-startup.properties'
+      - 'ProgramData/{Forest64.exe,4800-84DC-063A6A41C5C}'
+      - 'Windows/System32/AclNumsInvertHost.dll'
+    ProfilePatterns:
+      - '.BuildServer/config/projects/**/*.xml'
+      - '.BuildServer/config/main-config.xml'
+      - '.BuildServer/plugins/**'
+      - '.BuildServer/system/artifacts/**'
+  - Id: windows.server-content.veeam
+    Name: Veeam job metadata and named download artifacts
+    Category: Server content
+    Patterns: ['{Backup,Backups}/*/*.vbm']
+    ProfilePatterns:
+      - 'Downloads/veeam-creds-main/**'
+      - 'Downloads/Debug/Debug/Veeamhax/**'
+      - 'Downloads/Debug/Debug/net6.0/CVE-2023-27532.exe'

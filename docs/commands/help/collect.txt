@@ -41,6 +41,8 @@ Artifact Selection:
       --browser-activity   Add browser activity, sessions, settings and extension metadata (default: off)
       --browser-content    Add browser caches, site storage and extensions (default: off)
       --browser-profiles   Add full browser profiles including sensitive data and caches (default: off)
+      --server-logs        Add server application logs, audit trails and diagnostic traces (default: off)
+      --server-content     Add selected server settings, web files and large data stores (default: off)
   -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
       --swapfile           Include swapfile.sys in disk collection (default: on)
       --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition
