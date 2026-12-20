@@ -90,6 +90,16 @@ Kumade の [`custom-collector`](docs/commands/custom-collector.ja.md) で作成�
 [Washizukami-Collector](https://github.com/tadmaddad/Washizukami-Collector)
 に着想を得て開発しました。
 
+ほかにも、次の成果を活用しています。
+
+- AI アシスタント、アプリケーション、コミュニケーションの収集場所の元になった、Michael Abbassat 氏の [artefacts.sh](https://artefacts.sh/)。
+- IIS ルールの元になった [Sigma](https://github.com/SigmaHQ/sigma)、SigmaHQ のコミュニティー、IIS の検知ルールの作者（[Sigma ルールの出典](THIRD_PARTY_NOTICES/sigma/README.md)を参照）。
+- YARA のルールパッケージを提供する [YARA Forge](https://yarahq.github.io/) と、それを評価する [Boreal](https://github.com/vthib/boreal)。
+- 永続化のチェック項目の元になった、Hexastrike の [PyrsistenceSniper](https://github.com/Hexastrike/PyrsistenceSniper)。
+- ライブレスポンスのアーティファクトの参考にした [Velociraptor](https://docs.velociraptor.app/)。
+
+参考にしたその他のプロジェクト、ライブラリ、テストデータは、[謝辞の詳細](docs/resources/acknowledgements.ja.md)に記載しています。
+
 # 詳細ドキュメント
 
 **[Kumade の詳細ドキュメントを読む](https://yamato-security.github.io/kumade/ja/)**
