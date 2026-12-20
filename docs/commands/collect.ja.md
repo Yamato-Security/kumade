@@ -20,6 +20,8 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
 
 `--ai` を追加すると、[AI アシスタントの利用履歴と Windows Recall のデータ](../collection/ai-assistants.md)も収集します。AI グループに絞るには `-a windows.ai`、製品を個別に指定するには `-a windows.ai.codex` などを使います。開発ツールやレジストリの定義も選択した場合は、その対象ファイルも収集します。
 
+[Windows アプリケーションの利用履歴](../collection/apps.md)は `--apps` で、対象の文書、バックアップ、録画、キャッシュは `--app-content` で追加できます。どちらも既定では無効です。製品を 1 つ選ぶには `-a windows.apps.teracopy`、グループ全体を選ぶには `-a windows.apps` または `-a windows.app-content` と指定します。
+
 取得のワーカー数は、既定で利用可能な論理 CPU の数（最大 4）です。`-T` には 1～128 を指定できますが、作業項目の数を超えることはありません。`--reserve-mib` の既定値は 2048 です。ディスクやネットワークの速度に制約がある場合、ワーカーを増やしても速くなるとは限りません。
 
 `--zip` と一緒に `-Z` または `--zip-recipient` を指定すると、耐量子暗号に対応した age の公開鍵で [ZIP 全体を暗号化](../output/zip.md#post-quantum-encryption)できます。例えば `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` を実行すると `.zip.age` ファイルが出力されます。分析用の端末で [`create-encryption-keys`](create-encryption-keys.md) と [`decrypt`](decrypt.md) を実行し、秘密鍵はその端末で保管してください。
@@ -115,6 +117,8 @@ Kumade は署名の整合性をオフラインで検証します。ファイル�
       -C, --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded
       -a, --artifact <ID>      Limit disk collection to these artifact families (repeatable). Live inventory runs unless --no-live-info is set
           --ai                 Add AI assistant activity and Windows Recall files (default: off)
+          --apps               Add Windows application history, logs and settings (default: off)
+          --app-content        Add selected application content, recordings and caches (default: off)
       -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition

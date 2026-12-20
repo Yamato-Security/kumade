@@ -8,3 +8,11 @@ Michael Abbassat, artefacts.sh (https://artefacts.sh/#windows?section=ai,
 (https://creativecommons.org/licenses/by/4.0/). Kumade groups
 locations by product, translates them into volume and profile patterns, and
 includes companion files. The original sources are linked from the guide.
+
+Windows application paths in artifacts/default.yaml and examples in
+tests/fixtures/windows-apps.tsv were adapted from Michael Abbassat,
+artefacts.sh (https://artefacts.sh/#windows?section=apps, 2026-12-20),
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Kumade groups locations by product, limits paths to selected records, uses
+profile and volume patterns and includes database companion files.
+The guide credits additional application documentation.

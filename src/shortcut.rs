@@ -16,7 +16,7 @@
 //! that runs the same collection without questions, from the folder that holds kumade.exe.
 
 use crate::{
-    catalog::{AI_FAMILIES, Rules},
+    catalog::{Bundle, Rules},
     paths::is_windows_device_name,
     ui::{GREEN, ORANGE, WHITE},
     wizard::{self, Choices, Prompt},
@@ -178,26 +178,37 @@ pub fn collect_arguments(rules: &Rules, settings: &Settings) -> Result<Vec<Strin
         .iter()
         .filter(|id| !disk_memory(id))
         .all(|id| selected.contains(id.as_str()));
-    // Only abbreviate a complete AI selection. A partial selection must
-    // never enable additional products when the shortcut runs.
-    let all_ai = AI_FAMILIES.iter().all(|id| selected.contains(id));
+    // Abbreviate complete groups even when using an explicit artifact list.
+    // Expanding a partial selection would silently enable additional products.
+    let mut grouped = HashSet::new();
+    let mut bundles = Vec::new();
+    for group in Bundle::ALL {
+        let members = rules.bundle_members(group.id);
+        if !members.is_empty() && members.iter().all(|member| selected.contains(member)) {
+            bundles.push(group);
+            grouped.extend(members);
+        }
+    }
     let extra = selected.iter().any(|id| {
         *id != wizard::DPAPI
-            && !(all_ai && AI_FAMILIES.contains(id))
+            && !grouped.contains(id)
             && !defaults.iter().any(|default| default == id)
     });
     // The disk question controls only the disk pass. --no-swapfile would also
     // disable the paired RAM copy, so spell out the disk selection in that case.
     let pair_swap = choices.memory && !selected.contains("windows.swapfile");
     if !everything_else || extra || pair_swap {
+        for group in bundles {
+            flag(&["--artifact", group.id]);
+        }
         for artifact in &rules.catalog.artifacts {
-            if selected.contains(artifact.id.as_str()) {
+            if selected.contains(artifact.id.as_str()) && !grouped.contains(artifact.id.as_str()) {
                 flag(&["--artifact", &artifact.id]);
             }
         }
     } else {
-        if all_ai {
-            flag(&["--ai"]);
+        for group in bundles {
+            flag(&[group.flag]);
         }
         if selected.contains(wizard::DPAPI) {
             flag(&["--dpapi"]);
@@ -1027,7 +1038,9 @@ mod tests {
     fn ai_shortcuts_reproduce_only_the_products_selected() {
         let rules = rules();
         let mut s = settings(&rules, Destination::Zip(None));
-        s.choices.artifacts.extend(AI_FAMILIES.map(str::to_string));
+        s.choices
+            .artifacts
+            .extend(crate::catalog::AI_FAMILIES.map(str::to_string));
         s.choices.artifacts.push(wizard::DPAPI.into());
         let args = collect_arguments(&rules, &s).unwrap();
         assert!(args.iter().any(|a| a == "--ai"));
@@ -1039,6 +1052,52 @@ mod tests {
         assert!(
             args.windows(2)
                 .any(|w| w == ["--artifact", "windows.ai.codex"])
+        );
+    }
+
+    #[test]
+    fn shortcuts_preserve_independent_app_groups_and_exact_product_lists() {
+        let rules = rules();
+        let mut s = settings(&rules, Destination::Zip(None));
+        for (group, option) in [
+            ("windows.apps", "--apps"),
+            ("windows.app-content", "--app-content"),
+        ] {
+            s.choices
+                .artifacts
+                .extend(rules.expand_selection(&[group.into()]));
+            let args = collect_arguments(&rules, &s).unwrap();
+            assert!(args.iter().any(|arg| arg == option));
+            assert!(!args.iter().any(|arg| arg == "--artifact"));
+            if group == "windows.apps" {
+                assert!(!args.iter().any(|arg| arg == "--app-content"));
+            }
+        }
+        s.choices.artifacts =
+            rules.expand_selection(&["windows.apps".into(), "windows.app-content.vlc".into()]);
+        let args = collect_arguments(&rules, &s).unwrap();
+        let selected = args
+            .windows(2)
+            .filter(|w| w[0] == "--artifact")
+            .map(|w| w[1].clone())
+            .collect::<Vec<_>>();
+        assert_eq!(selected, ["windows.apps", "windows.app-content.vlc"]);
+        assert_eq!(rules.expand_selection(&selected), s.choices.artifacts);
+        assert!(
+            !args
+                .iter()
+                .any(|arg| arg == "--app-content" || arg == "--apps")
+        );
+        s.choices.artifacts = vec!["windows.apps.teracopy".into()];
+        let args = collect_arguments(&rules, &s).unwrap();
+        assert!(
+            args.windows(2)
+                .any(|w| w == ["--artifact", "windows.apps.teracopy"])
+        );
+        assert!(
+            !args
+                .iter()
+                .any(|arg| arg == "--app-content" || arg == "--apps")
         );
     }
 

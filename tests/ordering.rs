@@ -534,10 +534,19 @@ fn server_databases_join_active_databases_but_role_logs_do_not() {
 }
 
 #[test]
-fn ai_databases_and_journals_precede_screenshots() {
+fn application_databases_and_journals_precede_bulk_content() {
     let root = tempfile::tempdir().unwrap();
     let recall = "Users/Alice/AppData/Local/CoreAIPlatform.00/UKP/id";
     let expected = [
+        ("Users/Alice/AppData/Roaming/TeraCopy/History/job.db-journal".into(), 5),
+        ("Users/Alice/AppData/Local/Proton/Proton Drive/SyncEngine.sqlite-shm".into(), 5),
+        ("Users/Alice/AppData/Local/Evernote/Evernote/Databases/user.exb-wal".into(), 5),
+        ("ProgramData/IDrive/IBCOMMON/account/LDBNEW/user/job.ibds".into(), 5),
+        ("Users/Alice/AppData/Local/TechSmith/Snagit/DataStore/index.db".into(), 5),
+        ("Users/Alice/AppData/Local/TechSmith/Snagit/DataStore/photo.snagx".into(),8),
+        ("Users/Alice/AppData/Roaming/Notepad++/session.xml".into(),7),
+        ("Users/Alice/AppData/Roaming/Notepad++/backup/unsaved".into(),8),
+        ("Users/Alice/Videos/vlc-example.avi".into(),8),
         (format!("{recall}/ukg.db"), 5),
         (format!("{recall}/ukg.db-wal"), 5),
         (format!("{recall}/ImageStore/one/image"), 8),
@@ -555,7 +564,11 @@ fn ai_databases_and_journals_precede_screenshots() {
     }
     let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
     let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
-    let ids = rules.expand_selection(&["windows.ai".into()]);
+    let ids = rules.expand_selection(&[
+        "windows.ai".into(),
+        "windows.apps".into(),
+        "windows.app-content".into(),
+    ]);
     let plan = discovery::build_plan(vec![source], &rules, &ids, false).unwrap();
     for (relative, stage) in expected {
         let file = plan

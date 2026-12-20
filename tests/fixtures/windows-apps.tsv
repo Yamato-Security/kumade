@@ -1,0 +1,106 @@
+windows.app-content.directory-opus	Users/Alice/AppData/Local/GPSoftware/Directory Opus/Thumbnail Cache/example-1.txt
+windows.app-content.evernote	Users/Alice/AppData/Local/Evernote/Evernote/Databases/1.exb
+windows.app-content.free-download-manager	Users/Alice/AppData/Local/Free Download Manager/backup/userdata.zip
+windows.app-content.heidisql	Users/Alice/AppData/Roaming/HeidiSQL/Backups/report.sql
+windows.app-content.java	Users/Alice/AppData/Roaming/Sun/Java/Deployment/cache/folder/object-1.data
+windows.app-content.notepad-plus-plus	Users/Alice/AppData/Roaming/Notepad++/backup/unsaved-a.txt
+windows.app-content.onenote	Users/Alice/AppData/Local/Packages/Microsoft.Office.OneNote_8wekyb3d8bbwe/LocalState/AppData/Local/OneNote/16.0/FullTextSearchIndex/example-1.txt
+windows.app-content.rclone	Users/Alice/AppData/Local/rclone/vfs/folder/object-1.data
+windows.app-content.salesforce	Users/Alice/dataloader/results/success1.csv
+windows.app-content.snagit	Users/Alice/AppData/Local/TechSmith/Snagit/DataStore/screen.snagx
+windows.app-content.sugarsync	Users/Alice/Documents/My SugarSync/example-1.txt
+windows.app-content.sumatrapdf	Users/Alice/AppData/Local/SumatraPDF/sumatrapdfcache/example-1.txt
+windows.app-content.synctrayzor	Users/Alice/AppData/Local/SyncTrayzor/cef/cache/folder/object-1.data
+windows.app-content.vlc	Users/Alice/Videos/vlc-1.avi
+windows.app-content.vscode	Users/Alice/AppData/Roaming/Code/Backups/abc/notes.txt
+windows.apps.4k-video-downloader	Users/Alice/AppData/Local/4kdownload.com/4K Video Downloader/4K Video Downloader/1.sqlite
+windows.apps.acronis	ProgramData/Acronis/TrueImageHome/Database/archives.db-wal
+windows.apps.advanced-ip-scanner	Users/Alice/AppData/Local/Temp/Advanced IP Scanner 2/advanced_ip_scanner_Favorites.bin
+windows.apps.advanced-ip-scanner	Users/Alice/advanced_ip_scanner_MAC.bin
+windows.apps.advanced-port-scanner	Windows/Temp/Advanced Port Scanner 2/advanced_port_scanner_MAC.bin
+windows.apps.agent-ransack	Users/Alice/AppData/Roaming/Mythicsoft/AgentRansack/logs/example-1.txt
+windows.apps.azcopy	Users/Alice/.azcopy/1.log
+windows.apps.azcopy	Users/Alice/.azcopy/plans/copy.steV19
+windows.apps.bittorrent	Users/Alice/AppData/Roaming/BitTorrent/1.dat
+windows.apps.dc-plus-plus	Users/Alice/AppData/Local/DC++/Logs/example-1.txt
+windows.apps.directory-opus	Users/Alice/AppData/Roaming/GPSoftware/Directory Opus/Logs/example-1.txt
+windows.apps.docker	ProgramData/docker/config/daemon.json
+windows.apps.docker	ProgramData/docker/containers/test/test-json.log
+windows.apps.double-commander	Users/Alice/AppData/Roaming/doublecmd/history.xml
+windows.apps.dragondisk	Program Files/Almageste/DragonDisk/DragonDisk.exe
+windows.apps.duplicati	Program Files/Duplicati 2/Duplicati.Server.exe
+windows.apps.ef-commander	Users/Alice/AppData/Roaming/EFSoftware/example-1.txt
+windows.apps.evernote	Users/Alice/AppData/Local/Evernote/Evernote/Databases/.accounts
+windows.apps.everything	Users/Alice/AppData/Roaming/Everything/Everything.ini
+windows.apps.fences	Users/Alice/AppData/Roaming/Stardock/Fences/Backups/example-1.txt
+windows.apps.free-commander	Users/Alice/AppData/Local/Temp/FreeCommander2/debug.log
+windows.apps.free-download-manager	Users/Alice/AppData/Local/Free Download Manager/fdm.sqlite
+windows.apps.freefilesync	Users/Alice/AppData/Roaming/FreeFileSync/Logs/example-1.txt
+windows.apps.github-desktop	Users/Alice/AppData/Roaming/GitHub Desktop/IndexedDB/folder/object-1.data
+windows.apps.google-earth	Users/Alice/AppData/LocalLow/Google/GoogleEarth/myplaces.kml
+windows.apps.heidisql	Users/Alice/AppData/Roaming/HeidiSQL/tabs.ini
+windows.apps.idrive	ProgramData/IDrive/IBCOMMON/idrive.ini
+windows.apps.imgburn	Users/Alice/AppData/Roaming/ImgBurn/Log Files/ImgBurn.log
+windows.apps.insync	Users/Alice/AppData/Roaming/Insync/App/Insync.exe
+windows.apps.irfanview	Users/Alice/AppData/Roaming/IrfanView/i_view32.ini
+windows.apps.java	Users/Alice/AppData/Local/Sun/Java/Deployment/cache/v1/user/1.idx
+windows.apps.java windows.app-content.java	Users/Alice/AppData/LocalLow/Sun/Java/Deployment/cache/6.0/4/test.idx
+windows.apps.jdownloader	Users/Alice/AppData/Local/JDownloader 2.0/cfg/org.jdownloader.settings.GeneralSettings.json
+windows.apps.jupyter	ProgramData/jupyter/jupyter_notebook_config.py
+windows.apps.kopia	Users/Alice/AppData/Local/kopia/cli-logs/kopia-20261219-123456-example.log
+windows.apps.kubernetes	k/kubelet.log
+windows.apps.kubernetes	var/log/pods/namespace/workload/0.log
+windows.apps.macrium	ProgramData/Macrium/Reflect/example-1.txt
+windows.apps.mediamonkey	Users/Alice/AppData/Roaming/MediaMonkey/MM.DB
+windows.apps.midnight-commander	Users/Alice/Midnight Commander/example-1.txt
+windows.apps.mobaxterm	Users/Alice/AppData/Roaming/MobaXterm/connection.log
+windows.apps.mouse-without-borders	Program Files (x86)/Microsoft Garage/Mouse without Borders/MagicMouse.log
+windows.apps.multi-commander	Users/Alice/AppData/Roaming/MultiCommander1/UserData/history.xml
+windows.apps.netbird	ProgramData/NetBird/client.log
+windows.apps.notepad	Users/Alice/AppData/Local/Packages/Microsoft.WindowsNotepad_8wekyb3d8bbwe/Settings/settings.dat
+windows.apps.notepad	Users/Alice/AppData/Local/Packages/Microsoft.WindowsNotepad_8wekyb3d8bbwe/SystemAppData/Helium/User.dat.LOG1
+windows.apps.notepad-plus-plus	Users/Alice/AppData/Roaming/Notepad++/config.xml
+windows.apps.notion	Users/Alice/AppData/Roaming/Notion/notion.db
+windows.apps.nvda	Users/Alice/AppData/Roaming/nvda/nvda.log
+windows.apps.office	Users/Alice/AppData/Local/Microsoft/Office/16.0/BackstageinAppNavCache/example-1.txt
+windows.apps.one-commander	Users/Alice/OneCommander/example-1.txt
+windows.apps.onenote	Users/Alice/AppData/Local/Packages/Microsoft.Office.OneNote_8wekyb3d8bbwe/LocalState/AppData/Local/OneNote/16.0/RecentSearches/RecentSearches.db
+windows.apps.onionshare	Program Files/OnionShare/onionshare.exe
+windows.apps.oracle-cloud-agent	Windows/ServiceProfiles/OCAService/AppData/Local/OracleCloudAgent/run/agent.log
+windows.apps.oracle-monitoring	oracle_unified_agent/unified-monitoring-agent.conf
+windows.apps.peazip	Users/Alice/AppData/Roaming/PeaZip/example-1.txt
+windows.apps.proton-drive	Users/Alice/AppData/Local/Proton/Proton Drive/Mappings.json
+windows.apps.q-dir	Users/Alice/AppData/Roaming/Q-Dir/Q-Dir.ini
+windows.apps.qfinder	Users/Alice/AppData/Local/QNAP/QfinderPro/example-1.txt
+windows.apps.rclone	Users/Alice/AppData/Local/rclone/vfsMeta/folder/object-1.data
+windows.apps.robo-ftp	Program Files/Robo-FTP 4.2/ProgramData/SchedulerService.sqlite
+windows.apps.salesforce	Users/Alice/AppData/Local/Temp/sdl1.log
+windows.apps.salesforce	Users/Alice/dataloader/configs/job_lastRun.properties
+windows.apps.sap-gui	Users/Alice/AppData/LocalLow/SAPGUI/Cache/History/example-1.txt
+windows.apps.seafile	Users/Alice/ccnet/seafile.ini
+windows.apps.shareaza	Users/Alice/AppData/Roaming/Shareaza/example-1.txt
+windows.apps.smartftp	Program Files (x86)/SmartFTP Client/en-US/client.dic
+windows.apps.snagit windows.app-content.snagit	Users/Alice/AppData/Local/TechSmith/Snagit/DataStore/index.db-shm
+windows.apps.speedcommander	Users/Alice/AppData/Roaming/SpeedProject/SpeedCommander 19/example-1.txt
+windows.apps.steam	Program Files/Steam/config/loginusers.vdf
+windows.apps.sticky-notes	Users/Alice/AppData/Roaming/Microsoft/StickyNotes/StickyNotes.snt
+windows.apps.sublime-text	Users/Alice/AppData/Roaming/Sublime Text 3/Settings/Session.sublime_session
+windows.apps.sugarsync	Users/Alice/AppData/Local/SugarSync/sc1.log
+windows.apps.sumatrapdf	Users/Alice/AppData/Local/SumatraPDF/SumatraPDF-settings.txt
+windows.apps.syncthing	Users/Alice/AppData/Local/Syncthing/config.xml
+windows.apps.syncthing	Users/Alice/AppData/Local/Syncthing/index-v1.db/CURRENT
+windows.apps.teracopy	Users/Alice/AppData/Roaming/TeraCopy/main.db
+windows.apps.terraform	Users/Alice/.terraform.d/checkpoint_cache
+windows.apps.tia-portal	Users/Alice/AppData/Roaming/Siemens/Automation/Portal1/Settings/example-1.txt
+windows.apps.to-do	Users/Alice/AppData/Local/Packages/Microsoft.Todos_8wekyb3d8bbwe/LocalState/AccountsRoot/1/todosqlite.db-wal
+windows.apps.to-do	Users/Alice/AppData/Local/Packages/Microsoft.Todos_8wekyb3d8bbwe/LocalState/AccountsRoot/other-account/avatars/UserAvatar.jpg
+windows.apps.total-commander	totalcmd/totalcmd.log
+windows.apps.treesize	Users/Alice/AppData/Roaming/JAM Software/TreeSize/scanhistory.xml
+windows.apps.utorrent	Users/Alice/AppData/Roaming/uTorrent/1.dat
+windows.apps.vizor	winchk.dat
+windows.apps.vlc	Users/Alice/AppData/Roaming/vlc/vlc-qt-interface.ini
+windows.apps.vmware	Users/Alice/AppData/Roaming/VMware/inventory.vmls
+windows.apps.vscode	Users/Alice/AppData/Roaming/Code - Insiders/User/globalStorage/storage.json
+windows.apps.vscode	Users/Alice/AppData/Roaming/Code/logs/log-one/workbench.log
+windows.apps.wincc	ProgramData/Siemens/Logs/example-1.txt
+windows.apps.xyplorer	Users/Alice/AppData/Roaming/XYplorer/XYplorer.ini

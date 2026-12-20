@@ -492,6 +492,117 @@ fn root_and_subcommand_options_cannot_silently_conflict() {
     assert!(!o.status.success());
 }
 #[test]
+fn app_bundles_are_independent_additive_and_never_duplicate_legacy_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let volume = tmp.path().join("volume");
+    let dest = tmp.path().join("plan");
+    let history = "Users/Alice/AppData/Roaming/Code/User/History/abc/item.rs";
+    let db = "Users/Alice/AppData/Roaming/TeraCopy/History/job.db-wal";
+    let log = "ProgramData/NetBird/client.log";
+    let content = "Users/Bob/Documents/My SugarSync/Folder/test.txt";
+    let backup = "Users/Bob/AppData/Roaming/Notepad++/backup/unsaved";
+    let hive = "Users/Bob/NTUSER.DAT";
+    for p in [
+        history,
+        db,
+        log,
+        content,
+        backup,
+        hive,
+        "Users/Bob/Documents/Other/test.txt",
+        "Users/Bob/AppData/Roaming/Code/Network/Cookies",
+        "Users/Bob/AppData/Roaming/TeraCopy/History/job.db.notes",
+        "ProgramData/NetBird/config.json",
+        "ProgramData/docker/windowsfilter/layer/document.bin",
+        "var/lib/kubelet/pods/project/volume/data.bin",
+    ] {
+        let path = volume.join(p);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"1").unwrap();
+    }
+    let preview = |extra: &[&str]| {
+        let mut args = vec![
+            "collect-test",
+            "-X",
+            "-P",
+            "-d",
+            arg(&volume),
+            "-o",
+            arg(&dest),
+            "-c",
+            "HOST",
+        ];
+        args.extend(extra);
+        let out = run(&args);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let plan: kumade::model::Plan =
+            serde_json::from_slice(&fs::read(dest.join("Plan.json")).unwrap()).unwrap();
+        let mut files = std::collections::BTreeMap::new();
+        for f in plan.files {
+            assert!(files.insert(f.relative_path, f.artifacts).is_none());
+        }
+        assert_eq!(plan.known_bytes, files.len() as u64);
+        files
+    };
+    let ordinary = preview(&[]);
+    assert_eq!(ordinary.len(), 2);
+    assert_eq!(ordinary[Path::new(history)], ["windows.developer"]);
+    assert_eq!(ordinary[Path::new(hive)], ["windows.registry.profiles"]);
+    let activity = preview(&["--apps"]);
+    assert_eq!(activity.len(), 4);
+    assert_eq!(
+        activity[Path::new(history)],
+        ["windows.developer", "windows.apps.vscode"]
+    );
+    assert_eq!(activity[Path::new(db)], ["windows.apps.teracopy"]);
+    assert_eq!(activity[Path::new(log)], ["windows.apps.netbird"]);
+    let bulk = preview(&["--app-content"]);
+    assert_eq!(bulk.len(), 4);
+    assert_eq!(bulk[Path::new(content)], ["windows.app-content.sugarsync"]);
+    assert_eq!(
+        bulk[Path::new(backup)],
+        ["windows.app-content.notepad-plus-plus"]
+    );
+    assert_eq!(preview(&["--apps", "--app-content"]).len(), 6);
+    assert_eq!(preview(&["-a", "windows.apps.teracopy"]).len(), 1);
+    let explicit = preview(&["-a", "windows.apps", "-a", "windows.app-content"]);
+    assert_eq!(explicit.len(), 5);
+    assert!(!explicit.contains_key(Path::new(hive)));
+    assert_eq!(
+        explicit,
+        preview(&[
+            "-a",
+            "windows.apps",
+            "--apps",
+            "--app-content",
+            "-a",
+            "windows.apps.vlc"
+        ])
+    );
+    let path = tmp.path().join("other.yaml");
+    fs::write(&path, "SchemaVersion: 1\nArtifacts:\n - {Id: other, Name: Other, Category: Other, Patterns: ['Other/**']}\n").unwrap();
+    for flag in ["--apps", "--app-content"] {
+        let out = run(&[
+            "collect-test",
+            "-X",
+            "-d",
+            arg(&volume),
+            "-o",
+            arg(&dest),
+            flag,
+            "-C",
+            arg(&path),
+        ]);
+        assert!(!out.status.success());
+        assert!(String::from_utf8_lossy(&out.stderr).contains(&format!("{flag} requires")));
+    }
+}
+
+#[test]
 fn ai_selection_is_additive_or_targeted_and_keeps_shared_files_once() {
     let temp = tempfile::tempdir().unwrap();
     let source = temp.path().join("source");

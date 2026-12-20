@@ -11,6 +11,8 @@ which also reads active pagefiles and the Windows swapfile during the RAM phase.
 
 Add `--ai` to include [AI assistant activity and Windows Recall](ai-assistants.md). Use `-a windows.ai` to restrict the disk selection to the AI group.
 
+Use `--apps` for [Windows application activity](apps.md) and `--app-content` for selected files and caches. Both are optional. Choose one product with an ID such as `-a windows.apps.teracopy`.
+
 The default scope does not mean every file on the computer. A catalogue match
 is a collection candidate, not a conclusion about malicious activity.
 

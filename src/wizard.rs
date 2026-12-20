@@ -254,11 +254,7 @@ pub fn default_artifacts(rules: &Rules, explicit: &[String]) -> Vec<String> {
             .catalog
             .artifacts
             .iter()
-            .filter(|d| {
-                d.id != "windows.paging"
-                    && d.id != DPAPI
-                    && !crate::catalog::AI_FAMILIES.contains(&d.id.as_str())
-            })
+            .filter(|d| d.id != "windows.paging" && d.id != DPAPI && d.optional_bundle().is_none())
             .map(|d| d.id.clone())
             .collect()
     } else {
@@ -516,6 +512,8 @@ fn display_category(s: &str) -> &str {
         "SecurityProducts" => "Security product artifacts",
         "Credentials" => "DPAPI keys and saved credentials",
         "AI assistants" => "Additional AI assistant data",
+        "Applications" => "Additional application activity",
+        "Application content" => "Application content and caches (can be large)",
         "BrowserActivity" => "Browser artifacts",
         "ServerRoles" => "Server role artifacts",
         "OperatingSystem" => "Operating system logs",
@@ -933,6 +931,12 @@ fn category_help(rules: &Rules, ids: &[String]) -> String {
         .any(|id| crate::catalog::AI_FAMILIES.contains(&id.as_str()))
     {
         text.push_str("\nMay include private chats, source code and Recall screenshots. The developer and registry selections can still collect overlapping files independently.");
+    }
+    if ids.iter().any(|id| id.starts_with("windows.apps.")) {
+        text.push_str("\nMay include private notes, search history, configuration and transfer logs. Large content and caches have a separate question.");
+    }
+    if ids.iter().any(|id| id.starts_with("windows.app-content.")) {
+        text.push_str("\nMay include synchronized documents, source code, recordings and cached file contents. Check the scope and available space before including these files.");
     }
     if ids.iter().any(|id| id == "windows.swapfile") {
         text.push_str("\nThis choice affects disk collection only. RAM capture also copies the active swapfile by default.");

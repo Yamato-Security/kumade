@@ -161,6 +161,52 @@ fn ai_prompt_defaults_to_no_explains_privacy_and_respects_a_narrow_selection() {
 }
 
 #[test]
+fn app_activity_and_content_ask_separately_and_default_to_no() {
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let selected = |answers: &str, explicit: &[String]| {
+        let initial = Choices {
+            artifacts: wizard::default_artifacts(&rules, explicit),
+            restrict_artifacts: !explicit.is_empty(),
+            ..choices()
+        };
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir_all(root.path().join("Windows/Prefetch")).unwrap();
+        fs::write(root.path().join("Windows/Prefetch/ONE.pf"), b"test").unwrap();
+        for name in [
+            "AppData/Roaming/vlc/vlc-qt-interface.ini",
+            "Videos/vlc-case.avi",
+            "AppData/Roaming/TeraCopy/main.db",
+        ] {
+            let p = root.path().join("Users/Alice").join(name);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, b"test").unwrap();
+        }
+        let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+        let preview = discovery::build_plan(vec![source], &rules, explicit, false).unwrap();
+        let mut text = Vec::new();
+        let mut prompt = Prompt::new(
+            Cursor::new(format!("{answers}{}", "\n".repeat(16))),
+            &mut text,
+        );
+        let picked =
+            wizard::run(&mut prompt, |_| Ok(preview), &rules, initial, false, false).unwrap();
+        (picked.artifacts, String::from_utf8(text).unwrap())
+    };
+    let (defaults, prompts) = selected("\n?\n\n?\n\n", &[]);
+    assert!(!defaults.iter().any(|id| id.starts_with("windows.app")));
+    assert!(prompts.contains("May include private notes"));
+    assert!(prompts.contains("May include synchronized documents"));
+    let (activity, _) = selected("\ny\n\n", &[]);
+    assert!(activity.contains(&"windows.apps.teracopy".into()));
+    assert!(!activity.contains(&"windows.app-content.vlc".into()));
+    let (content, _) = selected("\n\ny\n", &[]);
+    assert!(content.contains(&"windows.app-content.vlc".into()));
+    assert!(!content.contains(&"windows.apps.vlc".into()));
+    let narrow = ["windows.apps.vlc".to_owned()];
+    assert_eq!(selected("", &narrow).0, narrow);
+}
+
+#[test]
 fn dpapi_is_collected_only_on_request() {
     let r = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
     assert!(r.has_family(wizard::DPAPI));

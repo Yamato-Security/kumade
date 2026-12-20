@@ -71,7 +71,11 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
     .any(|id| has(id))
         || artifacts.iter().any(|a| a.starts_with("windows.browsers."))
         || server_database(path, has)
-        || (artifacts.iter().any(|id| id.starts_with("windows.ai.")) && ai_database(path, name))
+        || (artifacts.iter().any(|id| {
+            id.starts_with("windows.ai.")
+                || id.starts_with("windows.apps.")
+                || id.starts_with("windows.app-content.")
+        }) && application_database(path, name))
     {
         5
     } else if ["windows.prefetch", "windows.pca", "windows.powershell"]
@@ -96,6 +100,9 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
     ]
     .iter()
     .any(|id| has(id))
+        || artifacts
+            .iter()
+            .any(|id| id.starts_with("windows.app-content."))
     {
         8
     } else {
@@ -104,7 +111,7 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
 }
 // Keep SQLite journals and LevelDB directories in the same acquisition stage
 // as their databases. A large Recall ImageStore can wait for the bulk pass.
-fn ai_database(path: &str, name: &str) -> bool {
+fn application_database(path: &str, name: &str) -> bool {
     if path.contains("/leveldb/") || path.contains(".indexeddb.leveldb/") {
         return true;
     }
@@ -116,6 +123,9 @@ fn ai_database(path: &str, name: &str) -> bool {
         || base.ends_with(".sqlite")
         || base.ends_with(".vscdb")
         || base.ends_with(".sidb")
+        || base.ends_with(".exb")
+        || base.ends_with(".ibds")
+        || base.ends_with(".idbs")
 }
 
 /// SQL Server and AD CS write these database files while the service runs. The rest of

@@ -38,3 +38,12 @@ The embedded certificate table intentionally repeats a certificate and
 includes zero alignment padding. The signed test catalog has a single
 member with the same digest. Both exercise content integrity independently
 of trust in the signing certificate.
+
+## Windows application path examples
+
+`windows-apps.tsv` contains synthetic paths and expected catalog IDs. It
+contains no application data. The examples adapt Windows locations from
+Michael Abbassat’s [artefacts.sh Apps reference](https://artefacts.sh/#windows?section=apps)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), with
+fictional users, versions and filenames. Additional locations are linked in
+the [collection guide](../../docs/collection/apps.md).
