@@ -156,10 +156,22 @@ Artifacts:
     Category: BrowserActivity
     ProfilePatterns:
       - 'AppData/Local/Microsoft/Windows/WebCache/{WebCacheV*.dat,WebCacheV*.jfm,V*.log,V*.jrs,V*.chk,V*.jtx}'
+  # Keep Office evidence in its own default categories even when browser
+  # caches are off. Other INetCache files require an independent match.
   - Id: windows.outlook
-    Name: Classic and new Outlook local stores
+    Name: Classic and new Outlook stores and cached attachment copies
     Category: Mail
-    ProfilePatterns: ['AppData/Local/Microsoft/Outlook/**', 'Documents/Outlook Files/**', 'AppData/Local/Microsoft/Olk/**', 'AppData/Local/Packages/Microsoft.OutlookForWindows_*/**']
+    ProfilePatterns:
+      - 'AppData/Local/Microsoft/Outlook/**'
+      - 'Documents/Outlook Files/**'
+      - 'AppData/Local/Microsoft/Olk/**'
+      - 'AppData/Local/Packages/Microsoft.OutlookForWindows_*/**'
+      - 'AppData/Local/Microsoft/Windows/INetCache/Content.Outlook/**'
+  - Id: windows.office-cache
+    Name: Office cached documents and Word temporary files
+    Category: FileAndFolderOpening
+    ProfilePatterns:
+      - 'AppData/Local/Microsoft/Windows/INetCache/{Content.MSO,Content.Word}/**'
   - Id: windows.thunderbird
     Name: Full Thunderbird profiles including saved logins
     Category: Thunderbird profiles

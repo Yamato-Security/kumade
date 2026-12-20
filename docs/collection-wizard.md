@@ -92,6 +92,7 @@ See [acquisition order](acquisition-order.md) for every step.
 | [Application content and caches](collection/apps.md) (`windows.app-content`) | Off. Use `--app-content` to add selected content independently. Preview the size before including it. |
 | [Additional communication activity](collection/comms.md) (`windows.comms`) | Off. Use `--comms` for message databases, call history, logs and sensitive Signal settings. |
 | [Mailboxes, attachments, recordings and chat caches](collection/comms.md) (`windows.comms-content`) | Off. Use `--comms-content` independently. Mail, collaboration and optional browser caches can overlap. The total counts each file once. |
+| Outlook and Office files in `INetCache` | On by default. Use Mail for `Content.Outlook` and File and folder opening artifacts for `Content.MSO` and `Content.Word`. These choices work independently of browser caches. |
 | [Browser history and download records](collection/browsers.md) | On for common browsers. Includes Firefox bookmarks and legacy WebCache databases. |
 | [Additional browser activity](collection/browsers.md) (`windows.browser-activity`) | Off. Use `--browser-activity` for more browsers, sessions, settings and extension metadata. |
 | [Browser caches, site storage and extensions](collection/browsers.md) (`windows.browser-content`) | Off. Use `--browser-content`. Check the estimated size before including it. |

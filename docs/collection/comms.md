@@ -14,7 +14,7 @@ Kumade has **19 communication activity definitions** and **13 separate content d
 | Limit disk collection to communication content | `-a windows.comms-content` |
 | Select just the clients and data you need | Repeat `-a` with the individual IDs below |
 
-**Check the other selections.** Normal collection includes `windows.outlook`, `windows.collaboration` and the history databases in `windows.browsers.webcache`. Outlook attachments under `INetCache` can overlap with the optional [browser caches](browsers.md). Use an explicit list of IDs to exclude unrelated mail or chat data.
+**Check the other selections.** Normal collection includes `windows.outlook`, `windows.collaboration` and the history databases in `windows.browsers.webcache`. `windows.outlook` includes attachment copies under `INetCache/Content.Outlook` even when both `--comms-content` and [browser caches](browsers.md) are off. Use an explicit list of IDs to exclude unrelated mail or chat data.
 
 **Signal.** With `--comms` or `-a windows.comms.signal`, Kumade preserves `config.json` alongside the database and its companion files. This configuration can contain sensitive key material needed for later analysis. Protect it with the database. Kumade does not decrypt messages, and retaining the file alone does not guarantee decryption. `--comms-content` alone selects the attachment cache for Signal.
 

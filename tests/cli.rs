@@ -647,6 +647,63 @@ fn browsers_default_to_history_with_independent_opt_ins_and_no_duplicates() {
 }
 
 #[test]
+fn default_office_copies_survive_browser_cache_opt_out() {
+    let temp = tempfile::tempdir().unwrap();
+    let volume = temp.path().join("volume");
+    let dest = temp.path().join("plan");
+    let cache = Path::new("Users/Bob/AppData/Local/Microsoft/Windows/INetCache");
+    let attachment = cache.join("Content.Outlook/ABCD/invoice.docm");
+    let office = cache.join("Content.MSO/web.docx");
+    let word = cache.join("content.WORD/nested/temp.tmp");
+    let page = cache.join("IE/ABCD/page.html");
+    let lookalike = cache.join("Content.MSO.old/unrelated.txt");
+    for file in [&attachment, &office, &word, &page, &lookalike] {
+        let path = volume.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"x").unwrap();
+    }
+    let preview = |args: &[&str]| preview_one_byte_files(&volume, &dest, args);
+    let normal = preview(&[]);
+    assert_eq!(normal.len(), 3, "{normal:?}");
+    assert_eq!(normal[&attachment], ["windows.outlook"]);
+    for file in [&office, &word] {
+        assert_eq!(normal[file], ["windows.office-cache"]);
+    }
+    assert_eq!(
+        preview(&["-a", "windows.outlook", "-a", "windows.office-cache"]),
+        normal
+    );
+    // The preview helper also checks that each path and byte is counted once.
+    let combined = preview(&["--comms-content", "--browser-content", "--browser-profiles"]);
+    assert_eq!(combined.len(), 5);
+    assert_eq!(
+        combined[&attachment],
+        [
+            "windows.outlook",
+            "windows.comms-content.outlook",
+            "windows.browser-content.ie",
+            "windows.browser-profiles.ie",
+        ]
+    );
+    for file in [&office, &word] {
+        assert_eq!(
+            combined[file],
+            [
+                "windows.office-cache",
+                "windows.browser-content.ie",
+                "windows.browser-profiles.ie",
+            ]
+        );
+    }
+    for file in [&page, &lookalike] {
+        assert_eq!(
+            combined[file],
+            ["windows.browser-content.ie", "windows.browser-profiles.ie"]
+        );
+    }
+}
+
+#[test]
 fn communications_preserve_signal_settings_and_require_opt_in_for_full_thunderbird() {
     let tmp = tempfile::tempdir().unwrap();
     let volume = tmp.path().join("volume");

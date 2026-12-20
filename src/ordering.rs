@@ -105,6 +105,7 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
         9
     } else if [
         "windows.outlook",
+        "windows.office-cache",
         "windows.thunderbird",
         "windows.collaboration",
         "windows.recycle",

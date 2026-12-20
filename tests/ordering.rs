@@ -535,6 +535,8 @@ fn server_databases_join_active_databases_but_role_logs_do_not() {
 
 #[test]
 fn application_databases_and_journals_precede_bulk_content() {
+    assert_eq!(ordering::artifact_priority("windows.outlook"), 8);
+    assert_eq!(ordering::artifact_priority("windows.office-cache"), 8);
     let root = tempfile::tempdir().unwrap();
     let recall = "Users/Alice/AppData/Local/CoreAIPlatform.00/UKP/id";
     let expected = [

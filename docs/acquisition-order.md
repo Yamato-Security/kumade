@@ -36,7 +36,7 @@ After scope confirmation:
    the hot disk groups above. YARA remains a live scan at its actual recorded
    time; it does not analyze a nonexistent saved RAM dump.
 6. **Remaining disk evidence.** Execution traces, other artifacts, then bulk
-   mail, chat, browser caches, other profile files, recycle data and default swapfile, hibernation file, existing crash dump and minidumps. Active pagefiles are acquired during the RAM phase.
+   mail, chat, Office and browser caches, other profile files, recycle data and default swapfile, hibernation file, existing crash dump and minidumps. Active pagefiles are acquired during the RAM phase.
    Existing dump files are disk artifacts, distinct from capturing current RAM.
 7. **[Persistence hunt](commands/hunt-persistence.md), optional entropy, [EXE signature checks](commands/collect.md#collect-unsigned-exe-files) and [YARA file scans](commands/scan-files.md), then additional files.**
    Core payloads are already preserved. The persistence hunt runs first, unless

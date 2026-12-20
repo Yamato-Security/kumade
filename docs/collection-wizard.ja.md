@@ -65,6 +65,7 @@ $LASTEXITCODE
 | [アプリケーションのコンテンツとキャッシュ](collection/apps.md)（`windows.app-content`） | 無効。`--app-content` で利用履歴とは別に追加できます。事前に容量を確認してください。 |
 | [通信履歴の追加収集](collection/comms.md)（`windows.comms`） | 無効。`--comms` でメッセージのデータベース、通話履歴、ログ、機密情報を含み得る Signal の設定を追加します。 |
 | [メールボックス、添付ファイル、録画、チャットのキャッシュ](collection/comms.md)（`windows.comms-content`） | 無効。`--comms-content` で個別に追加できます。メール、コラボレーションツール、任意で追加するブラウザーキャッシュの収集対象と重複したファイルは、合計に 1 回だけ加算します。 |
+| `INetCache` 内の Outlook と Office のファイル | 既定で有効。Mail で `Content.Outlook` を、File and folder opening artifacts で `Content.MSO` と `Content.Word` を収集します。ブラウザーのキャッシュとは別に選択できます。 |
 | [ブラウザーの閲覧履歴とダウンロード履歴](collection/browsers.md) | 主要なブラウザーでは既定で有効。Firefox のブックマークと旧 WebCache データベースを含みます。 |
 | [ブラウザーの利用履歴の追加収集](collection/browsers.md)（`windows.browser-activity`） | 無効。`--browser-activity` で対象製品を増やし、セッション、設定、拡張機能のメタデータを追加します。 |
 | [ブラウザーのキャッシュ、サイトデータ、拡張機能](collection/browsers.md)（`windows.browser-content`） | 無効。`--browser-content` で追加できます。事前に見積もり容量を確認してください。 |
