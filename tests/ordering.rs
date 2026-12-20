@@ -535,6 +535,8 @@ fn server_databases_join_active_databases_but_role_logs_do_not() {
 
 #[test]
 fn application_databases_and_journals_precede_bulk_content() {
+    assert_eq!(ordering::artifact_priority("windows.outlook"), 8);
+    assert_eq!(ordering::artifact_priority("windows.office-cache"), 8);
     let root = tempfile::tempdir().unwrap();
     let recall = "Users/Alice/AppData/Local/CoreAIPlatform.00/UKP/id";
     let expected = [
@@ -554,6 +556,11 @@ fn application_databases_and_journals_precede_bulk_content() {
         ("ProgramData/Microsoft/SmsRouter/MessageStore/SmsInterceptStore.db-shm".into(),5),
         ("Users/Alice/Downloads/Telegram Desktop/document.db".into(),8),
         ("Users/Alice/Documents/Outlook Files/mail.pst".into(),8),
+        ("Users/Alice/AppData/Local/Chromium/User Data/Profile 1/History-journal".into(), 5),
+        ("Users/Alice/AppData/Roaming/Mozilla/Firefox/Profiles/secondary/places.sqlite-wal".into(), 5),
+        ("Users/Alice/AppData/Local/Google/Chrome/User Data/Default/IndexedDB/test/CURRENT".into(),5),
+        ("Users/Alice/AppData/Local/Google/Chrome/User Data/Default/Cache/Cache_Data/content.db".into(),8),
+        ("Users/Alice/AppData/Local/Google/Chrome/User Data/Default/Extensions/abc/123/picture.png".into(),8),
         (format!("{recall}/ukg.db"), 5),
         (format!("{recall}/ukg.db-wal"), 5),
         (format!("{recall}/ImageStore/one/image"), 8),
@@ -577,6 +584,7 @@ fn application_databases_and_journals_precede_bulk_content() {
         "windows.app-content".into(),
         "windows.comms".into(),
         "windows.comms-content".into(),
+        "windows.browser-profiles".into(),
     ]);
     let plan = discovery::build_plan(vec![source], &rules, &ids, false).unwrap();
     for (relative, stage) in expected {

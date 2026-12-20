@@ -129,22 +129,49 @@ Artifacts:
     Name: PowerShell and PowerShell Core histories and ISE autosave files
     Category: ProcessExecution
     ProfilePatterns: ['AppData/Roaming/Microsoft/Windows/PowerShell/**', 'AppData/Roaming/Microsoft/PowerShell/**', 'AppData/Local/Microsoft_Corporation/powershell_ise.exe_*/**']
+  # Core browser history and download records only. The opt-in browser
+  # definitions below add more clients, site data or entire profile trees.
   - Id: windows.browsers.chromium
-    Name: Chromium profile stores including database companions
+    Name: Chrome, Edge, Brave, Vivaldi and Opera history and download records
     Category: BrowserActivity
-    ProfilePatterns: ['AppData/Local/Google/Chrome/User Data/**', 'AppData/Local/Microsoft/Edge/User Data/**', 'AppData/Local/BraveSoftware/Brave-Browser/User Data/**', 'AppData/Local/Vivaldi/User Data/**', 'AppData/Roaming/Opera Software/**']
+    ProfileRoots:
+      - 'AppData/Local/Google/Chrome/User Data/*'
+      - 'AppData/Local/Microsoft/Edge/User Data/*'
+      - 'AppData/Local/BraveSoftware/Brave-Browser/User Data/*'
+      - 'AppData/Local/Vivaldi/User Data/*'
+      - 'AppData/Roaming/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}'
+      - 'AppData/Roaming/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}/{Default,Profile *,Guest Profile,System Profile}'
+    ProfilePatterns:
+      - '{History,Archived History,DownloadMetadata,Download Metadata}'
+      - '{History,Archived History,DownloadMetadata,Download Metadata}-{journal,wal,shm}'
   - Id: windows.browsers.firefox
-    Name: Firefox profiles and settings
+    Name: Firefox browsing history, bookmarks and download records
     Category: BrowserActivity
-    ProfilePatterns: ['AppData/Roaming/Mozilla/Firefox/**', 'AppData/Local/Mozilla/Firefox/**']
+    ProfileRoots: ['AppData/{Local,Roaming}/Mozilla/Firefox/Profiles/*']
+    ProfilePatterns:
+      - '{places,downloads}.sqlite'
+      - '{places,downloads}.sqlite-{journal,wal,shm}'
   - Id: windows.browsers.webcache
-    Name: Legacy WebCache and supporting files
+    Name: Legacy WebCache databases and recovery files
     Category: BrowserActivity
-    ProfilePatterns: ['AppData/Local/Microsoft/Windows/WebCache/**', 'AppData/Local/Microsoft/Windows/INetCache/**']
+    ProfilePatterns:
+      - 'AppData/Local/Microsoft/Windows/WebCache/{WebCacheV*.dat,WebCacheV*.jfm,V*.log,V*.jrs,V*.chk,V*.jtx}'
+  # Keep Office evidence in its own default categories even when browser
+  # caches are off. Other INetCache files require an independent match.
   - Id: windows.outlook
-    Name: Classic and new Outlook local stores
+    Name: Classic and new Outlook stores and cached attachment copies
     Category: Mail
-    ProfilePatterns: ['AppData/Local/Microsoft/Outlook/**', 'Documents/Outlook Files/**', 'AppData/Local/Microsoft/Olk/**', 'AppData/Local/Packages/Microsoft.OutlookForWindows_*/**']
+    ProfilePatterns:
+      - 'AppData/Local/Microsoft/Outlook/**'
+      - 'Documents/Outlook Files/**'
+      - 'AppData/Local/Microsoft/Olk/**'
+      - 'AppData/Local/Packages/Microsoft.OutlookForWindows_*/**'
+      - 'AppData/Local/Microsoft/Windows/INetCache/Content.Outlook/**'
+  - Id: windows.office-cache
+    Name: Office cached documents and Word temporary files
+    Category: FileAndFolderOpening
+    ProfilePatterns:
+      - 'AppData/Local/Microsoft/Windows/INetCache/{Content.MSO,Content.Word}/**'
   - Id: windows.thunderbird
     Name: Full Thunderbird profiles including saved logins
     Category: Thunderbird profiles
@@ -1319,3 +1346,991 @@ Artifacts:
     Category: Communication content
     ProfilePatterns:
       - 'Documents/Zoom/**'
+
+  # Windows Web browsers locations adapted from Michael Abbassat, artefacts.sh
+  # https://artefacts.sh/#windows?section=browsers (2026-12-20, CC BY 4.0).
+  # See COPYRIGHT and docs/collection/browsers.md for changes and limits.
+  # ProfileRoots are relative to each discovered Windows user or service
+  # profile. Apply the shared ProfilePatterns inside each root independently.
+  # These groups are opt-in. Only full profiles intentionally include all files.
+  - Id: windows.browser-activity.chrome
+    Name: Google Chrome history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &chrome_roots ['AppData/Local/Google/{Chrome,Chrome Beta,Chrome Dev,Chrome SxS}/User Data']
+    ProfilePatterns: &chromium_activity
+      - '*/{History,Archived History,DownloadMetadata,Download Metadata,Media History,Top Sites,Favicons,Shortcuts,Extension Activity}'
+      - '*/{History,Archived History,DownloadMetadata,Download Metadata,Media History,Top Sites,Favicons,Shortcuts,Extension Activity}-{journal,wal,shm}'
+      - '*/{Preferences,Secure Preferences,Bookmarks,Bookmarks.bak,Current Session,Current Tabs,Last Session,Last Tabs,Visited Links}'
+      - '*/Sessions/{Session_*,Tabs_*}'
+      - '*/Extensions/manifest.json'
+      - '*/Extensions/*/*/manifest.json'
+      - '*/Extensions/*/*/_locales/*/messages.json'
+      - '*/Network/Favicons'
+      - '*/Network/Favicons-{journal,wal,shm}'
+      - '*/{Network,WebStorage}/{Network Persistent State,Network Action Predictor*,QuotaManager*,Reporting and NEL*}'
+      - '*/{Network Persistent State,Network Action Predictor*,QuotaManager*,Reporting and NEL*}'
+      - 'Snapshots/*/*/{History,Archived History}'
+      - 'Snapshots/*/*/{History,Archived History}-{journal,wal,shm}'
+  - Id: windows.browser-activity.edge
+    Name: Microsoft Edge history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &edge_roots ['AppData/Local/Microsoft/{Edge,Edge Beta,Edge Dev,Edge SxS}/User Data']
+    ProfilePatterns:
+      - '*/{History,Archived History,DownloadMetadata,Download Metadata,Media History,Top Sites,Favicons,Shortcuts,Extension Activity}'
+      - '*/{History,Archived History,DownloadMetadata,Download Metadata,Media History,Top Sites,Favicons,Shortcuts,Extension Activity}-{journal,wal,shm}'
+      - '*/{Preferences,Secure Preferences,Bookmarks,Bookmarks.bak,Current Session,Current Tabs,Last Session,Last Tabs,Visited Links}'
+      - '*/Sessions/{Session_*,Tabs_*}'
+      - '*/Extensions/manifest.json'
+      - '*/Extensions/*/*/manifest.json'
+      - '*/Extensions/*/*/_locales/*/messages.json'
+      - '*/Network/Favicons'
+      - '*/Network/Favicons-{journal,wal,shm}'
+      - '*/{Network,WebStorage}/{Network Persistent State,Network Action Predictor*,QuotaManager*,Reporting and NEL*}'
+      - '*/{Network Persistent State,Network Action Predictor*,QuotaManager*,Reporting and NEL*}'
+      - 'Snapshots/*/*/{History,Archived History}'
+      - 'Snapshots/*/*/{History,Archived History}-{journal,wal,shm}'
+      - '*/Collections/collectionsSQLite'
+      - '*/Collections/collectionsSQLite-{journal,wal,shm}'
+      - '*/WebAssistDatabase'
+      - '*/WebAssistDatabase-{journal,wal,shm}'
+  - Id: windows.browser-activity.chromium
+    Name: Chromium history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &chromium_roots
+      - 'AppData/Local/Chromium/User Data'
+      - 'AppData/Local/Chromium'
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.brave
+    Name: Brave history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &brave_roots
+      - 'AppData/{Local,Roaming}/BraveSoftware/Brave-Browser/User Data'
+      - 'AppData/Roaming/Brave'
+    ProfilePatterns:
+      - '*/{History,Archived History,DownloadMetadata,Download Metadata,Media History,Top Sites,Favicons,Shortcuts,Extension Activity}'
+      - '*/{History,Archived History,DownloadMetadata,Download Metadata,Media History,Top Sites,Favicons,Shortcuts,Extension Activity}-{journal,wal,shm}'
+      - '*/{Preferences,Secure Preferences,Bookmarks,Bookmarks.bak,Current Session,Current Tabs,Last Session,Last Tabs,Visited Links}'
+      - '*/Sessions/{Session_*,Tabs_*}'
+      - '*/Extensions/manifest.json'
+      - '*/Extensions/*/*/manifest.json'
+      - '*/Extensions/*/*/_locales/*/messages.json'
+      - '*/Network/Favicons'
+      - '*/Network/Favicons-{journal,wal,shm}'
+      - '*/{Network,WebStorage}/{Network Persistent State,Network Action Predictor*,QuotaManager*,Reporting and NEL*}'
+      - '*/{Network Persistent State,Network Action Predictor*,QuotaManager*,Reporting and NEL*}'
+      - 'Snapshots/*/*/{History,Archived History}'
+      - 'Snapshots/*/*/{History,Archived History}-{journal,wal,shm}'
+      - '*/publisher_info_db'
+      - '*/publisher_info_db-{journal,wal,shm}'
+  - Id: windows.browser-activity.vivaldi
+    Name: Vivaldi history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfilePatterns:
+      - '.vivaldi_reporting_data*'
+      - 'AppData/Local/Vivaldi/User Data/*/{History,Archived History,DownloadMetadata,Download Metadata,Media History,Top Sites,Favicons,Shortcuts,Extension Activity}'
+      - 'AppData/Local/Vivaldi/User Data/*/{History,Archived History,DownloadMetadata,Download Metadata,Media History,Top Sites,Favicons,Shortcuts,Extension Activity}-{journal,wal,shm}'
+      - 'AppData/Local/Vivaldi/User Data/*/{Preferences,Secure Preferences,Bookmarks,Bookmarks.bak,Current Session,Current Tabs,Last Session,Last Tabs,Visited Links}'
+      - 'AppData/Local/Vivaldi/User Data/*/Sessions/{Session_*,Tabs_*}'
+      - 'AppData/Local/Vivaldi/User Data/*/Extensions/manifest.json'
+      - 'AppData/Local/Vivaldi/User Data/*/Extensions/*/*/manifest.json'
+      - 'AppData/Local/Vivaldi/User Data/*/Extensions/*/*/_locales/*/messages.json'
+      - 'AppData/Local/Vivaldi/User Data/*/Network/Favicons'
+      - 'AppData/Local/Vivaldi/User Data/*/Network/Favicons-{journal,wal,shm}'
+      - 'AppData/Local/Vivaldi/User Data/*/{Network,WebStorage}/{Network Persistent State,Network Action Predictor*,QuotaManager*,Reporting and NEL*}'
+      - 'AppData/Local/Vivaldi/User Data/*/{Network Persistent State,Network Action Predictor*,QuotaManager*,Reporting and NEL*}'
+      - 'AppData/Local/Vivaldi/User Data/Snapshots/*/*/{History,Archived History}'
+      - 'AppData/Local/Vivaldi/User Data/Snapshots/*/*/{History,Archived History}-{journal,wal,shm}'
+      - 'AppData/Local/Vivaldi/User Data/*/Calendar'
+      - 'AppData/Local/Vivaldi/User Data/*/Calendar-{journal,wal,shm}'
+      - 'AppData/Local/Vivaldi/User Data/*/Contacts'
+      - 'AppData/Local/Vivaldi/User Data/*/Contacts-{journal,wal,shm}'
+      - 'AppData/Local/Vivaldi/User Data/*/Notes*'
+  - Id: windows.browser-activity.opera
+    Name: Opera history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfilePatterns:
+      - 'AppData/Roaming/Opera/Opera/global_history.dat'
+      - 'AppData/{Local,Roaming}/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}/*/{History,Archived History,DownloadMetadata,Download Metadata,Media History,Top Sites,Favicons,Shortcuts,Extension Activity}'
+      - 'AppData/{Local,Roaming}/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}/*/{History,Archived History,DownloadMetadata,Download Metadata,Media History,Top Sites,Favicons,Shortcuts,Extension Activity}-{journal,wal,shm}'
+      - 'AppData/{Local,Roaming}/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}/*/{Preferences,Secure Preferences,Bookmarks,Bookmarks.bak,Current Session,Current Tabs,Last Session,Last Tabs,Visited Links}'
+      - 'AppData/{Local,Roaming}/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}/*/Sessions/{Session_*,Tabs_*}'
+      - 'AppData/{Local,Roaming}/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}/*/Extensions/manifest.json'
+      - 'AppData/{Local,Roaming}/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}/*/Extensions/*/*/manifest.json'
+      - 'AppData/{Local,Roaming}/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}/*/Extensions/*/*/_locales/*/messages.json'
+      - 'AppData/{Local,Roaming}/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}/*/Network/Favicons'
+      - 'AppData/{Local,Roaming}/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}/*/Network/Favicons-{journal,wal,shm}'
+      - 'AppData/{Local,Roaming}/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}/*/{Network,WebStorage}/{Network Persistent State,Network Action Predictor*,QuotaManager*,Reporting and NEL*}'
+      - 'AppData/{Local,Roaming}/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}/*/{Network Persistent State,Network Action Predictor*,QuotaManager*,Reporting and NEL*}'
+      - 'AppData/{Local,Roaming}/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}/Snapshots/*/*/{History,Archived History}'
+      - 'AppData/{Local,Roaming}/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}/Snapshots/*/*/{History,Archived History}-{journal,wal,shm}'
+      - 'AppData/{Local,Roaming}/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}/{History,Archived History,DownloadMetadata,Download Metadata,Media History,Top Sites,Favicons,Shortcuts,Extension Activity}'
+      - 'AppData/{Local,Roaming}/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}/{History,Archived History,DownloadMetadata,Download Metadata,Media History,Top Sites,Favicons,Shortcuts,Extension Activity}-{journal,wal,shm}'
+      - 'AppData/{Local,Roaming}/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}/{Preferences,Secure Preferences,Bookmarks,Bookmarks.bak,Current Session,Current Tabs,Last Session,Last Tabs,Visited Links}'
+      - 'AppData/{Local,Roaming}/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}/Sessions/{Session_*,Tabs_*}'
+      - 'AppData/{Local,Roaming}/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}/Extensions/manifest.json'
+      - 'AppData/{Local,Roaming}/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}/Extensions/*/*/manifest.json'
+      - 'AppData/{Local,Roaming}/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}/Extensions/*/*/_locales/*/messages.json'
+      - 'AppData/{Local,Roaming}/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}/Network/Favicons'
+      - 'AppData/{Local,Roaming}/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}/Network/Favicons-{journal,wal,shm}'
+      - 'AppData/{Local,Roaming}/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}/{Network,WebStorage}/{Network Persistent State,Network Action Predictor*,QuotaManager*,Reporting and NEL*}'
+      - 'AppData/{Local,Roaming}/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}/{Network Persistent State,Network Action Predictor*,QuotaManager*,Reporting and NEL*}'
+  - Id: windows.browser-activity.arc
+    Name: Arc history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &arc_local ['AppData/Local/Packages/TheBrowserCompany.Arc_*/LocalCache/Local']
+    ProfilePatterns:
+      - 'Arc/Storable*.json'
+      - 'com*.plist'
+      - 'Arc/User Data/*/{History,Archived History,DownloadMetadata,Download Metadata,Media History,Top Sites,Favicons,Shortcuts,Extension Activity}'
+      - 'Arc/User Data/*/{History,Archived History,DownloadMetadata,Download Metadata,Media History,Top Sites,Favicons,Shortcuts,Extension Activity}-{journal,wal,shm}'
+      - 'Arc/User Data/*/{Preferences,Secure Preferences,Bookmarks,Bookmarks.bak,Current Session,Current Tabs,Last Session,Last Tabs,Visited Links}'
+      - 'Arc/User Data/*/Sessions/{Session_*,Tabs_*}'
+      - 'Arc/User Data/*/Extensions/manifest.json'
+      - 'Arc/User Data/*/Extensions/*/*/manifest.json'
+      - 'Arc/User Data/*/Extensions/*/*/_locales/*/messages.json'
+      - 'Arc/User Data/*/Network/Favicons'
+      - 'Arc/User Data/*/Network/Favicons-{journal,wal,shm}'
+      - 'Arc/User Data/*/{Network,WebStorage}/{Network Persistent State,Network Action Predictor*,QuotaManager*,Reporting and NEL*}'
+      - 'Arc/User Data/*/{Network Persistent State,Network Action Predictor*,QuotaManager*,Reporting and NEL*}'
+      - 'Arc/User Data/Snapshots/*/*/{History,Archived History}'
+      - 'Arc/User Data/Snapshots/*/*/{History,Archived History}-{journal,wal,shm}'
+  - Id: windows.browser-activity.360se
+    Name: 360 Secure Browser history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &360se_roots ['AppData/Roaming/360se6/User Data']
+    ProfilePatterns:
+      - '*/{History,Archived History,DownloadMetadata,Download Metadata,Media History,Top Sites,Favicons,Shortcuts,Extension Activity}'
+      - '*/{History,Archived History,DownloadMetadata,Download Metadata,Media History,Top Sites,Favicons,Shortcuts,Extension Activity}-{journal,wal,shm}'
+      - '*/{Preferences,Secure Preferences,Bookmarks,Bookmarks.bak,Current Session,Current Tabs,Last Session,Last Tabs,Visited Links}'
+      - '*/Sessions/{Session_*,Tabs_*}'
+      - '*/Extensions/manifest.json'
+      - '*/Extensions/*/*/manifest.json'
+      - '*/Extensions/*/*/_locales/*/messages.json'
+      - '*/Network/Favicons'
+      - '*/Network/Favicons-{journal,wal,shm}'
+      - '*/{Network,WebStorage}/{Network Persistent State,Network Action Predictor*,QuotaManager*,Reporting and NEL*}'
+      - '*/{Network Persistent State,Network Action Predictor*,QuotaManager*,Reporting and NEL*}'
+      - 'Snapshots/*/*/{History,Archived History}'
+      - 'Snapshots/*/*/{History,Archived History}-{journal,wal,shm}'
+      - '*/360History'
+      - '*/360History-{journal,wal,shm}'
+      - '*/360Bookmarks*'
+  - Id: windows.browser-activity.coccoc
+    Name: CocCoc history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &coccoc_roots ['AppData/Local/CocCoc/Browser/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.prisma
+    Name: Prisma Access Browser history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &prisma_roots ['AppData/Local/Palo Alto Networks/PrismaAccessBrowser/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.qq
+    Name: QQ Browser history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &qq_roots ['AppData/Local/Tencent/QQBrowser/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.supermium
+    Name: Supermium history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &supermium_roots ['AppData/Local/Supermium/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.uc
+    Name: UC Browser history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &uc_roots ['AppData/Local/UCBrowser/User Data*']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.wave
+    Name: WaveBrowser history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &wave_roots ['AppData/Local/WaveBrowser/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.yandex
+    Name: Yandex Browser history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &yandex_roots ['AppData/Local/Yandex/YandexBrowser/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.maxthon
+    Name: Maxthon history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &maxthon_roots
+      - 'AppData/Local/Maxthon/User Data'
+      - 'AppData/Local/Maxthon/Application/User Data'
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.sleipnir
+    Name: Sleipnir history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &sleipnir_roots ['AppData/Roaming/Fenrir Inc/Sleipnir5/setting/modules/ChromiumViewer']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.ziniao
+    Name: ZiNiao SuperBrowser history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &ziniao_roots
+      - 'AppData/Local/SuperBrowser/User Data'
+      - 'AppData/Local/SuperBrowser/User Data/BrowserWorkbench_*'
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.elements
+    Name: Elements Browser history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &elements_roots ['AppData/Local/Elements Browser/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.qip
+    Name: QIP Surf history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &qip_roots ['AppData/Local/QIP Surf/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.coolnovo
+    Name: CoolNovo history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &coolnovo_roots ['AppData/Local/MapleStudio/ChromePlus/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.dragon
+    Name: Comodo Dragon history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &dragon_roots ['AppData/Local/Comodo/Dragon/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.liebao
+    Name: Liebao history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &liebao_roots ['AppData/Local/liebao/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.epic
+    Name: Epic Privacy Browser history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &epic_roots ['AppData/Local/Epic Privacy Browser/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.iridium
+    Name: Iridium history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &iridium_roots ['AppData/Local/Iridium/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.slimjet
+    Name: Slimjet history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &slimjet_roots ['AppData/Local/Slimjet/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.blisk
+    Name: Blisk history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &blisk_roots ['AppData/Local/Blisk/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.kinza
+    Name: Kinza history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &kinza_roots ['AppData/Local/Kinza/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.ur
+    Name: UR Browser history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &ur_roots ['AppData/Local/URBrowser/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.salamweb
+    Name: SalamWeb history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &salamweb_roots ['AppData/Local/SalamWeb/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.avg
+    Name: AVG Browser history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &avg_roots ['AppData/Local/AVG/Browser/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.avast
+    Name: Avast Secure Browser history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &avast_roots ['AppData/Local/AVAST Software/Browser/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.ccleaner
+    Name: CCleaner Browser history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &ccleaner_roots ['AppData/Local/CCleaner Browser/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.chedot
+    Name: Chedot history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &chedot_roots ['AppData/Local/Chedot/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.amigo
+    Name: Amigo history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &amigo_roots ['AppData/Local/Amigo/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.torch
+    Name: Torch history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &torch_roots ['AppData/Local/Torch/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.orbitum
+    Name: Orbitum history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &orbitum_roots ['AppData/Local/Orbitum/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.kometa
+    Name: Kometa history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &kometa_roots ['AppData/Local/Kometa/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.uran
+    Name: Uran history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &uran_roots ['AppData/Local/uCozMedia/Uran/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.sputnik
+    Name: Sputnik history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &sputnik_roots ['AppData/Local/Sputnik/Sputnik/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.7star
+    Name: 7Star history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &7star_roots ['AppData/Local/7Star/7Star/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.cent
+    Name: Cent Browser history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &cent_roots ['AppData/Local/CentBrowser/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.citrio
+    Name: Citrio history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &citrio_roots ['AppData/Local/CatalinaGroup/Citrio/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.coowon
+    Name: Coowon history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &coowon_roots ['AppData/Local/Coowon/Coowon/User Data']
+    ProfilePatterns: *chromium_activity
+  - Id: windows.browser-activity.firefox
+    Name: Firefox history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &firefox_roots ['AppData/{Local,Roaming}/Mozilla/Firefox']
+    ProfilePatterns:
+      - 'profiles.ini'
+      - 'installs.ini'
+      - 'Profiles/*/{places,downloads,favicons,addons,permissions,protections,search,content-prefs}.sqlite'
+      - 'Profiles/*/{places,downloads,favicons,addons,permissions,protections,search,content-prefs}.sqlite-{journal,wal,shm}'
+      - 'Profiles/*/{prefs.js,user.js,addons.json,extensions.json,containers.json,sessionstore.js,sessionstore.jsonlz4}'
+      - 'Profiles/*/sessionstore.bak'
+      - 'Profiles/*/sessionstore-backups/**'
+      - 'Profiles/*/bookmarkbackups/**'
+      - 'Profiles/*/webapps/webapps.json'
+      - 'Profiles/*/weave/bookmarks.sqlite'
+      - 'Profiles/*/weave/bookmarks.sqlite-{journal,wal,shm}'
+  - Id: windows.browser-activity.librewolf
+    Name: LibreWolf history, sessions, settings and extension metadata
+    Category: Browser activity
+    ProfileRoots: &librewolf_roots
+      - 'AppData/{Local,Roaming}/librewolf'
+      - '.librewolf'
+    ProfilePatterns:
+      - 'profiles.ini'
+      - 'installs.ini'
+      - 'Profiles/*/{places,downloads,favicons,addons,permissions,protections,search,content-prefs}.sqlite'
+      - 'Profiles/*/{places,downloads,favicons,addons,permissions,protections,search,content-prefs}.sqlite-{journal,wal,shm}'
+      - 'Profiles/*/{prefs.js,user.js,addons.json,extensions.json,containers.json,sessionstore.js,sessionstore.jsonlz4}'
+      - 'Profiles/*/sessionstore.bak'
+      - 'Profiles/*/sessionstore-backups/**'
+      - 'Profiles/*/bookmarkbackups/**'
+      - 'Profiles/*/webapps/webapps.json'
+      - 'Profiles/*/weave/bookmarks.sqlite'
+      - 'Profiles/*/weave/bookmarks.sqlite-{journal,wal,shm}'
+      - '*/{places,downloads,favicons,addons,permissions,protections,search,content-prefs}.sqlite'
+      - '*/{places,downloads,favicons,addons,permissions,protections,search,content-prefs}.sqlite-{journal,wal,shm}'
+      - '*/{prefs.js,user.js,addons.json,extensions.json,containers.json,sessionstore.js,sessionstore.jsonlz4}'
+      - '*/sessionstore.bak'
+      - '*/sessionstore-backups/**'
+      - '*/bookmarkbackups/**'
+      - '*/webapps/webapps.json'
+      - '*/weave/bookmarks.sqlite'
+      - '*/weave/bookmarks.sqlite-{journal,wal,shm}'
+  - Id: windows.browser-activity.ie
+    Name: Internet Explorer and legacy WebCache history, download records and recovery data
+    Category: Browser activity
+    ProfilePatterns:
+      - 'AppData/Local/Microsoft/Windows/WebCache/{WebCacheV*.dat,WebCacheV*.jfm,V*.log,V*.jrs,V*.chk,V*.jtx}'
+      - 'AppData/{Local,Roaming}/Microsoft/Windows/{History,IEDownloadHistory}/**/index.dat'
+      - 'AppData/Local/Microsoft/Feeds Cache/index.dat'
+      - 'AppData/Local/Microsoft/Windows/Temporary Internet Files/**/index.dat'
+      - 'Local Settings/History/History.IE5/**/index.dat'
+      - 'AppData/{Local,Roaming}/Microsoft/Internet Explorer/Recovery/**'
+  - Id: windows.browser-activity.edge-legacy
+    Name: Legacy Microsoft Edge Spartan database and logs
+    Category: Browser activity
+    ProfileRoots: &legacy_edge_roots ['AppData/Local/Packages/Microsoft.MicrosoftEdge_8wekyb3d8bbwe']
+    ProfilePatterns:
+      - 'AC/MicrosoftEdge/User/Default/DataStore/**/spartan.edb'
+      - 'AC/MicrosoftEdge/User/Default/DataStore/**/DBStore/{*.log,*.chk,*.jrs,*.jfm}'
+  - Id: windows.browser-activity.puffin
+    Name: Puffin local activity database
+    Category: Browser activity
+    ProfileRoots: &puffin_roots ['AppData/Local/PuffinSecureBrowser']
+    ProfilePatterns:
+      - 'data.db'
+      - 'data.db-{journal,wal,shm}'
+  - Id: windows.browser-activity.safari
+    Name: Safari for Windows history, downloads and bookmarks
+    Category: Browser activity
+    ProfileRoots: &safari_roots ['AppData/{Local,Roaming}/Apple Computer/Safari']
+    ProfilePatterns: ['{Downloads,History,Bookmarks}.plist']
+  - Id: windows.browser-activity.qutebrowser
+    Name: qutebrowser configuration and browsing history
+    Category: Browser activity
+    ProfileRoots: &qutebrowser_roots ['AppData/{Local,Roaming}/qutebrowser']
+    ProfilePatterns:
+      - 'config/config.py'
+      - 'config/autoconfig.yml'
+      - 'data/history.sqlite'
+      - 'data/history.sqlite-{journal,wal,shm}'
+
+  - Id: windows.browser-content.chrome
+    Name: Google Chrome cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *chrome_roots
+    ProfilePatterns: &chromium_content
+      - '*/{Cache,Cache_Data,Code Cache,Media Cache,GPUCache,Application Cache,Service Worker}/**'
+      - '*/Sync Data/SyncData.sqlite3'
+      - '*/Sync Data/SyncData.sqlite3-{journal,wal,shm}'
+      - '*/{File System,IndexedDB,Local Storage,Session Storage,Platform Notifications,databases,blob_storage}/**'
+      - '*/{Extensions,Extension State,Local Extension Settings,Sync Extension Settings}/**'
+  - Id: windows.browser-content.edge
+    Name: Microsoft Edge cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *edge_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.chromium
+    Name: Chromium cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *chromium_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.brave
+    Name: Brave cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *brave_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.vivaldi
+    Name: Vivaldi cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: ['AppData/Local/Vivaldi/User Data']
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.opera
+    Name: Opera cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: ['AppData/{Local,Roaming}/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}']
+    ProfilePatterns:
+      - '*/{Cache,Cache_Data,Code Cache,Media Cache,GPUCache,Application Cache,Service Worker}/**'
+      - '*/Sync Data/SyncData.sqlite3'
+      - '*/Sync Data/SyncData.sqlite3-{journal,wal,shm}'
+      - '*/{File System,IndexedDB,Local Storage,Session Storage,Platform Notifications,databases,blob_storage}/**'
+      - '*/{Extensions,Extension State,Local Extension Settings,Sync Extension Settings}/**'
+      - '{Cache,Cache_Data,Code Cache,Media Cache,GPUCache,Application Cache,Service Worker}/**'
+      - 'Sync Data/SyncData.sqlite3'
+      - 'Sync Data/SyncData.sqlite3-{journal,wal,shm}'
+      - '{File System,IndexedDB,Local Storage,Session Storage,Platform Notifications,databases,blob_storage}/**'
+      - '{Extensions,Extension State,Local Extension Settings,Sync Extension Settings}/**'
+  - Id: windows.browser-content.arc
+    Name: Arc cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: ['AppData/Local/Packages/TheBrowserCompany.Arc_*/LocalCache/Local/Arc/User Data']
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.360se
+    Name: 360 Secure Browser cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *360se_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.coccoc
+    Name: CocCoc cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *coccoc_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.prisma
+    Name: Prisma Access Browser cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *prisma_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.qq
+    Name: QQ Browser cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *qq_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.supermium
+    Name: Supermium cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *supermium_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.uc
+    Name: UC Browser cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *uc_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.wave
+    Name: WaveBrowser cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *wave_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.yandex
+    Name: Yandex Browser cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *yandex_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.maxthon
+    Name: Maxthon cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *maxthon_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.sleipnir
+    Name: Sleipnir cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *sleipnir_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.ziniao
+    Name: ZiNiao SuperBrowser cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *ziniao_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.elements
+    Name: Elements Browser cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *elements_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.qip
+    Name: QIP Surf cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *qip_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.coolnovo
+    Name: CoolNovo cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *coolnovo_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.dragon
+    Name: Comodo Dragon cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *dragon_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.liebao
+    Name: Liebao cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *liebao_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.epic
+    Name: Epic Privacy Browser cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *epic_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.iridium
+    Name: Iridium cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *iridium_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.slimjet
+    Name: Slimjet cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *slimjet_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.blisk
+    Name: Blisk cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *blisk_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.kinza
+    Name: Kinza cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *kinza_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.ur
+    Name: UR Browser cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *ur_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.salamweb
+    Name: SalamWeb cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *salamweb_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.avg
+    Name: AVG Browser cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *avg_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.avast
+    Name: Avast Secure Browser cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *avast_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.ccleaner
+    Name: CCleaner Browser cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *ccleaner_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.chedot
+    Name: Chedot cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *chedot_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.amigo
+    Name: Amigo cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *amigo_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.torch
+    Name: Torch cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *torch_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.orbitum
+    Name: Orbitum cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *orbitum_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.kometa
+    Name: Kometa cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *kometa_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.uran
+    Name: Uran cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *uran_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.sputnik
+    Name: Sputnik cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *sputnik_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.7star
+    Name: 7Star cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *7star_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.cent
+    Name: Cent Browser cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *cent_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.citrio
+    Name: Citrio cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *citrio_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.coowon
+    Name: Coowon cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *coowon_roots
+    ProfilePatterns: *chromium_content
+  - Id: windows.browser-content.firefox
+    Name: Firefox cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *firefox_roots
+    ProfilePatterns:
+      - 'Profiles/*/{cache2,Cache,startupCache,extensions,storage}/**'
+      - 'Profiles/*/{webappstore,storage-sync}.sqlite'
+      - 'Profiles/*/{webappstore,storage-sync}.sqlite-{journal,wal,shm}'
+  - Id: windows.browser-content.librewolf
+    Name: LibreWolf cache, site storage and extension files
+    Category: Browser content
+    ProfileRoots: *librewolf_roots
+    ProfilePatterns:
+      - 'Profiles/*/{cache2,Cache,startupCache,extensions,storage}/**'
+      - 'Profiles/*/{webappstore,storage-sync}.sqlite'
+      - 'Profiles/*/{webappstore,storage-sync}.sqlite-{journal,wal,shm}'
+      - '*/{cache2,Cache,startupCache,extensions,storage}/**'
+      - '*/{webappstore,storage-sync}.sqlite'
+      - '*/{webappstore,storage-sync}.sqlite-{journal,wal,shm}'
+  - Id: windows.browser-content.ie
+    Name: Internet Explorer and legacy WebCache cached pages and feeds
+    Category: Browser content
+    ProfilePatterns:
+      - 'AppData/Local/Microsoft/Windows/{INetCache,Temporary Internet Files}/**'
+      - 'AppData/Local/Microsoft/Feeds Cache/**'
+  - Id: windows.browser-content.edge-legacy
+    Name: Legacy Microsoft Edge cached web content
+    Category: Browser content
+    ProfileRoots: *legacy_edge_roots
+    ProfilePatterns:
+      - 'AC/{INetCache,Temp}/**'
+      - 'AC/MicrosoftEdge/Cache/**'
+  - Id: windows.browser-content.puffin
+    Name: Puffin image cache
+    Category: Browser content
+    ProfileRoots: *puffin_roots
+    ProfilePatterns: ['image_cache/**']
+  - Id: windows.browser-content.safari
+    Name: Safari for Windows cache database
+    Category: Browser content
+    ProfileRoots: *safari_roots
+    ProfilePatterns:
+      - 'cache.db'
+      - 'cache.db-{journal,wal,shm}'
+  - Id: windows.browser-content.qutebrowser
+    Name: qutebrowser cached web content
+    Category: Browser content
+    ProfileRoots: *qutebrowser_roots
+    ProfilePatterns: ['cache/**']
+
+  - Id: windows.browser-profiles.chrome
+    Name: Google Chrome full profile stores
+    Category: Browser profiles
+    ProfileRoots: *chrome_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.edge
+    Name: Microsoft Edge full profile stores
+    Category: Browser profiles
+    ProfileRoots: *edge_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.chromium
+    Name: Chromium full profile stores
+    Category: Browser profiles
+    ProfileRoots:
+      - 'AppData/Local/Chromium/User Data'
+      - 'AppData/Local/Chromium/{Default,Profile *,Guest Profile,System Profile}'
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.brave
+    Name: Brave full profile stores
+    Category: Browser profiles
+    ProfileRoots: *brave_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.vivaldi
+    Name: Vivaldi full profile stores
+    Category: Browser profiles
+    ProfilePatterns:
+      - 'AppData/Local/Vivaldi/User Data/**'
+      - '.vivaldi_reporting_data*'
+  - Id: windows.browser-profiles.opera
+    Name: Opera full profile stores
+    Category: Browser profiles
+    ProfileRoots:
+      - 'AppData/{Local,Roaming}/Opera Software/{Opera Stable,Opera GX Stable,Opera Next,Opera Developer}'
+      - 'AppData/Roaming/Opera/Opera'
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.arc
+    Name: Arc full profile stores
+    Category: Browser profiles
+    ProfileRoots: *arc_local
+    ProfilePatterns:
+      - 'Arc/**'
+      - 'com*.plist'
+  - Id: windows.browser-profiles.360se
+    Name: 360 Secure Browser full profile stores
+    Category: Browser profiles
+    ProfileRoots: *360se_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.coccoc
+    Name: CocCoc full profile stores
+    Category: Browser profiles
+    ProfileRoots: *coccoc_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.prisma
+    Name: Prisma Access Browser full profile stores
+    Category: Browser profiles
+    ProfileRoots:
+      - 'AppData/Local/Palo Alto Networks/PrismaAccessBrowser/User Data'
+      - 'AppData/Local/Palo Alto Networks/PrismaAccessBrowser/User Data Backup'
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.qq
+    Name: QQ Browser full profile stores
+    Category: Browser profiles
+    ProfileRoots: *qq_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.supermium
+    Name: Supermium full profile stores
+    Category: Browser profiles
+    ProfileRoots: *supermium_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.uc
+    Name: UC Browser full profile stores
+    Category: Browser profiles
+    ProfileRoots: *uc_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.wave
+    Name: WaveBrowser full profile stores
+    Category: Browser profiles
+    ProfileRoots: *wave_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.yandex
+    Name: Yandex Browser full profile stores
+    Category: Browser profiles
+    ProfileRoots: *yandex_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.maxthon
+    Name: Maxthon full profile stores
+    Category: Browser profiles
+    ProfileRoots: *maxthon_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.sleipnir
+    Name: Sleipnir full profile stores
+    Category: Browser profiles
+    ProfileRoots: *sleipnir_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.ziniao
+    Name: ZiNiao SuperBrowser full profile stores
+    Category: Browser profiles
+    ProfileRoots: ['AppData/Local/SuperBrowser/User Data']
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.elements
+    Name: Elements Browser full profile stores
+    Category: Browser profiles
+    ProfileRoots: *elements_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.qip
+    Name: QIP Surf full profile stores
+    Category: Browser profiles
+    ProfileRoots: *qip_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.coolnovo
+    Name: CoolNovo full profile stores
+    Category: Browser profiles
+    ProfileRoots: *coolnovo_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.dragon
+    Name: Comodo Dragon full profile stores
+    Category: Browser profiles
+    ProfileRoots: *dragon_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.liebao
+    Name: Liebao full profile stores
+    Category: Browser profiles
+    ProfileRoots: *liebao_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.epic
+    Name: Epic Privacy Browser full profile stores
+    Category: Browser profiles
+    ProfileRoots: *epic_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.iridium
+    Name: Iridium full profile stores
+    Category: Browser profiles
+    ProfileRoots: *iridium_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.slimjet
+    Name: Slimjet full profile stores
+    Category: Browser profiles
+    ProfileRoots: *slimjet_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.blisk
+    Name: Blisk full profile stores
+    Category: Browser profiles
+    ProfileRoots: *blisk_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.kinza
+    Name: Kinza full profile stores
+    Category: Browser profiles
+    ProfileRoots: *kinza_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.ur
+    Name: UR Browser full profile stores
+    Category: Browser profiles
+    ProfileRoots: *ur_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.salamweb
+    Name: SalamWeb full profile stores
+    Category: Browser profiles
+    ProfileRoots: *salamweb_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.avg
+    Name: AVG Browser full profile stores
+    Category: Browser profiles
+    ProfileRoots: *avg_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.avast
+    Name: Avast Secure Browser full profile stores
+    Category: Browser profiles
+    ProfileRoots: *avast_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.ccleaner
+    Name: CCleaner Browser full profile stores
+    Category: Browser profiles
+    ProfileRoots: *ccleaner_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.chedot
+    Name: Chedot full profile stores
+    Category: Browser profiles
+    ProfileRoots: *chedot_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.amigo
+    Name: Amigo full profile stores
+    Category: Browser profiles
+    ProfileRoots: *amigo_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.torch
+    Name: Torch full profile stores
+    Category: Browser profiles
+    ProfileRoots: *torch_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.orbitum
+    Name: Orbitum full profile stores
+    Category: Browser profiles
+    ProfileRoots: *orbitum_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.kometa
+    Name: Kometa full profile stores
+    Category: Browser profiles
+    ProfileRoots: *kometa_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.uran
+    Name: Uran full profile stores
+    Category: Browser profiles
+    ProfileRoots: *uran_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.sputnik
+    Name: Sputnik full profile stores
+    Category: Browser profiles
+    ProfileRoots: *sputnik_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.7star
+    Name: 7Star full profile stores
+    Category: Browser profiles
+    ProfileRoots: *7star_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.cent
+    Name: Cent Browser full profile stores
+    Category: Browser profiles
+    ProfileRoots: *cent_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.citrio
+    Name: Citrio full profile stores
+    Category: Browser profiles
+    ProfileRoots: *citrio_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.coowon
+    Name: Coowon full profile stores
+    Category: Browser profiles
+    ProfileRoots: *coowon_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.firefox
+    Name: Firefox full profile stores
+    Category: Browser profiles
+    ProfileRoots: *firefox_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.librewolf
+    Name: LibreWolf full profile stores
+    Category: Browser profiles
+    ProfileRoots: *librewolf_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.ie
+    Name: Internet Explorer and legacy WebCache full profile stores
+    Category: Browser profiles
+    ProfilePatterns:
+      - 'AppData/{Local,Roaming}/Microsoft/Windows/{Cookies,INetCookies,History,IEDownloadHistory}/**'
+      - 'AppData/Local/Microsoft/Windows/{WebCache,INetCache,Temporary Internet Files}/**'
+      - 'AppData/{Local,Roaming}/Microsoft/Internet Explorer/**'
+      - 'AppData/Local/Microsoft/Feeds Cache/**'
+      - 'Local Settings/History/History.IE5/**'
+  - Id: windows.browser-profiles.edge-legacy
+    Name: Legacy Microsoft Edge full profile stores
+    Category: Browser profiles
+    ProfileRoots: *legacy_edge_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.puffin
+    Name: Puffin full profile stores
+    Category: Browser profiles
+    ProfileRoots: *puffin_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.safari
+    Name: Safari for Windows full profile stores
+    Category: Browser profiles
+    ProfileRoots: *safari_roots
+    ProfilePatterns: ['**']
+  - Id: windows.browser-profiles.qutebrowser
+    Name: qutebrowser full profile stores
+    Category: Browser profiles
+    ProfileRoots: *qutebrowser_roots
+    ProfilePatterns: ['**']

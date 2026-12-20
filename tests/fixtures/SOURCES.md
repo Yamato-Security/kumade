@@ -57,3 +57,12 @@ reference](https://artefacts.sh/#windows?section=comms) under
 fictional user, account and file names and include database companions
 and client variants. See the [collection guide](../../docs/collection/comms.md)
 for scope and additional sources.
+
+## Windows browser path examples
+
+`windows-browsers.tsv` pairs each browser activity and cache selection with
+its full-profile selection. The synthetic paths adapt Michael Abbassat’s
+[Windows Web browsers reference](https://artefacts.sh/#windows?section=browsers)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). For products
+listed only by directory, examples use representative files in that layout.
+The [browser guide](../../docs/collection/browsers.md) describes the limits.

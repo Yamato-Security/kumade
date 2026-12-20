@@ -10,6 +10,8 @@ Preview [Windows application activity](../collection/apps.md) with `-a windows.a
 
 Preview [communication activity](../collection/comms.md) with `-a windows.comms` and content with `-a windows.comms-content`. Use `--comms` or `--comms-content` to see overlap with the normal collection. The activity group includes sensitive Signal settings. Full Thunderbird profiles require separate selection.
 
+Preview [additional browser activity](../collection/browsers.md), caches and full profiles separately with `-a windows.browser-activity`, `-a windows.browser-content` or `-a windows.browser-profiles`. To estimate the combined size with normal collection, use `--browser-activity`, `--browser-content` or `--browser-profiles`.
+
 Write the discovery plan to a local directory with `-o DIR`. Preview selected files and streams without copying their contents. The default format is JSON. Use `--plan-format csv` for spreadsheet output.
 Each source line gives its ID, computer, root, acquisition mode, and planned file/stream counts and sizes.
 Each artifact line gives its name, ID, and matches. Both lists show size first, followed by the file/stream count.
@@ -100,6 +102,9 @@ Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a differen
           --app-content        Add selected application content, recordings and caches (default: off)
           --comms              Add communication activity including sensitive Signal settings (default: off)
           --comms-content      Add mailboxes, attachments, recordings and chat caches (default: off)
+          --browser-activity   Add browser activity, sessions, settings and extension metadata (default: off)
+          --browser-content    Add browser caches, site storage and extensions (default: off)
+          --browser-profiles   Add full browser profiles including sensitive data and caches (default: off)
       -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition

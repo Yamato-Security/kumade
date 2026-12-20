@@ -290,6 +290,7 @@ fn catalog_rules(id: &str, name: &str, patterns: Vec<String>) -> Result<Rules> {
             name: name.into(),
             category: "Persistence".into(),
             patterns,
+            profile_roots: Vec::new(),
             profile_patterns: Vec::new(),
             raw_paths: Vec::new(),
         }],

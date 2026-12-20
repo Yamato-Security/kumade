@@ -219,7 +219,7 @@ fn iis_logs_follow_applicationhost_config_and_aspnet_files_are_planned() {
 }
 
 #[test]
-fn every_app_and_communication_definition_has_a_positive_example_and_stays_opt_in() {
+fn every_app_communication_and_browser_bundle_member_matches_and_stays_opt_in() {
     use std::collections::BTreeSet;
     let catalog = rules();
     let groups = [
@@ -227,6 +227,9 @@ fn every_app_and_communication_definition_has_a_positive_example_and_stays_opt_i
         "windows.app-content",
         "windows.comms",
         "windows.comms-content",
+        "windows.browser-activity",
+        "windows.browser-content",
+        "windows.browser-profiles",
     ];
     let in_scope = |id: &str| {
         id.rsplit_once('.')
@@ -238,6 +241,7 @@ fn every_app_and_communication_definition_has_a_positive_example_and_stays_opt_i
     for line in include_str!("fixtures/windows-apps.tsv")
         .lines()
         .chain(include_str!("fixtures/windows-comms.tsv").lines())
+        .chain(include_str!("fixtures/windows-browsers.tsv").lines())
     {
         let (ids, path) = line.split_once('\t').unwrap();
         let profile = path.strip_prefix("Users/Alice/");
@@ -261,6 +265,60 @@ fn every_app_and_communication_definition_has_a_positive_example_and_stays_opt_i
             assert_eq!(id.rsplit_once('.').unwrap().0, group.id);
         }
     }
+}
+
+#[test]
+fn profile_roots_bound_suffixes_and_leave_volume_patterns_independent() {
+    let catalog = r#"
+SchemaVersion: 1
+Artifacts:
+  - Id: test
+    Name: test
+    Category: Local
+    Patterns: ['system/note']
+    ProfileRoots: ['AppData/Local/{One,Two}/User Data/*', 'portable']
+    ProfilePatterns: ['history', 'sessions/**']
+"#;
+    let rules = Rules::load(catalog).unwrap();
+    assert_eq!(rules.matching("system/note", None), [0]);
+    for path in [
+        "appdata/LOCAL/Two/user data/日本語/History",
+        "AppData/Local/One/User Data/Default/Sessions/id/tab",
+        "portable/HISTORY",
+    ] {
+        assert_eq!(rules.matching("other", Some(path)), [0]);
+        for (pos, _) in path.match_indices('/') {
+            assert!(rules.can_descend("other", Some(&path[..pos])), "{path}");
+        }
+    }
+    for path in [
+        "History",
+        "portable",
+        "portable2/history",
+        "portable/sub/history",
+        "AppData/Local/One/User Data/History",
+        "AppData/Local/Other/User Data/A/History",
+    ] {
+        assert!(rules.matching("other", Some(path)).is_empty(), "{path}");
+    }
+    assert!(!rules.can_descend("other", Some("portable/cache")));
+    for invalid in [
+        "**",
+        "a/**/b",
+        "a/../c",
+        "/absolute",
+        "d:/test",
+        "a//b",
+        "./here",
+        "a/",
+        "a\\b",
+    ] {
+        assert!(
+            Rules::load(&catalog.replace("'portable'", &format!("'{invalid}'"))).is_err(),
+            "{invalid}"
+        );
+    }
+    assert!(Rules::load(&catalog.replace("['history', 'sessions/**']", "[]")).is_err());
 }
 
 #[test]

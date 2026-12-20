@@ -91,7 +91,12 @@ See [acquisition order](acquisition-order.md) for every step.
 | [Additional application activity](collection/apps.md) (`windows.apps`) | Off. Use `--apps` for logs, databases, history and settings. |
 | [Application content and caches](collection/apps.md) (`windows.app-content`) | Off. Use `--app-content` to add selected content independently. Preview the size before including it. |
 | [Additional communication activity](collection/comms.md) (`windows.comms`) | Off. Use `--comms` for message databases, call history, logs and sensitive Signal settings. |
-| [Mailboxes, attachments, recordings and chat caches](collection/comms.md) (`windows.comms-content`) | Off. Use `--comms-content` independently. Existing mail, collaboration and browser selections can overlap. The total counts each file once. |
+| [Mailboxes, attachments, recordings and chat caches](collection/comms.md) (`windows.comms-content`) | Off. Use `--comms-content` independently. Mail, collaboration and optional browser caches can overlap. The total counts each file once. |
+| Outlook and Office files in `INetCache` | On by default. Use Mail for `Content.Outlook` and File and folder opening artifacts for `Content.MSO` and `Content.Word`. These choices work independently of browser caches. |
+| [Browser history and download records](collection/browsers.md) | On for common browsers. Includes Firefox bookmarks and legacy WebCache databases. |
+| [Additional browser activity](collection/browsers.md) (`windows.browser-activity`) | Off. Use `--browser-activity` for more browsers, sessions, settings and extension metadata. |
+| [Browser caches, site storage and extensions](collection/browsers.md) (`windows.browser-content`) | Off. Use `--browser-content`. Check the estimated size before including it. |
+| [Full browser profiles](collection/browsers.md) (`windows.browser-profiles`) | Off. Use `--browser-profiles` only when authorized to collect caches, cookies and saved logins. Overlapping files count once in the total. |
 | Full Thunderbird profiles (`windows.thunderbird`) | Off. Includes saved logins. Choose Yes separately or use `-a windows.thunderbird` to collect only this family from disk. |
 | DPAPI keys and saved credentials (`windows.dpapi`) | Off. Enable with `-k` or `--dpapi`. |
 | Full-drive PE entropy discovery | Off. Enable with `-e` or `--high-entropy`. |

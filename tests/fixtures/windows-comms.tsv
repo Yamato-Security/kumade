@@ -4,7 +4,7 @@ windows.comms-content.outlook	Users/Alice/AppData/Local/Microsoft/Olk/EBWebView/
 windows.comms-content.outlook	Users/Alice/AppData/Local/Microsoft/Outlook/example.nst
 windows.comms-content.outlook	Users/Alice/AppData/Local/Microsoft/Outlook/example.ost
 windows.comms-content.outlook	Users/Alice/AppData/Local/Microsoft/Outlook/example.pst
-windows.comms-content.outlook	Users/Alice/AppData/Local/Microsoft/Windows/INetCache/Content.Outlook/ABCD/report.xlsx
+windows.comms-content.outlook windows.browser-content.ie windows.browser-profiles.ie	Users/Alice/AppData/Local/Microsoft/Windows/INetCache/Content.Outlook/ABCD/report.xlsx
 windows.comms-content.outlook	Users/Alice/AppData/Local/Packages/Microsoft.OutlookForWindows_8wekyb3d8bbwe/LocalCache/Local/Microsoft/Olk/EBWebView/Default/Cache/index
 windows.comms-content.outlook	Users/Alice/Documents/Outlook Files/example.ost
 windows.comms-content.outlook	Users/Alice/Documents/Outlook Files/example.pst

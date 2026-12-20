@@ -526,7 +526,10 @@ fn display_category(s: &str) -> &str {
         "Communication content" => {
             "Mailboxes, attachments, recordings and chat caches (can be large)"
         }
-        "BrowserActivity" => "Browser artifacts",
+        "BrowserActivity" => "Browser history and download records",
+        "Browser activity" => "Additional browser activity and extension metadata",
+        "Browser content" => "Browser caches, site storage and extensions (can be large)",
+        "Browser profiles" => "Full browser profiles including saved logins and cookies",
         "ServerRoles" => "Server role artifacts",
         "OperatingSystem" => "Operating system logs",
         "Paging" => "Custom paging artifacts",
@@ -970,7 +973,28 @@ fn category_help(rules: &Rules, ids: &[String]) -> String {
         text.push_str("\nMay include entire mailboxes, meeting recordings, photos and shared files. Check authorization and free space.");
     }
     if comms || content {
-        text.push_str("\nMail, Collaboration and Browser artifacts can select some of the same files independently. The final estimate counts each file once.");
+        text.push_str("\nMail, Collaboration and optional browser caches can also select some of these files. The final estimate counts each file once.");
+    }
+    if ids.iter().any(|id| id.starts_with("windows.browsers.")) {
+        text.push_str("\nIncludes history and download records from common browsers. Legacy WebCache databases can contain several types of records. Other browser questions are independent.");
+    }
+    if ids
+        .iter()
+        .any(|id| id.starts_with("windows.browser-activity."))
+    {
+        text.push_str("\nIncludes history, sessions, preferences and extension metadata across more browser products. URLs and restored tabs can be private.");
+    }
+    if ids
+        .iter()
+        .any(|id| id.starts_with("windows.browser-content."))
+    {
+        text.push_str("\nCached pages, site storage and extension files can be large and contain private account data.");
+    }
+    if ids
+        .iter()
+        .any(|id| id.starts_with("windows.browser-profiles."))
+    {
+        text.push_str("\nCopies complete browser stores, including caches, saved logins and cookies. Only select this if authorized. Protect the output. The total counts overlapping files once.");
     }
     if ids.iter().any(|id| id == "windows.swapfile") {
         text.push_str("\nThis choice affects disk collection only. RAM capture also copies the active swapfile by default.");

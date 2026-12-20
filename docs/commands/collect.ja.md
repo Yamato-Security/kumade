@@ -24,6 +24,8 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
 
 [通信履歴](../collection/comms.md)を追加するには `--comms`、メールボックス、添付ファイル、録画を追加するには `--comms-content` を指定します。どちらも既定では無効です。ディスクの収集対象を特定のクライアントに絞るには、たとえば `-a windows.comms.zoom` を指定します。通信履歴には機密情報を含み得る Signal の設定も含まれます。Thunderbird のプロファイル全体は別途選択が必要です。
 
+主要なブラウザーの[閲覧履歴とダウンロード履歴](../collection/browsers.md)は既定で収集します。`--browser-activity` でほかのブラウザーやセッションの記録を、`--browser-content` でキャッシュやサイトデータを、`--browser-profiles` でプロファイル全体を追加します。プロファイル全体には保存済みのログイン情報や Cookie が含まれる場合があります。Edge の利用履歴に絞る場合は `-a windows.browser-activity.edge` を指定します。
+
 取得のワーカー数は、既定で利用可能な論理 CPU の数（最大 4）です。`-T` には 1～128 を指定できますが、作業項目の数を超えることはありません。`--reserve-mib` の既定値は 2048 です。ディスクやネットワークの速度に制約がある場合、ワーカーを増やしても速くなるとは限りません。
 
 `--zip` と一緒に `-Z` または `--zip-recipient` を指定すると、耐量子暗号に対応した age の公開鍵で [ZIP 全体を暗号化](../output/zip.md#post-quantum-encryption)できます。例えば `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` を実行すると `.zip.age` ファイルが出力されます。分析用の端末で [`create-encryption-keys`](create-encryption-keys.md) と [`decrypt`](decrypt.md) を実行し、秘密鍵はその端末で保管してください。
@@ -123,6 +125,9 @@ Kumade は署名の整合性をオフラインで検証します。ファイル�
           --app-content        Add selected application content, recordings and caches (default: off)
           --comms              Add communication activity including sensitive Signal settings (default: off)
           --comms-content      Add mailboxes, attachments, recordings and chat caches (default: off)
+          --browser-activity   Add browser activity, sessions, settings and extension metadata (default: off)
+          --browser-content    Add browser caches, site storage and extensions (default: off)
+          --browser-profiles   Add full browser profiles including sensitive data and caches (default: off)
       -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition

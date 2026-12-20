@@ -36,6 +36,9 @@ Artifact Selection:
       --app-content        Add selected application content, recordings and caches (default: off)
       --comms              Add communication activity including sensitive Signal settings (default: off)
       --comms-content      Add mailboxes, attachments, recordings and chat caches (default: off)
+      --browser-activity   Add browser activity, sessions, settings and extension metadata (default: off)
+      --browser-content    Add browser caches, site storage and extensions (default: off)
+      --browser-profiles   Add full browser profiles including sensitive data and caches (default: off)
   -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
       --swapfile           Include swapfile.sys in disk collection (default: on)
       --no-swapfile        Exclude swapfile.sys from disk collection

@@ -15,6 +15,8 @@ Use `--apps` for [Windows application activity](apps.md) and `--app-content` for
 
 Use `--comms` for [communication activity](comms.md) and `--comms-content` for mailboxes, media and caches. Both are optional. Outlook and collaboration tools remain selected by default. Full Thunderbird profiles require a separate opt-in. To limit disk collection to one client, use a selector such as `-a windows.comms.zoom`.
 
+[Browser history and download records](browsers.md) are on by default for common browsers. Add broader activity with `--browser-activity`, caches with `--browser-content` or whole profiles with `--browser-profiles`.
+
 The default scope does not mean every file on the computer. A catalogue match
 is a collection candidate, not a conclusion about malicious activity.
 
