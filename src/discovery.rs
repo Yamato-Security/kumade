@@ -152,7 +152,7 @@ pub fn scoped_directory_source(
         );
     }
     let mut profiles = Vec::new();
-    for base in ["Users", "Documents and Settings", "Windows/ServiceProfiles"] {
+    for base in ["Users", "Windows/ServiceProfiles"] {
         if metadata_only {
             break;
         }
@@ -466,7 +466,7 @@ pub fn build_plan(
                             .rsplit_once(':')
                             .map(|(b, s)| (b, Some(s.to_owned())))
                             .unwrap_or((raw.as_str(), None));
-                        if rules.disk_path_excluded(base) {
+                        if rules.disk_path_excluded(base) || rules.excluded_by_definition(i, base) {
                             continue;
                         }
                         let relative = PathBuf::from(base);

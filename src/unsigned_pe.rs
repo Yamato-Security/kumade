@@ -70,6 +70,7 @@ impl Settings {
             name: id.into(),
             category: "PE analysis".into(),
             patterns,
+            exclude_patterns: Vec::new(),
             profile_roots: vec![],
             profile_patterns: vec![],
             raw_paths: vec![],

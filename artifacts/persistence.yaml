@@ -43,7 +43,6 @@ Artifacts:
     Category: Persistence
     Patterns:
       - Windows/System32/wbem/Repository/OBJECTS.DATA
-      - Windows/System32/wbem/Repository/FS/OBJECTS.DATA
   - Id: persistence.bits
     Name: BITS job queue
     Category: Persistence

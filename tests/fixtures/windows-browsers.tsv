@@ -44,7 +44,7 @@ windows.browser-activity.epic windows.browser-profiles.epic	Users/Alice/AppData/
 windows.browser-content.epic windows.browser-profiles.epic	Users/Alice/AppData/Local/Epic Privacy Browser/User Data/Default/Cache/Cache_Data/f_000001
 windows.browser-activity.firefox windows.browser-profiles.firefox	Users/Alice/AppData/Roaming/Mozilla/Firefox/Profiles/Default/places.sqlite
 windows.browser-content.firefox windows.browser-profiles.firefox	Users/Alice/AppData/Local/Mozilla/Firefox/Profiles/default.esr/cache2/entries/123
-windows.browser-activity.ie windows.browser-profiles.ie	Users/Alice/Local Settings/History/History.IE5/index.dat
+windows.browser-activity.ie windows.browser-profiles.ie	Users/Alice/AppData/Local/Microsoft/Windows/History/History.IE5/MSHist0123/index.dat
 windows.browser-content.ie windows.browser-profiles.ie	Users/Alice/AppData/Local/Microsoft/Windows/INetCache/IE/xyz/index.htm
 windows.browser-activity.iridium windows.browser-profiles.iridium	Users/Alice/AppData/Local/Iridium/User Data/Default/History
 windows.browser-content.iridium windows.browser-profiles.iridium	Users/Alice/AppData/Local/Iridium/User Data/Default/Cache/Cache_Data/f_000001

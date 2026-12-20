@@ -28,6 +28,10 @@ pub struct Definition {
     pub category: String,
     #[serde(default)]
     pub patterns: Vec<String>,
+    /// Volume-relative exclusions apply only to this definition. For NTFS
+    /// streams they match the path of the file containing the stream.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exclude_patterns: Vec<String>,
     /// Optional directories under each user profile. When present, every
     /// ProfilePattern is relative to one of these directories.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -138,6 +142,7 @@ pub struct Rules {
     pub catalog: Catalog,
     pub sha256: String,
     pub files: Vec<Vec<Pattern>>,
+    exclusions: Vec<Vec<Pattern>>,
     profile_roots: Vec<Vec<Pattern>>,
     pub profiles: Vec<Vec<Pattern>>,
     excluded_paths: Vec<Pattern>,
@@ -235,7 +240,27 @@ impl Bundle {
         flag: "--appx-packages",
         description: "AppX package",
     };
-    pub const ALL: [Self; 13] = [
+    pub const STORAGE: Self = Self {
+        id: "windows.storage",
+        flag: "--storage",
+        description: "storage metadata",
+    };
+    pub const STORAGE_CONTENT: Self = Self {
+        id: "windows.storage-content",
+        flag: "--storage-content",
+        description: "storage content",
+    };
+    pub const WSL: Self = Self {
+        id: "windows.wsl",
+        flag: "--wsl",
+        description: "WSL",
+    };
+    pub const VSS_STORE_FILES: Self = Self {
+        id: "windows.vss-store-files",
+        flag: "--vss-store-files",
+        description: "VSS store file",
+    };
+    pub const ALL: [Self; 17] = [
         Self::AI,
         Self::APPS,
         Self::CONTENT,
@@ -249,6 +274,10 @@ impl Bundle {
         Self::SOFTWARE,
         Self::SOFTWARE_CONTENT,
         Self::APPX_PACKAGES,
+        Self::STORAGE,
+        Self::STORAGE_CONTENT,
+        Self::WSL,
+        Self::VSS_STORE_FILES,
     ];
 }
 
@@ -288,6 +317,20 @@ impl Definition {
             }
             "AppX packages" if self.id.starts_with("windows.appx-packages.") => {
                 Some(Bundle::APPX_PACKAGES)
+            }
+            // The mirror uses the NTFS namespace so metadata-only data volumes
+            // can include it without allowing any other storage payloads.
+            "Storage"
+                if self.id.starts_with("windows.storage.") || self.id == "windows.ntfs.mirror" =>
+            {
+                Some(Bundle::STORAGE)
+            }
+            "Storage content" if self.id.starts_with("windows.storage-content.") => {
+                Some(Bundle::STORAGE_CONTENT)
+            }
+            "WSL" if self.id.starts_with("windows.wsl.") => Some(Bundle::WSL),
+            "VSS store files" if self.id.starts_with("windows.vss-store-files.") => {
+                Some(Bundle::VSS_STORE_FILES)
             }
             _ if AI_FAMILIES.contains(&self.id.as_str()) => Some(Bundle::AI),
             _ => None,
@@ -365,6 +408,7 @@ impl Rules {
         ensure!(!catalog.artifacts.is_empty(), "Catalog has no artifacts");
         let mut ids = HashSet::new();
         let mut files = Vec::new();
+        let mut exclusions = Vec::new();
         let mut profile_roots = Vec::new();
         let mut profiles = Vec::new();
         let mut parts = HashMap::new();
@@ -386,6 +430,12 @@ impl Rules {
             );
             files.push(
                 d.patterns
+                    .iter()
+                    .map(|p| Pattern::with_parts(p, &mut parts))
+                    .collect::<Result<_>>()?,
+            );
+            exclusions.push(
+                d.exclude_patterns
                     .iter()
                     .map(|p| Pattern::with_parts(p, &mut parts))
                     .collect::<Result<_>>()?,
@@ -434,6 +484,7 @@ impl Rules {
             catalog,
             sha256,
             files,
+            exclusions,
             profile_roots,
             profiles,
             // The volume-root pagefile belongs to the RAM acquisition phase.
@@ -466,6 +517,11 @@ impl Rules {
             .iter()
             .any(|pattern| pattern.matches(relative))
     }
+
+    pub(crate) fn excluded_by_definition(&self, index: usize, relative: &str) -> bool {
+        self.exclusions[index].iter().any(|m| m.matches(relative))
+    }
+
     // Test a shared set of suffixes only inside a matching product directory.
     // Avoid expanding every browser location × every filename into a regex.
     fn profile_match(&self, i: usize, path: &str, directory: bool) -> bool {
@@ -508,8 +564,9 @@ impl Rules {
         }
         selected
             .filter(|&i| {
-                self.files[i].iter().any(|m| m.matches(relative))
-                    || profile_relative.is_some_and(|r| self.profile_match(i, r, false))
+                (self.files[i].iter().any(|m| m.matches(relative))
+                    || profile_relative.is_some_and(|r| self.profile_match(i, r, false)))
+                    && !self.excluded_by_definition(i, relative)
             })
             .collect()
     }

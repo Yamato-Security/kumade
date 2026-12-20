@@ -248,7 +248,7 @@ fn safe_name(name: &str) -> bool {
     !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', ':', '\0'])
 }
 
-const PROFILE_BASES: &[&str] = &["users", "documents and settings", "windows/serviceprofiles"];
+const PROFILE_BASES: &[&str] = &["users", "windows/serviceprofiles"];
 const SYSTEM_PROFILES: &[&str] = &[
     "windows/system32/config/systemprofile",
     "windows/syswow64/config/systemprofile",
@@ -316,7 +316,7 @@ impl ImageVolume {
                 let (path, stream) = raw
                     .split_once(':')
                     .map_or((raw.as_str(), None), |(p, s)| (p, Some(s.to_owned())));
-                if !rules.disk_path_excluded(path) {
+                if !rules.disk_path_excluded(path) && !rules.excluded_by_definition(i, path) {
                     raw_paths
                         .entry(path.to_ascii_lowercase())
                         .or_default()

@@ -216,6 +216,18 @@ struct ArtifactSelection {
     /// Add full AppX data trees, SystemApps and WindowsApps deletion folders, including private files (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     appx_packages: bool,
+    /// Add the MFT mirror, exported NTFS metadata, package hives, settings and sync records (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    storage: bool,
+    /// Add signature catalogs and kernel live dumps (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    storage_content: bool,
+    /// Add Windows Subsystem for Linux root filesystems and ext4.vhdx disks (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    wsl: bool,
+    /// Add existing VSS catalog and difference store files without creating or mounting snapshots (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    vss_store_files: bool,
     /// Include DPAPI master keys, saved credentials and vaults (default: off)
     #[arg(help_heading = "Artifact Selection", short = 'k', long)]
     dpapi: bool,
@@ -1412,6 +1424,10 @@ fn run_collection(
         (options.selection.software, Bundle::SOFTWARE),
         (options.selection.software_content, Bundle::SOFTWARE_CONTENT),
         (options.selection.appx_packages, Bundle::APPX_PACKAGES),
+        (options.selection.storage, Bundle::STORAGE),
+        (options.selection.storage_content, Bundle::STORAGE_CONTENT),
+        (options.selection.wsl, Bundle::WSL),
+        (options.selection.vss_store_files, Bundle::VSS_STORE_FILES),
     ];
     for (enabled, group) in bundles {
         if enabled {

@@ -86,3 +86,12 @@ under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We substituted
 example profiles, package names and filenames and added database journals.
 The application, browser and communication examples also list overlapping
 package IDs. See [Windows software](../../docs/collection/software.md) for scope.
+
+## Windows storage path examples
+
+`windows-storage.tsv` adapts Michael Abbassat’s [Windows Storage reference](https://artefacts.sh/#windows?section=storage)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Examples use
+synthetic profiles, distribution names and filenames. They omit pre-Vista
+restore points and include additional WSL paths. The application and software
+examples also cover overlapping boot and package stores. See the
+[storage guide](../../docs/collection/storage.md).

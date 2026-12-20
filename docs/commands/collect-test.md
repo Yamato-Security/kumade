@@ -16,6 +16,8 @@ Preview [server logs and content](../collection/servers.md) separately with `-a 
 
 Preview [software and package evidence](../collection/software.md) with `--software`, `--software-content` or `--appx-packages`. Check the size and private data in package folders before collecting them.
 
+Preview [storage evidence](../collection/storage.md) with `--storage`, `--storage-content`, `--wsl` or `--vss-store-files`. Check the size of virtual disks and VSS backing files before collecting them.
+
 Write the discovery plan to a local directory with `-o DIR`. Preview selected files and streams without copying their contents. The default format is JSON. Use `--plan-format csv` for spreadsheet output.
 Each source line gives its ID, computer, root, acquisition mode, and planned file/stream counts and sizes.
 Each artifact line gives its name, ID, and matches. Both lists show size first, followed by the file/stream count.
@@ -114,6 +116,10 @@ Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a differen
           --software           Add Windows installation, update, package registration and software activity records (default: off)
           --software-content   Add package caches, Cortana databases and the Windows Subsystem for Android user disk (default: off)
           --appx-packages      Add full AppX data trees, SystemApps and WindowsApps deletion folders, including private files (default: off)
+          --storage            Add the MFT mirror, exported NTFS metadata, package hives, settings and sync records (default: off)
+          --storage-content    Add signature catalogs and kernel live dumps (default: off)
+          --wsl                Add Windows Subsystem for Linux root filesystems and ext4.vhdx disks (default: off)
+          --vss-store-files    Add existing VSS catalog and difference store files without creating or mounting snapshots (default: off)
       -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition

@@ -623,6 +623,63 @@ fn application_databases_and_journals_precede_bulk_content() {
 }
 
 #[test]
+fn storage_prioritizes_ntfs_and_hives_before_large_payloads() {
+    let root = tempfile::tempdir().unwrap();
+    let cases = [
+        ("$Extend/$J", 0),
+        ("$MFTMirr", 2),
+        ("Boot/BCD.LOG1", 4),
+        (
+            "Users/Alice/AppData/Local/Packages/Test/SystemAppData/Helium/UserClasses.dat",
+            4,
+        ),
+        ("Users/Alice/.wslconfig", 7),
+        (
+            "Users/Alice/AppData/Local/Packages/Test/LocalState/ext4.vhdx",
+            8,
+        ),
+        ("Windows/LiveKernelReports/WHEA/report.dmp", 8),
+        ("Windows/System32/CatRoot/Example/example.cat", 8),
+        (
+            "System Volume Information/{3808876b-c176-4e48-b7ae-04046e6cc752}",
+            8,
+        ),
+    ];
+    for (relative, _) in cases {
+        let path = root.path().join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"test").unwrap();
+    }
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    let mut ids = vec![
+        "windows.storage".to_owned(),
+        "windows.storage-content".to_owned(),
+        "windows.wsl".to_owned(),
+        "windows.vss-store-files".to_owned(),
+    ];
+    for overlap in [false, true] {
+        if overlap {
+            ids.extend([
+                "windows.software".to_owned(),
+                "windows.appx-packages".to_owned(),
+            ]);
+        }
+        let selected = rules.expand_selection(&ids);
+        let plan = discovery::build_plan(vec![source.clone()], &rules, &selected, false).unwrap();
+        assert_eq!(plan.files.len(), cases.len());
+        for (relative, stage) in cases {
+            let file = plan
+                .files
+                .iter()
+                .find(|f| f.relative_path == Path::new(relative))
+                .unwrap();
+            assert_eq!(ordering::disk_priority(file), stage, "{relative}");
+        }
+    }
+}
+
+#[test]
 fn helium_hives_and_their_logs_are_registry_evidence_even_with_only_appx_selected() {
     let root = tempfile::tempdir().unwrap();
     let helium = "Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium";

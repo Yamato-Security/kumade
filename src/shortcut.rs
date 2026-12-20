@@ -1072,6 +1072,10 @@ mod tests {
             ("windows.software", "--software"),
             ("windows.software-content", "--software-content"),
             ("windows.appx-packages", "--appx-packages"),
+            ("windows.storage", "--storage"),
+            ("windows.storage-content", "--storage-content"),
+            ("windows.wsl", "--wsl"),
+            ("windows.vss-store-files", "--vss-store-files"),
         ] {
             s.choices
                 .artifacts

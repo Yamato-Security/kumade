@@ -2,7 +2,10 @@
 
 ## Unreleased
 
-- Add 27 optional [Windows software definitions](docs/collection/software.md). Use `--software` for installation, update and package records, `--software-content` for selected caches and larger stores, and `--appx-packages` for recursive package trees. All three work in `collect`, `collect-test` and `custom-collector` and leave the existing defaults unchanged.
+- Add 15 optional [Windows storage definitions](docs/collection/storage.md). Use `--storage` for the MFT mirror, exported NTFS records, boot and package hives, settings and sync records. Select `--storage-content`, `--wsl` and `--vss-store-files` separately for larger files. All four work in `collect`, `collect-test` and `custom-collector`.
+- Retire pre-Vista and pre-Server 2008 acquisition paths, including the `windows.software.help-center` ID, old profile and Recycle Bin layouts, `.evt` logs and the old WMI repository. Custom catalogs can use `ExcludePatterns` to exclude a volume-relative path from a single definition.
+
+- Add 26 optional [Windows software definitions](docs/collection/software.md). Use `--software` for installation, update and package records, `--software-content` for selected caches and larger stores, and `--appx-packages` for recursive package trees. All three work in `collect`, `collect-test` and `custom-collector` and leave the existing defaults unchanged.
 
 - Add 47 optional Windows server definitions. Use `--server-logs` for application and audit logs or `--server-content` for selected settings, web files and larger stores. Both choices work in `collect`, `collect-test` and `custom-collector`. Existing server role defaults stay the same.
 

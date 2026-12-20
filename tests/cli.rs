@@ -647,6 +647,170 @@ fn browsers_default_to_history_with_independent_opt_ins_and_no_duplicates() {
 }
 
 #[test]
+fn storage_switches_are_independent_and_never_sweep_all_volume_information() {
+    let temp = tempfile::tempdir().unwrap();
+    let volume = temp.path().join("volume");
+    let dest = temp.path().join("plan");
+    let normal = "Users/Alice/NTUSER.DAT";
+    let helium = "Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/User.dat.LOG2";
+    let wsl = "Users/Alice/AppData/Local/Packages/Demo/LocalState/ext4.vhdx";
+    let rootfs = "Users/Alice/AppData/Local/wsl/Example/rootfs/etc/os-release";
+    let catalog = "System Volume Information/{3808876b-c176-4e48-b7ae-04046e6cc752}";
+    let store = "System Volume Information/{12345678-9abc-def0-1234-56789abcdef0}{3808876b-c176-4e48-b7ae-04046e6cc752}";
+    let dump = "Windows/LiveKernelReports/WATCHDOG/test.dmp";
+    let controls = [
+        "System Volume Information/Other.bin",
+        "System Volume Information/_restore{123}/RP1/snapshot/_REGISTRY_MACHINE_SYSTEM",
+        "System Volume Information/_restore{123}/RP1/test.lnk",
+        "System Volume Information/{3808876b-c176-4e48-b7ae-04046e6cc752}.bak",
+        "System Volume Information/foo{3808876b-c176-4e48-b7ae-04046e6cc752}",
+        "Windows/LiveKernelReports/WATCHDOG/deeper/test.dmp",
+        "Windows/LiveKernelReports/readme.txt",
+        "Windows/System32/CatRoot/payload.exe",
+        "WSL/Example/other.vhdx",
+        "Users/Alice/Downloads/ext4.vhdx",
+        "Users/Alice/AppData/Local/MEGAcmd/.megaCmd/session",
+        "Users/Alice/AppData/Roaming/Microsoft/Crypto/RSA/Example/key",
+        "pagefile.sys",
+    ];
+    for file in [
+        normal, helium, wsl, rootfs, catalog, store, dump, "$MFTMirr",
+    ]
+    .into_iter()
+    .chain(controls)
+    {
+        let p = volume.join(file);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, b"x").unwrap();
+    }
+    let preview = |args: &[&str]| preview_one_byte_files(&volume, &dest, args);
+    let baseline = preview(&[]);
+    assert_eq!(baseline.len(), 1);
+    assert!(baseline.contains_key(Path::new(normal)));
+    for (flag, group, expected) in [
+        ("--storage", "windows.storage", &[helium, "$MFTMirr"][..]),
+        ("--storage-content", "windows.storage-content", &[dump][..]),
+        ("--wsl", "windows.wsl", &[wsl, rootfs][..]),
+        (
+            "--vss-store-files",
+            "windows.vss-store-files",
+            &[catalog, store][..],
+        ),
+    ] {
+        let mut files = preview(&[flag]);
+        assert_eq!(
+            files.remove(Path::new(normal)),
+            Some(vec!["windows.registry.profiles".to_owned()])
+        );
+        assert_eq!(files.len(), expected.len(), "{flag}");
+        assert!(expected.iter().all(|p| files.contains_key(Path::new(p))));
+        assert_eq!(files, preview(&["-a", group]));
+    }
+    let all = preview(&[
+        "--storage",
+        "--storage-content",
+        "--wsl",
+        "--vss-store-files",
+        "--software",
+        "--appx-packages",
+    ]);
+    assert_eq!(all.len(), 8);
+    assert_eq!(
+        all[Path::new(helium)],
+        [
+            "windows.software.package-registry",
+            "windows.appx-packages.user",
+            "windows.storage.package-hives"
+        ]
+    );
+    assert_eq!(
+        all[Path::new(wsl)],
+        ["windows.appx-packages.user", "windows.wsl.disks"]
+    );
+    assert!(controls.iter().all(|p| !all.contains_key(Path::new(p))));
+    let focused = preview(&["-a", "windows.vss-store-files.catalog"]);
+    assert_eq!(focused.len(), 1);
+    assert!(focused.contains_key(Path::new(catalog)));
+}
+
+#[test]
+fn built_in_choices_skip_pre_vista_locations_but_keep_supported_layouts() {
+    let temp = tempfile::tempdir().unwrap();
+    let volume = temp.path().join("volume");
+    let dest = temp.path().join("plan");
+    let wmi = "Windows/System32/wbem/Repository/OBJECTS.DATA";
+    let current = [
+        "Windows/System32/winevt/Logs/Security.evtx",
+        "Windows/System32/config/ExampleHive",
+        "Windows/System32/config/SYSTEM.LOG2",
+        wmi,
+        "Windows/System32/wbem/Repository/MAPPING1.MAP",
+        "Windows/System32/wbem/Repository/Backup/OBJECTS.DATA",
+        "Windows/System32/wbem/Logs/Wbemprov.log",
+        "Windows/System32/Tasks/Example",
+        "Windows/Tasks/Compatible.job",
+        "Windows/System32/config.nt",
+        "$Recycle.Bin/S-1-5-21-123/$I000001.txt",
+        "ProgramData/Microsoft/Network/Downloader/qmgr0.dat",
+        "Users/Alice/AppData/Roaming/Microsoft/Windows/Recent/note.lnk",
+        "Users/Alice/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/test.lnk",
+        "Users/Alice/AppData/Local/Microsoft/Windows/History/History.IE5/index.dat",
+        "Windows/ServiceProfiles/NetworkService/NTUSER.DAT",
+    ];
+    let obsolete = [
+        "Windows/System32/config/SecEvent.EVT",
+        "Windows/System32/wbem/Repository/FS/OBJECTS.DATA",
+        "Windows/System32/wbem/Repository/MAPPING.VER",
+        "Documents and Settings/Alice/NTUSER.DAT",
+        "Documents and Settings/All Users/Application Data/Microsoft/Network/Downloader/qmgr0.dat",
+        "Users/Alice/Recent/note.lnk",
+        "Users/Alice/Start Menu/Programs/Startup/test.lnk",
+        "Users/Alice/Local Settings/History/History.IE5/index.dat",
+        "Windows/PCHealth/HelpCtr/Database/HCdata.edb",
+        "RECYCLER/S-1-5-21-123/INFO2",
+        "RECYCLED/INFO2",
+        "Windows/config.nt",
+        "config.sys",
+    ];
+    for file in current.into_iter().chain(obsolete) {
+        let p = volume.join(file);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, b"x").unwrap();
+    }
+    let files = preview_one_byte_files(
+        &volume,
+        &dest,
+        &[
+            "--browser-activity",
+            "--browser-profiles",
+            "--software",
+            "--storage",
+            "--storage-content",
+        ],
+    );
+    for p in current {
+        assert!(files.contains_key(Path::new(p)), "missing {p}");
+    }
+    for p in obsolete {
+        assert!(!files.contains_key(Path::new(p)), "unexpected {p}");
+    }
+    let persistence = preview_one_byte_files(
+        &volume,
+        &dest,
+        &[
+            "-C",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/artifacts/persistence.yaml"),
+        ],
+    );
+    assert!(persistence.contains_key(Path::new(wmi)));
+    assert!(
+        obsolete
+            .iter()
+            .all(|p| !persistence.contains_key(Path::new(p)))
+    );
+}
+
+#[test]
 fn software_choices_separate_activity_from_caches_and_full_package_trees() {
     let temp = tempfile::tempdir().unwrap();
     let volume = temp.path().join("volume");
@@ -1042,6 +1206,10 @@ fn app_bundles_are_independent_additive_and_never_duplicate_legacy_files() {
         "--software",
         "--software-content",
         "--appx-packages",
+        "--storage",
+        "--storage-content",
+        "--wsl",
+        "--vss-store-files",
     ] {
         let out = run(&[
             "collect-test",

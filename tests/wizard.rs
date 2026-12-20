@@ -275,6 +275,88 @@ fn browser_estimates_distinguish_history_from_opt_ins_and_count_overlap_once() {
     }
 }
 
+fn preview_choices(root: &Path) -> impl Fn(&str) -> (Vec<String>, String) {
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let source = discovery::directory_source(root, "C", "HOST").unwrap();
+    let preview = discovery::build_plan(vec![source], &rules, &[], false).unwrap();
+    move |answers: &str| {
+        let initial = Choices {
+            artifacts: wizard::default_artifacts(&rules, &[]),
+            ..choices()
+        };
+        let mut text = Vec::new();
+        let mut prompt = Prompt::new(
+            Cursor::new(format!("{answers}{}", "\n".repeat(24))),
+            &mut text,
+        );
+        let picked = wizard::run(
+            &mut prompt,
+            |_| Ok(preview.clone()),
+            &rules,
+            initial,
+            false,
+            false,
+        )
+        .unwrap();
+        (picked.artifacts, String::from_utf8(text).unwrap())
+    }
+}
+
+#[test]
+fn storage_choices_preview_sizes_and_count_a_shared_wsl_disk_only_once() {
+    let root = tempfile::tempdir().unwrap();
+    for (relative, bytes) in [
+        ("Users/Alice/NTUSER.DAT", 1),
+        ("Users/Alice/.wslconfig", 2),
+        ("Windows/LiveKernelReports/kernel.dmp", 3),
+        (
+            "Users/Alice/AppData/Local/Packages/Demo/LocalState/ext4.vhdx",
+            5,
+        ),
+        (
+            "System Volume Information/{3808876b-c176-4e48-b7ae-04046e6cc752}",
+            7,
+        ),
+    ] {
+        let path = root.path().join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, vec![0; bytes]).unwrap();
+    }
+    let run = preview_choices(root.path());
+    let (normal, text) = run(&"?\n\n".repeat(6));
+    for msg in [
+        "Storage metadata, package hives and sync records (2 B; 1 files/streams)? (y/N/?)",
+        "Signature catalogs and kernel live dumps (3 B; 1 files/streams)? (y/N/?)",
+        "WSL filesystems and disks (can be large and private) (5 B; 1 files/streams)? (y/N/?)",
+        "AppX package trees (can be large and private) (5 B; 1 files/streams)? (y/N/?)",
+        "VSS backing files (can be very large) (7 B; 1 files/streams)? (y/N/?)",
+        "MFT mirror also applies to NTFS metadata-only volumes",
+        "Copies existing LiveKernelReports",
+        "Full AppX collection can independently include packaged distributions",
+        "require the original volume for analysis",
+        "Estimated transfer: 1 B (1 files/streams)",
+    ] {
+        assert!(text.contains(msg), "missing {msg} in {text}");
+    }
+    assert!(normal.iter().any(|id| id == "windows.registry.profiles"));
+    let (enabled, text) = run(&"y\n".repeat(6));
+    for id in [
+        "windows.ntfs.mirror",
+        "windows.storage.wsl-config",
+        "windows.storage-content.live-kernel",
+        "windows.wsl.disks",
+        "windows.vss-store-files.stores",
+        "windows.appx-packages.user",
+    ] {
+        assert!(!normal.iter().any(|i| i == id), "{id}");
+        assert!(enabled.iter().any(|i| i == id), "{id}");
+    }
+    assert!(
+        text.contains("Estimated transfer: 18 B (5 files/streams)"),
+        "{text}"
+    );
+}
+
 #[test]
 fn software_estimates_count_the_same_file_once_across_independent_choices() {
     let root = tempfile::tempdir().unwrap();
@@ -297,30 +379,7 @@ fn software_estimates_count_the_same_file_once_across_independent_choices() {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, vec![0; bytes]).unwrap();
     }
-    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
-    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
-    let preview = discovery::build_plan(vec![source], &rules, &[], false).unwrap();
-    let run = |answers: &str| {
-        let initial = Choices {
-            artifacts: wizard::default_artifacts(&rules, &[]),
-            ..choices()
-        };
-        let mut text = Vec::new();
-        let mut prompt = Prompt::new(
-            Cursor::new(format!("{answers}{}", "\n".repeat(24))),
-            &mut text,
-        );
-        let picked = wizard::run(
-            &mut prompt,
-            |_| Ok(preview.clone()),
-            &rules,
-            initial,
-            false,
-            false,
-        )
-        .unwrap();
-        (picked.artifacts, String::from_utf8(text).unwrap())
-    };
+    let run = preview_choices(root.path());
     let (normal, text) = run("\n?\n\n?\n\n?\n\n");
     for msg in [
         "Registry hives (2 B; 1 files/streams)? (Y/n/?)",
@@ -368,30 +427,7 @@ fn server_estimates_keep_role_defaults_and_separate_logs_from_content() {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, vec![0; bytes]).unwrap();
     }
-    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
-    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
-    let preview = discovery::build_plan(vec![source], &rules, &[], false).unwrap();
-    let run = |answers: &str| {
-        let initial = Choices {
-            artifacts: wizard::default_artifacts(&rules, &[]),
-            ..choices()
-        };
-        let mut text = Vec::new();
-        let mut prompt = Prompt::new(
-            Cursor::new(format!("{answers}{}", "\n".repeat(24))),
-            &mut text,
-        );
-        let picked = wizard::run(
-            &mut prompt,
-            |_| Ok(preview.clone()),
-            &rules,
-            initial,
-            false,
-            false,
-        )
-        .unwrap();
-        (picked.artifacts, String::from_utf8(text).unwrap())
-    };
+    let run = preview_choices(root.path());
     let (normal, text) = run("\n?\n\n?\n\n");
     for msg in [
         "Server role artifacts (2 B; 1 files/streams)? (Y/n/?)",
