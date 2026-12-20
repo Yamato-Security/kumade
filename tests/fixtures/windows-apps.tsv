@@ -4,7 +4,7 @@ windows.app-content.free-download-manager	Users/Alice/AppData/Local/Free Downloa
 windows.app-content.heidisql	Users/Alice/AppData/Roaming/HeidiSQL/Backups/report.sql
 windows.app-content.java	Users/Alice/AppData/Roaming/Sun/Java/Deployment/cache/folder/object-1.data
 windows.app-content.notepad-plus-plus	Users/Alice/AppData/Roaming/Notepad++/backup/unsaved-a.txt
-windows.app-content.onenote	Users/Alice/AppData/Local/Packages/Microsoft.Office.OneNote_8wekyb3d8bbwe/LocalState/AppData/Local/OneNote/16.0/FullTextSearchIndex/example-1.txt
+windows.app-content.onenote windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.Office.OneNote_8wekyb3d8bbwe/LocalState/AppData/Local/OneNote/16.0/FullTextSearchIndex/example-1.txt
 windows.app-content.rclone	Users/Alice/AppData/Local/rclone/vfs/folder/object-1.data
 windows.app-content.salesforce	Users/Alice/dataloader/results/success1.csv
 windows.app-content.snagit	Users/Alice/AppData/Local/TechSmith/Snagit/DataStore/screen.snagx
@@ -57,14 +57,14 @@ windows.apps.mobaxterm	Users/Alice/AppData/Roaming/MobaXterm/connection.log
 windows.apps.mouse-without-borders	Program Files (x86)/Microsoft Garage/Mouse without Borders/MagicMouse.log
 windows.apps.multi-commander	Users/Alice/AppData/Roaming/MultiCommander1/UserData/history.xml
 windows.apps.netbird	ProgramData/NetBird/client.log
-windows.apps.notepad	Users/Alice/AppData/Local/Packages/Microsoft.WindowsNotepad_8wekyb3d8bbwe/Settings/settings.dat
-windows.apps.notepad	Users/Alice/AppData/Local/Packages/Microsoft.WindowsNotepad_8wekyb3d8bbwe/SystemAppData/Helium/User.dat.LOG1
+windows.apps.notepad windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.WindowsNotepad_8wekyb3d8bbwe/Settings/settings.dat
+windows.apps.notepad windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.WindowsNotepad_8wekyb3d8bbwe/SystemAppData/Helium/User.dat.LOG1
 windows.apps.notepad-plus-plus	Users/Alice/AppData/Roaming/Notepad++/config.xml
 windows.apps.notion	Users/Alice/AppData/Roaming/Notion/notion.db
 windows.apps.nvda	Users/Alice/AppData/Roaming/nvda/nvda.log
 windows.apps.office	Users/Alice/AppData/Local/Microsoft/Office/16.0/BackstageinAppNavCache/example-1.txt
 windows.apps.one-commander	Users/Alice/OneCommander/example-1.txt
-windows.apps.onenote	Users/Alice/AppData/Local/Packages/Microsoft.Office.OneNote_8wekyb3d8bbwe/LocalState/AppData/Local/OneNote/16.0/RecentSearches/RecentSearches.db
+windows.apps.onenote windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.Office.OneNote_8wekyb3d8bbwe/LocalState/AppData/Local/OneNote/16.0/RecentSearches/RecentSearches.db
 windows.apps.onionshare	Program Files/OnionShare/onionshare.exe
 windows.apps.oracle-cloud-agent	Windows/ServiceProfiles/OCAService/AppData/Local/OracleCloudAgent/run/agent.log
 windows.apps.oracle-monitoring	oracle_unified_agent/unified-monitoring-agent.conf
@@ -92,8 +92,8 @@ windows.apps.syncthing	Users/Alice/AppData/Local/Syncthing/index-v1.db/CURRENT
 windows.apps.teracopy	Users/Alice/AppData/Roaming/TeraCopy/main.db
 windows.apps.terraform	Users/Alice/.terraform.d/checkpoint_cache
 windows.apps.tia-portal	Users/Alice/AppData/Roaming/Siemens/Automation/Portal1/Settings/example-1.txt
-windows.apps.to-do	Users/Alice/AppData/Local/Packages/Microsoft.Todos_8wekyb3d8bbwe/LocalState/AccountsRoot/1/todosqlite.db-wal
-windows.apps.to-do	Users/Alice/AppData/Local/Packages/Microsoft.Todos_8wekyb3d8bbwe/LocalState/AccountsRoot/other-account/avatars/UserAvatar.jpg
+windows.apps.to-do windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.Todos_8wekyb3d8bbwe/LocalState/AccountsRoot/1/todosqlite.db-wal
+windows.apps.to-do windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.Todos_8wekyb3d8bbwe/LocalState/AccountsRoot/other-account/avatars/UserAvatar.jpg
 windows.apps.total-commander	totalcmd/totalcmd.log
 windows.apps.treesize	Users/Alice/AppData/Roaming/JAM Software/TreeSize/scanhistory.xml
 windows.apps.utorrent	Users/Alice/AppData/Roaming/uTorrent/1.dat

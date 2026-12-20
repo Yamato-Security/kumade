@@ -531,6 +531,9 @@ fn display_category(s: &str) -> &str {
         "Browser content" => "Browser caches, site storage and extensions (can be large)",
         "Browser profiles" => "Full browser profiles including saved logins and cookies",
         "ServerRoles" => "Server role artifacts",
+        "Software" => "Software installation, updates and activity",
+        "Software content" => "Software caches, Cortana data and Android user disk",
+        "AppX packages" => "AppX package trees (can be large and private)",
         "Server logs" => "Additional server logs, audit trails and traces",
         "Server content" => "Server settings, web files and data stores (can be large)",
         "OperatingSystem" => "Operating system logs",
@@ -1006,6 +1009,21 @@ fn category_help(rules: &Rules, ids: &[String]) -> String {
         .any(|id| id.starts_with("windows.server-content."))
     {
         text.push_str("\nIncludes selected settings, web files, MongoDB data, Oracle exports and TeamCity artifacts. Check authorization and free space. Server logs are a separate choice.");
+    }
+    if ids.iter().any(|id| id.starts_with("windows.software.")) {
+        text.push_str("\nAdds Windows Update history, package registration, installation logs and selected settings. Existing registry and Group Policy choices are independent.");
+    }
+    if ids
+        .iter()
+        .any(|id| id.starts_with("windows.software-content."))
+    {
+        text.push_str("\nIncludes npm and packaged app caches, Cortana databases and the entire Windows Subsystem for Android user disk. Check scope and available space.");
+    }
+    if ids
+        .iter()
+        .any(|id| id.starts_with("windows.appx-packages."))
+    {
+        text.push_str("\nCopies per-user and machine package data, SystemApps and WindowsApps deletion folders recursively. This can include private messages, cookies and virtual disks even when other groups are off.");
     }
     if ids.iter().any(|id| id == "windows.swapfile") {
         text.push_str("\nThis choice affects disk collection only. RAM capture also copies the active swapfile by default.");

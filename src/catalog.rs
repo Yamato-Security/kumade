@@ -220,7 +220,22 @@ impl Bundle {
         flag: "--server-content",
         description: "server content",
     };
-    pub const ALL: [Self; 10] = [
+    pub const SOFTWARE: Self = Self {
+        id: "windows.software",
+        flag: "--software",
+        description: "software activity",
+    };
+    pub const SOFTWARE_CONTENT: Self = Self {
+        id: "windows.software-content",
+        flag: "--software-content",
+        description: "software content",
+    };
+    pub const APPX_PACKAGES: Self = Self {
+        id: "windows.appx-packages",
+        flag: "--appx-packages",
+        description: "AppX package",
+    };
+    pub const ALL: [Self; 13] = [
         Self::AI,
         Self::APPS,
         Self::CONTENT,
@@ -231,6 +246,9 @@ impl Bundle {
         Self::BROWSER_PROFILES,
         Self::SERVER_LOGS,
         Self::SERVER_CONTENT,
+        Self::SOFTWARE,
+        Self::SOFTWARE_CONTENT,
+        Self::APPX_PACKAGES,
     ];
 }
 
@@ -263,6 +281,13 @@ impl Definition {
             }
             "Server content" if self.id.starts_with("windows.server-content.") => {
                 Some(Bundle::SERVER_CONTENT)
+            }
+            "Software" if self.id.starts_with("windows.software.") => Some(Bundle::SOFTWARE),
+            "Software content" if self.id.starts_with("windows.software-content.") => {
+                Some(Bundle::SOFTWARE_CONTENT)
+            }
+            "AppX packages" if self.id.starts_with("windows.appx-packages.") => {
+                Some(Bundle::APPX_PACKAGES)
             }
             _ if AI_FAMILIES.contains(&self.id.as_str()) => Some(Bundle::AI),
             _ => None,

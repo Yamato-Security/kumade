@@ -1069,6 +1069,9 @@ mod tests {
             ("windows.browser-profiles", "--browser-profiles"),
             ("windows.server-logs", "--server-logs"),
             ("windows.server-content", "--server-content"),
+            ("windows.software", "--software"),
+            ("windows.software-content", "--software-content"),
+            ("windows.appx-packages", "--appx-packages"),
         ] {
             s.choices
                 .artifacts
@@ -1081,6 +1084,17 @@ mod tests {
             }
             if group == "windows.server-logs" {
                 assert!(!args.iter().any(|arg| arg == "--server-content"));
+            }
+            if group == "windows.software" {
+                assert!(
+                    !args.iter().any(|arg| matches!(
+                        arg.as_str(),
+                        "--software-content" | "--appx-packages"
+                    ))
+                );
+            }
+            if group == "windows.software-content" {
+                assert!(!args.iter().any(|arg| arg == "--appx-packages"));
             }
             if group == "windows.comms" {
                 assert!(!args.iter().any(|arg| arg == "--comms-content"));

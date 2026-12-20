@@ -130,6 +130,7 @@ plugins:
             Windows communications: Windows のメールとチャット
             Windows browsers: Windows のブラウザー
             Windows servers: Windows サーバー
+            Windows software: Windows ソフトウェア
             Locked files and NTFS: ロック中のファイルと NTFS
             Offline directories and disk images: オフラインのディレクトリとディスクイメージ
             Live-system inventory: 稼働中のシステム情報
@@ -224,6 +225,7 @@ nav:
       - Windows communications: collection/comms.md
       - Windows browsers: collection/browsers.md
       - Windows servers: collection/servers.md
+      - Windows software: collection/software.md
       - Locked files and NTFS: collection/locked-files.md
       - Offline directories and disk images: collection/offline.md
       - Live-system inventory: live-info.md

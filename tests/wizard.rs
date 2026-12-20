@@ -276,6 +276,87 @@ fn browser_estimates_distinguish_history_from_opt_ins_and_count_overlap_once() {
 }
 
 #[test]
+fn software_estimates_count_the_same_file_once_across_independent_choices() {
+    let root = tempfile::tempdir().unwrap();
+    for (relative, bytes) in [
+        (
+            "Users/Alice/AppData/Local/Packages/Demo/Settings/settings.dat",
+            2,
+        ),
+        ("Users/Alice/AppData/Local/npm-cache/_logs/install.log", 3),
+        (
+            "Users/Alice/AppData/Local/Packages/Demo/AC/INetCache/item",
+            5,
+        ),
+        (
+            "Users/Alice/AppData/Local/Packages/Demo/LocalState/document",
+            7,
+        ),
+    ] {
+        let path = root.path().join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, vec![0; bytes]).unwrap();
+    }
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    let preview = discovery::build_plan(vec![source], &rules, &[], false).unwrap();
+    let run = |answers: &str| {
+        let initial = Choices {
+            artifacts: wizard::default_artifacts(&rules, &[]),
+            ..choices()
+        };
+        let mut text = Vec::new();
+        let mut prompt = Prompt::new(
+            Cursor::new(format!("{answers}{}", "\n".repeat(24))),
+            &mut text,
+        );
+        let picked = wizard::run(
+            &mut prompt,
+            |_| Ok(preview.clone()),
+            &rules,
+            initial,
+            false,
+            false,
+        )
+        .unwrap();
+        (picked.artifacts, String::from_utf8(text).unwrap())
+    };
+    let (normal, text) = run("\n?\n\n?\n\n?\n\n");
+    for msg in [
+        "Registry hives (2 B; 1 files/streams)? (Y/n/?)",
+        "Software installation, updates and activity (3 B; 1 files/streams)? (y/N/?)",
+        "Software caches, Cortana data and Android user disk (8 B; 2 files/streams)? (y/N/?)",
+        "AppX package trees (can be large and private) (14 B; 3 files/streams)? (y/N/?)",
+        "Existing registry and Group Policy choices are independent",
+        "entire Windows Subsystem for Android user disk",
+        "private messages, cookies and virtual disks",
+        "Estimated transfer: 2 B (1 files/streams)",
+    ] {
+        assert!(text.contains(msg), "missing {msg} in {text}");
+    }
+    assert!(normal.iter().any(|id| id == "windows.registry.packages"));
+    assert!(
+        !normal.iter().any(
+            |id| id.starts_with("windows.software") || id.starts_with("windows.appx-packages.")
+        )
+    );
+    for (answers, bytes, count) in [
+        ("y\ny\nn\nn\n", 5, 2),
+        ("y\nn\ny\nn\n", 10, 3),
+        ("y\nn\nn\ny\n", 14, 3),
+        ("y\ny\ny\ny\n", 17, 4),
+    ] {
+        let (_, text) = run(answers);
+        assert!(
+            text.contains(&format!(
+                "Estimated transfer: {bytes} B ({count} files/streams)"
+            )),
+            "{answers:?} {text}"
+        );
+    }
+}
+
+#[test]
 fn server_estimates_keep_role_defaults_and_separate_logs_from_content() {
     let root = tempfile::tempdir().unwrap();
     for (relative, bytes) in [

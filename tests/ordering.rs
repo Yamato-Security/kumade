@@ -540,6 +540,18 @@ fn application_databases_and_journals_precede_bulk_content() {
     let root = tempfile::tempdir().unwrap();
     let recall = "Users/Alice/AppData/Local/CoreAIPlatform.00/UKP/id";
     let expected = [
+        ("Boot/BCD.LOG1".into(), 4),
+        ("Users/Alice/NTUSER.MAN.LOG1".into(), 4),
+        ("Windows/SystemApps/Example/Registry.dat".into(), 4),
+        ("Users/Alice/AppData/Local/Packages/Demo/Settings/settings.dat.LOG2".into(), 4),
+        ("ProgramData/Microsoft/Windows/AppRepository/StateRepository-Machine.srd-shm".into(), 5),
+        ("Windows/SoftwareDistribution/DataStore/Logs/edb.log".into(), 5),
+        ("ProgramData/USOPrivate/UpdateStore/store.db-wal".into(), 5),
+        ("Users/Alice/AppData/Local/Packages/Demo/AppData/CacheStorage/CacheStorage.edb".into(), 5),
+        ("Users/Alice/AppData/Local/Packages/Demo/Downloads/photo.db".into(), 8),
+        ("Users/Alice/AppData/Roaming/npm-cache/_cacache/content".into(), 8),
+        ("Users/Alice/AppData/Local/Packages/MicrosoftCorporationII.WindowsSubsystemForAndroid_8wekyb3d8bbwe/LocalCache/userdata.vhdx".into(), 8),
+        ("ProgramData/chocolatey/logs/install.log".into(), 7),
         ("data/db/collection-2.wt".into(), 5),
         ("data/db/journal/WiredTigerLog.0000000002".into(), 5),
         ("Oracle/admin/DEV/dpdump/export.log".into(), 7),
@@ -592,6 +604,9 @@ fn application_databases_and_journals_precede_bulk_content() {
         "windows.browser-profiles".into(),
         "windows.server-logs".into(),
         "windows.server-content".into(),
+        "windows.software".into(),
+        "windows.software-content".into(),
+        "windows.appx-packages".into(),
     ]);
     let plan = discovery::build_plan(vec![source], &rules, &ids, false).unwrap();
     for (relative, stage) in expected {

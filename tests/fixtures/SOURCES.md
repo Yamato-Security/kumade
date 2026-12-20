@@ -76,3 +76,12 @@ under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We substituted
 example installation roots, users, versions, log rotations and filenames.
 The fixture contains paths only. See [Windows servers](../../docs/collection/servers.md)
 for scope and additional references.
+
+## Windows software path examples
+
+`windows-software.tsv` pairs synthetic files with their expected optional
+collection IDs. It adapts Michael Abbassat’s [Windows Software reference](https://artefacts.sh/#windows?section=software)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We substituted
+example profiles, package names and filenames and added database journals.
+The application, browser and communication examples also list overlapping
+package IDs. See [Windows software](../../docs/collection/software.md) for scope.

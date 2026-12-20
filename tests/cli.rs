@@ -647,6 +647,109 @@ fn browsers_default_to_history_with_independent_opt_ins_and_no_duplicates() {
 }
 
 #[test]
+fn software_choices_separate_activity_from_caches_and_full_package_trees() {
+    let temp = tempfile::tempdir().unwrap();
+    let volume = temp.path().join("volume");
+    let dest = temp.path().join("plan");
+    let core = [
+        "Windows/System32/config/SOFTWARE",
+        "Users/Alice/NTUSER.DAT",
+        "Windows/System32/GroupPolicy/Machine/Registry.pol",
+        "Windows/Panther/setuperr.log",
+        "ProgramData/Microsoft/IntuneManagementExtension/Logs/IntuneManagementExtension.log",
+        "Windows/Temp/DFServiceInit.log",
+    ];
+    let settings = "Users/Alice/AppData/Local/Packages/Example/Settings/settings.dat";
+    let package =
+        "Users/Alice/AppData/Local/Packages/Example/SystemAppData/Helium/Registry.dat.LOG1";
+    let unrelated_app = "Users/Alice/AppData/Local/Packages/Example/LocalState/private.bin";
+    let android = "Users/Alice/AppData/Local/Packages/MicrosoftCorporationII.WindowsSubsystemForAndroid_8wekyb3d8bbwe/LocalCache/userdata.vhdx";
+    let db =
+        "ProgramData/Microsoft/Windows/AppRepository/Packages/Test/StateRepository-Demo.srd-wal";
+    let cache = "Users/Alice/AppData/Local/npm-cache/_cacache/item";
+    let npm = "Users/Alice/AppData/Local/npm-cache/_logs/install.log";
+    let ignored = [
+        "Program Files/WindowsApps/Installed/App.exe",
+        "Program Files/WindowsApps/Installed/Registry.data",
+        "Program Files/WindowsApps/Installed/sub/Registry.dat",
+        "Windows/SoftwareDistribution/Download/update.cab",
+        "ProgramData/Microsoft/Windows/AppRepository/other/StateRepository-Demo.srd",
+        "ProgramData/Microsoft/Windows/AppRepository/StateRepository-Demo.srd.bak",
+        "Windows/AppPatch/Custom/a.txt",
+        "Users/Alice/NTUSER.manual",
+        "Users/Alice/Downloads/Packages/Example/LocalState/private.bin",
+        "Other/Boot/BCD",
+        "Windows/System32/catroot2/Backup/catdb",
+    ];
+    for file in core
+        .into_iter()
+        .chain([settings, package, unrelated_app, android, db, cache, npm])
+        .chain(ignored)
+    {
+        let path = volume.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"x").unwrap();
+    }
+    let preview = |args: &[&str]| preview_one_byte_files(&volume, &dest, args);
+    let defaults = preview(&[]);
+    assert_eq!(defaults.len(), core.len() + 1);
+    assert!(core.iter().all(|p| defaults.contains_key(Path::new(p))));
+    assert_eq!(defaults[Path::new(settings)], ["windows.registry.packages"]);
+    let activity = preview(&["--software"]);
+    assert_eq!(activity.len(), defaults.len() + 3);
+    assert_eq!(
+        activity[Path::new(package)],
+        ["windows.software.package-registry"]
+    );
+    assert_eq!(activity[Path::new(db)], ["windows.software.apprepository"]);
+    assert_eq!(activity[Path::new(npm)], ["windows.software.npm"]);
+    let content = preview(&["--software-content"]);
+    assert_eq!(content.len(), defaults.len() + 3);
+    assert_eq!(
+        content[Path::new(android)],
+        ["windows.software-content.wsa"]
+    );
+    assert_eq!(content[Path::new(cache)], ["windows.software-content.npm"]);
+    assert_eq!(content[Path::new(npm)], ["windows.software-content.npm"]);
+    let packages = preview(&["--appx-packages"]);
+    assert_eq!(packages.len(), defaults.len() + 3);
+    for p in [package, unrelated_app, android] {
+        assert_eq!(packages[Path::new(p)], ["windows.appx-packages.user"]);
+    }
+    let all = preview(&["--software", "--software-content", "--appx-packages"]);
+    assert_eq!(all.len(), defaults.len() + 6);
+    assert!(ignored.iter().all(|p| !all.contains_key(Path::new(p))));
+    assert_eq!(
+        all[Path::new(settings)],
+        ["windows.registry.packages", "windows.appx-packages.user"]
+    );
+    assert_eq!(
+        all[Path::new(package)],
+        [
+            "windows.software.package-registry",
+            "windows.appx-packages.user"
+        ]
+    );
+    assert_eq!(
+        all[Path::new(android)],
+        ["windows.software-content.wsa", "windows.appx-packages.user"]
+    );
+    assert_eq!(
+        all[Path::new(npm)],
+        ["windows.software.npm", "windows.software-content.npm"]
+    );
+    let only = preview(&["-a", "windows.software.apprepository"]);
+    assert_eq!(only.len(), 1);
+    assert_eq!(only[Path::new(db)], ["windows.software.apprepository"]);
+    let grouped = preview(&["-a", "windows.software", "-a", "windows.software-content"]);
+    assert_eq!(grouped.len(), 5);
+    assert_eq!(
+        grouped,
+        preview(&["-a", "windows.software", "--software-content"])
+    );
+}
+
+#[test]
 fn server_log_and_content_choices_preserve_defaults_and_limit_scope() {
     let temp = tempfile::tempdir().unwrap();
     let volume = temp.path().join("volume");
@@ -936,6 +1039,9 @@ fn app_bundles_are_independent_additive_and_never_duplicate_legacy_files() {
         "--browser-profiles",
         "--server-logs",
         "--server-content",
+        "--software",
+        "--software-content",
+        "--appx-packages",
     ] {
         let out = run(&[
             "collect-test",

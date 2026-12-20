@@ -56,7 +56,15 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
         2
     } else if has("windows.eventlogs") || path.ends_with(".evtx") {
         3
-    } else if artifacts.iter().any(|a| a.starts_with("windows.registry.")) || has("windows.amcache")
+    } else if artifacts.iter().any(|a| a.starts_with("windows.registry."))
+        || has("windows.amcache")
+        || has("windows.software.bcd")
+        || has("windows.software.mandatory-profiles")
+        || has("windows.software.package-registry")
+        || (appx_data(artifacts)
+            && ((path.contains("/systemappdata/helium/") && name.starts_with("registry.dat"))
+                || (path.contains("/settings/") && name.starts_with("settings.dat"))
+                || (path.starts_with("windows/systemapps/") && name.starts_with("registry.dat"))))
     {
         4
     } else if [
@@ -76,6 +84,7 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
             a.starts_with("windows.browser-content.") || a.starts_with("windows.browser-profiles.")
         }) && browser_database(path, name))
         || server_database(path, has)
+        || software_database(path, has)
         // Preserve Signal's companion settings in the same stage as its database.
         || (path.ends_with("/signal/config.json") && has("windows.comms.signal"))
         // Keep each client's IndexedDB files together, including new Outlook's
@@ -120,6 +129,8 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
                 || id.starts_with("windows.browser-content.")
                 || id.starts_with("windows.browser-profiles.")
                 || id.starts_with("windows.server-content.")
+                || id.starts_with("windows.software-content.")
+                || id.starts_with("windows.appx-packages.")
         })
     {
         8
@@ -127,6 +138,31 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
         7
     }
 }
+
+fn appx_data(artifacts: &[String]) -> bool {
+    artifacts
+        .iter()
+        .any(|id| id.starts_with("windows.appx-packages."))
+}
+
+// A full package can include everything from a settings database to a VM disk.
+// Prioritize known database directories and their recovery files, not arbitrary downloads.
+fn software_database(path: &str, has: impl Fn(&str) -> bool) -> bool {
+    has("windows.software.apprepository")
+        || has("windows.software.updates")
+        || has("windows.software.catroot")
+        || has("windows.software.security")
+        || has("windows.software.help-center")
+        || (has("windows.software.tiles") && path.contains("/tiledatalayer/database/"))
+        || has("windows.software-content.cortana")
+        || ((has("windows.software-content.store-cache") || has("windows.appx-packages.user"))
+            && path.contains("/appdata/cachestorage/"))
+        || (has("windows.appx-packages.user")
+            && path.contains("/packages/microsoft.windows.cortana_")
+            && (path.contains("/appdata/indexed db/")
+                || path.contains("/localstate/esedatabase_cortanacoreinstance/")))
+}
+
 // Keep SQLite journals and LevelDB directories in the same acquisition stage
 // as their databases. A large Recall ImageStore can wait for the bulk pass.
 fn application_database(path: &str, name: &str) -> bool {

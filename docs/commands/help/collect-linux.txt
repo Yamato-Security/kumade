@@ -41,6 +41,9 @@ Artifact Selection:
       --browser-profiles   Add full browser profiles including sensitive data and caches (default: off)
       --server-logs        Add server application logs, audit trails and diagnostic traces (default: off)
       --server-content     Add selected server settings, web files and large data stores (default: off)
+      --software           Add Windows installation, update, package registration and software activity records (default: off)
+      --software-content   Add package caches, Cortana databases and the Windows Subsystem for Android user disk (default: off)
+      --appx-packages      Add full AppX data trees, SystemApps and WindowsApps deletion folders, including private files (default: off)
   -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
       --swapfile           Include swapfile.sys in disk collection (default: on)
       --no-swapfile        Exclude swapfile.sys from disk collection

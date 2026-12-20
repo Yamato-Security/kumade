@@ -24,6 +24,8 @@ Kumade は内蔵の[アーティファクトカタログ](catalogue.md)を使い
 
 [Windows サーバーの追加収集](servers.md)では、`--server-logs` でログを、`--server-content` で設定ファイルや Web ファイル、特定のデータを選択できます。既存のサーバーの役割に関する収集は既定で有効です。
 
+[Windows ソフトウェア](software.md)のインストール・更新履歴は `--software` で追加します。キャッシュや大容量データ（`--software-content`）とパッケージのフォルダー全体（`--appx-packages`）は個別に選択できます。すべて既定では無効です。
+
 ## 収集範囲を絞って計画する { #plan-a-narrower-collection }
 
 ```powershell

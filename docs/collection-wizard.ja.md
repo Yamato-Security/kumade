@@ -72,6 +72,9 @@ $LASTEXITCODE
 | [ブラウザーのプロファイル全体](collection/browsers.md)（`windows.browser-profiles`） | 無効。キャッシュ、Cookie、保存済みのログイン情報を収集する許可がある場合のみ `--browser-profiles` を使用します。重複したファイルは合計に 1 回だけ加算します。 |
 | [サーバーのログ、監査記録、トレースの追加収集](collection/servers.md)（`windows.server-logs`） | 無効。`--server-logs` で追加します。サーバーの役割と Windows イベントログは個別に指定します。 |
 | [サーバーの設定ファイル、Web ファイル、データ](collection/servers.md)（`windows.server-content`） | 無効。収集の許可がある場合のみ `--server-content` で追加します。データベースやエクスポート、ビルド成果物のサイズを確認してください。 |
+| [ソフトウェアのインストール、更新、利用状況](collection/software.md)（`windows.software`） | 無効。`--software` でインストールログ、更新履歴、パッケージの登録情報や設定を追加します。 |
+| [ソフトウェアのキャッシュ、Cortana のデータ、Android のユーザーディスク](collection/software.md)（`windows.software-content`） | 無効。`--software-content` を指定する前にユーザーディスクのサイズを確認してください。 |
+| [AppX パッケージのフォルダー全体](collection/software.md)（`windows.appx-packages`） | 無効。`--appx-packages` では他のグループが無効でも個人情報や大容量ファイルが含まれる場合があります。 |
 | Thunderbird のプロファイル全体（`windows.thunderbird`） | 無効。保存済みログイン情報を含みます。専用の質問に Yes と答えて選択します。ディスクの収集対象をこの定義だけに絞るには `-a windows.thunderbird` を指定します。 |
 | DPAPI の鍵と保存済みの資格情報（`windows.dpapi`） | 無効。`-k` または `--dpapi` で有効にします。 |
 | ドライブ全体の PE エントロピー検出 | 無効。`-e` または `--high-entropy` で有効にします。 |

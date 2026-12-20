@@ -207,6 +207,15 @@ struct ArtifactSelection {
     /// Add selected server settings, web files and large data stores (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     server_content: bool,
+    /// Add Windows installation, update, package registration and software activity records (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    software: bool,
+    /// Add package caches, Cortana databases and the Windows Subsystem for Android user disk (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    software_content: bool,
+    /// Add full AppX data trees, SystemApps and WindowsApps deletion folders, including private files (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    appx_packages: bool,
     /// Include DPAPI master keys, saved credentials and vaults (default: off)
     #[arg(help_heading = "Artifact Selection", short = 'k', long)]
     dpapi: bool,
@@ -1400,6 +1409,9 @@ fn run_collection(
         (options.selection.browser_profiles, Bundle::BROWSER_PROFILES),
         (options.selection.server_logs, Bundle::SERVER_LOGS),
         (options.selection.server_content, Bundle::SERVER_CONTENT),
+        (options.selection.software, Bundle::SOFTWARE),
+        (options.selection.software_content, Bundle::SOFTWARE_CONTENT),
+        (options.selection.appx_packages, Bundle::APPX_PACKAGES),
     ];
     for (enabled, group) in bundles {
         if enabled {
