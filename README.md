@@ -115,7 +115,7 @@ This tool was inspired by [Washizukami-Collector](https://github.com/tadmaddad/W
 
 Kumade also builds on the work of:
 
-- [artefacts.sh](https://artefacts.sh/) by Michael Abbassat, for the AI assistant, application and communication locations.
+- [artefacts.sh](https://artefacts.sh/) by Michael Abbassat, for artifact locations.
 - [Sigma](https://github.com/SigmaHQ/sigma), the SigmaHQ community and the IIS detection authors credited in the [Sigma rule sources](THIRD_PARTY_NOTICES/sigma/README.md), for the IIS rules.
 - [YARA Forge](https://yarahq.github.io/), for the YARA rule packages that [Boreal](https://github.com/vthib/boreal) evaluates.
 - [PyrsistenceSniper](https://github.com/Hexastrike/PyrsistenceSniper) by Hexastrike, for the persistence checks.

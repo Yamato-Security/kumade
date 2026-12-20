@@ -92,7 +92,7 @@ Kumade の [`custom-collector`](docs/commands/custom-collector.ja.md) で作成�
 
 ほかにも、次の成果を活用しています。
 
-- AI アシスタント、アプリケーション、コミュニケーションの収集場所の元になった、Michael Abbassat 氏の [artefacts.sh](https://artefacts.sh/)。
+- アーティファクトの収集場所を取り入れた、Michael Abbassat 氏の [artefacts.sh](https://artefacts.sh/)。
 - IIS ルールの元になった [Sigma](https://github.com/SigmaHQ/sigma)、SigmaHQ のコミュニティー、IIS の検知ルールの作者（[Sigma ルールの出典](THIRD_PARTY_NOTICES/sigma/README.md)を参照）。
 - YARA のルールパッケージを提供する [YARA Forge](https://yarahq.github.io/) と、それを評価する [Boreal](https://github.com/vthib/boreal)。
 - 永続化のチェック項目の元になった、Hexastrike の [PyrsistenceSniper](https://github.com/Hexastrike/PyrsistenceSniper)。
