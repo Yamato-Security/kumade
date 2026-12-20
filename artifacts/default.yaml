@@ -1072,3 +1072,249 @@ Artifacts:
     Category: Application content
     ProfilePatterns:
       - 'AppData/Roaming/{Code,Code - Insiders}/Backups/**'
+
+  # Windows Communications locations adapted from Michael Abbassat, artefacts.sh
+  # https://artefacts.sh/#windows?section=comms (2026-12-20, CC BY 4.0).
+  # See COPYRIGHT and docs/collection/comms.md for scope and changes.
+  # Both groups are opt-in. Existing Mail and Collaboration selections still apply.
+  # WIN-1039
+  - Id: windows.comms.discord
+    Name: Discord local activity and logs
+    Category: Communication activity
+    ProfilePatterns:
+      - 'AppData/Roaming/discord/Local Storage/leveldb/**'
+      - 'AppData/Roaming/discord/logs/**'
+  # WIN-1170
+  - Id: windows.comms.hexchat
+    Name: HexChat conversation logs
+    Category: Communication activity
+    ProfilePatterns:
+      - 'AppData/Roaming/HexChat/{logs,scrollback}/**'
+  # WIN-1172
+  - Id: windows.comms.icechat
+    Name: IceChat conversation logs
+    Category: Communication activity
+    ProfilePatterns:
+      - 'AppData/Local/IceChat Networks/IceChat/Logs/**'
+  # WIN-228
+  - Id: windows.comms.jabber
+    Name: Cisco Jabber chat and call history
+    Category: Communication activity
+    ProfilePatterns:
+      - 'AppData/Local/Cisco/Unified Communications/Jabber/CSF/History/*.{db,db-wal,db-shm,db-journal}'
+  # WIN-265
+  - Id: windows.comms.mattermost
+    Name: Mattermost IndexedDB stores
+    Category: Communication activity
+    ProfilePatterns:
+      - 'AppData/Roaming/Mattermost/IndexedDB/**'
+  # WIN-1203
+  - Id: windows.comms.mirc
+    Name: mIRC conversation logs
+    Category: Communication activity
+    ProfilePatterns:
+      - 'AppData/Roaming/mIRC/logs/**'
+  # WIN-272, WIN-1992
+  - Id: windows.comms.outlook
+    Name: Outlook address books and new Outlook diagnostics
+    Category: Communication activity
+    ProfilePatterns:
+      - 'AppData/Local/Microsoft/Outlook/*.pab'
+      - 'Documents/Outlook Files/*.pab'
+      - 'AppData/Local/Microsoft/Olk/Logs/**'
+      - 'AppData/Local/Packages/Microsoft.OutlookForWindows_*/LocalState/Logs/**'
+      - 'AppData/Local/Packages/Microsoft.OutlookForWindows_*/LocalCache/Local/Microsoft/Olk/Logs/**'
+  # WIN-434
+  - Id: windows.comms.phone-link
+    Name: Phone Link indexed databases for messages, calls and notifications
+    Category: Communication activity
+    ProfilePatterns:
+      - 'AppData/Local/Packages/Microsoft.YourPhone_*/LocalCache/Indexed/**/*.{db,db-wal,db-shm,db-journal}'
+      - 'AppData/Local/Packages/Microsoft.YourPhone_*/LocalCache/Indexed/**/*.{sqlite,sqlite-wal,sqlite-shm,sqlite-journal}'
+  # WIN-297
+  - Id: windows.comms.session
+    Name: Session Desktop local message database and logs
+    Category: Communication activity
+    ProfilePatterns:
+      - 'AppData/Roaming/Session/sql/db.{sqlite,sqlite-wal,sqlite-shm,sqlite-journal}'
+      - 'AppData/Roaming/Session/logs/**'
+  # WIN-1298, WIN-1299
+  - Id: windows.comms.signal
+    Name: Signal Desktop local message database and logs
+    Category: Communication activity
+    ProfilePatterns:
+      - 'AppData/Roaming/Signal/sql/db.{sqlite,sqlite-wal,sqlite-shm,sqlite-journal}'
+      - 'AppData/Roaming/Signal/logs/**'
+  # WIN-1196, WIN-1201, WIN-1202, WIN-1289, WIN-1302
+  - Id: windows.comms.skype
+    Name: Skype desktop and Store conversation databases
+    Category: Communication activity
+    ProfilePatterns:
+      - 'AppData/Roaming/Skype/*/main.{db,db-wal,db-shm,db-journal}'
+      - 'AppData/Roaming/Microsoft/Skype for Desktop/IndexedDB/*.leveldb/**'
+      - 'AppData/Roaming/Microsoft/Skype for Desktop/s4l-*.{db,db-wal,db-shm,db-journal}'
+      - 'AppData/Local/Packages/Microsoft.SkypeApp_*/LocalState/*/{main,skype}.{db,db-wal,db-shm,db-journal}'
+      - 'AppData/Local/Packages/Microsoft.SkypeApp_*/LocalState/s4l-*.{db,db-wal,db-shm,db-journal}'
+  # WIN-734, WIN-736, WIN-737, WIN-738
+  - Id: windows.comms.slack
+    Name: Slack IndexedDB, local activity, download history and logs
+    Category: Communication activity
+    ProfilePatterns:
+      - 'AppData/Roaming/Slack/IndexedDB/**'
+      - 'AppData/Roaming/Slack/Local Storage/leveldb/**'
+      - 'AppData/Roaming/Slack/logs/**'
+      - 'AppData/Roaming/Slack/storage/{slack-downloads*,root-state*,*.log}'
+  # WIN-1416
+  - Id: windows.comms.sms-router
+    Name: Windows SMS Router message store
+    Category: Communication activity
+    Patterns:
+      - 'ProgramData/Microsoft/SmsRouter/MessageStore/SmsInterceptStore.{db,db-wal,db-shm,db-journal}'
+  # WIN-641, WIN-642, WIN-643, WIN-644, WIN-1993
+  - Id: windows.comms.teams
+    Name: Classic and new Teams local activity, settings and logs
+    Category: Communication activity
+    ProfilePatterns:
+      - 'AppData/Roaming/Microsoft/Teams/desktop-config.json'
+      - 'AppData/Roaming/Microsoft/Teams/logs.txt*'
+      - 'AppData/Roaming/Microsoft/Teams/IndexedDB/**'
+      - 'AppData/Roaming/Microsoft/Teams/Local Storage/leveldb/**'
+      - 'AppData/Local/Packages/{MSTeams_*,MicrosoftTeams_*}/LocalCache/Microsoft/MSTeams/Logs/**'
+      - 'AppData/Local/Packages/{MSTeams_*,MicrosoftTeams_*}/LocalCache/Microsoft/MSTeams/EBWebView/*/IndexedDB/**'
+      - 'AppData/Local/Packages/{MSTeams_*,MicrosoftTeams_*}/LocalCache/Microsoft/MSTeams/EBWebView/*/Local Storage/leveldb/**'
+  # WIN-749
+  - Id: windows.comms.telegram
+    Name: Telegram Desktop diagnostic logs
+    Category: Communication activity
+    ProfilePatterns:
+      - 'AppData/Roaming/Telegram Desktop/{log.txt,log_start*.txt}'
+      - 'AppData/Roaming/Telegram Desktop/DebugLogs/**'
+  # WIN-647, WIN-649, WIN-650, WIN-652, WIN-655, WIN-656, WIN-657
+  - Id: windows.comms.thunderbird
+    Name: Thunderbird profiles, contacts, calendars, message indexes and history
+    Category: Communication activity
+    ProfilePatterns:
+      - 'AppData/Roaming/Thunderbird/profiles.ini'
+      - 'AppData/Roaming/Thunderbird/Crash Reports/InstallTime*'
+      - 'AppData/Roaming/Thunderbird/Profiles/*/prefs.js'
+      - 'AppData/Roaming/Thunderbird/Profiles/*/{abook*,history,global-messages-db,places}.{sqlite,sqlite-wal,sqlite-shm,sqlite-journal}'
+      - 'AppData/Roaming/Thunderbird/Profiles/*/calendar-data/local.{sqlite,sqlite-wal,sqlite-shm,sqlite-journal}'
+      - 'AppData/Roaming/Thunderbird/Profiles/*/{Mail,ImapMail}/**/INBOX.msf'
+  # WIN-753, WIN-756
+  - Id: windows.comms.viber
+    Name: Viber settings, calls and conversation databases
+    Category: Communication activity
+    ProfilePatterns:
+      - 'AppData/Roaming/ViberPC/config.{db,db-wal,db-shm,db-journal}'
+      - 'AppData/Roaming/ViberPC/*/viber.{db,db-wal,db-shm,db-journal}'
+  # WIN-334, WIN-638, WIN-775
+  - Id: windows.comms.whatsapp
+    Name: WhatsApp desktop and Store activity, databases and logs
+    Category: Communication activity
+    ProfilePatterns:
+      - 'AppData/Roaming/WhatsApp/Local Storage/leveldb/**'
+      - 'AppData/Roaming/WhatsApp/IndexedDB/**'
+      - 'AppData/Local/Packages/*WhatsAppDesktop*/LocalState/rotatedLogs/**'
+      - 'AppData/Local/Packages/*WhatsAppDesktop*/LocalState/applog.txt*'
+      - 'AppData/Local/Packages/*WhatsAppDesktop*/LocalState/*.{db,db-wal,db-shm,db-journal}'
+      - 'AppData/Local/Packages/*WhatsAppDesktop*/LocalCache/Roaming/WhatsApp/Local Storage/leveldb/**'
+      - 'AppData/Local/Packages/*WhatsAppDesktop*/LocalCache/Roaming/WhatsApp/IndexedDB/**'
+  # WIN-785, WIN-788
+  - Id: windows.comms.zoom
+    Name: Zoom client logs and Outlook plug-in settings
+    Category: Communication activity
+    ProfilePatterns:
+      - 'AppData/Roaming/Zoom/logs/**'
+      - 'AppData/Roaming/Zoom Plugin/*.json'
+
+  # Mailboxes, recordings, downloads and caches can be selected separately.
+  # WIN-1038
+  - Id: windows.comms-content.discord
+    Name: Discord cached media
+    Category: Communication content
+    ProfilePatterns:
+      - 'AppData/Roaming/discord/Cache/**'
+  # WIN-043, WIN-271, WIN-273, WIN-1211, WIN-1216, WIN-1992
+  - Id: windows.comms-content.outlook
+    Name: Outlook mail stores, new Outlook offline data and cached attachments
+    Category: Communication content
+    ProfilePatterns:
+      - 'AppData/Local/Microsoft/Outlook/*.{ost,pst,nst}'
+      - 'Documents/Outlook Files/*.{ost,pst,nst}'
+      - 'AppData/Local/Microsoft/Windows/INetCache/Content.Outlook/**'
+      - 'AppData/Local/Microsoft/Olk/Cache/**'
+      - 'AppData/Local/Microsoft/Olk/EBWebView/*/{IndexedDB,Cache}/**'
+      - 'AppData/Local/Packages/Microsoft.OutlookForWindows_*/LocalCache/Local/Microsoft/Olk/EBWebView/*/{IndexedDB,Cache}/**'
+  # WIN-434
+  - Id: windows.comms-content.phone-link
+    Name: Phone Link indexed images and videos
+    Category: Communication content
+    ProfilePatterns:
+      - 'AppData/Local/Packages/Microsoft.YourPhone_*/LocalCache/Indexed/**/*.{jpg,jpeg,png,gif,heic,webp,mp4,mov}'
+  # WIN-297
+  - Id: windows.comms-content.session
+    Name: Session Desktop attachment cache
+    Category: Communication content
+    ProfilePatterns:
+      - 'AppData/Roaming/Session/attachments.noindex/**'
+  # WIN-1296
+  - Id: windows.comms-content.signal
+    Name: Signal Desktop attachment cache
+    Category: Communication content
+    ProfilePatterns:
+      - 'AppData/Roaming/Signal/attachments.noindex/**'
+  # WIN-1301
+  - Id: windows.comms-content.skype
+    Name: Skype for Desktop cached files
+    Category: Communication content
+    ProfilePatterns:
+      - 'AppData/Roaming/Microsoft/Skype for Desktop/Cache/**'
+  # WIN-735
+  - Id: windows.comms-content.slack
+    Name: Slack cached files
+    Category: Communication content
+    ProfilePatterns:
+      - 'AppData/Roaming/Slack/Cache/**'
+  # WIN-640, WIN-1993
+  - Id: windows.comms-content.teams
+    Name: Classic and new Teams cached files
+    Category: Communication content
+    ProfilePatterns:
+      - 'AppData/Roaming/Microsoft/Teams/Cache/**'
+      - 'AppData/Local/Packages/{MSTeams_*,MicrosoftTeams_*}/LocalCache/Microsoft/MSTeams/Cache/**'
+      - 'AppData/Local/Packages/{MSTeams_*,MicrosoftTeams_*}/LocalCache/Microsoft/MSTeams/EBWebView/*/Cache/**'
+  # WIN-750
+  - Id: windows.comms-content.telegram
+    Name: Telegram Desktop downloads
+    Category: Communication content
+    ProfilePatterns:
+      - 'Downloads/Telegram Desktop/**'
+  # WIN-648, WIN-651, WIN-654
+  - Id: windows.comms-content.thunderbird
+    Name: Thunderbird local and IMAP inboxes and saved attachments
+    Category: Communication content
+    ProfilePatterns:
+      - 'AppData/Roaming/Thunderbird/Profiles/*/Attachments/**'
+      - 'AppData/Roaming/Thunderbird/Profiles/*/{ImapMail,Mail}/**/INBOX'
+      - 'AppData/Roaming/Thunderbird/Profiles/*/{ImapMail,Mail}/**/INBOX/{cur,new}/**'
+  # WIN-754, WIN-755, WIN-757
+  - Id: windows.comms-content.viber
+    Name: Viber avatars, backgrounds and thumbnails
+    Category: Communication content
+    ProfilePatterns:
+      - 'AppData/Roaming/ViberPC/*/{Avatars,Backgrounds,Thumbnails}/**'
+  # WIN-636, WIN-637, WIN-639, WIN-774
+  - Id: windows.comms-content.whatsapp
+    Name: WhatsApp cached files, profile pictures and shared transfers
+    Category: Communication content
+    ProfilePatterns:
+      - 'AppData/Roaming/WhatsApp/Cache/**'
+      - 'AppData/Local/Packages/*WhatsAppDesktop*/LocalCache/Roaming/WhatsApp/Cache/**'
+      - 'AppData/Local/Packages/*WhatsAppDesktop*/LocalState/profilePictures/**'
+      - 'AppData/Local/Packages/*WhatsAppDesktop*/LocalState/shared/transfers/**'
+  # WIN-787
+  - Id: windows.comms-content.zoom
+    Name: Zoom local recordings and transcripts
+    Category: Communication content
+    ProfilePatterns:
+      - 'Documents/Zoom/**'

@@ -514,6 +514,10 @@ fn display_category(s: &str) -> &str {
         "AI assistants" => "Additional AI assistant data",
         "Applications" => "Additional application activity",
         "Application content" => "Application content and caches (can be large)",
+        "Communication activity" => "Additional communication activity",
+        "Communication content" => {
+            "Mailboxes, attachments, recordings and chat caches (can be large)"
+        }
         "BrowserActivity" => "Browser artifacts",
         "ServerRoles" => "Server role artifacts",
         "OperatingSystem" => "Operating system logs",
@@ -937,6 +941,19 @@ fn category_help(rules: &Rules, ids: &[String]) -> String {
     }
     if ids.iter().any(|id| id.starts_with("windows.app-content.")) {
         text.push_str("\nMay include synchronized documents, source code, recordings and cached file contents. Check the scope and available space before including these files.");
+    }
+    let comms = ids.iter().any(|id| id.starts_with("windows.comms."));
+    let content = ids
+        .iter()
+        .any(|id| id.starts_with("windows.comms-content."));
+    if comms {
+        text.push_str("\nDatabases and logs can contain private messages, calls and contacts. Mailboxes, media and caches have a separate question.");
+    }
+    if content {
+        text.push_str("\nMay include entire mailboxes, meeting recordings, photos and shared files. Check authorization and free space.");
+    }
+    if comms || content {
+        text.push_str("\nMail, Collaboration and Browser artifacts can select some of the same files independently. The final estimate counts each file once.");
     }
     if ids.iter().any(|id| id == "windows.swapfile") {
         text.push_str("\nThis choice affects disk collection only. RAM capture also copies the active swapfile by default.");

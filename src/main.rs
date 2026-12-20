@@ -277,6 +277,12 @@ struct CollectionArgs {
     /// Add selected application content, recordings and caches (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     app_content: bool,
+    /// Add communication history, message databases and logs (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    comms: bool,
+    /// Add mailboxes, attachments, recordings and chat caches (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    comms_content: bool,
     /// Include DPAPI master keys, saved credentials and vaults (default: off)
     #[arg(help_heading = "Artifact Selection", short = 'k', long)]
     dpapi: bool,
@@ -1346,11 +1352,14 @@ fn run() -> Result<u8> {
         .map_err(anyhow::Error::msg)?;
     }
     let mut defaults = kumade::wizard::default_artifacts(&rules, &options.artifacts);
-    for (enabled, group) in [
+    let bundles = [
         (options.ai, Bundle::AI),
         (options.apps, Bundle::APPS),
         (options.app_content, Bundle::CONTENT),
-    ] {
+        (options.comms, Bundle::COMMS),
+        (options.comms_content, Bundle::COMMS_CONTENT),
+    ];
+    for (enabled, group) in bundles {
         if enabled {
             ensure!(
                 rules.has_family(group.id) || !rules.bundle_members(group.id).is_empty(),
@@ -1361,7 +1370,7 @@ fn run() -> Result<u8> {
             defaults.push(group.id.into());
         }
     }
-    if options.ai || options.apps || options.app_content {
+    if bundles.iter().any(|(enabled, _)| *enabled) {
         defaults = rules.expand_selection(&defaults);
     }
     if options.dpapi {

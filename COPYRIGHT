@@ -16,3 +16,11 @@ licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
 Kumade groups locations by product, limits paths to selected records, uses
 profile and volume patterns and includes database companion files.
 The guide credits additional application documentation.
+
+Windows communication paths in artifacts/default.yaml and examples in
+tests/fixtures/windows-comms.tsv were adapted from Michael Abbassat,
+artefacts.sh (https://artefacts.sh/#windows?section=comms, 2026-12-20),
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Kumade groups locations by client, narrows broad directories, translates
+profile and package paths, includes database companions and separates
+larger content. Additional sources are linked in docs/collection/comms.md.

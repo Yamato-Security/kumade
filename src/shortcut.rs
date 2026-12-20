@@ -1062,6 +1062,8 @@ mod tests {
         for (group, option) in [
             ("windows.apps", "--apps"),
             ("windows.app-content", "--app-content"),
+            ("windows.comms", "--comms"),
+            ("windows.comms-content", "--comms-content"),
         ] {
             s.choices
                 .artifacts
@@ -1071,6 +1073,9 @@ mod tests {
             assert!(!args.iter().any(|arg| arg == "--artifact"));
             if group == "windows.apps" {
                 assert!(!args.iter().any(|arg| arg == "--app-content"));
+            }
+            if group == "windows.comms" {
+                assert!(!args.iter().any(|arg| arg == "--comms-content"));
             }
         }
         s.choices.artifacts =
@@ -1088,8 +1093,13 @@ mod tests {
                 .iter()
                 .any(|arg| arg == "--app-content" || arg == "--apps")
         );
-        s.choices.artifacts = vec!["windows.apps.teracopy".into()];
+        s.choices.artifacts = vec!["windows.apps.teracopy".into(), "windows.comms.teams".into()];
         let args = collect_arguments(&rules, &s).unwrap();
+        assert!(
+            args.windows(2)
+                .any(|w| w == ["--artifact", "windows.comms.teams"])
+        );
+        assert!(!args.iter().any(|arg| arg.starts_with("--comms")));
         assert!(
             args.windows(2)
                 .any(|w| w == ["--artifact", "windows.apps.teracopy"])

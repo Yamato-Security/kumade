@@ -207,6 +207,67 @@ fn app_activity_and_content_ask_separately_and_default_to_no() {
 }
 
 #[test]
+fn communication_prompts_show_sizes_and_total_shared_files_once() {
+    let root = tempfile::tempdir().unwrap();
+    for (name, size) in [
+        ("AppData/Roaming/Zoom/logs/one.log", 3),
+        ("AppData/Roaming/Microsoft/Teams/desktop-config.json", 6),
+        ("Documents/Zoom/meeting/recording.mp4", 4),
+        ("AppData/Local/Microsoft/Outlook/inbox.ost", 5),
+    ] {
+        let p = root.path().join("Users/Alice").join(name);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, vec![0; size]).unwrap();
+    }
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    let run = |answers: &str, explicit: &[String]| {
+        let start = Choices {
+            artifacts: wizard::default_artifacts(&rules, explicit),
+            restrict_artifacts: !explicit.is_empty(),
+            ..choices()
+        };
+        let preflight =
+            |_: &Choices| discovery::build_plan(vec![source.clone()], &rules, explicit, false);
+        let mut text = Vec::new();
+        let mut prompt = Prompt::new(
+            Cursor::new(format!("{answers}{}", "\n".repeat(16))),
+            &mut text,
+        );
+        let picked = wizard::run(&mut prompt, preflight, &rules, start, false, false).unwrap();
+        (picked.artifacts, String::from_utf8(text).unwrap())
+    };
+    // Activity, existing Mail and Collaboration, then large content.
+    let (normal, text) = run("?\n\n\n\n?\n\n", &[]);
+    assert!(text.contains("Additional communication activity (9 B; 2 files/streams)? (y/N/?)"));
+    assert!(text.contains("chat caches (can be large) (9 B; 2 files/streams)? (y/N/?)"));
+    assert!(text.contains("windows.comms.teams"));
+    assert!(text.contains("windows.comms-content.zoom"));
+    assert!(text.contains("Estimated transfer: 11 B (2 files/streams)"));
+    assert!(!normal.iter().any(|id| id.starts_with("windows.comms")));
+    assert!(
+        run("y\n\n\n\n", &[])
+            .1
+            .contains("Estimated transfer: 14 B (3 files/streams)")
+    );
+    assert!(
+        run("\n\n\ny\n", &[])
+            .1
+            .contains("Estimated transfer: 15 B (3 files/streams)")
+    );
+    assert!(
+        run("y\n\n\ny\n", &[])
+            .1
+            .contains("Estimated transfer: 18 B (4 files/streams)")
+    );
+    let zoom = ["windows.comms.zoom".to_owned()];
+    let (ids, narrow) = run("", &zoom);
+    assert_eq!(ids, zoom);
+    assert!(narrow.contains("Additional communication activity (3 B; 1 files/streams)? (Y/n/?)"));
+    assert!(!narrow.contains("chat caches"));
+}
+
+#[test]
 fn dpapi_is_collected_only_on_request() {
     let r = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
     assert!(r.has_family(wizard::DPAPI));

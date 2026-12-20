@@ -47,3 +47,13 @@ Michael Abbassat’s [artefacts.sh Apps reference](https://artefacts.sh/#windows
 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), with
 fictional users, versions and filenames. Additional locations are linked in
 the [collection guide](../../docs/collection/apps.md).
+
+## Windows communication path examples
+
+`windows-comms.tsv` contains synthetic paths and expected catalog IDs. The
+examples adapt locations from Michael Abbassat’s [Windows Communications
+reference](https://artefacts.sh/#windows?section=comms) under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). They use
+fictional user, account and file names and include database companions
+and client variants. See the [collection guide](../../docs/collection/comms.md)
+for scope and additional sources.

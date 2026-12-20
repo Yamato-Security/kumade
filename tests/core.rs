@@ -219,20 +219,33 @@ fn iis_logs_follow_applicationhost_config_and_aspnet_files_are_planned() {
 }
 
 #[test]
-fn every_app_definition_has_a_positive_example_and_stays_opt_in() {
+fn every_app_and_communication_definition_has_a_positive_example_and_stays_opt_in() {
     use std::collections::BTreeSet;
     let catalog = rules();
-    let selected = catalog.expand_selection(&["windows.apps".into(), "windows.app-content".into()]);
+    let groups = [
+        "windows.apps",
+        "windows.app-content",
+        "windows.comms",
+        "windows.comms-content",
+    ];
+    let in_scope = |id: &str| {
+        id.rsplit_once('.')
+            .is_some_and(|(group, _)| groups.contains(&group))
+    };
+    let selected = catalog.expand_selection(&groups.map(str::to_owned));
     let defaults = kumade::wizard::default_artifacts(&catalog, &[]);
     let mut checked = BTreeSet::new();
-    for line in include_str!("fixtures/windows-apps.tsv").lines() {
+    for line in include_str!("fixtures/windows-apps.tsv")
+        .lines()
+        .chain(include_str!("fixtures/windows-comms.tsv").lines())
+    {
         let (ids, path) = line.split_once('\t').unwrap();
         let profile = path.strip_prefix("Users/Alice/");
         let actual = catalog
             .matching(path, profile)
             .into_iter()
             .map(|idx| catalog.catalog.artifacts[idx].id.as_str())
-            .filter(|id| id.starts_with("windows.apps.") || id.starts_with("windows.app-content."))
+            .filter(|id| in_scope(id))
             .collect::<Vec<_>>();
         let expected = ids.split_whitespace().collect::<Vec<_>>();
         assert_eq!(actual, expected, "{path}");
@@ -241,7 +254,7 @@ fn every_app_definition_has_a_positive_example_and_stays_opt_in() {
     assert_eq!(checked, selected.iter().map(String::as_str).collect());
     for definition in &catalog.catalog.artifacts {
         let id = definition.id.as_str();
-        if id.starts_with("windows.apps.") || id.starts_with("windows.app-content.") {
+        if in_scope(id) {
             assert!(checked.contains(id), "Missing example for {id}");
             assert!(!defaults.contains(&definition.id), "{id} should be opt-in");
             let group = definition.optional_bundle().unwrap();
