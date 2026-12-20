@@ -301,22 +301,16 @@ impl ImageVolume {
         &self,
         source: &Source,
         rules: &Rules,
-        selection: &[String],
+        selection: &[usize],
         counts: &mut [u64],
         issues: &mut Vec<Issue>,
     ) -> Result<Vec<PlannedFile>> {
         let disk = self.disk()?;
         let vol = &disk.volumes[self.index];
-        let selected: HashSet<&str> = selection.iter().map(String::as_str).collect();
         let mut raw_paths = BTreeMap::<String, Vec<(usize, Option<String>)>>::new();
         let mut profiles = false;
-        for (i, def) in rules
-            .catalog
-            .artifacts
-            .iter()
-            .enumerate()
-            .filter(|(_, d)| selected.contains(d.id.as_str()))
-        {
+        for &i in selection {
+            let def = &rules.catalog.artifacts[i];
             profiles |= !rules.profiles[i].is_empty();
             for raw in &def.raw_paths {
                 let (path, stream) = raw
@@ -373,11 +367,11 @@ impl ImageVolume {
                 });
                 let mut streams = BTreeMap::<Option<String>, Vec<usize>>::new();
                 if !entry.directory {
-                    let matched: Vec<_> = rules
-                        .matching(&path, profile_path.as_deref())
-                        .into_iter()
-                        .filter(|i| selected.contains(rules.catalog.artifacts[*i].id.as_str()))
-                        .collect();
+                    let matched = rules.matching_in(
+                        &path,
+                        profile_path.as_deref(),
+                        selection.iter().copied(),
+                    );
                     if !matched.is_empty() {
                         streams.insert(None, matched);
                     }
@@ -402,7 +396,11 @@ impl ImageVolume {
                     descend = is_profile
                         || profile_base
                         || raw_paths.keys().any(|k| k.starts_with(&prefix))
-                        || rules.can_descend_selected(&path, child_profile.as_deref(), selection);
+                        || rules.can_descend_in(
+                            &path,
+                            child_profile.as_deref(),
+                            selection.iter().copied(),
+                        );
                 }
                 if let Some(raw) = raw_paths.get(&lower) {
                     for (i, stream) in raw {

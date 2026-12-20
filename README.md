@@ -19,7 +19,7 @@ installation, command reference, collection guides, output formats and benchmark
 
 ## Collector comparison
 
-Kumade’s [built-in catalog](https://yamato-security.github.io/kumade/collection/catalogue/) has **60 collection definitions**. The first row counts the disk artifact types on our [comparison checklist](docs/collector-artifact-coverage.csv) that each tool collects by default. One definition can cover more than one type. For example, `windows.recent` covers both shortcuts and Jump Lists.
+Kumade’s [built-in catalog](https://yamato-security.github.io/kumade/collection/catalogue/) has **72 collection definitions**. The first row counts the disk artifact types on our [comparison checklist](docs/collector-artifact-coverage.csv) that each tool collects by default. One definition can cover more than one type. For example, `windows.recent` covers both shortcuts and Jump Lists.
 
 **◎ Excellent · ○ Good · △ Partial or indirect · × Unavailable · — Unverified**
 
@@ -80,7 +80,7 @@ for Kumade's measurements.
 
 8. **[Live-response inventory](docs/live-info.md)**: 59 structured Windows data sets in CSV, JSON or JSONL, with UTC observation times, PascalCase fields and sealed provenance. Included automatically in live collections; inventory-only `live-info` is also available.
 
-9. **Built-in collection catalog** for event logs, registry hives, Prefetch, Jump Lists, SRUM, IIS logs and more. Run `kumade list-artifacts --builtin` to list the 60 definitions.
+9. **Built-in collection catalog** for event logs, registry hives, Prefetch, Jump Lists, SRUM, IIS logs and more. Run `kumade list-artifacts --builtin` to list the 72 definitions. Add `--ai` to include [AI assistant activity and Windows Recall](https://yamato-security.github.io/kumade/collection/ai-assistants/).
 
 10.  **Offline collection** of a read-only mounted Windows volume on a live Linux bootup or remote collection to a Linux machine.
 

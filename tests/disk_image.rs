@@ -365,6 +365,8 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
             for path in [
                 "/Users",
                 "/Users/Alice",
+                "/Users/Alice/.codex",
+                "/Users/Alice/.codex/sessions",
                 "/Users/Alice/AppData",
                 "/Users/Alice/AppData/Local",
                 "/Users/Alice/AppData/Local/Microsoft",
@@ -388,6 +390,11 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
                     "/Windows/System32/CatRoot/Example/fixture.cat",
                     b"damaged catalog".as_slice(),
                 ),
+                (
+                    "/Users/Alice/.codex/sessions/rollout.jsonl",
+                    payload.as_slice(),
+                ),
+                ("/Users/Alice/.codex/other.txt", payload.as_slice()),
                 ("/Users/Alice/NTUSER.DAT", hive.as_slice()),
                 (
                     "/Users/Alice/AppData/Local/Microsoft/Group Policy/History/Registry.xml",
@@ -422,6 +429,8 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
             "--artifact",
             "windows.gpo",
             "--artifact",
+            "windows.ai.codex",
+            "--artifact",
             "windows.eventlogs",
             "--zip",
             "triage.zip",
@@ -432,6 +441,7 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
     let mut zip = zip::ZipArchive::new(fs::File::open(root.join("triage.zip")).unwrap()).unwrap();
     let names: Vec<_> = zip.file_names().map(|n| n.unwrap().into_owned()).collect();
     assert!(!names.iter().any(|n| n.ends_with("/unrelated.txt")));
+    assert!(!names.iter().any(|n| n.ends_with("/.codex/other.txt")));
     // Signing catalogs must be read from the image even if collection does not include them.
     assert!(!names.iter().any(|n| n.ends_with("fixture.cat")));
     let summary = names
@@ -441,6 +451,10 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
     let report: serde_json::Value = serde_json::from_reader(zip.by_name(summary).unwrap()).unwrap();
     assert_eq!(report["Catalogs"], 1);
     for (path, expected) in [
+        (
+            "/Volume-1/Users/Alice/.codex/sessions/rollout.jsonl",
+            payload.as_slice(),
+        ),
         ("/Volume-1/Users/Alice/NTUSER.DAT", hive.as_slice()),
         (
             "/Volume-1/Users/Alice/AppData/Local/Microsoft/Group Policy/History/Registry.xml",

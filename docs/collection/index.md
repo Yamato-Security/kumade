@@ -9,6 +9,8 @@ is included on a live host. Disk collection includes `swapfile.sys`, `hiberfil.s
 See the [wizard defaults](../collection-wizard.md#defaults) for individual switches. New RAM capture requires `--memory`,
 which also reads active pagefiles and the Windows swapfile during the RAM phase.
 
+Add `--ai` to include [AI assistant activity and Windows Recall](ai-assistants.md). Use `-a windows.ai` to restrict the disk selection to the AI group.
+
 The default scope does not mean every file on the computer. A catalogue match
 is a collection candidate, not a conclusion about malicious activity.
 

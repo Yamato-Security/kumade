@@ -492,6 +492,128 @@ fn root_and_subcommand_options_cannot_silently_conflict() {
     assert!(!o.status.success());
 }
 #[test]
+fn ai_selection_is_additive_or_targeted_and_keeps_shared_files_once() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("source");
+    let codex = "Users/Alice/.CODEX/sessions/2026/12/rollout.jsonl";
+    let gemini = "Users/調査 用/.gemini/tmp/project/chats/one.json";
+    let cursor = "ProgramData/Cursor/hooks.json";
+    let hive = "Users/Alice/NTUSER.DAT";
+    let settings = "Users/Alice/AppData/Local/Packages/OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0/Settings/settings.dat";
+    // A legacy workspace can have serialized chats only in its state database.
+    let vscode = [
+        "Users/Alice/AppData/Roaming/Code/User/workspaceStorage/abc/state.vscdb",
+        "Users/Alice/AppData/Roaming/Code/User/workspaceStorage/abc/state.vscdb-wal",
+        "Users/Alice/AppData/Roaming/Code/User/workspaceStorage/abc/workspace.json",
+        "Users/Alice/AppData/Roaming/Code/User/globalStorage/state.vscdb.backup",
+        "Users/Alice/AppData/Roaming/Code - Insiders/User/profiles/named/globalStorage/STATE.VSCDB",
+    ];
+    for path in [
+        codex,
+        gemini,
+        cursor,
+        hive,
+        settings,
+        "Users/Alice/other/random.txt",
+        "Users/Alice/AppData/Roaming/Code/User/workspaceStorage/abc/state.vscdb.notes",
+    ]
+    .into_iter()
+    .chain(vscode)
+    {
+        let dest = source.join(path);
+        fs::create_dir_all(dest.parent().unwrap()).unwrap();
+        fs::write(dest, b"sample").unwrap();
+    }
+    let preview = |extra: &[&str]| {
+        let output = temp.path().join("preview");
+        let mut args = vec![
+            "collect-test",
+            "-X",
+            "-P",
+            "-d",
+            arg(&source),
+            "-o",
+            arg(&output),
+            "-c",
+            "TEST",
+        ];
+        args.extend(extra);
+        let out = run(&args);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let plan: kumade::model::Plan =
+            serde_json::from_slice(&fs::read(output.join("Plan.json")).unwrap()).unwrap();
+        let mut paths = std::collections::BTreeMap::new();
+        for file in plan.files {
+            assert!(paths.insert(file.relative_path, file.artifacts).is_none());
+        }
+        assert_eq!(plan.known_bytes, paths.len() as u64 * 6);
+        paths
+    };
+    let ordinary = preview(&[]);
+    assert_eq!(ordinary.len(), 3);
+    assert_eq!(ordinary[Path::new(codex)], ["windows.developer"]);
+    assert_eq!(ordinary[Path::new(hive)], ["windows.registry.profiles"]);
+    assert_eq!(ordinary[Path::new(settings)], ["windows.registry.packages"]);
+
+    let added = preview(&["--ai"]);
+    assert_eq!(added.len(), 5 + vscode.len());
+    assert_eq!(
+        added[Path::new(codex)],
+        ["windows.developer", "windows.ai.codex"]
+    );
+    assert_eq!(
+        added[Path::new(settings)],
+        ["windows.registry.packages", "windows.ai.chatgpt"]
+    );
+    assert_eq!(added[Path::new(gemini)], ["windows.ai.gemini"]);
+    assert_eq!(added[Path::new(cursor)], ["windows.ai.cursor"]);
+
+    let bundle = preview(&["-a", "windows.ai"]);
+    assert_eq!(bundle.len(), 4 + vscode.len());
+    assert!(!bundle.contains_key(Path::new(hive)));
+    assert_eq!(
+        bundle,
+        preview(&["--ai", "-a", "windows.ai.cursor", "-a", "windows.ai"])
+    );
+    let editor = preview(&["-a", "windows.ai.vscode"]);
+    assert_eq!(editor.len(), vscode.len());
+    for path in vscode {
+        assert_eq!(editor[Path::new(path)], ["windows.ai.vscode"]);
+        assert_eq!(added[Path::new(path)], editor[Path::new(path)]);
+    }
+    assert!(preview(&["-a", "windows.ai.copilot"]).is_empty());
+    let only = preview(&["-a", "windows.ai.gemini"]);
+    assert_eq!(only.len(), 1);
+    assert!(only.contains_key(Path::new(gemini)));
+    assert_eq!(
+        preview(&["-a", "windows.registry.profiles", "--ai"]).len(),
+        5 + vscode.len()
+    );
+
+    let catalog = temp.path().join("custom.yaml");
+    fs::write(&catalog, "SchemaVersion: 1\nArtifacts:\n - {Id: other, Name: Other, Category: Other, Patterns: ['Other/**']}\n").unwrap();
+    let out = run(&[
+        "collect-test",
+        "-X",
+        "-d",
+        arg(&source),
+        "-o",
+        arg(&temp.path().join("bad")),
+        "--ai",
+        "-C",
+        arg(&catalog),
+    ]);
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("--ai requires AI assistant definitions")
+    );
+}
+
+#[test]
 fn dpapi_files_are_planned_only_with_the_dpapi_flag() {
     let temp = tempfile::tempdir().unwrap();
     let source = temp.path().join("source");

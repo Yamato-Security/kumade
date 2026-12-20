@@ -15,7 +15,8 @@
 use anyhow::{Context, Result, ensure};
 use globset::{GlobBuilder, GlobMatcher};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 pub const DEFAULT_CATALOG: &str = include_str!("../artifacts/default.yaml");
 
@@ -44,11 +45,20 @@ pub struct Catalog {
 pub struct Pattern {
     whole: GlobMatcher,
     required_extension: Option<&'static str>,
-    parts: Vec<Option<GlobMatcher>>,
+    parts: Vec<Option<Arc<GlobMatcher>>>,
 }
 
 impl Pattern {
     pub fn new(value: &str) -> Result<Self> {
+        Self::with_parts(value, &mut HashMap::new())
+    }
+
+    // Many selectors share profile components (AppData, Roaming, Code,
+    // workspaceStorage, ...). Compile each component only once per catalog.
+    fn with_parts<'a>(
+        value: &'a str,
+        parts_cache: &mut HashMap<&'a str, Arc<GlobMatcher>>,
+    ) -> Result<Self> {
         ensure!(
             !value.starts_with('/')
                 && !value.contains('\\')
@@ -68,8 +78,12 @@ impl Pattern {
             .map(|p| {
                 if p == "**" {
                     Ok(None)
+                } else if let Some(matcher) = parts_cache.get(p) {
+                    Ok(Some(Arc::clone(matcher)))
                 } else {
-                    compile(p).map(Some)
+                    let matcher = Arc::new(compile(p)?);
+                    parts_cache.insert(p, Arc::clone(&matcher));
+                    Ok(Some(matcher))
                 }
             })
             .collect::<Result<_>>()?;
@@ -130,6 +144,23 @@ pub struct Rules {
     excluded_paths: Vec<Pattern>,
 }
 
+/// Optional application families in the windows.ai bundle. Recall policy
+/// remains in windows.registry.profiles, separate from the local Recall store.
+pub const AI_FAMILIES: [&str; 12] = [
+    "windows.ai.chatgpt",
+    "windows.ai.claude",
+    "windows.ai.cline",
+    "windows.ai.codex",
+    "windows.ai.copilot",
+    "windows.ai.cursor",
+    "windows.ai.gemini",
+    "windows.ai.msty",
+    "windows.ai.opencode",
+    "windows.ai.recall",
+    "windows.ai.roo-code",
+    "windows.ai.vscode",
+];
+
 pub const DISK_MEMORY_FAMILIES: [&str; 4] = [
     "windows.swapfile",
     "windows.hibernation",
@@ -142,11 +173,12 @@ impl Rules {
         self.catalog.artifacts.iter().any(|a| a.id == id)
     }
 
-    /// Old bundle IDs still select their members. Explicit custom definitions take precedence.
+    /// Bundle IDs select their available members. Explicit custom definitions take precedence.
     pub fn expand_selection(&self, ids: &[String]) -> Vec<String> {
         let mut selected = Vec::new();
         for id in ids {
             let aliases: &[&str] = match id.as_str() {
+                "windows.ai" => &AI_FAMILIES,
                 "windows.paging" => &DISK_MEMORY_FAMILIES,
                 "windows.crashdumps" => &["windows.crashdump", "windows.minidumps"],
                 _ => &[],
@@ -179,6 +211,7 @@ impl Rules {
         let mut ids = HashSet::new();
         let mut files = Vec::new();
         let mut profiles = Vec::new();
+        let mut parts = HashMap::new();
         for d in &catalog.artifacts {
             ensure!(
                 d.id.chars()
@@ -198,13 +231,13 @@ impl Rules {
             files.push(
                 d.patterns
                     .iter()
-                    .map(|p| Pattern::new(p))
+                    .map(|p| Pattern::with_parts(p, &mut parts))
                     .collect::<Result<_>>()?,
             );
             profiles.push(
                 d.profile_patterns
                     .iter()
-                    .map(|p| Pattern::new(p))
+                    .map(|p| Pattern::with_parts(p, &mut parts))
                     .collect::<Result<_>>()?,
             );
             for p in &d.raw_paths {
@@ -258,17 +291,25 @@ impl Rules {
             .any(|pattern| pattern.matches(relative))
     }
     pub fn matching(&self, relative: &str, profile_relative: Option<&str>) -> Vec<usize> {
+        self.matching_in(relative, profile_relative, 0..self.files.len())
+    }
+
+    // Resolve the selected families once per source. In particular, a normal
+    // collection need not run the AI globs against every user's files.
+    pub(crate) fn matching_in(
+        &self,
+        relative: &str,
+        profile_relative: Option<&str>,
+        selected: impl Iterator<Item = usize>,
+    ) -> Vec<usize> {
         if self.disk_path_excluded(relative) {
             return Vec::new();
         }
-        self.files
-            .iter()
-            .zip(&self.profiles)
-            .enumerate()
-            .filter_map(|(i, (f, p))| {
-                (f.iter().any(|m| m.matches(relative))
-                    || profile_relative.is_some_and(|r| p.iter().any(|m| m.matches(r))))
-                .then_some(i)
+        selected
+            .filter(|&i| {
+                self.files[i].iter().any(|m| m.matches(relative))
+                    || profile_relative
+                        .is_some_and(|r| self.profiles[i].iter().any(|m| m.matches(r)))
             })
             .collect()
     }
@@ -281,19 +322,24 @@ impl Rules {
         profile_relative: Option<&str>,
         only: &[String],
     ) -> bool {
-        let enabled = |i: usize| only.is_empty() || only.contains(&self.catalog.artifacts[i].id);
-        self.files
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| enabled(*i))
-            .flat_map(|(_, v)| v)
+        let selected = (0..self.files.len())
+            .filter(|&i| only.is_empty() || only.contains(&self.catalog.artifacts[i].id));
+        self.can_descend_in(relative, profile_relative, selected)
+    }
+
+    pub(crate) fn can_descend_in(
+        &self,
+        relative: &str,
+        profile_relative: Option<&str>,
+        selected: impl Iterator<Item = usize> + Clone,
+    ) -> bool {
+        selected
+            .clone()
+            .flat_map(|i| &self.files[i])
             .any(|m| m.can_descend(relative))
             || profile_relative.is_some_and(|r| {
-                self.profiles
-                    .iter()
-                    .enumerate()
-                    .filter(|(i, _)| enabled(*i))
-                    .flat_map(|(_, v)| v)
+                selected
+                    .flat_map(|i| &self.profiles[i])
                     .any(|m| m.can_descend(r))
             })
     }

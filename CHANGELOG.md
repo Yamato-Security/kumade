@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add optional collection for 12 AI applications and Windows features. Use `--ai` to include their local data in a normal collection, `-a windows.ai` to select the group, or an application ID such as `-a windows.ai.codex`. The wizard and `custom-collector` offer the same opt-in. Existing developer and registry selections are unchanged. VS Code coverage includes `state.vscdb` chat indexes and legacy chat history, database companions, workspace metadata and separate GitHub Copilot transcripts.
+
 ## 1.2.0 — Winter Release — 2026-12-19
 
 - Make the collection folder easier to read. Kumade's own records (the plan, run settings, manifests, coverage, discovery issues, errors, summary, seal and NTFS metadata inventory) are now in a `Kumade` folder. The persistence hunt and the unsigned EXE, high-entropy and file YARA scans save their reports in a `ScanResults` folder, and the process scan saves its reports in `ScanResults/YaraScan`. The drive folders, `LiveInfo`, `Memory` and `client_info.json` stay at the top level. `verify`, `verify-s3`, `verify-delivery`, `resume-s3` and `scripts/sftp_restore.py` still accept collections from earlier versions, which keep these files at the top level.

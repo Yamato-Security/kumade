@@ -17,7 +17,7 @@ mod plan_summary;
 use anyhow::{Context, Result, ensure};
 use clap::{Args, CommandFactory, Parser, Subcommand};
 use kumade::{
-    catalog::{DEFAULT_CATALOG, Rules},
+    catalog::{AI_FAMILIES, DEFAULT_CATALOG, Rules},
     collect::{self, Options},
     discovery, e01,
     model::{Source, SourceDiscovery},
@@ -268,6 +268,9 @@ struct CollectionArgs {
         value_name = "ID"
     )]
     artifacts: Vec<String>,
+    /// Add AI assistant activity and Windows Recall files (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    ai: bool,
     /// Include DPAPI master keys, saved credentials and vaults (default: off)
     #[arg(help_heading = "Artifact Selection", short = 'k', long)]
     dpapi: bool,
@@ -1329,6 +1332,14 @@ fn run() -> Result<u8> {
         .map_err(anyhow::Error::msg)?;
     }
     let mut defaults = kumade::wizard::default_artifacts(&rules, &options.artifacts);
+    if options.ai {
+        ensure!(
+            rules.has_family("windows.ai") || AI_FAMILIES.iter().any(|id| rules.has_family(id)),
+            "--ai requires AI assistant definitions in the selected catalog"
+        );
+        defaults.push("windows.ai".into());
+        defaults = rules.expand_selection(&defaults);
+    }
     if options.dpapi {
         let id = kumade::wizard::DPAPI;
         ensure!(

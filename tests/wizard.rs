@@ -116,6 +116,51 @@ fn default_selection_excludes_paging_but_honors_explicit_selection() {
     );
 }
 #[test]
+fn ai_prompt_defaults_to_no_explains_privacy_and_respects_a_narrow_selection() {
+    let root = tempfile::tempdir().unwrap();
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    for name in [
+        "Windows/Prefetch/ONE.pf",
+        "Users/Alice/.gemini/tmp/project/chats/session.json",
+        "Users/Alice/.cursor/projects/work/terminals/one.txt",
+    ] {
+        let path = root.path().join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"test").unwrap();
+    }
+    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    let run = |ids: &[String], answers: &str| {
+        let initial = Choices {
+            artifacts: wizard::default_artifacts(&rules, ids),
+            restrict_artifacts: !ids.is_empty(),
+            persistence: false,
+            ..choices()
+        };
+        let preview = discovery::build_plan(vec![source.clone()], &rules, ids, false).unwrap();
+        let mut output = Vec::new();
+        let mut prompt = Prompt::new(
+            Cursor::new(format!("{answers}{}", "\n".repeat(15))),
+            &mut output,
+        );
+        let selected =
+            wizard::run(&mut prompt, |_| Ok(preview), &rules, initial, false, false).unwrap();
+        let plan =
+            wizard::build_plan(vec![source.clone()], &rules, &selected.artifacts, false).unwrap();
+        (plan.files, String::from_utf8(output).unwrap())
+    };
+    // Accept Prefetch, read the next prompt's help, then use the default.
+    let (ordinary, text) = run(&[], "\n?\n");
+    assert_eq!(ordinary.len(), 1);
+    assert_eq!(ordinary[0].artifacts, ["windows.prefetch"]);
+    assert!(text.contains("Additional AI assistant data"));
+    assert!(text.contains("May include private chats"));
+    assert_eq!(run(&[], "\ny\n").0.len(), 3);
+    let (narrow, _) = run(&["windows.ai.gemini".into()], "");
+    assert_eq!(narrow.len(), 1);
+    assert_eq!(narrow[0].artifacts, ["windows.ai.gemini"]);
+}
+
+#[test]
 fn dpapi_is_collected_only_on_request() {
     let r = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
     assert!(r.has_family(wizard::DPAPI));

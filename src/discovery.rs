@@ -304,19 +304,12 @@ pub fn build_plan(
                 && (!source.metadata_only
                     || rules.catalog.artifacts[i].id.starts_with("windows.ntfs."))
         };
-        let profiles_enabled = rules
-            .profiles
-            .iter()
-            .enumerate()
-            .any(|(i, p)| enabled(i) && !p.is_empty());
-        let source_selection: Vec<_> = rules
-            .catalog
-            .artifacts
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| enabled(*i))
-            .map(|(_, d)| d.id.clone())
+        let source_selection: Vec<_> = (0..rules.catalog.artifacts.len())
+            .filter(|&i| enabled(i))
             .collect();
+        let profiles_enabled = source_selection
+            .iter()
+            .any(|&i| !rules.profiles[i].is_empty());
         let mut counts = vec![0_u64; rules.catalog.artifacts.len()];
         if let Some(volume) = &source.image {
             for file in volume.discover(
@@ -369,8 +362,11 @@ pub fn build_plan(
                     let p = profile_relative(e.path());
                     (profiles_enabled
                         && source.profile_roots.iter().any(|r| r.starts_with(e.path())))
-                        || (!source_selection.is_empty()
-                            && rules.can_descend_selected(&text, p.as_deref(), &source_selection))
+                        || rules.can_descend_in(
+                            &text,
+                            p.as_deref(),
+                            source_selection.iter().copied(),
+                        )
                 });
             for entry in walker {
                 let entry = match entry {
@@ -414,11 +410,8 @@ pub fn build_plan(
                     }
                 };
                 let profile = profile_relative(entry.path());
-                let indexes: Vec<_> = rules
-                    .matching(&text, profile.as_deref())
-                    .into_iter()
-                    .filter(|i| enabled(*i))
-                    .collect();
+                let indexes =
+                    rules.matching_in(&text, profile.as_deref(), source_selection.iter().copied());
                 if indexes.is_empty() {
                     continue;
                 }

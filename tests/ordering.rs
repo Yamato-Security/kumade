@@ -532,3 +532,37 @@ fn server_databases_join_active_databases_but_role_logs_do_not() {
     assert_eq!(ordering::artifact_priority("windows.sql"), 7);
     assert_eq!(ordering::artifact_priority("windows.adcs"), 7);
 }
+
+#[test]
+fn ai_databases_and_journals_precede_screenshots() {
+    let root = tempfile::tempdir().unwrap();
+    let recall = "Users/Alice/AppData/Local/CoreAIPlatform.00/UKP/id";
+    let expected = [
+        (format!("{recall}/ukg.db"), 5),
+        (format!("{recall}/ukg.db-wal"), 5),
+        (format!("{recall}/ImageStore/one/image"), 8),
+        ("Users/Alice/.codex/state_5.sqlite-shm".into(), 5),
+        ("Users/Alice/.codex/sessions/session.jsonl".into(), 7),
+        ("Users/Alice/AppData/Roaming/Code/User/workspaceStorage/one/state.vscdb-wal".into(), 5),
+        ("Users/Alice/AppData/Roaming/Code/User/globalStorage/state.vscdb".into(), 5),
+        ("Users/Alice/AppData/Roaming/Cursor/User/globalStorage/state.vscdb-journal".into(), 5),
+        ("Users/Alice/AppData/Local/Packages/OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0/LocalCache/Roaming/ChatGPT/Local Storage/leveldb/CURRENT".into(), 5),
+    ];
+    for (relative, _) in &expected {
+        let file = root.path().join(relative);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, b"test").unwrap();
+    }
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    let ids = rules.expand_selection(&["windows.ai".into()]);
+    let plan = discovery::build_plan(vec![source], &rules, &ids, false).unwrap();
+    for (relative, stage) in expected {
+        let file = plan
+            .files
+            .iter()
+            .find(|file| file.relative_path == Path::new(&relative))
+            .unwrap_or_else(|| panic!("Missing {relative}"));
+        assert_eq!(ordering::disk_priority(file), stage, "{relative}");
+    }
+}
