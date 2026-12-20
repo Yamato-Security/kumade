@@ -210,7 +210,17 @@ impl Bundle {
         flag: "--browser-profiles",
         description: "full browser profile",
     };
-    pub const ALL: [Self; 8] = [
+    pub const SERVER_LOGS: Self = Self {
+        id: "windows.server-logs",
+        flag: "--server-logs",
+        description: "server log",
+    };
+    pub const SERVER_CONTENT: Self = Self {
+        id: "windows.server-content",
+        flag: "--server-content",
+        description: "server content",
+    };
+    pub const ALL: [Self; 10] = [
         Self::AI,
         Self::APPS,
         Self::CONTENT,
@@ -219,6 +229,8 @@ impl Bundle {
         Self::BROWSER_ACTIVITY,
         Self::BROWSER_CONTENT,
         Self::BROWSER_PROFILES,
+        Self::SERVER_LOGS,
+        Self::SERVER_CONTENT,
     ];
 }
 
@@ -245,6 +257,12 @@ impl Definition {
             }
             "Browser profiles" if self.id.starts_with("windows.browser-profiles.") => {
                 Some(Bundle::BROWSER_PROFILES)
+            }
+            "Server logs" if self.id.starts_with("windows.server-logs.") => {
+                Some(Bundle::SERVER_LOGS)
+            }
+            "Server content" if self.id.starts_with("windows.server-content.") => {
+                Some(Bundle::SERVER_CONTENT)
             }
             _ if AI_FAMILIES.contains(&self.id.as_str()) => Some(Bundle::AI),
             _ => None,

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add 47 optional Windows server definitions. Use `--server-logs` for application and audit logs or `--server-content` for selected settings, web files and larger stores. Both choices work in `collect`, `collect-test` and `custom-collector`. Existing server role defaults stay the same.
+
 - Narrow the three default browser definitions to browsing and download history, including Firefox bookmarks, legacy WebCache databases and recovery files. Keep Outlook attachment copies (`Content.Outlook`) in `windows.outlook` and Office and Word files (`Content.MSO` and `Content.Word`) in `windows.office-cache` by default. Scripts that need the previous full profiles must now select them explicitly. Add separate `--browser-activity`, `--browser-content` and `--browser-profiles` choices for 51 Windows browser layouts in `collect`, `collect-test` and `custom-collector`. See the [browser collection guide](docs/collection/browsers.md) for migration examples.
 
 - Add optional collection for 19 Windows communication clients and services. Use `--comms` for activity and `--comms-content` for larger files, or select one client with an ID such as `-a windows.comms.zoom`. Both groups default to off. The wizard shows their estimated sizes separately and counts overlapping files once in the total. Signal collection includes its sensitive `config.json` alongside the message database.

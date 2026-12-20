@@ -22,6 +22,8 @@ Kumade は内蔵の[アーティファクトカタログ](catalogue.md)を使い
 
 主要なブラウザーの[閲覧履歴とダウンロード履歴](browsers.md)は既定で収集します。利用履歴の追加には `--browser-activity`、キャッシュには `--browser-content`、プロファイル全体には `--browser-profiles` を指定します。
 
+[Windows サーバーの追加収集](servers.md)では、`--server-logs` でログを、`--server-content` で設定ファイルや Web ファイル、特定のデータを選択できます。既存のサーバーの役割に関する収集は既定で有効です。
+
 ## 収集範囲を絞って計画する { #plan-a-narrower-collection }
 
 ```powershell

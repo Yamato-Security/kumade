@@ -17,6 +17,8 @@ Use `--comms` for [communication activity](comms.md) and `--comms-content` for m
 
 [Browser history and download records](browsers.md) are on by default for common browsers. Add broader activity with `--browser-activity`, caches with `--browser-content` or whole profiles with `--browser-profiles`.
 
+[Windows server logs and content](servers.md) are separate opt-ins. Add `--server-logs` for logs or `--server-content` for settings, web files and selected stores. Existing server roles stay on by default.
+
 The default scope does not mean every file on the computer. A catalogue match
 is a collection candidate, not a conclusion about malicious activity.
 

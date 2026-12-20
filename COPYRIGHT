@@ -32,3 +32,10 @@ licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
 Kumade groups products and release channels by profile location, adds
 database companions and distinguishes core history, additional activity,
 cached content and full profiles. See docs/collection/browsers.md.
+
+Windows server locations in artifacts/default.yaml and examples in
+tests/fixtures/windows-servers.tsv were adapted from Michael Abbassat,
+artefacts.sh (https://artefacts.sh/#windows?section=servers, 2026-12-20),
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Kumade restricts discovery to selected installation roots and separates
+logs from settings and larger stores. See docs/collection/servers.md.

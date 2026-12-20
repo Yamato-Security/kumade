@@ -276,6 +276,70 @@ fn browser_estimates_distinguish_history_from_opt_ins_and_count_overlap_once() {
 }
 
 #[test]
+fn server_estimates_keep_role_defaults_and_separate_logs_from_content() {
+    let root = tempfile::tempdir().unwrap();
+    for (relative, bytes) in [
+        ("inetpub/wwwroot/SecretServer/log/shared.log", 2),
+        ("MOVEitTransfer/Logs/DMZ_WEB.log", 3),
+        ("MOVEitTransfer/wwwroot/human2.aspx", 7),
+    ] {
+        let path = root.path().join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, vec![0; bytes]).unwrap();
+    }
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    let preview = discovery::build_plan(vec![source], &rules, &[], false).unwrap();
+    let run = |answers: &str| {
+        let initial = Choices {
+            artifacts: wizard::default_artifacts(&rules, &[]),
+            ..choices()
+        };
+        let mut text = Vec::new();
+        let mut prompt = Prompt::new(
+            Cursor::new(format!("{answers}{}", "\n".repeat(24))),
+            &mut text,
+        );
+        let picked = wizard::run(
+            &mut prompt,
+            |_| Ok(preview.clone()),
+            &rules,
+            initial,
+            false,
+            false,
+        )
+        .unwrap();
+        (picked.artifacts, String::from_utf8(text).unwrap())
+    };
+    let (normal, text) = run("\n?\n\n?\n\n");
+    for msg in [
+        "Server role artifacts (2 B; 1 files/streams)? (Y/n/?)",
+        "Additional server logs, audit trails and traces (5 B; 2 files/streams)? (y/N/?)",
+        "Server settings, web files and data stores (can be large) (7 B; 1 files/streams)? (y/N/?)",
+        "Existing server role and Windows event log choices are independent",
+        "Check authorization and free space",
+        "Estimated transfer: 2 B (1 files/streams)",
+    ] {
+        assert!(text.contains(msg), "missing {msg} in {text}");
+    }
+    assert!(normal.iter().any(|id| id == "windows.iis"));
+    assert!(!normal.iter().any(|id| id.starts_with("windows.server-")));
+    for (answers, bytes, count) in [
+        ("n\ny\nn\n", 5, 2),
+        ("n\nn\ny\n", 7, 1),
+        ("y\ny\ny\n", 12, 3),
+    ] {
+        let (_, text) = run(answers);
+        assert!(
+            text.contains(&format!(
+                "Estimated transfer: {bytes} B ({count} files/streams)"
+            )),
+            "{answers:?}"
+        );
+    }
+}
+
+#[test]
 fn communication_prompts_show_sizes_and_total_shared_files_once() {
     let root = tempfile::tempdir().unwrap();
     for (name, size) in [

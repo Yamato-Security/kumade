@@ -647,6 +647,75 @@ fn browsers_default_to_history_with_independent_opt_ins_and_no_duplicates() {
 }
 
 #[test]
+fn server_log_and_content_choices_preserve_defaults_and_limit_scope() {
+    let temp = tempfile::tempdir().unwrap();
+    let volume = temp.path().join("volume");
+    let dest = temp.path().join("plan");
+    let sql = "Program Files/Microsoft SQL Server/MSSQL16.EXAMPLE/MSSQL/LOG/ERRORLOG";
+    let overlap = "inetpub/wwwroot/SecretServer/log/service.log";
+    let mail = "Program Files/Microsoft/Exchange Server/V15/TransportRoles/Logs/MessageTracking/MSGTRK.log";
+    let transfer = "MOVEitTransfer/Logs/Dmz_web.ol3";
+    let page = "MOVEitTransfer/wwwroot/human2.aspx";
+    let data = "data/db/collection-1.wt";
+    let audit = "Users/Alice/AppData/Local/Veeam/Backup/Example/job.log";
+    let other = [
+        "Unrelated/logs/access.log",
+        "MOVEitTransfer/Logs/DMZ_WEB.OL5",
+        "MOVEitTransfer/wwwroot/normal.aspx",
+        "ProgramData/Veeam/Backup/Jobs/test.vbk",
+        "Backup/Jobs/test.vib",
+        "data/db/other.bin",
+        "Program Files/Apache Software Foundation/Tomcat 10/conf/tomcat-users.xml",
+        "Users/Alice/.BuildServer/config/database.properties",
+        "Users/Alice/AppData/Roaming/FileZilla Server/users.xml",
+    ];
+    for file in [sql, overlap, mail, transfer, page, data, audit]
+        .into_iter()
+        .chain(other)
+    {
+        let path = volume.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"x").unwrap();
+    }
+    let preview = |args: &[&str]| preview_one_byte_files(&volume, &dest, args);
+    let defaults = preview(&[]);
+    assert_eq!(defaults.len(), 2, "{defaults:?}");
+    assert_eq!(defaults[Path::new(sql)], ["windows.sql"]);
+    assert_eq!(defaults[Path::new(overlap)], ["windows.iis"]);
+    let logs = preview(&["--server-logs"]);
+    assert_eq!(logs.len(), 5, "{logs:?}");
+    assert_eq!(
+        logs[Path::new(overlap)],
+        ["windows.iis", "windows.server-logs.delinea"]
+    );
+    assert_eq!(logs[Path::new(mail)], ["windows.server-logs.exchange"]);
+    assert_eq!(logs[Path::new(transfer)], ["windows.server-logs.moveit"]);
+    assert_eq!(logs[Path::new(audit)], ["windows.server-logs.veeam"]);
+    let content = preview(&["--server-content"]);
+    assert_eq!(content.len(), 4, "{content:?}");
+    assert_eq!(content[Path::new(page)], ["windows.server-content.moveit"]);
+    assert_eq!(content[Path::new(data)], ["windows.server-content.mongodb"]);
+    let combined = preview(&["--server-logs", "--server-content"]);
+    assert_eq!(combined.len(), 7, "{combined:?}");
+    assert!(other.iter().all(|f| !combined.contains_key(Path::new(f))));
+    let only = preview(&[
+        "-a",
+        "windows.server-logs.moveit",
+        "-a",
+        "windows.server-content.moveit",
+    ]);
+    assert_eq!(only.len(), 2);
+    assert!(only.contains_key(Path::new(transfer)) && only.contains_key(Path::new(page)));
+    let grouped = preview(&["-a", "windows.server-logs", "-a", "windows.server-content"]);
+    assert_eq!(grouped.len(), 6);
+    assert_eq!(grouped[Path::new(overlap)], ["windows.server-logs.delinea"]);
+    assert_eq!(
+        grouped,
+        preview(&["-a", "windows.server-logs", "--server-content"])
+    );
+}
+
+#[test]
 fn default_office_copies_survive_browser_cache_opt_out() {
     let temp = tempfile::tempdir().unwrap();
     let volume = temp.path().join("volume");
@@ -865,6 +934,8 @@ fn app_bundles_are_independent_additive_and_never_duplicate_legacy_files() {
         "--browser-activity",
         "--browser-content",
         "--browser-profiles",
+        "--server-logs",
+        "--server-content",
     ] {
         let out = run(&[
             "collect-test",

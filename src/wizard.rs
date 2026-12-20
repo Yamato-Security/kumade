@@ -531,6 +531,8 @@ fn display_category(s: &str) -> &str {
         "Browser content" => "Browser caches, site storage and extensions (can be large)",
         "Browser profiles" => "Full browser profiles including saved logins and cookies",
         "ServerRoles" => "Server role artifacts",
+        "Server logs" => "Additional server logs, audit trails and traces",
+        "Server content" => "Server settings, web files and data stores (can be large)",
         "OperatingSystem" => "Operating system logs",
         "Paging" => "Custom paging artifacts",
         "Hibernation" => "Hibernation file only (hiberfil.sys)",
@@ -995,6 +997,15 @@ fn category_help(rules: &Rules, ids: &[String]) -> String {
         .any(|id| id.starts_with("windows.browser-profiles."))
     {
         text.push_str("\nCopies complete browser stores, including caches, saved logins and cookies. Only select this if authorized. Protect the output. The total counts overlapping files once.");
+    }
+    if ids.iter().any(|id| id.starts_with("windows.server-logs.")) {
+        text.push_str("\nAdds application and backup logs from known locations. They may contain private data. Existing server role and Windows event log choices are independent.");
+    }
+    if ids
+        .iter()
+        .any(|id| id.starts_with("windows.server-content."))
+    {
+        text.push_str("\nIncludes selected settings, web files, MongoDB data, Oracle exports and TeamCity artifacts. Check authorization and free space. Server logs are a separate choice.");
     }
     if ids.iter().any(|id| id == "windows.swapfile") {
         text.push_str("\nThis choice affects disk collection only. RAM capture also copies the active swapfile by default.");

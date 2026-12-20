@@ -41,6 +41,8 @@ Add `--comms` for [communication activity](../collection/comms.md) or `--comms-c
 
 [Core browser history and download records](../collection/browsers.md) are on by default. Add more browsers and session records with `--browser-activity`, caches and site storage with `--browser-content` or full profiles with `--browser-profiles`. Full profiles can include saved logins and cookies. To limit activity to Edge, use `-a windows.browser-activity.edge`.
 
+For [Windows servers](../collection/servers.md), use `--server-logs` to add application logs and `--server-content` to add selected settings, web files and larger stores. Both are off by default. To select only Exchange logs on disk, use `-a windows.server-logs.exchange`.
+
 Use `-Z` or `--zip-recipient` with `--zip` to [encrypt the entire ZIP](../output/zip.md#post-quantum-encryption) with a post-quantum age public key. For example, `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` writes a `.zip.age` file. Use [`create-encryption-keys`](create-encryption-keys.md) and [`decrypt`](decrypt.md) on the analyst workstation. Keep the private key there.
 
 With `--vhdx` or `--e01`, add `--zip` for a plain [image ZIP](../output/zip.md#packaging-images) or `-Z encryption-key.pub` to encrypt it. For example, `.\kumade.exe collect -w --e01 E:\Evidence\case.E01 -Z .\encryption-key.pub` writes `case.E01.zip.age`. Plain `--vhdx` and `--e01` output also works on an exFAT USB drive, but an image ZIP needs an NTFS drive. A VHDX ZIP needs free space of at least twice the collection size.
@@ -145,6 +147,8 @@ Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a differen
           --browser-activity   Add browser activity, sessions, settings and extension metadata (default: off)
           --browser-content    Add browser caches, site storage and extensions (default: off)
           --browser-profiles   Add full browser profiles including sensitive data and caches (default: off)
+          --server-logs        Add server application logs, audit trails and diagnostic traces (default: off)
+          --server-content     Add selected server settings, web files and large data stores (default: off)
       -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition

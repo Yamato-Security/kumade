@@ -540,6 +540,11 @@ fn application_databases_and_journals_precede_bulk_content() {
     let root = tempfile::tempdir().unwrap();
     let recall = "Users/Alice/AppData/Local/CoreAIPlatform.00/UKP/id";
     let expected = [
+        ("data/db/collection-2.wt".into(), 5),
+        ("data/db/journal/WiredTigerLog.0000000002".into(), 5),
+        ("Oracle/admin/DEV/dpdump/export.log".into(), 7),
+        ("Oracle/admin/DEV/dpdump/export.dmp".into(), 8),
+        ("Users/Alice/.BuildServer/system/artifacts/build/result.zip".into(), 8),
         ("Users/Alice/AppData/Roaming/TeraCopy/History/job.db-journal".into(), 5),
         ("Users/Alice/AppData/Local/Proton/Proton Drive/SyncEngine.sqlite-shm".into(), 5),
         ("Users/Alice/AppData/Local/Evernote/Evernote/Databases/user.exb-wal".into(), 5),
@@ -585,6 +590,8 @@ fn application_databases_and_journals_precede_bulk_content() {
         "windows.comms".into(),
         "windows.comms-content".into(),
         "windows.browser-profiles".into(),
+        "windows.server-logs".into(),
+        "windows.server-content".into(),
     ]);
     let plan = discovery::build_plan(vec![source], &rules, &ids, false).unwrap();
     for (relative, stage) in expected {
