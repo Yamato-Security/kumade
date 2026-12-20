@@ -277,7 +277,7 @@ struct CollectionArgs {
     /// Add selected application content, recordings and caches (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     app_content: bool,
-    /// Add communication history, message databases and logs (default: off)
+    /// Add communication activity including sensitive Signal settings (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     comms: bool,
     /// Add mailboxes, attachments, recordings and chat caches (default: off)

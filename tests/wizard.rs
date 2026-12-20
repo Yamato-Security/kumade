@@ -242,6 +242,7 @@ fn communication_prompts_show_sizes_and_total_shared_files_once() {
     assert!(text.contains("Additional communication activity (9 B; 2 files/streams)? (y/N/?)"));
     assert!(text.contains("chat caches (can be large) (9 B; 2 files/streams)? (y/N/?)"));
     assert!(text.contains("windows.comms.teams"));
+    assert!(text.contains("Signal config.json can contain sensitive key material"));
     assert!(text.contains("windows.comms-content.zoom"));
     assert!(text.contains("Estimated transfer: 11 B (2 files/streams)"));
     assert!(!normal.iter().any(|id| id.starts_with("windows.comms")));
@@ -265,6 +266,60 @@ fn communication_prompts_show_sizes_and_total_shared_files_once() {
     assert_eq!(ids, zoom);
     assert!(narrow.contains("Additional communication activity (3 B; 1 files/streams)? (Y/n/?)"));
     assert!(!narrow.contains("chat caches"));
+}
+
+#[test]
+fn accepting_mail_does_not_enable_thunderbird_even_in_an_older_catalog() {
+    let root = tempfile::tempdir().unwrap();
+    for file in [
+        "AppData/Local/Microsoft/Outlook/inbox.ost",
+        "AppData/Roaming/Thunderbird/Profiles/one/logins.json",
+        "AppData/Roaming/Thunderbird/Profiles/one/key4.db",
+    ] {
+        let path = root.path().join("Users/Alice").join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"x").unwrap();
+    }
+    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    let old_catalog = r#"
+SchemaVersion: 1
+Artifacts:
+  - {Id: windows.outlook, Name: Outlook, Category: Mail, ProfilePatterns: ['AppData/Local/Microsoft/Outlook/**']}
+  - {Id: windows.thunderbird, Name: Thunderbird, Category: Mail, ProfilePatterns: ['AppData/Roaming/Thunderbird/**']}
+"#;
+    for catalog in [kumade::catalog::DEFAULT_CATALOG, old_catalog] {
+        let rules = Rules::load(catalog).unwrap();
+        let preview = discovery::build_plan(vec![source.clone()], &rules, &[], false).unwrap();
+        for (answer, include) in [("", false), ("y", true)] {
+            let start = Choices {
+                artifacts: wizard::default_artifacts(&rules, &[]),
+                ..choices()
+            };
+            let input = format!("\n?\n{answer}\n{}", "\n".repeat(16));
+            let mut text = Vec::new();
+            let mut prompt = Prompt::new(Cursor::new(input), &mut text);
+            let picked = wizard::run(
+                &mut prompt,
+                |_| Ok(preview.clone()),
+                &rules,
+                start,
+                false,
+                false,
+            )
+            .unwrap();
+            let text = String::from_utf8(text).unwrap();
+            assert!(text.contains("Full Thunderbird profiles including saved logins (2 B; 2 files/streams)? (y/N/?)"), "{text}");
+            assert!(text.contains("including saved logins and key databases"));
+            assert!(picked.artifacts.iter().any(|id| id == "windows.outlook"));
+            assert_eq!(
+                picked.artifacts.iter().any(|id| id == wizard::THUNDERBIRD),
+                include
+            );
+            let plan =
+                wizard::build_plan(vec![source.clone()], &rules, &picked.artifacts, false).unwrap();
+            assert_eq!(plan.known_bytes, if include { 3 } else { 1 });
+        }
+    }
 }
 
 #[test]

@@ -412,6 +412,10 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
                     payload.as_slice(),
                 ),
                 (
+                    "/Users/Alice/AppData/Roaming/Signal/config.json",
+                    br#"{"synthetic":true}"#.as_slice(),
+                ),
+                (
                     "/Users/Alice/AppData/Roaming/Signal/attachments.noindex/01/attachment",
                     payload.as_slice(),
                 ),
@@ -485,6 +489,10 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
         (
             "/Volume-1/Users/Alice/AppData/Roaming/Signal/sql/db.sqlite-wal",
             payload.as_slice(),
+        ),
+        (
+            "/Volume-1/Users/Alice/AppData/Roaming/Signal/config.json",
+            br#"{"synthetic":true}"#.as_slice(),
         ),
         (
             "/Volume-1/Users/Alice/AppData/Roaming/TeraCopy/History/job.db-wal",

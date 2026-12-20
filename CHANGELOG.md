@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Add optional collection for 19 Windows communication clients and services. Use `--comms` for activity and `--comms-content` for larger files, or select one client with an ID such as `-a windows.comms.zoom`. Both groups default to off. The wizard shows their estimated sizes separately and counts overlapping files once in the total. Existing mail and chat defaults are unchanged.
+- Add optional collection for 19 Windows communication clients and services. Use `--comms` for activity and `--comms-content` for larger files, or select one client with an ID such as `-a windows.comms.zoom`. Both groups default to off. The wizard shows their estimated sizes separately and counts overlapping files once in the total. Signal collection includes its sensitive `config.json` alongside the message database.
+- Make full Thunderbird profiles (`windows.thunderbird`) opt-in. The wizard asks separately from Mail. The two communication groups can collect Thunderbird history or mail without including the profile's saved logins and key database.
 
 - Add optional Windows application collection for 82 products. Use `--apps` for history, logs, databases and settings, and `--app-content` for selected backups, recordings, synchronized documents and caches. Both are off by default. The wizard and `custom-collector` offer separate choices. Use an individual ID such as `-a windows.apps.teracopy` to narrow the selection. Catalog patterns are checked at startup and compiled on first use.
 

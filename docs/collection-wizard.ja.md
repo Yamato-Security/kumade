@@ -63,8 +63,9 @@ $LASTEXITCODE
 | [AI アシスタントの追加データ](collection/ai-assistants.md)（`windows.ai`） | 無効。`--ai` で有効にします。無効でも開発ツールやレジストリの収集対象に含まれるファイルがあります。 |
 | [アプリケーションの利用履歴](collection/apps.md)（`windows.apps`） | 無効。`--apps` でログ、データベース、履歴、設定を追加します。 |
 | [アプリケーションのコンテンツとキャッシュ](collection/apps.md)（`windows.app-content`） | 無効。`--app-content` で利用履歴とは別に追加できます。事前に容量を確認してください。 |
-| [通信履歴の追加収集](collection/comms.md)（`windows.comms`） | 無効。`--comms` でメッセージのデータベース、通話履歴、ログを追加します。 |
+| [通信履歴の追加収集](collection/comms.md)（`windows.comms`） | 無効。`--comms` でメッセージのデータベース、通話履歴、ログ、機密情報を含み得る Signal の設定を追加します。 |
 | [メールボックス、添付ファイル、録画、チャットのキャッシュ](collection/comms.md)（`windows.comms-content`） | 無効。`--comms-content` で個別に追加できます。既定のメール、コラボレーションツール、ブラウザーの収集対象と重複したファイルは、合計に 1 回だけ加算します。 |
+| Thunderbird のプロファイル全体（`windows.thunderbird`） | 無効。保存済みログイン情報を含みます。専用の質問に Yes と答えて選択します。ディスクの収集対象をこの定義だけに絞るには `-a windows.thunderbird` を指定します。 |
 | DPAPI の鍵と保存済みの資格情報（`windows.dpapi`） | 無効。`-k` または `--dpapi` で有効にします。 |
 | ドライブ全体の PE エントロピー検出 | 無効。`-e` または `--high-entropy` で有効にします。 |
 | 署名のない EXE ファイルの収集 | 既定では無効です。[`-u` または `--unsigned-pe`](commands/collect.md#collect-unsigned-exe-files) で有効にします。 |

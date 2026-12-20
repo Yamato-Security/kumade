@@ -548,6 +548,7 @@ fn application_databases_and_journals_precede_bulk_content() {
         ("Users/Alice/AppData/Roaming/Notepad++/backup/unsaved".into(),8),
         ("Users/Alice/Videos/vlc-example.avi".into(),8),
         ("Users/Alice/AppData/Roaming/Signal/sql/db.sqlite-wal".into(),5),
+        ("Users/Alice/AppData/Roaming/Signal/config.json".into(),5),
         ("Users/Alice/AppData/Roaming/Slack/IndexedDB/store.leveldb/CURRENT".into(),5),
         ("Users/Alice/AppData/Local/Microsoft/Olk/EBWebView/Default/IndexedDB/store.leveldb/LOG".into(),5),
         ("ProgramData/Microsoft/SmsRouter/MessageStore/SmsInterceptStore.db-shm".into(),5),

@@ -146,8 +146,8 @@ Artifacts:
     Category: Mail
     ProfilePatterns: ['AppData/Local/Microsoft/Outlook/**', 'Documents/Outlook Files/**', 'AppData/Local/Microsoft/Olk/**', 'AppData/Local/Packages/Microsoft.OutlookForWindows_*/**']
   - Id: windows.thunderbird
-    Name: Thunderbird mail profiles
-    Category: Mail
+    Name: Full Thunderbird profiles including saved logins
+    Category: Thunderbird profiles
     ProfilePatterns: ['AppData/Roaming/Thunderbird/**']
   - Id: windows.search
     Name: Windows Search stores and recovery files
@@ -1138,11 +1138,12 @@ Artifacts:
     ProfilePatterns:
       - 'AppData/Roaming/Session/sql/db.{sqlite,sqlite-wal,sqlite-shm,sqlite-journal}'
       - 'AppData/Roaming/Session/logs/**'
-  # WIN-1298, WIN-1299
+  # WIN-1297, WIN-1298, WIN-1299
   - Id: windows.comms.signal
-    Name: Signal Desktop local message database and logs
+    Name: Signal Desktop local message database, sensitive configuration and logs
     Category: Communication activity
     ProfilePatterns:
+      - 'AppData/Roaming/Signal/config.json'
       - 'AppData/Roaming/Signal/sql/db.{sqlite,sqlite-wal,sqlite-shm,sqlite-journal}'
       - 'AppData/Roaming/Signal/logs/**'
   # WIN-1196, WIN-1201, WIN-1202, WIN-1289, WIN-1302

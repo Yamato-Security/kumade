@@ -37,7 +37,7 @@ Add `--ai` for [AI assistant activity and Windows Recall](../collection/ai-assis
 
 Add `--apps` for [Windows application activity](../collection/apps.md) or `--app-content` for selected documents, backups, recordings and caches. Both default to off. Select one product with `-a windows.apps.teracopy` or a whole group with `-a windows.apps` or `-a windows.app-content`.
 
-Add `--comms` for [communication activity](../collection/comms.md) or `--comms-content` for mailboxes, attachments and recordings. Both default to off. To limit disk scope to one client, use a selector such as `-a windows.comms.zoom`.
+Add `--comms` for [communication activity](../collection/comms.md) or `--comms-content` for mailboxes, attachments and recordings. Both default to off. To limit disk scope to one client, use a selector such as `-a windows.comms.zoom`. The activity group includes sensitive Signal settings. Full Thunderbird profiles require separate selection.
 
 Use `-Z` or `--zip-recipient` with `--zip` to [encrypt the entire ZIP](../output/zip.md#post-quantum-encryption) with a post-quantum age public key. For example, `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` writes a `.zip.age` file. Use [`create-encryption-keys`](create-encryption-keys.md) and [`decrypt`](decrypt.md) on the analyst workstation. Keep the private key there.
 
@@ -138,7 +138,7 @@ Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a differen
           --ai                 Add AI assistant activity and Windows Recall files (default: off)
           --apps               Add Windows application history, logs and settings (default: off)
           --app-content        Add selected application content, recordings and caches (default: off)
-          --comms              Add communication history, message databases and logs (default: off)
+          --comms              Add communication activity including sensitive Signal settings (default: off)
           --comms-content      Add mailboxes, attachments, recordings and chat caches (default: off)
       -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)

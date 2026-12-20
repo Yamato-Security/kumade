@@ -71,6 +71,8 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
     .any(|id| has(id))
         || artifacts.iter().any(|a| a.starts_with("windows.browsers."))
         || server_database(path, has)
+        // Preserve Signal's companion settings in the same stage as its database.
+        || (path.ends_with("/signal/config.json") && has("windows.comms.signal"))
         // Keep each client's IndexedDB files together, including new Outlook's
         // offline mail. An arbitrary attachment named *.db stays in bulk.
         || (path.contains("/indexeddb/")

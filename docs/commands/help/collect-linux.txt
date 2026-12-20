@@ -34,7 +34,7 @@ Artifact Selection:
       --ai                 Add AI assistant activity and Windows Recall files (default: off)
       --apps               Add Windows application history, logs and settings (default: off)
       --app-content        Add selected application content, recordings and caches (default: off)
-      --comms              Add communication history, message databases and logs (default: off)
+      --comms              Add communication activity including sensitive Signal settings (default: off)
       --comms-content      Add mailboxes, attachments, recordings and chat caches (default: off)
   -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
       --swapfile           Include swapfile.sys in disk collection (default: on)

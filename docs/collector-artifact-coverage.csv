@@ -35,7 +35,7 @@ Applications and security,アプリとセキュリティ,Chromium browser data,C
 Applications and security,アプリとセキュリティ,Firefox profiles,Firefox プロファイル,C:\Users\Example\AppData\Roaming\Mozilla\Firefox\Profiles\test.default\places.sqlite,1,1,1,1,1,0,windows.browsers.firefox
 Applications and security,アプリとセキュリティ,IE and legacy Edge WebCache,IE と旧 Edge の WebCache,C:\Users\Example\AppData\Local\Microsoft\Windows\WebCache\WebCacheV01.dat,1,1,1,1,1,0,windows.browsers.webcache
 Applications and security,アプリとセキュリティ,Outlook,Outlook,C:\Users\Example\AppData\Local\Microsoft\Outlook\Mail.ost,1,0,0,0,0,0,windows.outlook
-Applications and security,アプリとセキュリティ,Thunderbird,Thunderbird,C:\Users\Example\AppData\Roaming\Thunderbird\Profiles\example\prefs.js,1,0,0,0,0,0,windows.thunderbird
+Applications and security,アプリとセキュリティ,Thunderbird,Thunderbird,C:\Users\Example\AppData\Roaming\Thunderbird\Profiles\example\prefs.js,0,0,0,0,0,0,
 Applications and security,アプリとセキュリティ,Chat apps,チャットアプリ,C:\Users\Example\AppData\Roaming\Slack\storage\root-state.json,1,0,0,0,0,0,windows.collaboration
 Applications and security,アプリとセキュリティ,Developer tools and assistant history,開発ツールと AI アシスタントの履歴,C:\Users\Example\.bash_history,1,0,0,0,0,0,windows.developer
 Applications and security,アプリとセキュリティ,Cloud sync metadata,クラウド同期メタデータ,C:\Users\Example\AppData\Local\Microsoft\OneDrive\settings\Business1\SyncEngineDatabase.db,1,0,1,0,0,0,windows.cloudsync

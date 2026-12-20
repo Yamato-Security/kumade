@@ -14,7 +14,11 @@ Kumade has **19 communication activity definitions** and **13 separate content d
 | Limit disk collection to communication content | `-a windows.comms-content` |
 | Select just the clients and data you need | Repeat `-a` with the individual IDs below |
 
-**Check the other selections.** Normal collection already includes `windows.outlook`, `windows.thunderbird`, `windows.collaboration` and `windows.browsers.webcache`. Choosing No for the new groups leaves those existing selections intact. To exclude unrelated mail or chat data, start with an explicit list of IDs.
+**Check the other selections.** Normal collection includes `windows.outlook`, `windows.collaboration` and `windows.browsers.webcache`. Use an explicit list of IDs to exclude unrelated mail or chat data.
+
+**Signal.** With `--comms` or `-a windows.comms.signal`, Kumade preserves `config.json` alongside the database and its companion files. This configuration can contain sensitive key material needed for later analysis. Protect it with the database. Kumade does not decrypt messages, and retaining the file alone does not guarantee decryption. `--comms-content` alone selects the attachment cache for Signal.
+
+**Thunderbird.** Normal collection skips Thunderbird. The two communication groups select the history or mail listed below and omit the profile's `logins.json` and `key4.db`. Full profiles, including saved logins, require a separate Yes in the wizard or an explicit `-a windows.thunderbird`. Selecting Mail or `--dpapi` leaves this choice off.
 
 Preview both groups without copying evidence. Check `Plan-Files.csv` for matching paths, sizes and IDs.
 
@@ -40,7 +44,7 @@ For a WhatsApp transfer investigation, include both the activity records and the
 .\kumade.exe collect -w -L -P -a windows.comms.whatsapp -a windows.comms-content.whatsapp -o E:\Evidence
 ```
 
-The [collection wizard](../collection-wizard.md#defaults) shows the estimated size and file count for each group with matches. Press `?` to see the definitions. Category estimates can overlap. The final transfer estimate counts each file once. The `custom-collector` wizard offers both choices without inspecting the computer that creates the shortcut.
+The [collection wizard](../collection-wizard.md#defaults) shows the estimated size and file count for each group with matches. Press `?` to see the definitions. Category estimates can overlap. The final transfer estimate counts each file once. The `custom-collector` wizard offers the same choices without inspecting the computer that creates the shortcut.
 
 ## Select a client
 
@@ -58,7 +62,7 @@ Append the ID suffix to `windows.comms.` for activity or `windows.comms-content.
 | mIRC | `mirc` | Conversation logs | — |
 | Phone Link | `phone-link` | Indexed databases for messages, calls and notifications | Selected indexed images and video |
 | Session | `session` | Message database and logs | Attachment cache |
-| Signal | `signal` | Message database and logs | Attachment cache |
+| Signal | `signal` | Message database, `config.json` and logs | Attachment cache |
 | Skype | `skype` | Classic, desktop and Store conversation databases | Desktop cache |
 | Slack | `slack` | Local databases, download history and logs | Cached files |
 | SMS Router | `sms-router` | Windows message store under `ProgramData` | — |
@@ -77,7 +81,7 @@ Append the ID suffix to `windows.comms.` for activity or `windows.comms-content.
 
 ## Coverage and limits
 
-The [Windows Communications reference](https://artefacts.sh/#windows?section=comms) lists 66 entries with 74 path references in the 19 December 2026 dataset. These definitions cover 64 entries in full or in part. They omit Thunderbird saved logins and Signal's key-bearing configuration. The existing Thunderbird family still collects the full profile by default.
+The [Windows Communications reference](https://artefacts.sh/#windows?section=comms) lists 66 entries with 74 path references in the 19 December 2026 dataset. The two groups cover 65 entries in full or in part. The remaining entry, Thunderbird saved logins, falls under the separate full-profile selection.
 
 The new groups select specific locations within broad Session, Telegram, Phone Link, Slack, new Outlook and Teams folders. For example, Telegram activity covers diagnostic logs and leaves out the session store. Storage layouts vary by client and version. Even a narrow selection may contain sensitive information.
 

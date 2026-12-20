@@ -526,7 +526,7 @@ fn preview_one_byte_files(
 }
 
 #[test]
-fn communications_are_independent_and_keep_existing_mail_and_chat_scope() {
+fn communications_preserve_signal_settings_and_require_opt_in_for_full_thunderbird() {
     let tmp = tempfile::tempdir().unwrap();
     let volume = tmp.path().join("volume");
     let dest = tmp.path().join("plan");
@@ -535,7 +535,10 @@ fn communications_are_independent_and_keep_existing_mail_and_chat_scope() {
     let chat = "Users/調査 用/AppData/Roaming/Signal/sql/db.sqlite-wal";
     let media = "Users/調査 用/AppData/Roaming/Signal/attachments.noindex/ab/file";
     let sms = "ProgramData/Microsoft/SmsRouter/MessageStore/SmsInterceptStore.db";
+    let config = "Users/調査 用/AppData/Roaming/Signal/config.json";
     let logins = "Users/Alice/AppData/Roaming/Thunderbird/Profiles/one/logins.json";
+    let keys = "Users/Alice/AppData/Roaming/Thunderbird/Profiles/one/key4.db";
+    let prefs = "Users/Alice/AppData/Roaming/Thunderbird/Profiles/one/prefs.js";
     for name in [
         teams,
         mailbox,
@@ -543,7 +546,11 @@ fn communications_are_independent_and_keep_existing_mail_and_chat_scope() {
         media,
         sms,
         logins,
-        "Users/Alice/AppData/Roaming/Signal/config.json",
+        keys,
+        prefs,
+        config,
+        "Users/Alice/AppData/Roaming/Signal/config.json.bak",
+        "Users/Alice/AppData/Roaming/Signal/other.json",
         "Users/Alice/AppData/Roaming/Signal/sql/db.sqlite.bak",
         "Users/Alice/AppData/Roaming/Telegram Desktop/tdata/other",
         "Users/Alice/Documents/ZoomBackup/recording.mp4",
@@ -555,12 +562,14 @@ fn communications_are_independent_and_keep_existing_mail_and_chat_scope() {
     }
     let preview = |extra: &[&str]| preview_one_byte_files(&volume, &dest, extra);
     let normal = preview(&[]);
-    assert_eq!(normal.len(), 3);
+    assert_eq!(normal.len(), 2);
     assert_eq!(normal[Path::new(mailbox)], ["windows.outlook"]);
     assert_eq!(normal[Path::new(teams)], ["windows.collaboration"]);
-    assert_eq!(normal[Path::new(logins)], ["windows.thunderbird"]);
+    assert_eq!(normal, preview(&["--dpapi"]));
     let activity = preview(&["--comms"]);
-    assert_eq!(activity.len(), 5);
+    assert_eq!(activity.len(), 6);
+    assert_eq!(activity[Path::new(config)], ["windows.comms.signal"]);
+    assert_eq!(activity[Path::new(prefs)], ["windows.comms.thunderbird"]);
     assert_eq!(
         activity[Path::new(teams)],
         ["windows.collaboration", "windows.comms.teams"]
@@ -568,18 +577,34 @@ fn communications_are_independent_and_keep_existing_mail_and_chat_scope() {
     assert_eq!(activity[Path::new(chat)], ["windows.comms.signal"]);
     assert_eq!(activity[Path::new(sms)], ["windows.comms.sms-router"]);
     let content = preview(&["--comms-content"]);
-    assert_eq!(content.len(), 4);
+    assert_eq!(content.len(), 3);
+    assert!(!content.contains_key(Path::new(config)));
     assert_eq!(
         content[Path::new(mailbox)],
         ["windows.outlook", "windows.comms-content.outlook"]
     );
     assert_eq!(content[Path::new(media)], ["windows.comms-content.signal"]);
     let narrow = preview(&["-a", "windows.comms.signal"]);
-    assert_eq!(narrow.len(), 1);
+    assert_eq!(narrow.len(), 2);
     assert!(narrow.contains_key(Path::new(chat)));
+    assert!(narrow.contains_key(Path::new(config)));
     let both = preview(&["-a", "windows.comms", "-a", "windows.comms-content"]);
-    assert_eq!(both.len(), 5);
-    assert!(!both.contains_key(Path::new(logins)));
+    assert_eq!(both.len(), 7);
+    let bundles = preview(&[
+        "--ai",
+        "--apps",
+        "--app-content",
+        "--dpapi",
+        "--comms",
+        "--comms-content",
+    ]);
+    let full = preview(&["-a", "windows.thunderbird"]);
+    assert_eq!(full.len(), 3);
+    for file in [logins, keys] {
+        assert!(!both.contains_key(Path::new(file)));
+        assert!(!bundles.contains_key(Path::new(file)));
+        assert_eq!(full[Path::new(file)], ["windows.thunderbird"]);
+    }
     assert_eq!(both[Path::new(teams)], ["windows.comms.teams"]);
     assert_eq!(
         both,

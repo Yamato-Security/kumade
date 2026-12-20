@@ -25,7 +25,7 @@ Kumade’s [built-in catalog](https://yamato-security.github.io/kumade/collectio
 
 | Capability | Kumade | Tool A | Tool B | Tool C | Tool D | MS Defender for Endpoint |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Default disk artifact types | 63 | 20 | 37 | 13 | 23 | 4 |
+| Default disk artifact types | 62 | 20 | 37 | 13 | 23 | 4 |
 | Automatic collection in order of volatility across RAM, live system state, and disk artifacts | ◎ | △ | △ | △ | × | △ |
 | Single-file Windows collector | ○ | ○ | △ | × | △ | × |
 | Native Linux binary for collecting evidence to a Linux machine | ◎ | × | × | × | ○ | × |
@@ -80,7 +80,7 @@ for Kumade's measurements.
 
 8. **[Live-response inventory](docs/live-info.md)**: 59 structured Windows data sets in CSV, JSON or JSONL, with UTC observation times, PascalCase fields and sealed provenance. Included automatically in live collections; inventory-only `live-info` is also available.
 
-9. **Built-in collection catalog** for event logs, registry hives, Prefetch, Jump Lists, SRUM, IIS logs and more. Run `kumade list-artifacts --builtin` to list the 200 definitions. Add `--ai` to include [AI assistant activity and Windows Recall](https://yamato-security.github.io/kumade/collection/ai-assistants/). For [Windows applications](https://yamato-security.github.io/kumade/collection/apps/), use `--apps` for activity and `--app-content` for selected files and caches. For [mail and chat](https://yamato-security.github.io/kumade/collection/comms/), use `--comms` for activity and `--comms-content` for mailboxes, attachments and media.
+9. **Built-in collection catalog** for event logs, registry hives, Prefetch, Jump Lists, SRUM, IIS logs and more. Run `kumade list-artifacts --builtin` to list the 200 definitions. Add `--ai` to include [AI assistant activity and Windows Recall](https://yamato-security.github.io/kumade/collection/ai-assistants/). For [Windows applications](https://yamato-security.github.io/kumade/collection/apps/), use `--apps` for activity and `--app-content` for selected files and caches. For [mail and chat](https://yamato-security.github.io/kumade/collection/comms/), use `--comms` for activity and `--comms-content` for mailboxes, attachments and media. Full Thunderbird profiles are off by default.
 
 10.  **Offline collection** of a read-only mounted Windows volume on a live Linux bootup or remote collection to a Linux machine.
 

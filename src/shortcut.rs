@@ -1229,6 +1229,24 @@ mod tests {
     }
 
     #[test]
+    fn full_thunderbird_profiles_require_an_explicit_shortcut_selection() {
+        let rules = rules();
+        let mut s = settings(&rules, Destination::Zip(None));
+        assert!(
+            !s.choices
+                .artifacts
+                .iter()
+                .any(|id| id == wizard::THUNDERBIRD)
+        );
+        s.choices.artifacts.push(wizard::THUNDERBIRD.into());
+        let args = collect_arguments(&rules, &s).unwrap();
+        for id in ["windows.outlook", wizard::THUNDERBIRD] {
+            assert!(args.windows(2).any(|w| w == ["--artifact", id]));
+        }
+        assert!(!args.iter().any(|a| a == "--dpapi" || a == "--comms"));
+    }
+
+    #[test]
     fn a_narrower_selection_lists_every_family_including_disk_memory() {
         let rules = rules();
         let mut s = settings(&rules, Destination::Directory(r"\\server\share".into()));

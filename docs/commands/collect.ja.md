@@ -22,7 +22,7 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
 
 [Windows アプリケーションの利用履歴](../collection/apps.md)は `--apps` で、対象の文書、バックアップ、録画、キャッシュは `--app-content` で追加できます。どちらも既定では無効です。製品を 1 つ選ぶには `-a windows.apps.teracopy`、グループ全体を選ぶには `-a windows.apps` または `-a windows.app-content` と指定します。
 
-[通信履歴](../collection/comms.md)を追加するには `--comms`、メールボックス、添付ファイル、録画を追加するには `--comms-content` を指定します。どちらも既定では無効です。ディスクの収集対象を特定のクライアントに絞るには、たとえば `-a windows.comms.zoom` を指定します。
+[通信履歴](../collection/comms.md)を追加するには `--comms`、メールボックス、添付ファイル、録画を追加するには `--comms-content` を指定します。どちらも既定では無効です。ディスクの収集対象を特定のクライアントに絞るには、たとえば `-a windows.comms.zoom` を指定します。通信履歴には機密情報を含み得る Signal の設定も含まれます。Thunderbird のプロファイル全体は別途選択が必要です。
 
 取得のワーカー数は、既定で利用可能な論理 CPU の数（最大 4）です。`-T` には 1～128 を指定できますが、作業項目の数を超えることはありません。`--reserve-mib` の既定値は 2048 です。ディスクやネットワークの速度に制約がある場合、ワーカーを増やしても速くなるとは限りません。
 
@@ -121,7 +121,7 @@ Kumade は署名の整合性をオフラインで検証します。ファイル�
           --ai                 Add AI assistant activity and Windows Recall files (default: off)
           --apps               Add Windows application history, logs and settings (default: off)
           --app-content        Add selected application content, recordings and caches (default: off)
-          --comms              Add communication history, message databases and logs (default: off)
+          --comms              Add communication activity including sensitive Signal settings (default: off)
           --comms-content      Add mailboxes, attachments, recordings and chat caches (default: off)
       -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)

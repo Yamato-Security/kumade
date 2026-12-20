@@ -54,6 +54,7 @@ windows.comms.phone-link	Users/Alice/AppData/Local/Packages/Microsoft.YourPhone_
 windows.comms.phone-link	Users/Alice/AppData/Local/Packages/Microsoft.YourPhone_8wekyb3d8bbwe/LocalCache/Indexed/phone.db
 windows.comms.session	Users/Alice/AppData/Roaming/Session/logs/log.log
 windows.comms.session	Users/Alice/AppData/Roaming/Session/sql/db.sqlite
+windows.comms.signal	Users/Alice/AppData/Roaming/Signal/config.json
 windows.comms.signal	Users/Alice/AppData/Roaming/Signal/logs/log.log
 windows.comms.signal	Users/Alice/AppData/Roaming/Signal/sql/db.sqlite
 windows.comms.signal	Users/Alice/AppData/Roaming/Signal/sql/db.sqlite-wal
