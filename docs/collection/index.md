@@ -13,6 +13,8 @@ Add `--ai` to include [AI assistant activity and Windows Recall](ai-assistants.m
 
 Use `--apps` for [Windows application activity](apps.md) and `--app-content` for selected files and caches. Both are optional. Choose one product with an ID such as `-a windows.apps.teracopy`.
 
+Use `--comms` for [communication activity](comms.md) and `--comms-content` for mailboxes, media and caches. Both are optional. Existing mail and chat selections remain active unless you narrow the scope, for example with `-a windows.comms.zoom`.
+
 The default scope does not mean every file on the computer. A catalogue match
 is a collection candidate, not a conclusion about malicious activity.
 

@@ -68,7 +68,7 @@ def catalogue(lang='en'):
         lines = ['# アーティファクト一覧', '',
                  f"Kumade の内蔵カタログには **{len(data['Artifacts'])} 個の収集定義**があります。このページは、ドキュメントをビルドするたびに"
                  '[組み込みのカタログ](https://github.com/Yamato-Security/kumade/blob/main/artifacts/default.yaml)から生成されます。', '',
-                 '収集定義は、1 つの ID にまとめたパスの検索条件です。`windows.dpapi`、`windows.ai.*`、`windows.apps.*`、`windows.app-content.*` は既定で無効です。`--ai` で [AI アシスタントの追加データ](ai-assistants.md)を収集します。'
+                 '収集定義は、1 つの ID にまとめたパスの検索条件です。`windows.dpapi`、`windows.ai.*`、`windows.apps.*`、`windows.app-content.*`、`windows.comms.*`、`windows.comms-content.*` は既定で無効です。`--ai` で [AI アシスタントの追加データ](ai-assistants.md)を収集します。'
                  'DPAPI のマスターキーと保存済みの資格情報は `-k`（`--dpapi`）を指定した場合だけ収集します。'
                  '実際に取得できるファイルは端末によって異なります。'
                  '稼働中のシステム情報や永続化の調査、オプションのスキャンは別に集計します。使用中のページファイルは `-m` で RAM と一緒に取得します。', '',
@@ -87,7 +87,7 @@ def catalogue(lang='en'):
         lines = ['# Artifact catalogue', '',
                  f"Kumade ships **{len(data['Artifacts'])} collection definitions** in its built-in catalog. This reference is generated from "
                  '[the embedded catalogue](https://github.com/Yamato-Security/kumade/blob/main/artifacts/default.yaml) on every documentation build.', '',
-                 'Each definition groups path patterns under one artifact ID. `windows.dpapi`, `windows.ai.*`, `windows.apps.*` and `windows.app-content.*` are off by default. '
+                 'Each definition groups path patterns under one artifact ID. `windows.dpapi`, `windows.ai.*`, `windows.apps.*`, `windows.app-content.*`, `windows.comms.*` and `windows.comms-content.*` are off by default. '
                  'Use `--ai` for [additional AI assistant data](ai-assistants.md). Add `-k` (`--dpapi`) to collect DPAPI master keys and saved credentials. '
                  'Which files it can recover depends on the host. Live inventory, persistence hunting and optional scans '
                  'are counted separately. Use `-m` to acquire active pagefiles alongside RAM.', '',
@@ -110,6 +110,11 @@ def catalogue(lang='en'):
             lines += [(f'通常の収集に追加するには `--{name}`、このグループに絞るには `-a windows.{name}` を指定します。[収集範囲と制限](apps.md)も参照してください。'
                        if lang == 'ja' else
                        f'Use `--{name}` to add these definitions or `-a windows.{name}` to select this group. See [application scope and limits](apps.md).'), '']
+        if group in ('Communication activity', 'Communication content'):
+            name = 'comms' if group == 'Communication activity' else 'comms-content'
+            lines += [(f'通常の収集に追加するには `--{name}`、このグループに絞るには `-a windows.{name}` を指定します。[クライアント別の収集範囲](comms.md)も参照してください。'
+                       if lang == 'ja' else
+                       f'Use `--{name}` to add these definitions or `-a windows.{name}` to select this group. See [coverage by client](comms.md).'), '']
         if group == 'AI assistants':
             lines += [('通常の収集に追加するには `--ai`、このグループに絞るには `-a windows.ai` を指定します。[製品別の選択と注意点](ai-assistants.md)も参照してください。'
                        if lang == 'ja' else
