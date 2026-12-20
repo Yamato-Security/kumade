@@ -16,7 +16,7 @@ use anyhow::{Context, Result, ensure};
 use globset::{GlobBuilder, GlobMatcher};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 pub const DEFAULT_CATALOG: &str = include_str!("../artifacts/default.yaml");
 
@@ -41,11 +41,15 @@ pub struct Catalog {
     pub artifacts: Vec<Definition>,
 }
 
+// Validate every pattern when loading a catalog, but only compile the regex
+// when its family is actually searched. Share it across cloned rule sets.
+type Matcher = Arc<LazyLock<GlobMatcher, Box<dyn FnOnce() -> GlobMatcher + Send + Sync>>>;
+
 #[derive(Clone)]
 pub struct Pattern {
-    whole: GlobMatcher,
+    whole: Matcher,
     required_extension: Option<&'static str>,
-    parts: Vec<Option<Arc<GlobMatcher>>>,
+    parts: Vec<Option<Matcher>>,
 }
 
 impl Pattern {
@@ -55,10 +59,7 @@ impl Pattern {
 
     // Many selectors share profile components (AppData, Roaming, Code,
     // workspaceStorage, ...). Compile each component only once per catalog.
-    fn with_parts<'a>(
-        value: &'a str,
-        parts_cache: &mut HashMap<&'a str, Arc<GlobMatcher>>,
-    ) -> Result<Self> {
+    fn with_parts<'a>(value: &'a str, parts_cache: &mut HashMap<&'a str, Matcher>) -> Result<Self> {
         ensure!(
             !value.starts_with('/')
                 && !value.contains('\\')
@@ -66,12 +67,14 @@ impl Pattern {
                 && !value.split('/').any(|p| p == ".." || p.is_empty()),
             "Invalid catalog path: {value}"
         );
-        fn compile(value: &str) -> Result<GlobMatcher> {
-            Ok(GlobBuilder::new(value)
+        fn matcher(value: &str) -> Result<Matcher> {
+            let glob = GlobBuilder::new(value)
                 .case_insensitive(true)
                 .literal_separator(true)
-                .build()?
-                .compile_matcher())
+                .build()?;
+            Ok(Arc::new(LazyLock::new(Box::new(move || {
+                glob.compile_matcher()
+            }))))
         }
         let parts = value
             .split('/')
@@ -81,14 +84,14 @@ impl Pattern {
                 } else if let Some(matcher) = parts_cache.get(p) {
                     Ok(Some(Arc::clone(matcher)))
                 } else {
-                    let matcher = Arc::new(compile(p)?);
+                    let matcher = matcher(p)?;
                     parts_cache.insert(p, Arc::clone(&matcher));
                     Ok(Some(matcher))
                 }
             })
             .collect::<Result<_>>()?;
         Ok(Self {
-            whole: compile(value)?,
+            whole: matcher(value)?,
             required_extension: None,
             parts,
         })
@@ -104,34 +107,17 @@ impl Pattern {
         }) && self.whole.is_match(path)
     }
     pub fn can_descend(&self, dir: &str) -> bool {
-        let pieces: Vec<_> = dir.split('/').filter(|v| !v.is_empty()).collect();
-        // NFA states avoid exponential recursion with repeated ** patterns.
-        let mut states = HashSet::from([0]);
-        for segment in pieces {
-            let mut expanded = states.clone();
-            for (i, part) in self.parts.iter().enumerate() {
-                if expanded.contains(&i) && part.is_none() {
-                    expanded.insert(i + 1);
-                }
+        // Only the part before the first ** can rule out a directory. Once
+        // reached, ** can consume the rest of this prefix, and matches()
+        // still checks the entire path of every file.
+        for (i, segment) in dir.split('/').filter(|s| !s.is_empty()).enumerate() {
+            match self.parts.get(i) {
+                Some(None) => return true,
+                Some(Some(m)) if m.is_match(segment) => {}
+                _ => return false,
             }
-            let mut next = HashSet::new();
-            for i in expanded {
-                match self.parts.get(i) {
-                    Some(None) => {
-                        next.insert(i);
-                    }
-                    Some(Some(m)) if m.is_match(segment) => {
-                        next.insert(i + 1);
-                    }
-                    _ => {}
-                }
-            }
-            if next.is_empty() {
-                return false;
-            }
-            states = next;
         }
-        !states.is_empty()
+        true
     }
 }
 
@@ -161,6 +147,49 @@ pub const AI_FAMILIES: [&str; 12] = [
     "windows.ai.vscode",
 ];
 
+/// An optional group has one CLI switch and an ID for focused collections.
+/// Only its individual definitions are counted in the coverage report.
+#[derive(Clone, Copy)]
+pub struct Bundle {
+    pub id: &'static str,
+    pub flag: &'static str,
+    pub description: &'static str,
+}
+
+impl Bundle {
+    pub const AI: Self = Self {
+        id: "windows.ai",
+        flag: "--ai",
+        description: "AI assistant",
+    };
+    pub const APPS: Self = Self {
+        id: "windows.apps",
+        flag: "--apps",
+        description: "application activity",
+    };
+    pub const CONTENT: Self = Self {
+        id: "windows.app-content",
+        flag: "--app-content",
+        description: "application content",
+    };
+    pub const ALL: [Self; 3] = [Self::AI, Self::APPS, Self::CONTENT];
+}
+
+impl Definition {
+    /// Both the ID namespace and category must match. Leave unrelated IDs in
+    /// custom catalogs alone even if the name of a category happens to match.
+    pub fn optional_bundle(&self) -> Option<Bundle> {
+        match self.category.as_str() {
+            "Applications" if self.id.starts_with("windows.apps.") => Some(Bundle::APPS),
+            "Application content" if self.id.starts_with("windows.app-content.") => {
+                Some(Bundle::CONTENT)
+            }
+            _ if AI_FAMILIES.contains(&self.id.as_str()) => Some(Bundle::AI),
+            _ => None,
+        }
+    }
+}
+
 pub const DISK_MEMORY_FAMILIES: [&str; 4] = [
     "windows.swapfile",
     "windows.hibernation",
@@ -173,19 +202,40 @@ impl Rules {
         self.catalog.artifacts.iter().any(|a| a.id == id)
     }
 
-    /// Bundle IDs select their available members. Explicit custom definitions take precedence.
+    /// Exact custom IDs take precedence over the built-in shorthand.
+    pub fn bundle_members(&self, id: &str) -> Vec<&str> {
+        if Bundle::ALL.iter().any(|group| group.id == id) && !self.has_family(id) {
+            return self
+                .catalog
+                .artifacts
+                .iter()
+                .filter(|d| d.optional_bundle().is_some_and(|group| group.id == id))
+                .map(|d| d.id.as_str())
+                .collect();
+        }
+        let aliases: &[&str] = match id {
+            "windows.paging" => &DISK_MEMORY_FAMILIES,
+            "windows.crashdumps" => &["windows.crashdump", "windows.minidumps"],
+            _ => return Vec::new(),
+        };
+        if self.has_family(id) {
+            return Vec::new();
+        }
+        aliases
+            .iter()
+            .copied()
+            .filter(|key| self.has_family(key))
+            .collect()
+    }
+
+    /// Preserve unknown IDs so discovery reports a typo even in a mixed selection.
     pub fn expand_selection(&self, ids: &[String]) -> Vec<String> {
         let mut selected = Vec::new();
         for id in ids {
-            let aliases: &[&str] = match id.as_str() {
-                "windows.ai" => &AI_FAMILIES,
-                "windows.paging" => &DISK_MEMORY_FAMILIES,
-                "windows.crashdumps" => &["windows.crashdump", "windows.minidumps"],
-                _ => &[],
-            };
-            if !self.has_family(id) && aliases.iter().any(|key| self.has_family(key)) {
-                for &key in aliases {
-                    if self.has_family(key) && !selected.iter().any(|s| s == key) {
+            let aliases = self.bundle_members(id);
+            if !aliases.is_empty() {
+                for key in aliases {
+                    if !selected.iter().any(|s| s == key) {
                         selected.push(key.to_owned());
                     }
                 }
@@ -295,7 +345,7 @@ impl Rules {
     }
 
     // Resolve the selected families once per source. In particular, a normal
-    // collection need not run the AI globs against every user's files.
+    // collection need not run the optional globs against every user's files.
     pub(crate) fn matching_in(
         &self,
         relative: &str,

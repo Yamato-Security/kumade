@@ -17,7 +17,7 @@ mod plan_summary;
 use anyhow::{Context, Result, ensure};
 use clap::{Args, CommandFactory, Parser, Subcommand};
 use kumade::{
-    catalog::{AI_FAMILIES, DEFAULT_CATALOG, Rules},
+    catalog::{Bundle, DEFAULT_CATALOG, Rules},
     collect::{self, Options},
     discovery, e01,
     model::{Source, SourceDiscovery},
@@ -271,6 +271,12 @@ struct CollectionArgs {
     /// Add AI assistant activity and Windows Recall files (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     ai: bool,
+    /// Add Windows application history, logs and settings (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    apps: bool,
+    /// Add selected application content, recordings and caches (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    app_content: bool,
     /// Include DPAPI master keys, saved credentials and vaults (default: off)
     #[arg(help_heading = "Artifact Selection", short = 'k', long)]
     dpapi: bool,
@@ -1171,13 +1177,21 @@ fn run() -> Result<u8> {
         Some(Command::ListArtifacts { catalog, .. }) => {
             ui::banner();
             let rules = rules(catalog.as_deref())?;
+            let width = rules
+                .catalog
+                .artifacts
+                .iter()
+                .map(|a| a.id.len())
+                .max()
+                .unwrap_or(0)
+                .clamp(30, 48);
             ui::status(&format!(
-                "{:<30} {:<24} {}",
+                "{:<width$} {:<24} {}",
                 "Artifact", "Category", "Description"
             ));
             for artifact in rules.catalog.artifacts {
                 ui::status(&format!(
-                    "{:<30} {:<24} {}",
+                    "{:<width$} {:<24} {}",
                     artifact.id, artifact.category, artifact.name
                 ));
             }
@@ -1332,12 +1346,22 @@ fn run() -> Result<u8> {
         .map_err(anyhow::Error::msg)?;
     }
     let mut defaults = kumade::wizard::default_artifacts(&rules, &options.artifacts);
-    if options.ai {
-        ensure!(
-            rules.has_family("windows.ai") || AI_FAMILIES.iter().any(|id| rules.has_family(id)),
-            "--ai requires AI assistant definitions in the selected catalog"
-        );
-        defaults.push("windows.ai".into());
+    for (enabled, group) in [
+        (options.ai, Bundle::AI),
+        (options.apps, Bundle::APPS),
+        (options.app_content, Bundle::CONTENT),
+    ] {
+        if enabled {
+            ensure!(
+                rules.has_family(group.id) || !rules.bundle_members(group.id).is_empty(),
+                "{} requires {} definitions in the selected catalog",
+                group.flag,
+                group.description
+            );
+            defaults.push(group.id.into());
+        }
+    }
+    if options.ai || options.apps || options.app_content {
         defaults = rules.expand_selection(&defaults);
     }
     if options.dpapi {

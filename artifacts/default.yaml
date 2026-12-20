@@ -402,3 +402,673 @@ Artifacts:
       - 'AppData/Roaming/{Code,Code - Insiders}/User/globalStorage/state.{vscdb,vscdb.backup,vscdb-wal,vscdb-shm,vscdb-journal}'
       - 'AppData/Roaming/{Code,Code - Insiders}/User/profiles/*/globalStorage/state.{vscdb,vscdb.backup,vscdb-wal,vscdb-shm,vscdb-journal}'
       - 'AppData/Roaming/{Code,Code - Insiders}/User/profiles/builtin/agents/globalStorage/state.{vscdb,vscdb.backup,vscdb-wal,vscdb-shm,vscdb-journal}'
+
+  # Windows Apps locations adapted from Michael Abbassat, artefacts.sh
+  # https://artefacts.sh/#windows?section=apps (2026-12-20, CC BY 4.0).
+  # See COPYRIGHT and docs/collection/apps.md for scope and changes.
+  # Both categories are opt-in. Each product can also be selected by ID.
+  # WIN-445
+  - Id: windows.apps.4k-video-downloader
+    Name: 4K Video Downloader and Downloader+ history databases
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Local/4kdownload.com/4K Video Downloader/4K Video Downloader/*.{sqlite,sqlite-wal,sqlite-shm,sqlite-journal}'
+      - 'AppData/Local/4kdownload.com/4K Video Downloader+/4K Video Downloader+/*.{sqlite,sqlite-wal,sqlite-shm,sqlite-journal}'
+  # WIN-446, WIN-447, WIN-448
+  - Id: windows.apps.acronis
+    Name: Acronis True Image archive index, backup logs and scripts
+    Category: Applications
+    Patterns:
+      - 'ProgramData/Acronis/TrueImageHome/Database/archives.{db,db-wal,db-shm,db-journal}'
+      - 'ProgramData/Acronis/TrueImageHome/Logs/ti_demon/**'
+      - 'ProgramData/Acronis/TrueImageHome/Scripts/**'
+  # WIN-449
+  - Id: windows.apps.advanced-ip-scanner
+    Name: Advanced IP Scanner aliases, comments, favorites and MAC history
+    Category: Applications
+    Patterns:
+      - 'Windows/Temp/Advanced IP Scanner 2/advanced_ip_scanner_{Aliases,Comments,Favorites,MAC}.bin'
+    ProfilePatterns:
+      - 'advanced_ip_scanner_{Aliases,Comments,Favorites,MAC}.bin'
+      - 'AppData/Local/Temp/Advanced IP Scanner 2/advanced_ip_scanner_{Aliases,Comments,Favorites,MAC}.bin'
+  # WIN-450
+  - Id: windows.apps.advanced-port-scanner
+    Name: Advanced Port Scanner aliases, comments, favorites and MAC history
+    Category: Applications
+    Patterns:
+      - 'Windows/Temp/Advanced Port Scanner 2/advanced_port_scanner_{Aliases,Comments,Favorites,MAC}.bin'
+    ProfilePatterns:
+      - 'advanced_port_scanner_{Aliases,Comments,Favorites,MAC}.bin'
+      - 'AppData/Local/Temp/Advanced Port Scanner 2/advanced_port_scanner_{Aliases,Comments,Favorites,MAC}.bin'
+  # WIN-1798, WIN-1799, WIN-1800, WIN-1801
+  - Id: windows.apps.agent-ransack
+    Name: Agent Ransack search settings, crash reports and logs
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/Mythicsoft/AgentRansack/{config,CrashReports,IndexLog,logs}/**'
+  # WIN-452, WIN-453
+  - Id: windows.apps.azcopy
+    Name: AzCopy transfer plans and logs
+    Category: Applications
+    ProfilePatterns:
+      - '.azcopy/plans/*.ste*'
+      - '.azcopy/*.log'
+  # WIN-225
+  - Id: windows.apps.bittorrent
+    Name: BitTorrent client state and resume data
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/BitTorrent/*.dat'
+  # WIN-233
+  - Id: windows.apps.dc-plus-plus
+    Name: DC++ client logs
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Local/DC++/Logs/**'
+  # WIN-562, WIN-563, WIN-564
+  - Id: windows.apps.directory-opus
+    Name: Directory Opus logs, state and recently used paths
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/GPSoftware/Directory Opus/Logs/**'
+      - 'AppData/Local/GPSoftware/Directory Opus/State Data/**'
+  # WIN-2042
+  - Id: windows.apps.docker
+    Name: Docker Engine daemon settings, container logs and image indexes
+    Category: Applications
+    Patterns:
+      - 'ProgramData/docker/config/daemon.json'
+      - 'ProgramData/docker/containers/*/{*-json.log*,hostname,hosts}'
+      - 'ProgramData/docker/image/*/repositories.json'
+  # WIN-566
+  - Id: windows.apps.double-commander
+    Name: Double Commander preferences, file history, sessions and logs
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/doublecmd/{doublecmd.xml,doublecmd*.log,history.xml,multiarc.ini,pixmaps.txt,session.ini,shortcuts.scf}'
+  # WIN-1941
+  - Id: windows.apps.dragondisk
+    Name: DragonDisk installation files
+    Category: Applications
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Almageste/DragonDisk/*'
+  # WIN-1942
+  - Id: windows.apps.duplicati
+    Name: Duplicati server installation
+    Category: Applications
+    Patterns:
+      - '{Program Files,Program Files (x86)}/*/Duplicati.Server.exe'
+  # WIN-244
+  - Id: windows.apps.ef-commander
+    Name: EF Commander settings
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/EFSoftware/*'
+  # WIN-568, WIN-569
+  - Id: windows.apps.evernote
+    Name: Evernote local account list and notebook snippets
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Local/Evernote/Evernote/Databases/{.accounts,*.exb.snippets}'
+  # WIN-1566
+  - Id: windows.apps.everything
+    Name: Everything search settings
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/Everything/Everything.ini'
+  # WIN-250
+  - Id: windows.apps.fences
+    Name: Stardock Fences desktop layout backups
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/Stardock/Fences/Backups/**'
+  # WIN-577
+  - Id: windows.apps.free-commander
+    Name: FreeCommander XE preferences, favorites, history and logs
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Local/FreeCommanderXE/Settings/{FreeCommander.fav.xml,FreeCommander.hist.ini,FreeCommander.ini}'
+      - 'AppData/Local/FreeCommanderXE/Settings/Bkp_Settings*/{FreeCommander.fav.xml,FreeCommander.hist.ini,FreeCommander.ini}'
+      - 'AppData/Local/Temp/fc*.log'
+      - 'AppData/Local/Temp/FreeCommander*/*.log'
+  # WIN-572, WIN-573
+  - Id: windows.apps.free-download-manager
+    Name: Free Download Manager history and backup information
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Local/Free Download Manager/backup/backup.info'
+      - 'AppData/Local/Free Download Manager/fdm.{sqlite,sqlite-wal,sqlite-shm,sqlite-journal}'
+  # WIN-252
+  - Id: windows.apps.freefilesync
+    Name: FreeFileSync operation logs
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/FreeFileSync/Logs/**'
+  # WIN-2036
+  - Id: windows.apps.github-desktop
+    Name: GitHub Desktop operation logs and local repository index
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/GitHub Desktop/logs/*.desktop.production.log'
+      - 'AppData/Roaming/GitHub Desktop/IndexedDB/**'
+  # WIN-597, WIN-598
+  - Id: windows.apps.google-earth
+    Name: Google Earth saved places and backup
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/LocalLow/Google/GoogleEarth/{myplaces.backup.kml,myplaces.kml}'
+  # WIN-599
+  - Id: windows.apps.heidisql
+    Name: HeidiSQL open tabs
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/HeidiSQL/tabs.ini'
+  # WIN-601, WIN-602, WIN-603, WIN-604, WIN-605, WIN-606, WIN-607, WIN-608, WIN-609, WIN-610, WIN-611, WIN-612, WIN-613, WIN-614, WIN-615
+  - Id: windows.apps.idrive
+    Name: IDrive file indexes, schedules, settings and operation logs
+    Category: Applications
+    Patterns:
+      - 'ProgramData/IDrive/IBCOMMON/{schedule.xml,idrive.ini,Exclude*,get_Alldrives.txt,IDMappedDrives.txt,Sch_Trace.txt,AutoComp.ini}'
+      - 'ProgramData/IDrive/IBCOMMON/*/LDBNEW/*/*.{idbs,idbs-wal,idbs-shm,idbs-journal}'
+      - 'ProgramData/IDrive/IBCOMMON/*/LDBNEW/*/*.{ibds,ibds-wal,ibds-shm,ibds-journal}'
+      - 'ProgramData/IDrive/IBCOMMON/*/Session/{Backup,Archive Cleanup,Delete,Restore}/**'
+      - 'ProgramData/IDrive/IBCOMMON/*/Session/LOGXML/*xml'
+      - 'ProgramData/IDrive/IBCOMMON/*/Tracefile.txt'
+  # WIN-258
+  - Id: windows.apps.imgburn
+    Name: ImgBurn disc writing log
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/ImgBurn/Log Files/ImgBurn.log'
+  # WIN-1932
+  - Id: windows.apps.insync
+    Name: Insync desktop client installation
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/Insync/App/Insync.exe'
+  # WIN-259
+  - Id: windows.apps.irfanview
+    Name: IrfanView viewer settings
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/IrfanView/{i_view32.ini,i_view64.ini}'
+  # WIN-1195
+  - Id: windows.apps.java
+    Name: Java Web Start cache indexes
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/{Local,LocalLow,Roaming}/Sun/Java/Deployment/cache/**/*.idx'
+  # WIN-620, WIN-621, WIN-622, WIN-623
+  - Id: windows.apps.jdownloader
+    Name: JDownloader download queues, link lists and settings
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Local/JDownloader 2.0/cfg/{downloadList*.zip,linkcollector*.zip,org.jdownloader.settings.GeneralSettings.json,org.jdownloader.gui.views.linkgrabber.addlinksdialog.LinkgrabberSettings.json}'
+  # WIN-1434
+  - Id: windows.apps.jupyter
+    Name: Jupyter notebook server configuration
+    Category: Applications
+    Patterns:
+      - 'ProgramData/jupyter/jupyter_notebook_config.py'
+  # https://github.com/kopia/kopia/blob/master/internal/logfile/logfile.go
+  - Id: windows.apps.kopia
+    Name: Kopia command-line backup and restore logs
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Local/kopia/cli-logs/kopia-*.log*'
+  # WIN-2043
+  - Id: windows.apps.kubernetes
+    Name: Kubernetes pod and kubelet logs
+    Category: Applications
+    Patterns:
+      - 'var/log/pods/**/*.log*'
+      - 'var/logs/*.log*'
+      - 'var/log/kubelet/*.log*'
+      - 'k/kubelet.log*'
+  # WIN-630
+  - Id: windows.apps.macrium
+    Name: Macrium Reflect backup and restore records
+    Category: Applications
+    Patterns:
+      - 'ProgramData/Macrium/{Reflect Launcher,Macrium Service,Reflect}/*'
+  # WIN-631, WIN-632
+  - Id: windows.apps.mediamonkey
+    Name: MediaMonkey library and preferences
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/MediaMonkey/MM.{db,db-wal,db-shm,db-journal}'
+      - 'AppData/Roaming/MediaMonkey/MediaMonkey.ini'
+  # WIN-275
+  - Id: windows.apps.midnight-commander
+    Name: Midnight Commander settings and local history
+    Category: Applications
+    ProfilePatterns:
+      - 'Midnight Commander/*'
+  # WIN-276
+  - Id: windows.apps.mobaxterm
+    Name: MobaXterm client logs
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/MobaXterm/*.log'
+      - 'AppData/Roaming/MobaXterm/Logs/**'
+  # WIN-1204
+  - Id: windows.apps.mouse-without-borders
+    Name: PowerToys and Microsoft Garage Mouse Without Borders logs and settings
+    Category: Applications
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Microsoft Garage/Mouse without Borders/MagicMouse.log'
+    ProfilePatterns:
+      - 'AppData/Local/Microsoft/PowerToys/MouseWithoutBorders/{Logs,LogsModuleInterface}/**'
+      - 'AppData/Local/Microsoft/PowerToys/MouseWithoutBorders/settings.json'
+  # WIN-658, WIN-659, WIN-660, WIN-661, WIN-662
+  - Id: windows.apps.multi-commander
+    Name: Multi Commander configuration, logs and user histories
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Local/MultiCommander*/*'
+      - 'AppData/Roaming/MultiCommander*/{Config,Logs}/**'
+      - 'AppData/Roaming/MultiCommander*/*MultiCommander.log'
+      - 'AppData/Roaming/MultiCommander*/UserData/{*history*,*favorites*,*.log}'
+  # https://docs.netbird.io/help/troubleshooting-client
+  - Id: windows.apps.netbird
+    Name: NetBird client connection logs and rotated archives
+    Category: Applications
+    Patterns:
+      - 'ProgramData/NetBird/{client.log,client-*.log.gz}'
+  # WIN-1838, WIN-1839, WIN-1840
+  - Id: windows.apps.notepad
+    Name: Windows Notepad package hives, settings, tab and window state
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Local/Packages/Microsoft.WindowsNotepad_*/SystemAppData/Helium/*.dat*'
+      - 'AppData/Local/Packages/Microsoft.WindowsNotepad_*/Settings/settings.dat*'
+      - 'AppData/Local/Packages/Microsoft.WindowsNotepad_*/LocalState/{WindowState,TabState}/*.bin*'
+  # WIN-1841, WIN-1842
+  - Id: windows.apps.notepad-plus-plus
+    Name: Notepad++ configuration and open file session
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/Notepad++/{config.xml,session.xml}'
+  # WIN-665, WIN-666
+  - Id: windows.apps.notion
+    Name: Notion local database and custom dictionary
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/Notion/Partitions/notion/Custom Dictionary.txt'
+      - 'AppData/Roaming/Notion/notion.{db,db-wal,db-shm,db-journal}'
+  # WIN-180, WIN-1437
+  - Id: windows.apps.nvda
+    Name: NVDA log and preferences
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/nvda/{nvda.log,nvda.ini}'
+  # WIN-269
+  - Id: windows.apps.office
+    Name: Microsoft Office Backstage navigation cache
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Local/Microsoft/Office/*/BackstageinAppNavCache/**'
+  # WIN-667, WIN-668
+  - Id: windows.apps.one-commander
+    Name: One Commander settings and ClickOnce installation files
+    Category: Applications
+    ProfilePatterns:
+      - 'OneCommander/*'
+      - 'AppData/Local/Apps/2.0/*/*/onec*/*'
+  # WIN-1830, WIN-1831
+  - Id: windows.apps.onenote
+    Name: OneNote recent searches and note tags
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Local/Packages/Microsoft.Office.OneNote_*/LocalState/AppData/Local/OneNote/*/RecentSearches/RecentSearches.{db,db-wal,db-shm,db-journal}'
+      - 'AppData/Local/Packages/Microsoft.Office.OneNote_*/LocalState/AppData/Local/OneNote/*/NoteTags/*LiveId.{db,db-wal,db-shm,db-journal}'
+  # WIN-1967
+  - Id: windows.apps.onionshare
+    Name: OnionShare installation files
+    Category: Applications
+    Patterns:
+      - '{Program Files,Program Files (x86)}/OnionShare/*'
+  # WIN-2040
+  - Id: windows.apps.oracle-cloud-agent
+    Name: Oracle Cloud Agent and Run Command logs
+    Category: Applications
+    Patterns:
+      - 'Windows/ServiceProfiles/OCA*/AppData/Local/OracleCloudAgent/**/*.log'
+      - 'Users/OCA*/AppData/Local/OracleCloudAgent/**/*.log'
+  # WIN-2041
+  - Id: windows.apps.oracle-monitoring
+    Name: Oracle Unified Monitoring Agent configuration and logs
+    Category: Applications
+    Patterns:
+      - 'oracle_unified_agent/{unified-monitoring-agent.conf,*.log}'
+  # WIN-290
+  - Id: windows.apps.peazip
+    Name: PeaZip archiver preferences
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/PeaZip/*'
+  # WIN-2029
+  - Id: windows.apps.proton-drive
+    Name: Proton Drive synchronization indexes, folder mappings and logs
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Local/Proton/Proton Drive/{SyncEngine,LocalAdapter,RemoteAdapter}.{sqlite,sqlite-wal,sqlite-shm,sqlite-journal}'
+      - 'AppData/Local/Proton/Proton Drive/Mappings.json'
+      - 'AppData/Local/Proton/Proton Drive/Logs/App-*.log'
+  # WIN-709, WIN-710
+  - Id: windows.apps.q-dir
+    Name: Q-Dir settings and startup layout
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/Q-Dir/{Q-Dir.ini,start.qdr}'
+  # WIN-292
+  - Id: windows.apps.qfinder
+    Name: QNAP Qfinder Pro device discovery data
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Local/QNAP/QfinderPro/*'
+  # WIN-2033
+  - Id: windows.apps.rclone
+    Name: rclone cache metadata and bisync file listings
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Local/rclone/vfsMeta/**'
+      - 'AppData/Local/rclone/bisync/*.lst*'
+  # WIN-712, WIN-713, WIN-716, WIN-719, WIN-721, WIN-722
+  - Id: windows.apps.robo-ftp
+    Name: Robo-FTP scheduler, scripts, debug logs and transfer traces
+    Category: Applications
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Robo-FTP */ProgramData/{Debug,Logs}/**'
+      - '{Program Files,Program Files (x86)}/Robo-FTP */ProgramData/SchedulerService.{sqlite,sqlite-wal,sqlite-shm,sqlite-journal}'
+      - '{Program Files,Program Files (x86)}/Robo-FTP */UserData/*/Debug/*.log'
+      - '{Program Files,Program Files (x86)}/Robo-FTP */UserData/*/Logs/**'
+      - '{Program Files,Program Files (x86)}/Robo-FTP */UserData/*/Scripts/*.s'
+  # WIN-2038
+  - Id: windows.apps.salesforce
+    Name: Salesforce Data Loader run history and temporary logs
+    Category: Applications
+    Patterns:
+      - '{Program Files,Program Files (x86)}/dataloader*/configs/*_lastRun.properties'
+    ProfilePatterns:
+      - 'AppData/Local/Temp/sdl*.log'
+      - 'dataloader*/configs/*_lastRun.properties'
+  # WIN-2032
+  - Id: windows.apps.sap-gui
+    Name: SAP GUI input history
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/LocalLow/SAPGUI/Cache/History/**'
+  # WIN-2030
+  - Id: windows.apps.seafile
+    Name: Seafile client location, transfer logs and library index
+    Category: Applications
+    Patterns:
+      - 'Seafile/seafile-data/repo.{db,db-wal,db-shm,db-journal}'
+    ProfilePatterns:
+      - 'ccnet/seafile.ini'
+      - 'ccnet/logs/{seafile,applet}.log*'
+      - 'Seafile/seafile-data/repo.{db,db-wal,db-shm,db-journal}'
+  # WIN-298
+  - Id: windows.apps.shareaza
+    Name: Shareaza activity records
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/Shareaza/*'
+  # WIN-1979
+  - Id: windows.apps.smartftp
+    Name: SmartFTP client installation files
+    Category: Applications
+    Patterns:
+      - '{Program Files,Program Files (x86)}/SmartFTP Client/*'
+      - '{Program Files,Program Files (x86)}/SmartFTP Client/en-US/*'
+  # WIN-302
+  - Id: windows.apps.snagit
+    Name: Snagit data store index
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Local/TechSmith/Snagit/DataStore/*.{db,db-wal,db-shm,db-journal}'
+      - 'AppData/Local/TechSmith/Snagit/DataStore/*.{sqlite,sqlite-wal,sqlite-shm,sqlite-journal}'
+  # WIN-305
+  - Id: windows.apps.speedcommander
+    Name: SpeedCommander user settings
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/SpeedProject/SpeedCommander */*'
+  # WIN-739, WIN-740, WIN-741, WIN-742
+  - Id: windows.apps.steam
+    Name: Steam user and friend history, bootstrap logs and avatars
+    Category: Applications
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Steam/userdata/*/config/localconfig.vdf'
+      - '{Program Files,Program Files (x86)}/Steam/config/loginusers.vdf'
+      - '{Program Files,Program Files (x86)}/Steam/logs/bootstrap_log.txt'
+      - '{Program Files,Program Files (x86)}/Steam/config/avatarcache/**'
+  # WIN-634, WIN-635
+  - Id: windows.apps.sticky-notes
+    Name: Windows Sticky Notes databases and legacy notes
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Local/Packages/Microsoft.MicrosoftStickyNotes*/LocalState/plum.{sqlite,sqlite-wal,sqlite-shm,sqlite-journal}'
+      - 'AppData/Roaming/Microsoft/StickyNotes/StickyNotes.snt'
+  # WIN-1844, WIN-1845
+  - Id: windows.apps.sublime-text
+    Name: Sublime Text auto-saved sessions
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/Sublime Text*/Settings/Session.sublime_session'
+      - 'AppData/Roaming/Sublime Text*/Local/*.sublime_session'
+  # WIN-745
+  - Id: windows.apps.sugarsync
+    Name: SugarSync synchronization log
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Local/SugarSync/sc1.log'
+  # WIN-1553
+  - Id: windows.apps.sumatrapdf
+    Name: SumatraPDF settings and session data
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Local/SumatraPDF/SumatraPDF-settings.txt'
+  # WIN-747
+  - Id: windows.apps.syncthing
+    Name: Syncthing configuration, indexes and logs
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Local/Syncthing/{config.xml,cert.pem,syncthing.log,audit-*.log}'
+      - 'AppData/Local/Syncthing/index-*/**'
+      - 'AppData/Local/Syncthing/index-*.{db,db-wal,db-shm,db-journal}'
+  # WIN-309, WIN-1832, WIN-1833
+  - Id: windows.apps.teracopy
+    Name: TeraCopy job database, file history and preferences
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/TeraCopy/*'
+      - 'AppData/Roaming/TeraCopy/History/*.{db,db-wal,db-shm,db-journal}'
+  # WIN-1918
+  # https://github.com/hashicorp/terraform/blob/main/checkpoint.go
+  - Id: windows.apps.terraform
+    Name: Terraform version check cache
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/terraform.d/checkpoint_cache'
+      - '.terraform.d/checkpoint_cache'
+  # WIN-301
+  - Id: windows.apps.tia-portal
+    Name: Siemens TIA Portal settings
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/Siemens/Automation/Portal*/Settings/**'
+  # WIN-645, WIN-646
+  - Id: windows.apps.to-do
+    Name: Microsoft To Do task databases and account avatars
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Local/Packages/Microsoft.Todos_*/LocalState/AccountsRoot/*/todosqlite.{db,db-wal,db-shm,db-journal}'
+      - 'AppData/Local/Packages/Microsoft.Todos_*/LocalState/AccountsRoot/*/avatars/UserAvatar.jpg'
+  # WIN-751
+  - Id: windows.apps.total-commander
+    Name: Total Commander directory history, configuration and logs
+    Category: Applications
+    Patterns:
+      - '{Program Files,Program Files (x86)}/totalcmd/totalcmd.log'
+      - 'totalcmd/totalcmd.log'
+    ProfilePatterns:
+      - 'AppData/Roaming/GHISLER/{wincmd.ini,totalcmd.log}'
+      - 'AppData/Local/GHISLER/{treeinfo*.wc,tcDirFrq.txt,totalcmd.log}'
+      - 'AppData/Local/Temp/{tcftp.log,totalcmd.log}'
+  # WIN-311
+  - Id: windows.apps.treesize
+    Name: TreeSize scan history
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/JAM Software/TreeSize/scanhistory.xml'
+  # WIN-313
+  - Id: windows.apps.utorrent
+    Name: uTorrent client state and resume data
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/uTorrent/*.dat'
+  # WIN-314
+  - Id: windows.apps.vizor
+    Name: VIZOR inventory and client startup files
+    Category: Applications
+    Patterns:
+      - '{LUCLIENT.INI,LUCLIENT.MOD,winchk.dat,luhboot.bat}'
+  # WIN-758
+  - Id: windows.apps.vlc
+    Name: VLC playback history
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/vlc/vlc-qt-interface.ini'
+  # WIN-315
+  - Id: windows.apps.vmware
+    Name: VMware Workstation inventory and preferences
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/VMware/{inventory.vmls,*.ini,*.log}'
+  # WIN-765, WIN-767, WIN-768, WIN-769, WIN-770, WIN-771, WIN-772
+  - Id: windows.apps.vscode
+    Name: VS Code and Insiders logs, preferences, extensions and workspace history
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/{Code,Code - Insiders}/logs/**'
+      - 'AppData/Roaming/{Code,Code - Insiders}/Network/Network Persistent State*'
+      - 'AppData/Roaming/{Code,Code - Insiders}/User/History/**'
+      - 'AppData/Roaming/{Code,Code - Insiders}/CachedExtensions/user*'
+      - 'AppData/Roaming/{Code,Code - Insiders}/preferences*'
+      - 'AppData/Roaming/{Code,Code - Insiders}/User/settings.json*'
+      - 'AppData/Roaming/{Code,Code - Insiders}/User/globalStorage/storage.json*'
+  # WIN-1625
+  - Id: windows.apps.wincc
+    Name: Siemens WinCC installation, diagnostic and security logs
+    Category: Applications
+    Patterns:
+      - 'ProgramData/Siemens/Automation/Logfiles/**'
+      - 'ProgramData/Siemens/Logs/**'
+      - '{Program Files,Program Files (x86)}/Common Files/Siemens/ace/bin/Diagnosis/**'
+      - '{Program Files,Program Files (x86)}/Siemens/WinCC/Diagnose/**'
+      - 'Windows/security/SecurityController/**'
+  # WIN-777
+  - Id: windows.apps.xyplorer
+    Name: XYplorer session data, pane settings and backups
+    Category: Applications
+    ProfilePatterns:
+      - 'AppData/Roaming/XYplorer/{*.dat,XYplorer.ini}'
+      - 'AppData/Roaming/XYplorer/Panes/*/pane.ini'
+      - 'AppData/Roaming/XYplorer/AutoBackup/**'
+
+  # Additional user content and caches are independent of application activity.
+  # WIN-565
+  - Id: windows.app-content.directory-opus
+    Name: Directory Opus thumbnail cache
+    Category: Application content
+    ProfilePatterns:
+      - 'AppData/Local/GPSoftware/Directory Opus/Thumbnail Cache/**'
+  # WIN-570
+  - Id: windows.app-content.evernote
+    Name: Evernote notebook databases
+    Category: Application content
+    ProfilePatterns:
+      - 'AppData/Local/Evernote/Evernote/Databases/*.{exb,exb-wal,exb-shm,exb-journal}'
+  # WIN-574
+  - Id: windows.app-content.free-download-manager
+    Name: Free Download Manager user data archive
+    Category: Application content
+    ProfilePatterns:
+      - 'AppData/Local/Free Download Manager/backup/userdata.zip'
+  # WIN-600
+  - Id: windows.app-content.heidisql
+    Name: HeidiSQL query backups
+    Category: Application content
+    ProfilePatterns:
+      - 'AppData/Roaming/HeidiSQL/Backups/**'
+  # WIN-260
+  - Id: windows.app-content.java
+    Name: Java deployment cache
+    Category: Application content
+    ProfilePatterns:
+      - 'AppData/{Roaming,LocalLow}/Sun/Java/Deployment/cache/**'
+  # WIN-1843
+  - Id: windows.app-content.notepad-plus-plus
+    Name: Notepad++ unsaved edits and backups
+    Category: Application content
+    ProfilePatterns:
+      - 'AppData/Roaming/Notepad++/backup/**'
+  # WIN-1827, WIN-1828
+  - Id: windows.app-content.onenote
+    Name: OneNote accessibility and full-text indexes
+    Category: Application content
+    ProfilePatterns:
+      - 'AppData/Local/Packages/Microsoft.Office.OneNote_*/LocalState/AppData/Local/OneNote/*/{AccessibilityCheckerIndex,FullTextSearchIndex}/**'
+  # WIN-2033
+  - Id: windows.app-content.rclone
+    Name: rclone cached remote file contents
+    Category: Application content
+    ProfilePatterns:
+      - 'AppData/Local/rclone/vfs/**'
+  # WIN-2038
+  - Id: windows.app-content.salesforce
+    Name: Salesforce Data Loader result files in standard application folders
+    Category: Application content
+    Patterns:
+      - '{Program Files,Program Files (x86)}/dataloader*/results/{success,error}*.csv'
+    ProfilePatterns:
+      - 'dataloader*/results/{success,error}*.csv'
+      - 'Documents/dataloader*/results/{success,error}*.csv'
+  # WIN-302
+  - Id: windows.app-content.snagit
+    Name: Snagit captured images and data store files
+    Category: Application content
+    ProfilePatterns:
+      - 'AppData/Local/TechSmith/Snagit/DataStore/**'
+  # WIN-743, WIN-744
+  - Id: windows.app-content.sugarsync
+    Name: SugarSync documents and shared folders
+    Category: Application content
+    ProfilePatterns:
+      - 'Documents/{My SugarSync,SugarSync Shared Folders}/**'
+  # WIN-1552
+  - Id: windows.app-content.sumatrapdf
+    Name: SumatraPDF page cache
+    Category: Application content
+    ProfilePatterns:
+      - 'AppData/Local/SumatraPDF/sumatrapdfcache/**'
+  # WIN-746
+  - Id: windows.app-content.synctrayzor
+    Name: SyncTrayzor embedded browser cache
+    Category: Application content
+    ProfilePatterns:
+      - 'AppData/Local/SyncTrayzor/cef/cache/**'
+  # WIN-759
+  - Id: windows.app-content.vlc
+    Name: VLC video recordings
+    Category: Application content
+    ProfilePatterns:
+      - 'Videos/vlc-*.avi'
+  # WIN-764
+  - Id: windows.app-content.vscode
+    Name: VS Code and Insiders file backups
+    Category: Application content
+    ProfilePatterns:
+      - 'AppData/Roaming/{Code,Code - Insiders}/Backups/**'

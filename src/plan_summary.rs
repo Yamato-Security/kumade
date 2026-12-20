@@ -278,17 +278,26 @@ pub fn print_lists(
     let families = catalog
         .artifacts
         .iter()
-        .map(|a| (a.id.as_str(), a.name.as_str()))
-        .chain(extra_pe.then_some((kumade::unsigned_pe::ARTIFACT, "Unsigned EXE candidates")))
-        .chain(extra_entropy.then_some((entropy::ARTIFACT, "High-entropy binaries")))
-        .chain(extra_yara.then_some((kumade::yara_scan::files::ARTIFACT, "YARA-matched files")))
+        .map(|a| (a.id.as_str(), a.name.as_str(), a.optional_bundle()))
+        .chain(extra_pe.then_some((
+            kumade::unsigned_pe::ARTIFACT,
+            "Unsigned EXE candidates",
+            None,
+        )))
+        .chain(extra_entropy.then_some((entropy::ARTIFACT, "High-entropy binaries", None)))
+        .chain(extra_yara.then_some((
+            kumade::yara_scan::files::ARTIFACT,
+            "YARA-matched files",
+            None,
+        )))
         .chain(extra_persistence.then_some((
             kumade::persistence::ARTIFACT,
             "Files that persistence entries start",
+            None,
         )));
     let metadata_only =
         !plan.sources.is_empty() && plan.sources.iter().all(|source| source.metadata_only);
-    for (id, name) in families {
+    for (id, name, bundle) in families {
         let yara_off =
             extra_yara && id == kumade::yara_scan::files::ARTIFACT && plan.file_scan.is_none();
         let pe_off = extra_pe && id == kumade::unsigned_pe::ARTIFACT && plan.unsigned_pe.is_none();
@@ -326,8 +335,10 @@ pub fn print_lists(
                 "enable with -e or --high-entropy".to_owned()
             } else if metadata_only && !id.starts_with("windows.ntfs.") {
                 "select a full volume source with -d or --source".to_owned()
-            } else if kumade::catalog::AI_FAMILIES.contains(&id) {
-                format!("select with -a {id} or add all AI applications with --ai")
+            } else if let Some(group) =
+                bundle.filter(|group| !catalog.artifacts.iter().any(|a| a.id == group.id))
+            {
+                format!("select with -a {id} or add this group with {}", group.flag)
             } else {
                 let flag = match id {
                     "windows.hibernation" => Some("hibernation"),

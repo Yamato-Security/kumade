@@ -368,6 +368,10 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
                 "/Users/Alice/.codex",
                 "/Users/Alice/.codex/sessions",
                 "/Users/Alice/AppData",
+                "/Users/Alice/AppData/Roaming",
+                "/Users/Alice/AppData/Roaming/TeraCopy",
+                "/Users/Alice/AppData/Roaming/TeraCopy/History",
+                "/Users/Alice/Videos",
                 "/Users/Alice/AppData/Local",
                 "/Users/Alice/AppData/Local/Microsoft",
                 "/Users/Alice/AppData/Local/Microsoft/Group Policy",
@@ -394,6 +398,11 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
                     "/Users/Alice/.codex/sessions/rollout.jsonl",
                     payload.as_slice(),
                 ),
+                (
+                    "/Users/Alice/AppData/Roaming/TeraCopy/History/job.db-wal",
+                    payload.as_slice(),
+                ),
+                ("/Users/Alice/Videos/vlc-video.avi", payload.as_slice()),
                 ("/Users/Alice/.codex/other.txt", payload.as_slice()),
                 ("/Users/Alice/NTUSER.DAT", hive.as_slice()),
                 (
@@ -429,6 +438,8 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
             "--artifact",
             "windows.gpo",
             "--artifact",
+            "windows.apps.teracopy",
+            "--artifact",
             "windows.ai.codex",
             "--artifact",
             "windows.eventlogs",
@@ -441,6 +452,7 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
     let mut zip = zip::ZipArchive::new(fs::File::open(root.join("triage.zip")).unwrap()).unwrap();
     let names: Vec<_> = zip.file_names().map(|n| n.unwrap().into_owned()).collect();
     assert!(!names.iter().any(|n| n.ends_with("/unrelated.txt")));
+    assert!(!names.iter().any(|n| n.ends_with("/vlc-video.avi")));
     assert!(!names.iter().any(|n| n.ends_with("/.codex/other.txt")));
     // Signing catalogs must be read from the image even if collection does not include them.
     assert!(!names.iter().any(|n| n.ends_with("fixture.cat")));
@@ -453,6 +465,10 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
     for (path, expected) in [
         (
             "/Volume-1/Users/Alice/.codex/sessions/rollout.jsonl",
+            payload.as_slice(),
+        ),
+        (
+            "/Volume-1/Users/Alice/AppData/Roaming/TeraCopy/History/job.db-wal",
             payload.as_slice(),
         ),
         ("/Volume-1/Users/Alice/NTUSER.DAT", hive.as_slice()),

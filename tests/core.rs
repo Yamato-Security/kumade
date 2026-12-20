@@ -219,6 +219,82 @@ fn iis_logs_follow_applicationhost_config_and_aspnet_files_are_planned() {
 }
 
 #[test]
+fn every_app_definition_has_a_positive_example_and_stays_opt_in() {
+    use std::collections::BTreeSet;
+    let catalog = rules();
+    let selected = catalog.expand_selection(&["windows.apps".into(), "windows.app-content".into()]);
+    let defaults = kumade::wizard::default_artifacts(&catalog, &[]);
+    let mut checked = BTreeSet::new();
+    for line in include_str!("fixtures/windows-apps.tsv").lines() {
+        let (ids, path) = line.split_once('\t').unwrap();
+        let profile = path.strip_prefix("Users/Alice/");
+        let actual = catalog
+            .matching(path, profile)
+            .into_iter()
+            .map(|idx| catalog.catalog.artifacts[idx].id.as_str())
+            .filter(|id| id.starts_with("windows.apps.") || id.starts_with("windows.app-content."))
+            .collect::<Vec<_>>();
+        let expected = ids.split_whitespace().collect::<Vec<_>>();
+        assert_eq!(actual, expected, "{path}");
+        checked.extend(expected);
+    }
+    assert_eq!(checked, selected.iter().map(String::as_str).collect());
+    for definition in &catalog.catalog.artifacts {
+        let id = definition.id.as_str();
+        if id.starts_with("windows.apps.") || id.starts_with("windows.app-content.") {
+            assert!(checked.contains(id), "Missing example for {id}");
+            assert!(!defaults.contains(&definition.id), "{id} should be opt-in");
+            let group = definition.optional_bundle().unwrap();
+            assert_eq!(id.rsplit_once('.').unwrap().0, group.id);
+        }
+    }
+}
+
+#[test]
+fn app_aliases_respect_custom_catalogs_and_preserve_unknown_ids() {
+    let rules = Rules::load(r#"
+SchemaVersion: 1
+Artifacts:
+  - {Id: windows.apps, Name: Custom, Category: Local, Patterns: ['old/*']}
+  - {Id: windows.apps.notes, Name: Notes, Category: Applications, Patterns: ['notes/*']}
+  - {Id: windows.apps.local, Name: Existing, Category: Local, Patterns: ['files/*']}
+  - {Id: unrelated, Name: Other, Category: Applications, Patterns: ['other/*']}
+  - {Id: windows.app-content.photos, Name: Photos, Category: Application content, Patterns: ['photos/*']}
+"#).unwrap();
+    assert_eq!(
+        rules.expand_selection(&["windows.apps".into()]),
+        ["windows.apps"]
+    );
+    assert_eq!(
+        rules.expand_selection(&["windows.app-content".into(), "unknown".into()]),
+        ["windows.app-content.photos", "unknown"]
+    );
+    assert_eq!(
+        kumade::wizard::default_artifacts(&rules, &[]),
+        ["windows.apps", "windows.apps.local", "unrelated"]
+    );
+}
+
+#[test]
+fn directory_prefix_matching_stops_at_the_first_recursive_component() {
+    let fixed = Pattern::new("AppData/{Roaming,Local}/vendor*/logs/*.txt").unwrap();
+    assert!(fixed.can_descend(""));
+    assert!(fixed.can_descend("appdata/LOCAL/vendor 2/logs"));
+    assert!(!fixed.can_descend("AppData/LocalLow/vendor 2"));
+    assert!(!fixed.can_descend("AppData/Local/vendor 2/logs/file.txt/nested"));
+    let recursive = Pattern::new("var/*/pods/**/instance/**/out.log").unwrap();
+    assert!(recursive.can_descend("var/log/pods/a/b"));
+    assert!(!recursive.can_descend("var/log/unrelated/a"));
+    assert!(recursive.matches("var/log/pods/a/b/instance/out.log"));
+    assert!(!recursive.matches("var/log/pods/a/b/out.log"));
+    assert!(Pattern::new("**/logs/**").unwrap().can_descend("deep/path"));
+    assert!(
+        Pattern::new("AppData/logs/[bad").is_err(),
+        "invalid patterns must fail at load time"
+    );
+}
+
+#[test]
 fn ai_catalog_covers_each_product_and_only_its_selected_stores() {
     use kumade::catalog::AI_FAMILIES;
     let r = rules();
