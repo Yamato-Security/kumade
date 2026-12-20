@@ -2694,12 +2694,15 @@ Artifacts:
       - 'ProgramData/Microsoft/Windows/AppRepository/Packages/**/StateRepository-*.srd'
       - 'ProgramData/Microsoft/Windows/AppRepository/Packages/**/StateRepository-*.srd-{wal,shm,journal}'
   - Id: windows.software.package-registry
-    Name: Packaged application Registry.dat hives and transaction logs
+    Name: Packaged application Registry.dat, User.dat and UserClasses.dat hives and transaction logs
     Category: Software
     Patterns:
       - 'Windows/SystemApps/*/{Registry.dat,Registry.dat.*,Registry.dat[{]*[}].*}'
       - 'Program Files/WindowsApps/*/{Registry.dat,Registry.dat.*,Registry.dat[{]*[}].*}'
-    ProfilePatterns: ['AppData/Local/Packages/*/SystemAppData/Helium/{Registry.dat,Registry.dat.*,Registry.dat[{]*[}].*}']
+    # WIN-1720, WIN-1737, WIN-1738. Include .LOG1/.LOG2 and transactional
+    # companions such as User.dat{GUID}.TM.blf. Avoid lookalikes like User.data.
+    ProfilePatterns:
+      - 'AppData/Local/Packages/*/SystemAppData/Helium/{Registry,User,UserClasses}.{dat,dat.*,dat[{]*[}].*}'
   - Id: windows.software.mandatory-profiles
     Name: Mandatory user profile hives and transaction logs
     Category: Software
@@ -2717,7 +2720,9 @@ Artifacts:
   - Id: windows.software.security
     Name: Security configuration databases and templates
     Category: Software
-    Patterns: ['Windows/security/Database/secedit.sdb', 'Windows/security/templates/spsecupd.sdb']
+    Patterns:
+      - 'Windows/security/Database/{secedit.sdb,secedit.jfm,edb.chk,edb*.log,edb*.jrs,edb*.jtx}'
+      - 'Windows/security/templates/spsecupd.sdb'
   - Id: windows.software.power
     Name: Power efficiency diagnostics reports
     Category: Software
@@ -2726,7 +2731,9 @@ Artifacts:
     Name: Windows catalog databases
     Category: Software
     # Braces around the catalog GUID are literal characters.
-    Patterns: ['Windows/System32/catroot2/[{]*-*-*-*-*[}]/catdb']
+    Patterns:
+      - 'Windows/System32/catroot2/[{]*-*-*-*-*[}]/{catdb,catdb.jfm}'
+      - 'Windows/System32/catroot2/{edb.chk,edb*.log,edb*.jrs,edb*.jtx}'
   - Id: windows.software.shims
     Name: Built-in and custom application compatibility databases
     Category: Software

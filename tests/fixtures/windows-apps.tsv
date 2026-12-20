@@ -58,7 +58,7 @@ windows.apps.mouse-without-borders	Program Files (x86)/Microsoft Garage/Mouse wi
 windows.apps.multi-commander	Users/Alice/AppData/Roaming/MultiCommander1/UserData/history.xml
 windows.apps.netbird	ProgramData/NetBird/client.log
 windows.apps.notepad windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.WindowsNotepad_8wekyb3d8bbwe/Settings/settings.dat
-windows.apps.notepad windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.WindowsNotepad_8wekyb3d8bbwe/SystemAppData/Helium/User.dat.LOG1
+windows.apps.notepad windows.software.package-registry windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.WindowsNotepad_8wekyb3d8bbwe/SystemAppData/Helium/User.dat.LOG1
 windows.apps.notepad-plus-plus	Users/Alice/AppData/Roaming/Notepad++/config.xml
 windows.apps.notion	Users/Alice/AppData/Roaming/Notion/notion.db
 windows.apps.nvda	Users/Alice/AppData/Roaming/nvda/nvda.log

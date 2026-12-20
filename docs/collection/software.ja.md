@@ -49,7 +49,7 @@ Windows での通常の収集にソフトウェアの利用状況を追加しま
 |---|---|---|
 | `windows.software` | `chocolatey`、`winget`、`npm` | Chocolatey のログ、WinGet の設定、npm の診断ログ。 |
 | `windows.software` | `setup`、`updates` | `$WINDOWS.~BT` 内のアップグレードログ、Windows Update の履歴、更新ストアとその復旧用ファイル。 |
-| `windows.software` | `apprepository`、`package-registry` | AppX State Repository のデータベースとジャーナル、パッケージアプリの `Registry.dat` ハイブとトランザクションログ。 |
+| `windows.software` | `apprepository`、`package-registry` | AppX State Repository のデータベースとジャーナル、パッケージアプリの `Registry.dat`、`SystemAppData\Helium` 内のユーザー別ハイブ `User.dat` と `UserClasses.dat`、各ハイブのトランザクションログ。 |
 | `windows.software` | `mandatory-profiles`、`bcd`、`config`、`security` | 固定ユーザープロファイルのハイブ、ブート構成データ、旧バージョンの起動設定、セキュリティデータベース。 |
 | `windows.software` | `shims`、`catroot`、`power`、`help-center` | 標準およびカスタムの互換性データベース、カタログデータベース、電源効率の診断結果、旧ヘルプセンターのデータベース。 |
 | `windows.software` | `tiles`、`terminal`、`wsa`、`cyberduck` | スタートメニューのタイル、ターミナルの設定、Android のアイコンと診断ログ、Cyberduck と Mountain Duck のブックマーク、履歴、転送記録、ログ。 |
@@ -58,12 +58,14 @@ Windows での通常の収集にソフトウェアの利用状況を追加しま
 
 ## 分析上の注意点と制限 { #interpretation-and-limits }
 
+- **パッケージのハイブ**　パッケージの全データをコピーせずにハイブを収集するには、`windows.software.package-registry` を指定します。`--appx-packages` だけを選んだ場合も、ハイブとログはレジストリの段階で収集します。パッケージ全体を追加しても、すでに選択していたメモ帳のタブの状態や Windows Search のファイルの収集順序は遅くなりません。
+- **データベースの関連ファイル**　[ESE のログとチェックポイント](https://learn.microsoft.com/en-us/windows/win32/extensible-storage-engine/extensible-storage-engine-files)は `secedit.sdb` と一緒に保管してください。フラッシュマップの `secedit.jfm` と `catdb.jfm` がある場合は、対応するデータベースと一緒に保管します。
 - **レジストリ**　参照資料にある 210 件のうち、207 件は既定で収集する `SOFTWARE`、`SYSTEM`、`NTUSER.DAT` の各ハイブに対応し、2 件はブート構成データに関するものです。`Volatile Environment` はセッション中の一時的な情報であり、ディスクのコピーから復元できるとは限りません。実際にキーや値が残っているかどうかは、レジストリパーサーで確認してください。
 - **ブートファイル**　`windows.software.bcd` は、指定されたボリュームの `Boot\BCD` と `EFI` 配下の Microsoft の起動用・回復用ストアを検索します。隠しシステムパーティションの自動マウントは行いません。イメージから直接読み取れるのは NTFS です。FAT32 の EFI システムパーティションにストアがある場合は、別途読み取り専用でマウントしたルートを `-d` で指定してください。
 - **収集範囲**　標準のディレクトリと検出したプロファイルを検索します。保存場所を変更した場合は[カスタムカタログ](../commands/list-artifacts.md)を使います。`Coverage.csv` と `DiscoveryIssues.csv` で収集漏れを確認してください。データベースのジャーナルは本体と一緒に保管します。稼働中の端末では収集中にファイルが変わる場合があります。
 
 ## 参考資料 { #references }
 
-Michael Abbassat 氏の [artefacts.sh Windows Software](https://artefacts.sh/#windows?section=software)（2026-12-19 版、[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）を参考に、関連するパスをグループ化し、ファイルの種類を絞り込んで復旧用ファイルを追加しました。テストには架空のパスを使用しています。
+Michael Abbassat 氏の [artefacts.sh Windows Software](https://artefacts.sh/#windows?section=software)（2026-12-19 版、[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）を参考に、関連するパスをグループ化し、ファイルの種類を絞り込んで復旧用ファイルを追加しました。ユーザー別の MSIX ハイブについては [Windows Storage](https://artefacts.sh/#windows?section=storage) の WIN-1737 と WIN-1738 も参照しました。テストには架空のパスを使用しています。
 
 Microsoft の[レジストリハイブ](https://learn.microsoft.com/en-us/windows/win32/sysinfo/registry-hives)、[揮発性キーの動作](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regcreatekeyexw)、[Windows セットアップログ](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/windows-setup-log-files-and-event-logs?view=windows-11)、[EFI システムパーティションの要件](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/configure-uefigpt-based-hard-drive-partitions?view=windows-11)も参照してください。

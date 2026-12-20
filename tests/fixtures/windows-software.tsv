@@ -30,7 +30,9 @@ windows.software.bcd	EFI/Microsoft/Recovery/BCD
 windows.software.bcd	EFI/Microsoft/Recovery/BCD.LOG
 windows.software.bcd	EFI/Microsoft/Recovery/BCD.LOG1
 windows.software.bcd	EFI/Microsoft/Recovery/BCD.LOG2
+windows.software.catroot	Windows/System32/catroot2/edb.chk
 windows.software.catroot	Windows/System32/catroot2/{F750E6C3-38EE-11D1-85E5-00C04FC295EE}/catdb
+windows.software.catroot	Windows/System32/catroot2/{F750E6C3-38EE-11D1-85E5-00C04FC295EE}/catdb.jfm
 windows.software.chocolatey	ProgramData/chocolatey/logs/chocolatey.log
 windows.software.config	Windows/System32/CONFIG.NT
 windows.software.config	Windows/config.nt
@@ -52,8 +54,19 @@ windows.software.package-registry	Program Files/WindowsApps/Example.Synthetic_01
 windows.software.package-registry windows.appx-packages.system	Windows/SystemApps/Demo/registry.dat.LOG
 windows.software.package-registry windows.appx-packages.system	Windows/SystemApps/Example.Synthetic_0123456789abc/Registry.dat
 windows.software.package-registry windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/Registry.dat.LOG1
+windows.software.package-registry windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/User.dat
+windows.software.package-registry windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/User.dat.LOG1
+windows.software.package-registry windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/User.dat.LOG2
+windows.software.package-registry windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/UserClasses.dat
+windows.software.package-registry windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/UserClasses.dat.LOG1
+windows.software.package-registry windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/UserClasses.dat.LOG2
 windows.software.package-registry windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Example.Synthetic_0123456789abc/SystemAppData/Helium/Registry.dat
 windows.software.power	ProgramData/Microsoft/Windows/Power Efficiency Diagnostics/Example/energy-report.xml
+windows.software.security	Windows/security/Database/edb.chk
+windows.software.security	Windows/security/Database/edb.log
+windows.software.security	Windows/security/Database/edbres00001.jrs
+windows.software.security	Windows/security/Database/edbtmp.log
+windows.software.security	Windows/security/Database/secedit.jfm
 windows.software.security	Windows/security/Database/secedit.sdb
 windows.software.security	Windows/security/templates/spsecupd.sdb
 windows.software.setup	$WINDOWS.~BT/Sources/Panther/setupact.LOG

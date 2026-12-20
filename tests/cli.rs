@@ -661,7 +661,7 @@ fn software_choices_separate_activity_from_caches_and_full_package_trees() {
     ];
     let settings = "Users/Alice/AppData/Local/Packages/Example/Settings/settings.dat";
     let package =
-        "Users/Alice/AppData/Local/Packages/Example/SystemAppData/Helium/Registry.dat.LOG1";
+        "Users/Alice/AppData/Local/Packages/Example/SystemAppData/Helium/UserClasses.dat.LOG1";
     let unrelated_app = "Users/Alice/AppData/Local/Packages/Example/LocalState/private.bin";
     let android = "Users/Alice/AppData/Local/Packages/MicrosoftCorporationII.WindowsSubsystemForAndroid_8wekyb3d8bbwe/LocalCache/userdata.vhdx";
     let db =

@@ -61,10 +61,10 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
         || has("windows.software.bcd")
         || has("windows.software.mandatory-profiles")
         || has("windows.software.package-registry")
-        || (appx_data(artifacts)
-            && ((path.contains("/systemappdata/helium/") && name.starts_with("registry.dat"))
-                || (path.contains("/settings/") && name.starts_with("settings.dat"))
-                || (path.starts_with("windows/systemapps/") && name.starts_with("registry.dat"))))
+        || (artifacts
+            .iter()
+            .any(|id| id.starts_with("windows.appx-packages."))
+            && package_hive(path, name))
     {
         4
     } else if [
@@ -129,9 +129,12 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
                 || id.starts_with("windows.browser-content.")
                 || id.starts_with("windows.browser-profiles.")
                 || id.starts_with("windows.server-content.")
-                || id.starts_with("windows.software-content.")
-                || id.starts_with("windows.appx-packages.")
         })
+        // A broad selection must not delay an existing, more specific match
+        // such as Notepad's tab state, Windows Search or npm diagnostic logs.
+        || (!artifacts.is_empty() && artifacts.iter().all(|id| {
+            id.starts_with("windows.software-content.") || id.starts_with("windows.appx-packages.")
+        }))
     {
         8
     } else {
@@ -139,10 +142,25 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
     }
 }
 
-fn appx_data(artifacts: &[String]) -> bool {
-    artifacts
-        .iter()
-        .any(|id| id.starts_with("windows.appx-packages."))
+// A recursive package selection can be the only definition for a hive.
+// Match its directory and the same base names and companions as the catalog.
+fn package_hive(path: &str, name: &str) -> bool {
+    let folder = path.strip_suffix(name).unwrap_or_default();
+    let hive = |base: &str| {
+        name.strip_prefix(base).is_some_and(|suffix| {
+            suffix.is_empty()
+                || suffix.starts_with('.')
+                || (suffix.starts_with('{') && suffix.contains("}."))
+        })
+    };
+    if folder.ends_with("/systemappdata/helium/") {
+        hive("user.dat") || hive("userclasses.dat") || hive("registry.dat")
+    } else if folder.ends_with("/settings/") {
+        hive("settings.dat")
+    } else {
+        (path.starts_with("windows/systemapps/") || path.starts_with("program files/windowsapps/"))
+            && hive("registry.dat")
+    }
 }
 
 // A full package can include everything from a settings database to a VM disk.

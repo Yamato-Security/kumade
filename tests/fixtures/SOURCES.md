@@ -81,6 +81,7 @@ for scope and additional references.
 
 `windows-software.tsv` pairs synthetic files with their expected optional
 collection IDs. It adapts Michael Abbassat’s [Windows Software reference](https://artefacts.sh/#windows?section=software)
+and [MSIX hives](https://artefacts.sh/#windows?section=storage) (WIN-1737 and WIN-1738)
 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We substituted
 example profiles, package names and filenames and added database journals.
 The application, browser and communication examples also list overlapping

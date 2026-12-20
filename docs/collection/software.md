@@ -49,7 +49,7 @@ Append a suffix from the table to the group ID. For example, `-a windows.softwar
 |---|---|---|
 | `windows.software` | `chocolatey`, `winget`, `npm` | Chocolatey logs, WinGet settings and npm diagnostic logs. |
 | `windows.software` | `setup`, `updates` | Upgrade logs in `$WINDOWS.~BT`, Windows Update history and the Update Store, including recovery files. |
-| `windows.software` | `apprepository`, `package-registry` | AppX State Repository databases and journals, packaged `Registry.dat` hives and transaction logs. |
+| `windows.software` | `apprepository`, `package-registry` | AppX State Repository databases and journals, packaged `Registry.dat` hives and per-user `User.dat` and `UserClasses.dat` in `SystemAppData\Helium`, including transaction logs. |
 | `windows.software` | `mandatory-profiles`, `bcd`, `config`, `security` | Mandatory profile hives, boot configuration stores, legacy startup settings and security databases. |
 | `windows.software` | `shims`, `catroot`, `power`, `help-center` | Built-in and custom compatibility databases, catalog databases, power diagnostics and the legacy Help Center database. |
 | `windows.software` | `tiles`, `terminal`, `wsa`, `cyberduck` | Start tiles, Terminal settings, Android icons and diagnostics, Cyberduck and Mountain Duck bookmarks, history, transfers and logs. |
@@ -58,12 +58,14 @@ Append a suffix from the table to the group ID. For example, `-a windows.softwar
 
 ## Interpretation and limits
 
+- **Package hives.** Select `windows.software.package-registry` to collect these hives without the full package contents. Even with only `--appx-packages` selected, the hives and their logs are acquired in the registry stage. Adding the package tree keeps previously selected Notepad tab data and Windows Search files in their earlier stage.
+- **Database companions.** Keep the selected [ESE logs and checkpoints](https://learn.microsoft.com/en-us/windows/win32/extensible-storage-engine/extensible-storage-engine-files) alongside `secedit.sdb`. Preserve the flush maps `secedit.jfm` and `catdb.jfm` with their respective databases when present.
 - **Registry references.** The reference lists 210 registry locations. The default `SOFTWARE`, `SYSTEM` and `NTUSER.DAT` hives correspond to 207 of them. Two refer to the boot store. `Volatile Environment` is session state. A disk copy cannot guarantee recovery of that state. Check the actual keys and values in a registry parser.
 - **Boot files.** `windows.software.bcd` looks for `Boot\BCD` and the Microsoft boot and recovery stores under `EFI` on supplied volumes. It does not mount a hidden system partition. The image reader handles NTFS. If the store is on a FAT32 EFI system partition, supply its separately mounted read-only root with `-d`.
 - **Scope.** The selectors use standard directories and discovered profiles. For custom locations, use a [custom catalog](../commands/list-artifacts.md). Review `Coverage.csv` and `DiscoveryIssues.csv` for omissions. Keep database journals alongside the primary files. Live files can change during collection.
 
 ## References
 
-Paths adapted from Michael Abbassat, [artefacts.sh Windows Software](https://artefacts.sh/#windows?section=software), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), dataset dated 2026-12-19. We grouped related locations, narrowed file types and added recovery files. Tests use synthetic paths.
+Paths adapted from Michael Abbassat, [artefacts.sh Windows Software](https://artefacts.sh/#windows?section=software), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), dataset dated 2026-12-19. Also see the MSIX hive entries WIN-1737 and WIN-1738 in [Windows Storage](https://artefacts.sh/#windows?section=storage). We grouped related locations, narrowed file types and added recovery files. Tests use synthetic paths.
 
 See Microsoft’s [registry hive reference](https://learn.microsoft.com/en-us/windows/win32/sysinfo/registry-hives), [volatile key behavior](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regcreatekeyexw), [Windows Setup logs](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/windows-setup-log-files-and-event-logs?view=windows-11) and [EFI system partition requirements](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/configure-uefigpt-based-hard-drive-partitions?view=windows-11).
