@@ -8,6 +8,8 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
 
 [Windows アプリケーションの利用履歴](../collection/apps.md)は `-a windows.apps` で、大容量のコンテンツは `-a windows.app-content` で収集対象を確認できます。通常の収集計画に追加したときの影響は `--apps` または `--app-content` で確認します。
 
+[通信履歴](../collection/comms.md)は `-a windows.comms`、コンテンツは `-a windows.comms-content` で収集対象を確認できます。通常の収集と重複するものを調べるには、`--comms` または `--comms-content` を指定します。通信履歴には機密情報を含み得る Signal の設定も含まれます。Thunderbird のプロファイル全体は別途選択が必要です。
+
 `-o DIR` で指定したローカルディレクトリに収集計画を書き出します。選択したファイルとストリームを、内容をコピーせずに事前確認できます。既定の形式は JSON です。表計算ソフトで扱う場合は `--plan-format csv` を指定します。収集元ごとの行には、ID、コンピューター名、ルート、取得方法、予定しているファイル・ストリームの数とサイズが表示されます。アーティファクトごとの行には、名前、ID、一致した件数が表示されます。どちらの一覧でも、サイズを先に、ファイル・ストリームの数を後に表示します。緑の行が先頭に並び、判明しているバイト数が大きい順に表示されます。サイズの一部しか見積もれない場合は、判明している小計と、サイズが不明な件数を表示します。青は一致したすべてのサイズが不明、オレンジは一致なしまたは収集元なし、赤はそのアーティファクトが除外されたことを示します。同順のものは名前順に並びます。「一致なし」は、探索した場所で候補が見つからなかったことを意味します。探索のカバレッジが不完全な場合は、別に表示されます。1 つのファイルやストリームが、複数のアーティファクトのファミリーに一致することがあります。全体の合計では 1 回だけ数えます。除外された項目には、有効にする方法が表示されます。エントロピーの高いバイナリは `-e` または `--high-entropy`、プロセスのスキャンは `-p` または `--scan-processes` を指定すると表示されます。使用中のページファイルはライブ取得の項目に表示され、`-m` を指定すると RAM と一緒に取得されます。ライブ取得の一覧は別に表示され、RAM、それに付随するファイル、稼働中のシステム情報、YARA が含まれます。`-m` は、ライブ収集で RAM の取得フェーズを選択します。事前確認では DumpIt を実行せず、仮のバイト数をディスクの合計に加えることもありません。これらの選択内容は、`Plan.json` の `MemoryRequested` と `LiveAcquisition` に記録されます。ライブでの事前確認では、除外した Windows の回復パーティション（WinRE）を `Excluded` として表示します。そのアーティファクトも事前確認するには、`--include-recovery-partitions` を追加します。探索で見つかった問題の総数は、状態ごとの内訳とともに表示されます。コンソールの内訳を省略するには `-q` を使います。
 
 RAM の取得を選択すると、コンソールに予定のファイル名が表示されます。`-m` を指定すると `Memory.dmp`、さらに `--memory-compress` を指定すると `Memory.zdmp` になります。JSON では `LiveAcquisition.MemoryOutputFile`、CSV のサマリーでは `MemoryOutputFile` に記録されます。RAM の取得を無効にすると、JSON ではこの項目が省略され、CSV のセルは空欄になります。
@@ -81,6 +83,8 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
           --ai                 Add AI assistant activity and Windows Recall files (default: off)
           --apps               Add Windows application history, logs and settings (default: off)
           --app-content        Add selected application content, recordings and caches (default: off)
+          --comms              Add communication activity including sensitive Signal settings (default: off)
+          --comms-content      Add mailboxes, attachments, recordings and chat caches (default: off)
       -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition

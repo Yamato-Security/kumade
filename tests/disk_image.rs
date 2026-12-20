@@ -369,6 +369,10 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
                 "/Users/Alice/.codex/sessions",
                 "/Users/Alice/AppData",
                 "/Users/Alice/AppData/Roaming",
+                "/Users/Alice/AppData/Roaming/Signal",
+                "/Users/Alice/AppData/Roaming/Signal/sql",
+                "/Users/Alice/AppData/Roaming/Signal/attachments.noindex",
+                "/Users/Alice/AppData/Roaming/Signal/attachments.noindex/01",
                 "/Users/Alice/AppData/Roaming/TeraCopy",
                 "/Users/Alice/AppData/Roaming/TeraCopy/History",
                 "/Users/Alice/Videos",
@@ -403,6 +407,18 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
                     payload.as_slice(),
                 ),
                 ("/Users/Alice/Videos/vlc-video.avi", payload.as_slice()),
+                (
+                    "/Users/Alice/AppData/Roaming/Signal/sql/db.sqlite-wal",
+                    payload.as_slice(),
+                ),
+                (
+                    "/Users/Alice/AppData/Roaming/Signal/config.json",
+                    br#"{"synthetic":true}"#.as_slice(),
+                ),
+                (
+                    "/Users/Alice/AppData/Roaming/Signal/attachments.noindex/01/attachment",
+                    payload.as_slice(),
+                ),
                 ("/Users/Alice/.codex/other.txt", payload.as_slice()),
                 ("/Users/Alice/NTUSER.DAT", hive.as_slice()),
                 (
@@ -440,6 +456,8 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
             "--artifact",
             "windows.apps.teracopy",
             "--artifact",
+            "windows.comms.signal",
+            "--artifact",
             "windows.ai.codex",
             "--artifact",
             "windows.eventlogs",
@@ -453,6 +471,7 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
     let names: Vec<_> = zip.file_names().map(|n| n.unwrap().into_owned()).collect();
     assert!(!names.iter().any(|n| n.ends_with("/unrelated.txt")));
     assert!(!names.iter().any(|n| n.ends_with("/vlc-video.avi")));
+    assert!(!names.iter().any(|n| n.ends_with("/01/attachment")));
     assert!(!names.iter().any(|n| n.ends_with("/.codex/other.txt")));
     // Signing catalogs must be read from the image even if collection does not include them.
     assert!(!names.iter().any(|n| n.ends_with("fixture.cat")));
@@ -466,6 +485,14 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
         (
             "/Volume-1/Users/Alice/.codex/sessions/rollout.jsonl",
             payload.as_slice(),
+        ),
+        (
+            "/Volume-1/Users/Alice/AppData/Roaming/Signal/sql/db.sqlite-wal",
+            payload.as_slice(),
+        ),
+        (
+            "/Volume-1/Users/Alice/AppData/Roaming/Signal/config.json",
+            br#"{"synthetic":true}"#.as_slice(),
         ),
         (
             "/Volume-1/Users/Alice/AppData/Roaming/TeraCopy/History/job.db-wal",

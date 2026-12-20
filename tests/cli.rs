@@ -491,6 +491,127 @@ fn root_and_subcommand_options_cannot_silently_conflict() {
     let o = run(&["--computer", "IGNORED", "collect-test"]);
     assert!(!o.status.success());
 }
+
+fn preview_one_byte_files(
+    volume: &Path,
+    dest: &Path,
+    extra: &[&str],
+) -> std::collections::BTreeMap<PathBuf, Vec<String>> {
+    let mut args = vec![
+        "collect-test",
+        "-X",
+        "-P",
+        "-d",
+        arg(volume),
+        "-o",
+        arg(dest),
+        "-c",
+        "HOST",
+    ];
+    args.extend(extra);
+    let out = run(&args);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let plan: kumade::model::Plan =
+        serde_json::from_slice(&fs::read(dest.join("Plan.json")).unwrap()).unwrap();
+    let mut files = std::collections::BTreeMap::new();
+    for f in plan.files {
+        assert!(files.insert(f.relative_path, f.artifacts).is_none());
+    }
+    assert_eq!(plan.known_bytes, files.len() as u64);
+    files
+}
+
+#[test]
+fn communications_preserve_signal_settings_and_require_opt_in_for_full_thunderbird() {
+    let tmp = tempfile::tempdir().unwrap();
+    let volume = tmp.path().join("volume");
+    let dest = tmp.path().join("plan");
+    let teams = "Users/Alice/AppData/Roaming/Microsoft/Teams/desktop-config.json";
+    let mailbox = "Users/Alice/Documents/Outlook Files/archive.pst";
+    let chat = "Users/調査 用/AppData/Roaming/Signal/sql/db.sqlite-wal";
+    let media = "Users/調査 用/AppData/Roaming/Signal/attachments.noindex/ab/file";
+    let sms = "ProgramData/Microsoft/SmsRouter/MessageStore/SmsInterceptStore.db";
+    let config = "Users/調査 用/AppData/Roaming/Signal/config.json";
+    let logins = "Users/Alice/AppData/Roaming/Thunderbird/Profiles/one/logins.json";
+    let keys = "Users/Alice/AppData/Roaming/Thunderbird/Profiles/one/key4.db";
+    let prefs = "Users/Alice/AppData/Roaming/Thunderbird/Profiles/one/prefs.js";
+    for name in [
+        teams,
+        mailbox,
+        chat,
+        media,
+        sms,
+        logins,
+        keys,
+        prefs,
+        config,
+        "Users/Alice/AppData/Roaming/Signal/config.json.bak",
+        "Users/Alice/AppData/Roaming/Signal/other.json",
+        "Users/Alice/AppData/Roaming/Signal/sql/db.sqlite.bak",
+        "Users/Alice/AppData/Roaming/Telegram Desktop/tdata/other",
+        "Users/Alice/Documents/ZoomBackup/recording.mp4",
+        "Users/Alice/AppData/Local/Packages/Other/LocalState/shared/transfers/item",
+    ] {
+        let p = volume.join(name);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, b"1").unwrap();
+    }
+    let preview = |extra: &[&str]| preview_one_byte_files(&volume, &dest, extra);
+    let normal = preview(&[]);
+    assert_eq!(normal.len(), 2);
+    assert_eq!(normal[Path::new(mailbox)], ["windows.outlook"]);
+    assert_eq!(normal[Path::new(teams)], ["windows.collaboration"]);
+    assert_eq!(normal, preview(&["--dpapi"]));
+    let activity = preview(&["--comms"]);
+    assert_eq!(activity.len(), 6);
+    assert_eq!(activity[Path::new(config)], ["windows.comms.signal"]);
+    assert_eq!(activity[Path::new(prefs)], ["windows.comms.thunderbird"]);
+    assert_eq!(
+        activity[Path::new(teams)],
+        ["windows.collaboration", "windows.comms.teams"]
+    );
+    assert_eq!(activity[Path::new(chat)], ["windows.comms.signal"]);
+    assert_eq!(activity[Path::new(sms)], ["windows.comms.sms-router"]);
+    let content = preview(&["--comms-content"]);
+    assert_eq!(content.len(), 3);
+    assert!(!content.contains_key(Path::new(config)));
+    assert_eq!(
+        content[Path::new(mailbox)],
+        ["windows.outlook", "windows.comms-content.outlook"]
+    );
+    assert_eq!(content[Path::new(media)], ["windows.comms-content.signal"]);
+    let narrow = preview(&["-a", "windows.comms.signal"]);
+    assert_eq!(narrow.len(), 2);
+    assert!(narrow.contains_key(Path::new(chat)));
+    assert!(narrow.contains_key(Path::new(config)));
+    let both = preview(&["-a", "windows.comms", "-a", "windows.comms-content"]);
+    assert_eq!(both.len(), 7);
+    let bundles = preview(&[
+        "--ai",
+        "--apps",
+        "--app-content",
+        "--dpapi",
+        "--comms",
+        "--comms-content",
+    ]);
+    let full = preview(&["-a", "windows.thunderbird"]);
+    assert_eq!(full.len(), 3);
+    for file in [logins, keys] {
+        assert!(!both.contains_key(Path::new(file)));
+        assert!(!bundles.contains_key(Path::new(file)));
+        assert_eq!(full[Path::new(file)], ["windows.thunderbird"]);
+    }
+    assert_eq!(both[Path::new(teams)], ["windows.comms.teams"]);
+    assert_eq!(
+        both,
+        preview(&["-a", "windows.comms", "--comms-content", "--comms"])
+    );
+}
+
 #[test]
 fn app_bundles_are_independent_additive_and_never_duplicate_legacy_files() {
     let tmp = tempfile::tempdir().unwrap();
@@ -520,34 +641,7 @@ fn app_bundles_are_independent_additive_and_never_duplicate_legacy_files() {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, b"1").unwrap();
     }
-    let preview = |extra: &[&str]| {
-        let mut args = vec![
-            "collect-test",
-            "-X",
-            "-P",
-            "-d",
-            arg(&volume),
-            "-o",
-            arg(&dest),
-            "-c",
-            "HOST",
-        ];
-        args.extend(extra);
-        let out = run(&args);
-        assert!(
-            out.status.success(),
-            "{}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-        let plan: kumade::model::Plan =
-            serde_json::from_slice(&fs::read(dest.join("Plan.json")).unwrap()).unwrap();
-        let mut files = std::collections::BTreeMap::new();
-        for f in plan.files {
-            assert!(files.insert(f.relative_path, f.artifacts).is_none());
-        }
-        assert_eq!(plan.known_bytes, files.len() as u64);
-        files
-    };
+    let preview = |extra: &[&str]| preview_one_byte_files(&volume, &dest, extra);
     let ordinary = preview(&[]);
     assert_eq!(ordinary.len(), 2);
     assert_eq!(ordinary[Path::new(history)], ["windows.developer"]);
@@ -585,7 +679,7 @@ fn app_bundles_are_independent_additive_and_never_duplicate_legacy_files() {
     );
     let path = tmp.path().join("other.yaml");
     fs::write(&path, "SchemaVersion: 1\nArtifacts:\n - {Id: other, Name: Other, Category: Other, Patterns: ['Other/**']}\n").unwrap();
-    for flag in ["--apps", "--app-content"] {
+    for flag in ["--apps", "--app-content", "--comms", "--comms-content"] {
         let out = run(&[
             "collect-test",
             "-X",

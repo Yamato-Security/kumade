@@ -18,13 +18,13 @@ Kumade は無償のオープンソースツールです。[神社などで授与
 
 ## 証拠収集ツールの比較
 
-Kumade の[内蔵カタログ](https://yamato-security.github.io/kumade/ja/collection/catalogue/)には **168 個の収集定義**があります。最初の行は、[比較用のチェックリスト](docs/collector-artifact-coverage.csv)にあるディスク上のアーティファクトのうち、各ツールが既定で収集する種類の数です。1 つの定義で複数の種類を収集することもあります。たとえば、`windows.recent` はショートカットとジャンプリストの 2 種類を収集します。
+Kumade の[内蔵カタログ](https://yamato-security.github.io/kumade/ja/collection/catalogue/)には **200 個の収集定義**があります。最初の行は、[比較用のチェックリスト](docs/collector-artifact-coverage.csv)にあるディスク上のアーティファクトのうち、各ツールが既定で収集する種類の数です。1 つの定義で複数の種類を収集することもあります。たとえば、`windows.recent` はショートカットとジャンプリストの 2 種類を収集します。
 
 **◎ 特に優れている　○ 良好　△ 一部対応・間接対応　× 未対応　— 未確認**
 
 | 機能 | Kumade | ツール A | ツール B | ツール C | ツール D | MS Defender for Endpoint |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| 既定で収集するディスク上のアーティファクトの種類数 | 63 | 20 | 37 | 13 | 23 | 4 |
+| 既定で収集するディスク上のアーティファクトの種類数 | 62 | 20 | 37 | 13 | 23 | 4 |
 | RAM、稼働中のシステム情報、ディスク上のアーティファクトを揮発性の高い順に自動収集 | ◎ | △ | △ | △ | × | △ |
 | Windows で実行ファイル 1 つで基本収集 | ○ | ○ | △ | × | △ | × |
 | Linux マシンを証拠の収集先にできる Linux 版バイナリ | ◎ | × | × | × | ○ | × |
@@ -69,7 +69,7 @@ Kumade の [`custom-collector`](docs/commands/custom-collector.ja.md) で作成�
 6. **[過去の VSS スナップショットからの収集](docs/vss-existing.md)**　`--vss-snapshots` で既存のスナップショットも収集対象に加えます。すべて、最新、ボリュームごとの最新 N 件、またはスナップショットの GUID で選べます。`list-vss` はボリューム、ID、作成時刻（UTC）を表示し、CSV／JSON／JSONL で出力できます。内容が同じコピーでも、各世代のパスと取得元は個別に保持します。
 7. **[パーティションのイメージ取得](docs/forensic-copy.md)**　`forensic-copy` は Windows の論理ボリューム、または Linux のライブ環境でマウントしていないパーティションを、別の外部ディスク上の `.dd` ファイルにコピーします。収集元と保存先が別の物理ディスクであることを確認し、結果を JSON に記録します。`--verify-sha256` を指定すると保存したイメージを読み返して検証します。`--sftp` を使うと、イメージの SHA-256 を検証する受信サーバーへ直接転送できます。
 8. **[ライブレスポンス情報の収集](docs/live-info.md)**　稼働中の Windows から 59 種類のデータセットを CSV、JSON、JSONL で取得します。観測時刻は UTC、フィールド名は PascalCase で、取得元情報も整合性検証の対象です。ライブ収集に自動で含まれ、`live-info` でこの情報だけを取得することもできます。
-9. **収集カタログを内蔵**　イベントログ、レジストリ、Prefetch、ジャンプリスト、SRUM、IIS ログなどを収集します。`kumade list-artifacts --builtin` で 168 個の収集定義を確認できます。`--ai` を指定すると、[AI アシスタントの利用履歴と Windows Recall のデータ](https://yamato-security.github.io/kumade/ja/collection/ai-assistants/)も収集します。 [Windows アプリケーション](https://yamato-security.github.io/kumade/ja/collection/apps/)の利用履歴には `--apps`、録画や同期文書などには `--app-content` を指定します。
+9. **収集カタログを内蔵**　イベントログ、レジストリ、Prefetch、ジャンプリスト、SRUM、IIS ログなどを収集します。`kumade list-artifacts --builtin` で 200 個の収集定義を確認できます。`--ai` を指定すると、[AI アシスタントの利用履歴と Windows Recall のデータ](https://yamato-security.github.io/kumade/ja/collection/ai-assistants/)も収集します。 [Windows アプリケーション](https://yamato-security.github.io/kumade/ja/collection/apps/)の利用履歴には `--apps`、録画や同期文書などには `--app-content` を指定します。[メールやチャット](https://yamato-security.github.io/kumade/ja/collection/comms/)の履歴には `--comms`、メールボックスや添付ファイルなどには `--comms-content` を使用します。Thunderbird のプロファイル全体は既定では収集しません。
 10. **オフライン収集**　Linux のライブ USB で起動し、読み取り専用でマウントした Windows ボリュームから証拠を収集できます。リモートの端末から Linux マシンへ証拠を収集することもできます。
 11. **NTFS の読み取り専用アクセス**　通常の方法では開けないファイルや隠れた NTFS メタデータを直接読み取ります。常駐・非常駐データ、名前付きストリーム、スパースファイルの論理データに対応します。
 12. **並列取得と検証**　コピーとハッシュ計算に使うバッファーの大きさを制限し、対応する保存先ではスパース形式を使います。SHA-256 で検証し、元のアクセス・更新時刻を保持して、取得元情報を別に記録します。

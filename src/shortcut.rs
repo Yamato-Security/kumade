@@ -1062,6 +1062,8 @@ mod tests {
         for (group, option) in [
             ("windows.apps", "--apps"),
             ("windows.app-content", "--app-content"),
+            ("windows.comms", "--comms"),
+            ("windows.comms-content", "--comms-content"),
         ] {
             s.choices
                 .artifacts
@@ -1071,6 +1073,9 @@ mod tests {
             assert!(!args.iter().any(|arg| arg == "--artifact"));
             if group == "windows.apps" {
                 assert!(!args.iter().any(|arg| arg == "--app-content"));
+            }
+            if group == "windows.comms" {
+                assert!(!args.iter().any(|arg| arg == "--comms-content"));
             }
         }
         s.choices.artifacts =
@@ -1088,8 +1093,13 @@ mod tests {
                 .iter()
                 .any(|arg| arg == "--app-content" || arg == "--apps")
         );
-        s.choices.artifacts = vec!["windows.apps.teracopy".into()];
+        s.choices.artifacts = vec!["windows.apps.teracopy".into(), "windows.comms.teams".into()];
         let args = collect_arguments(&rules, &s).unwrap();
+        assert!(
+            args.windows(2)
+                .any(|w| w == ["--artifact", "windows.comms.teams"])
+        );
+        assert!(!args.iter().any(|arg| arg.starts_with("--comms")));
         assert!(
             args.windows(2)
                 .any(|w| w == ["--artifact", "windows.apps.teracopy"])
@@ -1216,6 +1226,24 @@ mod tests {
         assert!(!args.iter().any(|a| a == "--artifact"));
         assert_eq!(args.last().unwrap(), r"E:\My Evidence");
         assert!(command_line(&args).ends_with(r#"--vhdx "E:\My Evidence""#));
+    }
+
+    #[test]
+    fn full_thunderbird_profiles_require_an_explicit_shortcut_selection() {
+        let rules = rules();
+        let mut s = settings(&rules, Destination::Zip(None));
+        assert!(
+            !s.choices
+                .artifacts
+                .iter()
+                .any(|id| id == wizard::THUNDERBIRD)
+        );
+        s.choices.artifacts.push(wizard::THUNDERBIRD.into());
+        let args = collect_arguments(&rules, &s).unwrap();
+        for id in ["windows.outlook", wizard::THUNDERBIRD] {
+            assert!(args.windows(2).any(|w| w == ["--artifact", id]));
+        }
+        assert!(!args.iter().any(|a| a == "--dpapi" || a == "--comms"));
     }
 
     #[test]

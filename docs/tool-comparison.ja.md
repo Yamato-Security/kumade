@@ -16,7 +16,7 @@
 
 | 機能 | Kumade | ツール A | ツール B | ツール C | ツール D | MS Defender<br>for Endpoint |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| 既定で収集するディスク上のアーティファクトの種類数¹ | 63 | 20 | 37† | 13 | 23 | 4 |
+| 既定で収集するディスク上のアーティファクトの種類数¹ | 62 | 20 | 37† | 13 | 23 | 4 |
 | RAM、稼働中のシステム情報、ディスク上のアーティファクトを揮発性の高い順に自動収集² | <span class="km-support km-support-excellent" role="img" aria-label="特に優れている" title="特に優れている">◎</span> | <span class="km-support km-support-partial" role="img" aria-label="一部対応・間接対応" title="一部対応・間接対応">△</span> | <span class="km-support km-support-partial" role="img" aria-label="一部対応・間接対応" title="一部対応・間接対応">△</span> | <span class="km-support km-support-partial" role="img" aria-label="一部対応・間接対応" title="一部対応・間接対応">△</span> | <span class="km-support km-support-no" role="img" aria-label="未対応" title="未対応">×</span> | <span class="km-support km-support-partial" role="img" aria-label="一部対応・間接対応" title="一部対応・間接対応">△</span> |
 | Windows で実行ファイル 1 つで基本収集³ | <span class="km-support km-support-yes" role="img" aria-label="良好" title="良好">○</span> | <span class="km-support km-support-yes" role="img" aria-label="良好" title="良好">○</span> | <span class="km-support km-support-partial" role="img" aria-label="一部対応・間接対応" title="一部対応・間接対応">△</span> | <span class="km-support km-support-no" role="img" aria-label="未対応" title="未対応">×</span> | <span class="km-support km-support-partial" role="img" aria-label="一部対応・間接対応" title="一部対応・間接対応">△</span> | <span class="km-support km-support-no" role="img" aria-label="未対応" title="未対応">×</span> |
 | Linux マシンを証拠の収集先にできる Linux 版バイナリ⁴ | <span class="km-support km-support-excellent" role="img" aria-label="特に優れている" title="特に優れている">◎</span> | <span class="km-support km-support-no" role="img" aria-label="未対応" title="未対応">×</span> | <span class="km-support km-support-no" role="img" aria-label="未対応" title="未対応">×</span> | <span class="km-support km-support-no" role="img" aria-label="未対応" title="未対応">×</span> | <span class="km-support km-support-yes" role="img" aria-label="良好" title="良好">○</span> | <span class="km-support km-support-no" role="img" aria-label="未対応" title="未対応">×</span> |
@@ -63,15 +63,15 @@
 | Windows の動作とレジストリ | 11 | 6 | 11 | 5 | 7 | 2 |
 | 永続化と管理 | 6 | 3 | 2 | 1 | 2 | 0 |
 | ユーザー操作 | 8 | 4 | 5 | 0 | 5 | 0 |
-| アプリとセキュリティ | 11 | 3 | 8 | 3 | 3 | 1 |
+| アプリとセキュリティ | 10 | 3 | 8 | 3 | 3 | 1 |
 | システムとネットワーク | 6 | 1 | 3 | 1 | 3 | 1 |
 | サーバー | 7 | 0 | 0 | 0 | 1 | 0 |
 | インシデントと復旧関連のファイル | 7 | 0 | 2 | 0 | 0 | 0 |
-| **合計** | **63** | **20** | **37** | **13** | **23** | **4** |
+| **合計** | **62** | **20** | **37** | **13** | **23** | **4** |
 
 各製品が公開している Windows 向けの収集設定とソースコードを確認しました。Defender for Endpoint については Microsoft のドキュメントを確認しました。稼働中のシステムへの問い合わせ、任意のスキャン、独自に追加した定義、追加のスナップショットは集計から除外しています。調査での用途を基準に、イベントログは全チャネルをまとめて 1 種類、Chromium 系ブラウザーもまとめて 1 種類としました。最近使ったファイルのショートカットとジャンプリストは、記録するユーザー操作が異なるため別々に数えています。
 
-- **Kumade** の[内蔵カタログ](collection/catalogue.md#checklist-coverage)には 168 個の収集定義があります。オプションの [AI アシスタントの収集定義](collection/ai-assistants.md) 12 個と [Windows アプリケーションの収集定義](collection/apps.md) 96 個は、既定の収集数には含めていません。各種類につき 1 件のサンプルパスを用意し、`collect-test` で検証しました。53 個の定義が各 1 種類、5 個の定義が各 2 種類に一致しました。`windows.cryptnet` は、チェックリストにないファイルを収集します。`windows.dpapi` は既定では無効で、`-k`（`--dpapi`）を指定した場合だけ収集します。このテストでは、NTFS の名前付きストリーム 3 種類をエクスポートしたファイル名で再現し、パスの選択を確認しました。[稼働中のシステムから取得する 59 種類のデータセット](live-info.md)は含めていません。
+- **Kumade** の[内蔵カタログ](collection/catalogue.md#checklist-coverage)には 200 個の収集定義があります。オプションの収集定義である [AI アシスタント](collection/ai-assistants.md) 12 個、[Windows アプリケーション](collection/apps.md) 96 個、[メールとチャット](collection/comms.md) 32 個は、既定の収集数には含めていません。各種類につき 1 件のサンプルパスを用意し、`collect-test` で検証しました。52 個の定義が各 1 種類、5 個の定義が各 2 種類に一致しました。`windows.cryptnet` は、チェックリストにないファイルを収集します。Thunderbird のプロファイル全体（`windows.thunderbird`）と DPAPI データ（`windows.dpapi`）は、それぞれ明示的に選択した場合にのみ収集します。このテストでは、NTFS の名前付きストリーム 3 種類をエクスポートしたファイル名で再現し、パスの選択を確認しました。[稼働中のシステムから取得する 59 種類のデータセット](live-info.md)は含めていません。
 - **ツール A** は内蔵の基本定義を使用します。イベントログのチャネルや WMI リポジトリのファイルを個別に指定しています。任意で追加できるページングファイルやメールの定義は除外しました。
 - **ツール B** は収集対象の指定が必要です。今回選んだプロファイルは 18 グループをまとめたものです。リモートサポート、ウイルス対策、クラウド同期については、多数の製品に対応していてもそれぞれ 1 種類として数えました。サーバーログやメモリ関連ファイルには、別の収集対象を追加できます。
 - **ツール C** は同梱の Windows 向け設定を使用します。ブラウザー関連の設定 1 項目で複数のデータ保存先を対象としています。

@@ -247,6 +247,10 @@ impl Sizes {
 /// Collect them only on request, with `--dpapi` or an explicit `--artifact`.
 pub const DPAPI: &str = "windows.dpapi";
 
+/// Whole profiles contain saved logins. The two communication bundles select
+/// narrower Thunderbird artifacts independently.
+pub const THUNDERBIRD: &str = "windows.thunderbird";
+
 pub fn default_artifacts(rules: &Rules, explicit: &[String]) -> Vec<String> {
     let ids: Vec<String> = if explicit.is_empty() {
         // windows.paging is a legacy alias for the separate disk memory families.
@@ -254,7 +258,10 @@ pub fn default_artifacts(rules: &Rules, explicit: &[String]) -> Vec<String> {
             .catalog
             .artifacts
             .iter()
-            .filter(|d| d.id != "windows.paging" && d.id != DPAPI && d.optional_bundle().is_none())
+            .filter(|d| {
+                !matches!(d.id.as_str(), "windows.paging" | DPAPI | THUNDERBIRD)
+                    && d.optional_bundle().is_none()
+            })
             .map(|d| d.id.clone())
             .collect()
     } else {
@@ -511,9 +518,14 @@ fn display_category(s: &str) -> &str {
         "FileAndFolderOpening" => "File and folder opening artifacts",
         "SecurityProducts" => "Security product artifacts",
         "Credentials" => "DPAPI keys and saved credentials",
+        "Thunderbird profiles" => "Full Thunderbird profiles including saved logins",
         "AI assistants" => "Additional AI assistant data",
         "Applications" => "Additional application activity",
         "Application content" => "Application content and caches (can be large)",
+        "Communication activity" => "Additional communication activity",
+        "Communication content" => {
+            "Mailboxes, attachments, recordings and chat caches (can be large)"
+        }
         "BrowserActivity" => "Browser artifacts",
         "ServerRoles" => "Server role artifacts",
         "OperatingSystem" => "Operating system logs",
@@ -541,6 +553,9 @@ pub fn ordered_categories(
         let category = match d.id.as_str() {
             "windows.paging" => "Paging",
             "windows.hibernation" => "Hibernation",
+            // Older catalogs grouped full Thunderbird profiles with Outlook.
+            // Accepting the default Mail prompt must not opt into saved logins.
+            THUNDERBIRD => "Thunderbird profiles",
             _ => &d.category,
         };
         let priority = crate::ordering::artifact_priority(&d.id);
@@ -937,6 +952,25 @@ fn category_help(rules: &Rules, ids: &[String]) -> String {
     }
     if ids.iter().any(|id| id.starts_with("windows.app-content.")) {
         text.push_str("\nMay include synchronized documents, source code, recordings and cached file contents. Check the scope and available space before including these files.");
+    }
+    if ids.iter().any(|id| id == THUNDERBIRD) {
+        text.push_str("\nCopies entire profiles, including saved logins and key databases. Choose the communication groups for selected history or mail only.");
+    }
+    if ids.iter().any(|id| id == "windows.comms.signal") {
+        text.push_str("\nSignal config.json can contain sensitive key material. Protect it together with the message database. Kumade does not decrypt messages.");
+    }
+    let comms = ids.iter().any(|id| id.starts_with("windows.comms."));
+    let content = ids
+        .iter()
+        .any(|id| id.starts_with("windows.comms-content."));
+    if comms {
+        text.push_str("\nDatabases and logs can contain private messages, calls and contacts. Mailboxes, media and caches have a separate question.");
+    }
+    if content {
+        text.push_str("\nMay include entire mailboxes, meeting recordings, photos and shared files. Check authorization and free space.");
+    }
+    if comms || content {
+        text.push_str("\nMail, Collaboration and Browser artifacts can select some of the same files independently. The final estimate counts each file once.");
     }
     if ids.iter().any(|id| id == "windows.swapfile") {
         text.push_str("\nThis choice affects disk collection only. RAM capture also copies the active swapfile by default.");

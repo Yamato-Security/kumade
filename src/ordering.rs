@@ -71,10 +71,18 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
     .any(|id| has(id))
         || artifacts.iter().any(|a| a.starts_with("windows.browsers."))
         || server_database(path, has)
+        // Preserve Signal's companion settings in the same stage as its database.
+        || (path.ends_with("/signal/config.json") && has("windows.comms.signal"))
+        // Keep each client's IndexedDB files together, including new Outlook's
+        // offline mail. An arbitrary attachment named *.db stays in bulk.
+        || (path.contains("/indexeddb/")
+            && (has("windows.comms-content.outlook")
+                || artifacts.iter().any(|id| id.starts_with("windows.comms."))))
         || (artifacts.iter().any(|id| {
             id.starts_with("windows.ai.")
                 || id.starts_with("windows.apps.")
                 || id.starts_with("windows.app-content.")
+                || id.starts_with("windows.comms.")
         }) && application_database(path, name))
     {
         5
@@ -100,9 +108,9 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
     ]
     .iter()
     .any(|id| has(id))
-        || artifacts
-            .iter()
-            .any(|id| id.starts_with("windows.app-content."))
+        || artifacts.iter().any(|id| {
+            id.starts_with("windows.app-content.") || id.starts_with("windows.comms-content.")
+        })
     {
         8
     } else {

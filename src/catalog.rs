@@ -172,7 +172,23 @@ impl Bundle {
         flag: "--app-content",
         description: "application content",
     };
-    pub const ALL: [Self; 3] = [Self::AI, Self::APPS, Self::CONTENT];
+    pub const COMMS: Self = Self {
+        id: "windows.comms",
+        flag: "--comms",
+        description: "communication activity",
+    };
+    pub const COMMS_CONTENT: Self = Self {
+        id: "windows.comms-content",
+        flag: "--comms-content",
+        description: "communication content",
+    };
+    pub const ALL: [Self; 5] = [
+        Self::AI,
+        Self::APPS,
+        Self::CONTENT,
+        Self::COMMS,
+        Self::COMMS_CONTENT,
+    ];
 }
 
 impl Definition {
@@ -183,6 +199,12 @@ impl Definition {
             "Applications" if self.id.starts_with("windows.apps.") => Some(Bundle::APPS),
             "Application content" if self.id.starts_with("windows.app-content.") => {
                 Some(Bundle::CONTENT)
+            }
+            "Communication activity" if self.id.starts_with("windows.comms.") => {
+                Some(Bundle::COMMS)
+            }
+            "Communication content" if self.id.starts_with("windows.comms-content.") => {
+                Some(Bundle::COMMS_CONTENT)
             }
             _ if AI_FAMILIES.contains(&self.id.as_str()) => Some(Bundle::AI),
             _ => None,

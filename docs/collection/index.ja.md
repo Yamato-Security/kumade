@@ -18,6 +18,8 @@ Kumade は内蔵の[アーティファクトカタログ](catalogue.md)を使い
 
 [Windows アプリケーションの利用履歴](apps.md)を追加するには `--apps`、ファイルやキャッシュの一部も収集するには `--app-content` を指定します。どちらも任意です。製品を 1 つに絞るには、たとえば `-a windows.apps.teracopy` と指定します。
 
+[通信履歴](comms.md)を追加するには `--comms`、メールボックス、メディア、キャッシュを追加するには `--comms-content` を指定します。どちらも任意です。Outlook とコラボレーションツールは引き続き既定の収集対象です。Thunderbird のプロファイル全体を収集するには、別途選択します。ディスクからの収集を特定のクライアントに絞るには、たとえば `-a windows.comms.zoom` を指定します。
+
 ## 収集範囲を絞って計画する { #plan-a-narrower-collection }
 
 ```powershell

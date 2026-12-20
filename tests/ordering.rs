@@ -547,6 +547,13 @@ fn application_databases_and_journals_precede_bulk_content() {
         ("Users/Alice/AppData/Roaming/Notepad++/session.xml".into(),7),
         ("Users/Alice/AppData/Roaming/Notepad++/backup/unsaved".into(),8),
         ("Users/Alice/Videos/vlc-example.avi".into(),8),
+        ("Users/Alice/AppData/Roaming/Signal/sql/db.sqlite-wal".into(),5),
+        ("Users/Alice/AppData/Roaming/Signal/config.json".into(),5),
+        ("Users/Alice/AppData/Roaming/Slack/IndexedDB/store.leveldb/CURRENT".into(),5),
+        ("Users/Alice/AppData/Local/Microsoft/Olk/EBWebView/Default/IndexedDB/store.leveldb/LOG".into(),5),
+        ("ProgramData/Microsoft/SmsRouter/MessageStore/SmsInterceptStore.db-shm".into(),5),
+        ("Users/Alice/Downloads/Telegram Desktop/document.db".into(),8),
+        ("Users/Alice/Documents/Outlook Files/mail.pst".into(),8),
         (format!("{recall}/ukg.db"), 5),
         (format!("{recall}/ukg.db-wal"), 5),
         (format!("{recall}/ImageStore/one/image"), 8),
@@ -568,6 +575,8 @@ fn application_databases_and_journals_precede_bulk_content() {
         "windows.ai".into(),
         "windows.apps".into(),
         "windows.app-content".into(),
+        "windows.comms".into(),
+        "windows.comms-content".into(),
     ]);
     let plan = discovery::build_plan(vec![source], &rules, &ids, false).unwrap();
     for (relative, stage) in expected {
