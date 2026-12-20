@@ -158,6 +158,102 @@ const IMAGE_CONFLICTS: [&str; 18] = [
     "e01_options",
 ];
 
+// Splitting the flattened groups keeps clap's generated builder frames small.
+// custom-collector validates a second command on the same Windows thread.
+#[derive(Args, Clone)]
+struct ArtifactSelection {
+    /// Explicit acquisition catalog; executable-directory configs are never auto-loaded
+    #[arg(help_heading = "Artifact Selection", short = 'C', long)]
+    catalog: Option<PathBuf>,
+    /// Limit disk collection to these artifact families (repeatable). Live inventory runs unless --no-live-info is set
+    #[cfg_attr(
+        target_os = "linux",
+        arg(help = "Limit disk collection to these artifact families (repeatable)")
+    )]
+    #[arg(
+        help_heading = "Artifact Selection",
+        short = 'a',
+        long = "artifact",
+        value_name = "ID"
+    )]
+    artifacts: Vec<String>,
+    /// Add AI assistant activity and Windows Recall files (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    ai: bool,
+    /// Add Windows application history, logs and settings (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    apps: bool,
+    /// Add selected application content, recordings and caches (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    app_content: bool,
+    /// Add communication activity including sensitive Signal settings (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    comms: bool,
+    /// Add mailboxes, attachments, recordings and chat caches (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    comms_content: bool,
+    /// Add browser activity, sessions, settings and extension metadata (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    browser_activity: bool,
+    /// Add browser caches, site storage and extensions (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    browser_content: bool,
+    /// Add full browser profiles including sensitive data and caches (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    browser_profiles: bool,
+    /// Include DPAPI master keys, saved credentials and vaults (default: off)
+    #[arg(help_heading = "Artifact Selection", short = 'k', long)]
+    dpapi: bool,
+}
+
+#[derive(Args, Clone)]
+struct DiskMemoryArgs {
+    /// Include swapfile.sys in disk collection (default: on)
+    #[arg(
+        help_heading = "Artifact Selection",
+        long,
+        conflicts_with = "no_swapfile"
+    )]
+    swapfile: bool,
+    /// Exclude swapfile.sys from disk and RAM acquisition
+    #[cfg_attr(
+        target_os = "linux",
+        arg(help = "Exclude swapfile.sys from disk collection")
+    )]
+    #[arg(help_heading = "Artifact Selection", long)]
+    no_swapfile: bool,
+    /// Include hiberfil.sys in disk collection (default: on)
+    #[arg(
+        help_heading = "Artifact Selection",
+        long,
+        conflicts_with = "no_hibernation"
+    )]
+    hibernation: bool,
+    /// Exclude hiberfil.sys from disk collection
+    #[arg(help_heading = "Artifact Selection", long)]
+    no_hibernation: bool,
+    /// Include Windows/MEMORY.DMP in disk collection (default: on)
+    #[arg(
+        help_heading = "Artifact Selection",
+        long,
+        conflicts_with = "no_crash_dump"
+    )]
+    crash_dump: bool,
+    /// Exclude Windows/MEMORY.DMP from disk collection
+    #[arg(help_heading = "Artifact Selection", long)]
+    no_crash_dump: bool,
+    /// Include Windows/Minidump files in disk collection (default: on)
+    #[arg(
+        help_heading = "Artifact Selection",
+        long,
+        conflicts_with = "no_minidumps"
+    )]
+    minidumps: bool,
+    /// Exclude Windows/Minidump files from disk collection
+    #[arg(help_heading = "Artifact Selection", long)]
+    no_minidumps: bool,
+}
+
 // clap treats a required option as satisfied when it conflicts with an option that is present,
 // so an option that requires --vhdx, --e01, --s3, --sftp, --create-vss-snapshot or --scan-processes would be
 // accepted and then ignored next to one of that option's alternatives (`-o DIR --vhdx-size-gib
@@ -253,48 +349,8 @@ struct CollectionArgs {
     #[arg(help_heading = "Input", long = "profile-root", value_name = "DIR")]
     profile_roots: Vec<PathBuf>,
 
-    /// Explicit acquisition catalog; executable-directory configs are never auto-loaded
-    #[arg(help_heading = "Artifact Selection", short = 'C', long)]
-    catalog: Option<PathBuf>,
-    /// Limit disk collection to these artifact families (repeatable). Live inventory runs unless --no-live-info is set
-    #[cfg_attr(
-        target_os = "linux",
-        arg(help = "Limit disk collection to these artifact families (repeatable)")
-    )]
-    #[arg(
-        help_heading = "Artifact Selection",
-        short = 'a',
-        long = "artifact",
-        value_name = "ID"
-    )]
-    artifacts: Vec<String>,
-    /// Add AI assistant activity and Windows Recall files (default: off)
-    #[arg(help_heading = "Artifact Selection", long)]
-    ai: bool,
-    /// Add Windows application history, logs and settings (default: off)
-    #[arg(help_heading = "Artifact Selection", long)]
-    apps: bool,
-    /// Add selected application content, recordings and caches (default: off)
-    #[arg(help_heading = "Artifact Selection", long)]
-    app_content: bool,
-    /// Add communication activity including sensitive Signal settings (default: off)
-    #[arg(help_heading = "Artifact Selection", long)]
-    comms: bool,
-    /// Add mailboxes, attachments, recordings and chat caches (default: off)
-    #[arg(help_heading = "Artifact Selection", long)]
-    comms_content: bool,
-    /// Add browser activity, sessions, settings and extension metadata (default: off)
-    #[arg(help_heading = "Artifact Selection", long)]
-    browser_activity: bool,
-    /// Add browser caches, site storage and extensions (default: off)
-    #[arg(help_heading = "Artifact Selection", long)]
-    browser_content: bool,
-    /// Add full browser profiles including sensitive data and caches (default: off)
-    #[arg(help_heading = "Artifact Selection", long)]
-    browser_profiles: bool,
-    /// Include DPAPI master keys, saved credentials and vaults (default: off)
-    #[arg(help_heading = "Artifact Selection", short = 'k', long)]
-    dpapi: bool,
+    #[command(flatten)]
+    selection: ArtifactSelection,
 
     /// Output parent directory (required unless --zip, --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
     #[cfg_attr(
@@ -379,50 +435,8 @@ struct CollectionArgs {
     memory: bool,
     #[command(flatten, next_help_heading = "RAM Acquisition")]
     memory_options: kumade::memory::Args,
-    /// Include swapfile.sys in disk collection (default: on)
-    #[arg(
-        help_heading = "Artifact Selection",
-        long,
-        conflicts_with = "no_swapfile"
-    )]
-    swapfile: bool,
-    /// Exclude swapfile.sys from disk and RAM acquisition
-    #[cfg_attr(
-        target_os = "linux",
-        arg(help = "Exclude swapfile.sys from disk collection")
-    )]
-    #[arg(help_heading = "Artifact Selection", long)]
-    no_swapfile: bool,
-    /// Include hiberfil.sys in disk collection (default: on)
-    #[arg(
-        help_heading = "Artifact Selection",
-        long,
-        conflicts_with = "no_hibernation"
-    )]
-    hibernation: bool,
-    /// Exclude hiberfil.sys from disk collection
-    #[arg(help_heading = "Artifact Selection", long)]
-    no_hibernation: bool,
-    /// Include Windows/MEMORY.DMP in disk collection (default: on)
-    #[arg(
-        help_heading = "Artifact Selection",
-        long,
-        conflicts_with = "no_crash_dump"
-    )]
-    crash_dump: bool,
-    /// Exclude Windows/MEMORY.DMP from disk collection
-    #[arg(help_heading = "Artifact Selection", long)]
-    no_crash_dump: bool,
-    /// Include Windows/Minidump files in disk collection (default: on)
-    #[arg(
-        help_heading = "Artifact Selection",
-        long,
-        conflicts_with = "no_minidumps"
-    )]
-    minidumps: bool,
-    /// Exclude Windows/Minidump files from disk collection
-    #[arg(help_heading = "Artifact Selection", long)]
-    no_minidumps: bool,
+    #[command(flatten)]
+    disk_memory: DiskMemoryArgs,
 
     /// Skip the automatic live-response inventory (offline sources always skip it)
     #[cfg_attr(target_os = "linux", arg(hide = true))]
@@ -1065,7 +1079,7 @@ fn run() -> Result<u8> {
         }
         Err(error) => error.exit(),
     };
-    let (mut options, plan_format) = match cli.command {
+    let (options, plan_format) = match cli.command {
         Some(Command::CreateEncryptionKeys { output }) => {
             ui::banner();
             let recipient = kumade::zip_output::create_encryption_keys(&output)?;
@@ -1243,6 +1257,14 @@ fn run() -> Result<u8> {
         Some(Command::Collect(options)) => (options, None),
         None => (cli.options, None),
     };
+    run_collection(options, plan_format, started_utc)
+}
+
+fn run_collection(
+    mut options: CollectionArgs,
+    plan_format: Option<collect::PlanFormat>,
+    started_utc: String,
+) -> Result<u8> {
     ui::set_background(options.background);
     ui::set_pause_on_exit(options.pause_on_exit);
     options.quiet |= options.background;
@@ -1304,7 +1326,7 @@ fn run() -> Result<u8> {
         options.threads > 0 && options.threads <= MAX_THREADS,
         "--threads must be between 1 and {MAX_THREADS}"
     );
-    let mut rules = rules(options.catalog.as_deref())?;
+    let mut rules = rules(options.selection.catalog.as_deref())?;
     // The destination is resolved before discovery so that live discovery can
     // leave the volume holding it out of scope.
     let destination = if options.s3.s3.is_some() {
@@ -1360,16 +1382,16 @@ fn run() -> Result<u8> {
         )
         .map_err(anyhow::Error::msg)?;
     }
-    let mut defaults = kumade::wizard::default_artifacts(&rules, &options.artifacts);
+    let mut defaults = kumade::wizard::default_artifacts(&rules, &options.selection.artifacts);
     let bundles = [
-        (options.ai, Bundle::AI),
-        (options.apps, Bundle::APPS),
-        (options.app_content, Bundle::CONTENT),
-        (options.comms, Bundle::COMMS),
-        (options.comms_content, Bundle::COMMS_CONTENT),
-        (options.browser_activity, Bundle::BROWSER_ACTIVITY),
-        (options.browser_content, Bundle::BROWSER_CONTENT),
-        (options.browser_profiles, Bundle::BROWSER_PROFILES),
+        (options.selection.ai, Bundle::AI),
+        (options.selection.apps, Bundle::APPS),
+        (options.selection.app_content, Bundle::CONTENT),
+        (options.selection.comms, Bundle::COMMS),
+        (options.selection.comms_content, Bundle::COMMS_CONTENT),
+        (options.selection.browser_activity, Bundle::BROWSER_ACTIVITY),
+        (options.selection.browser_content, Bundle::BROWSER_CONTENT),
+        (options.selection.browser_profiles, Bundle::BROWSER_PROFILES),
     ];
     for (enabled, group) in bundles {
         if enabled {
@@ -1385,7 +1407,7 @@ fn run() -> Result<u8> {
     if bundles.iter().any(|(enabled, _)| *enabled) {
         defaults = rules.expand_selection(&defaults);
     }
-    if options.dpapi {
+    if options.selection.dpapi {
         let id = kumade::wizard::DPAPI;
         ensure!(
             rules.has_family(id),
@@ -1398,29 +1420,29 @@ fn run() -> Result<u8> {
     let disk_choices = [
         (
             "windows.swapfile",
-            options.swapfile,
-            options.no_swapfile,
+            options.disk_memory.swapfile,
+            options.disk_memory.no_swapfile,
             "--swapfile",
             "swapfile.sys",
         ),
         (
             "windows.hibernation",
-            options.hibernation,
-            options.no_hibernation,
+            options.disk_memory.hibernation,
+            options.disk_memory.no_hibernation,
             "--hibernation",
             "hiberfil.sys",
         ),
         (
             "windows.crashdump",
-            options.crash_dump,
-            options.no_crash_dump,
+            options.disk_memory.crash_dump,
+            options.disk_memory.no_crash_dump,
             "--crash-dump",
             "Windows/MEMORY.DMP",
         ),
         (
             "windows.minidumps",
-            options.minidumps,
-            options.no_minidumps,
+            options.disk_memory.minidumps,
+            options.disk_memory.no_minidumps,
             "--minidumps",
             "Windows/Minidump/**",
         ),
@@ -1450,7 +1472,7 @@ fn run() -> Result<u8> {
     // Both late scans honor the same pagefile boundary as catalog discovery.
     options.yara_exclude.push("pagefile.sys".into());
     options.entropy.entropy_exclude.push("pagefile.sys".into());
-    options.memory_options.no_memory_swapfile |= options.no_swapfile;
+    options.memory_options.no_memory_swapfile |= options.disk_memory.no_swapfile;
     let mut selected = defaults.clone();
     let mut preview_bytes = 0u64;
     if interactive {
@@ -1460,7 +1482,7 @@ fn run() -> Result<u8> {
             memory_compress: options.memory_options.memory_compress,
             memory_bytes: kumade::memory::physical_bytes().ok(),
             artifacts: defaults,
-            restrict_artifacts: !options.artifacts.is_empty(),
+            restrict_artifacts: !options.selection.artifacts.is_empty(),
             excluded_artifacts: excluded_artifacts.clone(),
             live_info: !options.no_live_info,
             vss: options.create_vss_snapshot,
@@ -2323,7 +2345,7 @@ mod tests {
             };
             assert!(options.no_wizard && options.pause_on_exit && options.memory);
             assert!(options.scan_files && options.allow_same_volume_output);
-            assert_eq!(options.artifacts.len(), 3);
+            assert_eq!(options.selection.artifacts.len(), 3);
             assert_eq!(options.threads, 3);
             if options.sftp.sftp.is_some() {
                 let parent = Some(Path::new(r"E:\Local stage"));
@@ -2712,7 +2734,10 @@ mod tests {
             assert!(options.vhdx.is_none());
             assert!(options.no_live_info && options.no_persistence_files);
             assert!(!options.scan_processes);
-            assert_eq!(options.artifacts, ["windows.prefetch", "windows.iis"]);
+            assert_eq!(
+                options.selection.artifacts,
+                ["windows.prefetch", "windows.iis"]
+            );
         }
     }
 
@@ -2807,7 +2832,7 @@ mod tests {
             panic!("expected collect")
         };
         assert!(options.no_wizard);
-        assert!(options.memory && options.hibernation);
+        assert!(options.memory && options.disk_memory.hibernation);
         assert!(options.create_vss_snapshot && options.vss_snapshots.is_some());
         assert!(options.scan_processes && options.entropy.high_entropy);
         assert!(!options.no_live_info);
