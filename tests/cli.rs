@@ -500,6 +500,14 @@ fn ai_selection_is_additive_or_targeted_and_keeps_shared_files_once() {
     let cursor = "ProgramData/Cursor/hooks.json";
     let hive = "Users/Alice/NTUSER.DAT";
     let settings = "Users/Alice/AppData/Local/Packages/OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0/Settings/settings.dat";
+    // A legacy workspace can have serialized chats only in its state database.
+    let vscode = [
+        "Users/Alice/AppData/Roaming/Code/User/workspaceStorage/abc/state.vscdb",
+        "Users/Alice/AppData/Roaming/Code/User/workspaceStorage/abc/state.vscdb-wal",
+        "Users/Alice/AppData/Roaming/Code/User/workspaceStorage/abc/workspace.json",
+        "Users/Alice/AppData/Roaming/Code/User/globalStorage/state.vscdb.backup",
+        "Users/Alice/AppData/Roaming/Code - Insiders/User/profiles/named/globalStorage/STATE.VSCDB",
+    ];
     for path in [
         codex,
         gemini,
@@ -507,7 +515,11 @@ fn ai_selection_is_additive_or_targeted_and_keeps_shared_files_once() {
         hive,
         settings,
         "Users/Alice/other/random.txt",
-    ] {
+        "Users/Alice/AppData/Roaming/Code/User/workspaceStorage/abc/state.vscdb.notes",
+    ]
+    .into_iter()
+    .chain(vscode)
+    {
         let dest = source.join(path);
         fs::create_dir_all(dest.parent().unwrap()).unwrap();
         fs::write(dest, b"sample").unwrap();
@@ -548,7 +560,7 @@ fn ai_selection_is_additive_or_targeted_and_keeps_shared_files_once() {
     assert_eq!(ordinary[Path::new(settings)], ["windows.registry.packages"]);
 
     let added = preview(&["--ai"]);
-    assert_eq!(added.len(), 5);
+    assert_eq!(added.len(), 5 + vscode.len());
     assert_eq!(
         added[Path::new(codex)],
         ["windows.developer", "windows.ai.codex"]
@@ -561,18 +573,25 @@ fn ai_selection_is_additive_or_targeted_and_keeps_shared_files_once() {
     assert_eq!(added[Path::new(cursor)], ["windows.ai.cursor"]);
 
     let bundle = preview(&["-a", "windows.ai"]);
-    assert_eq!(bundle.len(), 4);
+    assert_eq!(bundle.len(), 4 + vscode.len());
     assert!(!bundle.contains_key(Path::new(hive)));
     assert_eq!(
         bundle,
         preview(&["--ai", "-a", "windows.ai.cursor", "-a", "windows.ai"])
     );
+    let editor = preview(&["-a", "windows.ai.vscode"]);
+    assert_eq!(editor.len(), vscode.len());
+    for path in vscode {
+        assert_eq!(editor[Path::new(path)], ["windows.ai.vscode"]);
+        assert_eq!(added[Path::new(path)], editor[Path::new(path)]);
+    }
+    assert!(preview(&["-a", "windows.ai.copilot"]).is_empty());
     let only = preview(&["-a", "windows.ai.gemini"]);
     assert_eq!(only.len(), 1);
     assert!(only.contains_key(Path::new(gemini)));
     assert_eq!(
         preview(&["-a", "windows.registry.profiles", "--ai"]).len(),
-        5
+        5 + vscode.len()
     );
 
     let catalog = temp.path().join("custom.yaml");

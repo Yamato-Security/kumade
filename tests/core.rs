@@ -249,6 +249,40 @@ fn ai_catalog_covers_each_product_and_only_its_selected_stores() {
             assert_eq!(matches, [format!("windows.ai.{expected}")], "{volume_path}");
         }
     };
+    for edition in ["Code", "Code - Insiders"] {
+        let home = format!("AppData/Roaming/{edition}/User");
+        for dir in [
+            "workspaceStorage/group",
+            "globalStorage",
+            "profiles/named/globalStorage",
+            "profiles/builtin/agents/globalStorage",
+        ] {
+            for suffix in ["", ".backup", "-wal", "-shm", "-journal"] {
+                let path = format!("{home}/{dir}/state.vscdb{suffix}");
+                check(&path, Some(&path), "vscode");
+            }
+        }
+        for (relative, app) in [
+            ("workspaceStorage/group/workspace.json", "vscode"),
+            ("workspaceStorage/group/chatSessions/chat.jsonl", "vscode"),
+            (
+                "workspaceStorage/group/GitHub.copilot-chat/transcripts/one.jsonl",
+                "copilot",
+            ),
+            (
+                "workspaceStorage/group/GitHub.copilot-chat/transcripts/unrelated.txt",
+                "",
+            ),
+            ("workspaceStorage/group/other/state.vscdb", ""),
+            ("workspaceStorage/group/state.vscdb.notes", ""),
+            ("globalStorage/other/state.vscdb", ""),
+            ("globalStorage/storage.json", ""),
+            ("profiles/name/globalStorage/other.db", ""),
+        ] {
+            let path = format!("{home}/{relative}");
+            check(&path, Some(&path), app);
+        }
+    }
     check("ProgramData/Cursor/hooks.json", None, "cursor");
     check(
         "ProgramData/gemini-cli/policies/managed.toml",

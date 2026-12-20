@@ -37,18 +37,32 @@ kumade collect -w -P -i workstation.E01 -a windows.ai.claude -o /mnt/evidence
 | `windows.ai.claude` | Claude Code sessions, file history, hooks and settings, Claude Desktop and Cowork sessions |
 | `windows.ai.cline` | Cline CLI and VS Code tasks, checkpoints, logs and rules |
 | `windows.ai.codex` | Codex session transcripts, shell snapshots, history, logs and databases |
-| `windows.ai.copilot` | GitHub Copilot CLI sessions, command history and VS Code extension state |
+| `windows.ai.copilot` | GitHub Copilot CLI sessions, command history, VS Code extension state and workspace transcripts |
 | `windows.ai.cursor` | Cursor transcripts, terminal records, edits, backups, workspace databases and machine hooks |
 | `windows.ai.gemini` | Gemini CLI chats, project history, extension manifests and user and machine settings |
 | `windows.ai.msty` | Msty conversation databases and companion files |
 | `windows.ai.opencode` | OpenCode sessions, project snapshots, local state and configuration |
 | `windows.ai.recall` | Local Windows Recall databases, indexes and screen captures |
 | `windows.ai.roo-code` | Roo Code task history, checkpoints, cache and settings |
-| `windows.ai.vscode` | VS Code chat and chat editing sessions, including transferred chats |
+| `windows.ai.vscode` | VS Code chat sessions, edits, transferred chats, state databases and workspace metadata |
 
 Kumade prioritizes active SQLite and LevelDB stores and their companion files ahead of bulk data such as Recall screenshots. A running application can still change its database during acquisition. Keep the companion files with the database.
 
 See the [catalogue](catalogue.md#ai-assistants) for the exact matching paths. Check `Kumade/Coverage.csv` by product and `Kumade/DiscoveryIssues.csv` for gaps. Matching a settings file alone does not establish that anyone sent a prompt or ran a command.
+
+## VS Code and GitHub Copilot
+
+To preserve both VS Code’s chat history and Copilot’s own workspace transcripts, select both definitions. This covers the standard Windows locations for VS Code and VS Code Insiders.
+
+```powershell
+.\kumade.exe collect -w -L -P -a windows.ai.vscode -a windows.ai.copilot -o E:\Evidence
+```
+
+- `windows.ai.vscode` preserves `state.vscdb`, its `.backup` copy and available SQLite journals in workspace, global and profile storage. `workspace.json` can identify the project behind a workspace ID. Kumade collects these files even if the chat folders are missing.
+- In [VS Code 1.97](https://github.com/microsoft/vscode/blob/1.97.0/src/vs/workbench/contrib/chat/common/chatServiceImpl.ts#L178-L202), `interactive.sessions` could contain serialized conversations. In [VS Code 1.151.1](https://github.com/microsoft/vscode/blob/1.151.1/src/vs/workbench/contrib/chat/common/model/chatSessionStore.ts#L457-L472), `chat.ChatSessionStore.index` stores session metadata. Match session IDs against `chatSessions` or `emptyWindowChatSessions` to look for message content. An index entry can survive without its transcript.
+- `windows.ai.copilot` also captures `GitHub.copilot-chat/transcripts/*.jsonl` inside each workspace. Selecting only this ID leaves VS Code’s shared databases out.
+
+These databases can contain unrelated editor and extension state even on systems where no chat was used. Restrict access to the whole files and query working copies.
 
 ## Recall policy and overlapping files
 

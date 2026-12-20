@@ -543,6 +543,8 @@ fn ai_databases_and_journals_precede_screenshots() {
         (format!("{recall}/ImageStore/one/image"), 8),
         ("Users/Alice/.codex/state_5.sqlite-shm".into(), 5),
         ("Users/Alice/.codex/sessions/session.jsonl".into(), 7),
+        ("Users/Alice/AppData/Roaming/Code/User/workspaceStorage/one/state.vscdb-wal".into(), 5),
+        ("Users/Alice/AppData/Roaming/Code/User/globalStorage/state.vscdb".into(), 5),
         ("Users/Alice/AppData/Roaming/Cursor/User/globalStorage/state.vscdb-journal".into(), 5),
         ("Users/Alice/AppData/Local/Packages/OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0/LocalCache/Roaming/ChatGPT/Local Storage/leveldb/CURRENT".into(), 5),
     ];

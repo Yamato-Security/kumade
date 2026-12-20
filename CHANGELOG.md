@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add optional collection for 12 AI applications and Windows features. Use `--ai` to include their local data in a normal collection, `-a windows.ai` to select the group, or an application ID such as `-a windows.ai.codex`. The wizard and `custom-collector` offer the same opt-in. Existing developer and registry selections are unchanged.
+- Add optional collection for 12 AI applications and Windows features. Use `--ai` to include their local data in a normal collection, `-a windows.ai` to select the group, or an application ID such as `-a windows.ai.codex`. The wizard and `custom-collector` offer the same opt-in. Existing developer and registry selections are unchanged. VS Code coverage includes `state.vscdb` chat indexes and legacy chat history, database companions, workspace metadata and separate GitHub Copilot transcripts.
 
 ## 1.2.0 — Winter Release — 2026-12-19
 

@@ -335,13 +335,14 @@ Artifacts:
       - '.codex/sqlite/*.db*'
       - 'AppData/Roaming/Code/User/globalStorage/openai.chatgpt/**'
   - Id: windows.ai.copilot
-    Name: GitHub Copilot CLI sessions, commands, configuration and VS Code chat state
+    Name: GitHub Copilot CLI sessions, commands, configuration and VS Code extension transcripts
     Category: AI assistants
     ProfilePatterns:
       - '.copilot/{*.json,command-history-state*,copilot-instructions.md,session-store.db*}'
       - '.copilot/{agents,command-history-state,hooks,instructions,logs,plugin-data,session-state,skills}/**'
       - '.copilot/ide/*.lock'
-      - 'AppData/Roaming/Code/User/globalStorage/github.copilot-chat/**'
+      - 'AppData/Roaming/{Code,Code - Insiders}/User/globalStorage/github.copilot-chat/**'
+      - 'AppData/Roaming/{Code,Code - Insiders}/User/workspaceStorage/*/github.copilot-chat/transcripts/*.jsonl'
   - Id: windows.ai.cursor
     Name: Cursor transcripts, tool use, edit history, backups and workspace databases
     Category: AI assistants
@@ -390,8 +391,14 @@ Artifacts:
     Category: AI assistants
     ProfilePatterns: ['AppData/Roaming/Code/User/globalStorage/rooveterinaryinc.roo-cline/{cache,checkpoints,settings,tasks}/**']
   - Id: windows.ai.vscode
-    Name: VS Code chat and chat editing sessions
+    Name: VS Code chat sessions, edits, state databases and workspace metadata
     Category: AI assistants
     ProfilePatterns:
-      - 'AppData/Roaming/Code/User/globalStorage/{emptyWindowChatSessions,transferredChatSessions}/**'
-      - 'AppData/Roaming/Code/User/workspaceStorage/*/{chatEditingSessions,chatSessions}/**'
+      - 'AppData/Roaming/{Code,Code - Insiders}/User/globalStorage/{emptyWindowChatSessions,transferredChatSessions}/**'
+      - 'AppData/Roaming/{Code,Code - Insiders}/User/workspaceStorage/*/{chatEditingSessions,chatSessions}/**'
+      # Older versions saved entire chats in state.vscdb. Current versions keep
+      # indexes there, even when the corresponding session folders are absent.
+      - 'AppData/Roaming/{Code,Code - Insiders}/User/workspaceStorage/*/{workspace.json,state.vscdb,state.vscdb.backup,state.vscdb-wal,state.vscdb-shm,state.vscdb-journal}'
+      - 'AppData/Roaming/{Code,Code - Insiders}/User/globalStorage/state.{vscdb,vscdb.backup,vscdb-wal,vscdb-shm,vscdb-journal}'
+      - 'AppData/Roaming/{Code,Code - Insiders}/User/profiles/*/globalStorage/state.{vscdb,vscdb.backup,vscdb-wal,vscdb-shm,vscdb-journal}'
+      - 'AppData/Roaming/{Code,Code - Insiders}/User/profiles/builtin/agents/globalStorage/state.{vscdb,vscdb.backup,vscdb-wal,vscdb-shm,vscdb-journal}'
