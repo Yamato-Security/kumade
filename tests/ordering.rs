@@ -540,6 +540,21 @@ fn application_databases_and_journals_precede_bulk_content() {
     let root = tempfile::tempdir().unwrap();
     let recall = "Users/Alice/AppData/Local/CoreAIPlatform.00/UKP/id";
     let expected = [
+        ("Boot/BCD.LOG1".into(), 4),
+        ("Windows/security/Database/edbres00001.jrs".into(), 5),
+        ("Windows/security/Database/secedit.jfm".into(), 5),
+        ("Windows/System32/catroot2/{F750E6C3-38EE-11D1-85E5-00C04FC295EE}/catdb.jfm".into(), 5),
+        ("Users/Alice/NTUSER.MAN.LOG1".into(), 4),
+        ("Windows/SystemApps/Example/Registry.dat".into(), 4),
+        ("Users/Alice/AppData/Local/Packages/Demo/Settings/settings.dat.LOG2".into(), 4),
+        ("ProgramData/Microsoft/Windows/AppRepository/StateRepository-Machine.srd-shm".into(), 5),
+        ("Windows/SoftwareDistribution/DataStore/Logs/edb.log".into(), 5),
+        ("ProgramData/USOPrivate/UpdateStore/store.db-wal".into(), 5),
+        ("Users/Alice/AppData/Local/Packages/Demo/AppData/CacheStorage/CacheStorage.edb".into(), 5),
+        ("Users/Alice/AppData/Local/Packages/Demo/Downloads/photo.db".into(), 8),
+        ("Users/Alice/AppData/Roaming/npm-cache/_cacache/content".into(), 8),
+        ("Users/Alice/AppData/Local/Packages/MicrosoftCorporationII.WindowsSubsystemForAndroid_8wekyb3d8bbwe/LocalCache/userdata.vhdx".into(), 8),
+        ("ProgramData/chocolatey/logs/install.log".into(), 7),
         ("data/db/collection-2.wt".into(), 5),
         ("data/db/journal/WiredTigerLog.0000000002".into(), 5),
         ("Oracle/admin/DEV/dpdump/export.log".into(), 7),
@@ -592,6 +607,9 @@ fn application_databases_and_journals_precede_bulk_content() {
         "windows.browser-profiles".into(),
         "windows.server-logs".into(),
         "windows.server-content".into(),
+        "windows.software".into(),
+        "windows.software-content".into(),
+        "windows.appx-packages".into(),
     ]);
     let plan = discovery::build_plan(vec![source], &rules, &ids, false).unwrap();
     for (relative, stage) in expected {
@@ -601,5 +619,106 @@ fn application_databases_and_journals_precede_bulk_content() {
             .find(|file| file.relative_path == Path::new(&relative))
             .unwrap_or_else(|| panic!("Missing {relative}"));
         assert_eq!(ordering::disk_priority(file), stage, "{relative}");
+    }
+}
+
+#[test]
+fn helium_hives_and_their_logs_are_registry_evidence_even_with_only_appx_selected() {
+    let root = tempfile::tempdir().unwrap();
+    let helium = "Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium";
+    let mut names = Vec::new();
+    for stem in ["User.dat", "UserClasses.dat", "Registry.dat"] {
+        for suffix in ["", ".LOG1", ".LOG2", "{1234}.TM.blf"] {
+            names.push(format!("{helium}/{stem}{suffix}"));
+        }
+    }
+    let controls = [
+        format!("{helium}/User.data"),
+        format!("{helium}/Other/UserClasses.dat"),
+        "Users/Alice/AppData/Local/Packages/Demo/Downloads/User.dat".to_string(),
+    ];
+    for relative in names.iter().chain(&controls) {
+        let path = root.path().join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"test").unwrap();
+    }
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    for ids in [
+        vec!["windows.software.package-registry".to_owned()],
+        vec!["windows.software".to_owned()],
+        vec!["windows.appx-packages".to_owned()],
+        vec![
+            "windows.software".to_owned(),
+            "windows.appx-packages".to_owned(),
+        ],
+    ] {
+        let broad = ids.iter().any(|id| id == "windows.appx-packages");
+        let selected = rules.expand_selection(&ids);
+        let plan = discovery::build_plan(vec![source.clone()], &rules, &selected, false).unwrap();
+        assert_eq!(
+            plan.files.len(),
+            names.len() + if broad { controls.len() } else { 0 },
+            "{ids:?}"
+        );
+        for file in &plan.files {
+            let hive = names.iter().any(|p| file.relative_path == Path::new(p));
+            assert_eq!(
+                ordering::disk_priority(file),
+                if hive { 4 } else { 8 },
+                "{ids:?} {:?}",
+                file.relative_path
+            );
+            assert_eq!(file.artifacts.len(), if hive { ids.len() } else { 1 });
+        }
+    }
+}
+
+#[test]
+fn broad_package_collection_does_not_delay_more_specific_matches() {
+    let root = tempfile::tempdir().unwrap();
+    let examples = [
+        (
+            "Users/Alice/AppData/Local/Packages/Microsoft.WindowsNotepad_demo/LocalState/TabState/note.bin",
+            "windows.notepad",
+        ),
+        (
+            "Users/Alice/AppData/Local/Packages/Microsoft.Windows.Search_demo/LocalState/index.dat",
+            "windows.search",
+        ),
+        (
+            "Users/Alice/AppData/Local/npm-cache/_logs/install.log",
+            "windows.software.npm",
+        ),
+    ];
+    for (relative, _) in examples {
+        let path = root.path().join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"test").unwrap();
+    }
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    let specific = examples.map(|(_, id)| id.to_owned());
+    let bulk = [
+        "windows.software-content".to_owned(),
+        "windows.appx-packages".to_owned(),
+    ];
+    let both = [specific.as_slice(), bulk.as_slice()].concat();
+    for (ids, expected) in [
+        (specific.as_slice(), 7),
+        (bulk.as_slice(), 8),
+        (both.as_slice(), 7),
+    ] {
+        let ids = rules.expand_selection(ids);
+        let plan = discovery::build_plan(vec![source.clone()], &rules, &ids, false).unwrap();
+        assert_eq!(plan.files.len(), examples.len());
+        for file in plan.files {
+            assert_eq!(
+                ordering::disk_priority(&file),
+                expected,
+                "{:?}",
+                file.relative_path
+            );
+        }
     }
 }

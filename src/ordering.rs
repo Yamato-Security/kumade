@@ -56,7 +56,15 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
         2
     } else if has("windows.eventlogs") || path.ends_with(".evtx") {
         3
-    } else if artifacts.iter().any(|a| a.starts_with("windows.registry.")) || has("windows.amcache")
+    } else if artifacts.iter().any(|a| a.starts_with("windows.registry."))
+        || has("windows.amcache")
+        || has("windows.software.bcd")
+        || has("windows.software.mandatory-profiles")
+        || has("windows.software.package-registry")
+        || (artifacts
+            .iter()
+            .any(|id| id.starts_with("windows.appx-packages."))
+            && package_hive(path, name))
     {
         4
     } else if [
@@ -76,6 +84,7 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
             a.starts_with("windows.browser-content.") || a.starts_with("windows.browser-profiles.")
         }) && browser_database(path, name))
         || server_database(path, has)
+        || software_database(path, has)
         // Preserve Signal's companion settings in the same stage as its database.
         || (path.ends_with("/signal/config.json") && has("windows.comms.signal"))
         // Keep each client's IndexedDB files together, including new Outlook's
@@ -121,12 +130,57 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
                 || id.starts_with("windows.browser-profiles.")
                 || id.starts_with("windows.server-content.")
         })
+        // A broad selection must not delay an existing, more specific match
+        // such as Notepad's tab state, Windows Search or npm diagnostic logs.
+        || (!artifacts.is_empty() && artifacts.iter().all(|id| {
+            id.starts_with("windows.software-content.") || id.starts_with("windows.appx-packages.")
+        }))
     {
         8
     } else {
         7
     }
 }
+
+// A recursive package selection can be the only definition for a hive.
+// Match its directory and the same base names and companions as the catalog.
+fn package_hive(path: &str, name: &str) -> bool {
+    let folder = path.strip_suffix(name).unwrap_or_default();
+    let hive = |base: &str| {
+        name.strip_prefix(base).is_some_and(|suffix| {
+            suffix.is_empty()
+                || suffix.starts_with('.')
+                || (suffix.starts_with('{') && suffix.contains("}."))
+        })
+    };
+    if folder.ends_with("/systemappdata/helium/") {
+        hive("user.dat") || hive("userclasses.dat") || hive("registry.dat")
+    } else if folder.ends_with("/settings/") {
+        hive("settings.dat")
+    } else {
+        (path.starts_with("windows/systemapps/") || path.starts_with("program files/windowsapps/"))
+            && hive("registry.dat")
+    }
+}
+
+// A full package can include everything from a settings database to a VM disk.
+// Prioritize known database directories and their recovery files, not arbitrary downloads.
+fn software_database(path: &str, has: impl Fn(&str) -> bool) -> bool {
+    has("windows.software.apprepository")
+        || has("windows.software.updates")
+        || has("windows.software.catroot")
+        || has("windows.software.security")
+        || has("windows.software.help-center")
+        || (has("windows.software.tiles") && path.contains("/tiledatalayer/database/"))
+        || has("windows.software-content.cortana")
+        || ((has("windows.software-content.store-cache") || has("windows.appx-packages.user"))
+            && path.contains("/appdata/cachestorage/"))
+        || (has("windows.appx-packages.user")
+            && path.contains("/packages/microsoft.windows.cortana_")
+            && (path.contains("/appdata/indexed db/")
+                || path.contains("/localstate/esedatabase_cortanacoreinstance/")))
+}
+
 // Keep SQLite journals and LevelDB directories in the same acquisition stage
 // as their databases. A large Recall ImageStore can wait for the bulk pass.
 fn application_database(path: &str, name: &str) -> bool {

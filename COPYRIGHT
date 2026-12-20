@@ -39,3 +39,11 @@ artefacts.sh (https://artefacts.sh/#windows?section=servers, 2026-12-20),
 licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
 Kumade restricts discovery to selected installation roots and separates
 logs from settings and larger stores. See docs/collection/servers.md.
+
+Windows software locations in artifacts/default.yaml and examples in
+tests/fixtures/windows-software.tsv were adapted from Michael Abbassat,
+artefacts.sh (https://artefacts.sh/#windows?section=software and
+https://artefacts.sh/#windows?section=storage, 2026-12-19),
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Kumade groups stores by scope, limits file types and adds database
+recovery files and synthetic examples. See docs/collection/software.md.

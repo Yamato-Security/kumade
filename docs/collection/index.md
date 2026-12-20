@@ -19,6 +19,8 @@ Use `--comms` for [communication activity](comms.md) and `--comms-content` for m
 
 [Windows server logs and content](servers.md) are separate opt-ins. Add `--server-logs` for logs or `--server-content` for settings, web files and selected stores. Existing server roles stay on by default.
 
+[Windows software](software.md) adds installation and update evidence with `--software`. Caches and large stores (`--software-content`) and recursive package trees (`--appx-packages`) are separate choices. All three default to off.
+
 The default scope does not mean every file on the computer. A catalogue match
 is a collection candidate, not a conclusion about malicious activity.
 

@@ -4,8 +4,8 @@ windows.browser-activity.7star windows.browser-profiles.7star	Users/Alice/AppDat
 windows.browser-content.7star windows.browser-profiles.7star	Users/Alice/AppData/Local/7Star/7Star/User Data/Default/Cache/Cache_Data/f_000001
 windows.browser-activity.amigo windows.browser-profiles.amigo	Users/Alice/AppData/Local/Amigo/User Data/Default/History
 windows.browser-content.amigo windows.browser-profiles.amigo	Users/Alice/AppData/Local/Amigo/User Data/Default/Cache/Cache_Data/f_000001
-windows.browser-activity.arc windows.browser-profiles.arc	Users/Alice/AppData/Local/Packages/TheBrowserCompany.Arc_ttt1ap7aakyb4/LocalCache/Local/Arc/User Data/Profile 1/History
-windows.browser-content.arc windows.browser-profiles.arc	Users/Alice/AppData/Local/Packages/TheBrowserCompany.Arc_ttt1ap7aakyb4/LocalCache/Local/Arc/User Data/Profile 1/Cache/Cache_Data/f_000001
+windows.browser-activity.arc windows.browser-profiles.arc windows.appx-packages.user	Users/Alice/AppData/Local/Packages/TheBrowserCompany.Arc_ttt1ap7aakyb4/LocalCache/Local/Arc/User Data/Profile 1/History
+windows.browser-content.arc windows.browser-profiles.arc windows.appx-packages.user	Users/Alice/AppData/Local/Packages/TheBrowserCompany.Arc_ttt1ap7aakyb4/LocalCache/Local/Arc/User Data/Profile 1/Cache/Cache_Data/f_000001
 windows.browser-activity.avast windows.browser-profiles.avast	Users/Alice/AppData/Local/AVAST Software/Browser/User Data/Default/History
 windows.browser-content.avast windows.browser-profiles.avast	Users/Alice/AppData/Local/AVAST Software/Browser/User Data/Default/Cache/Cache_Data/f_000001
 windows.browser-activity.avg windows.browser-profiles.avg	Users/Alice/AppData/Local/AVG/Browser/User Data/Default/History
@@ -36,8 +36,8 @@ windows.browser-activity.dragon windows.browser-profiles.dragon	Users/Alice/AppD
 windows.browser-content.dragon windows.browser-profiles.dragon	Users/Alice/AppData/Local/Comodo/Dragon/User Data/Default/Cache/Cache_Data/f_000001
 windows.browser-activity.edge windows.browser-profiles.edge	Users/Alice/AppData/Local/Microsoft/Edge/User Data/Default/History
 windows.browser-content.edge windows.browser-profiles.edge	Users/Alice/AppData/Local/Microsoft/Edge/User Data/Default/Cache/Cache_Data/f_000001
-windows.browser-activity.edge-legacy windows.browser-profiles.edge-legacy	Users/Alice/AppData/Local/Packages/Microsoft.MicrosoftEdge_8wekyb3d8bbwe/AC/MicrosoftEdge/User/Default/DataStore/Data/nouser1/120712-0049/DBStore/spartan.edb
-windows.browser-content.edge-legacy windows.browser-profiles.edge-legacy	Users/Alice/AppData/Local/Packages/Microsoft.MicrosoftEdge_8wekyb3d8bbwe/AC/INetCache/IE/one
+windows.browser-activity.edge-legacy windows.browser-profiles.edge-legacy windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.MicrosoftEdge_8wekyb3d8bbwe/AC/MicrosoftEdge/User/Default/DataStore/Data/nouser1/120712-0049/DBStore/spartan.edb
+windows.browser-content.edge-legacy windows.browser-profiles.edge-legacy windows.software-content.store-cache windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.MicrosoftEdge_8wekyb3d8bbwe/AC/INetCache/IE/one
 windows.browser-activity.elements windows.browser-profiles.elements	Users/Alice/AppData/Local/Elements Browser/User Data/Default/History
 windows.browser-content.elements windows.browser-profiles.elements	Users/Alice/AppData/Local/Elements Browser/User Data/Default/Cache/Cache_Data/f_000001
 windows.browser-activity.epic windows.browser-profiles.epic	Users/Alice/AppData/Local/Epic Privacy Browser/User Data/Default/History

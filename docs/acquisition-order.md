@@ -31,7 +31,9 @@ After scope confirmation:
      notifications, [browser history and active browser databases](collection/browsers.md), SQL Server master and msdb
      database files, the AD CS database folder (`CertLog`) and any selected
      [MongoDB WiredTiger files and journals](collection/servers.md).
-     Server logs come later, before bulk exports and build artifacts.
+     Selected [Windows Update and AppX registration databases](collection/software.md)
+     and their journals also come early. Package registry hives belong to the registry stage.
+     Server logs come later, before bulk exports, build artifacts, package caches and virtual disks.
 5. **Optional process-memory YARA and remaining live inventory.** Slow software,
    Appx, DISM/patch inventories and other configuration queries do not postpone
    the hot disk groups above. YARA remains a live scan at its actual recorded

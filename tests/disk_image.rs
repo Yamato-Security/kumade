@@ -365,6 +365,7 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
             for path in [
                 "/Users",
                 "/Users/Alice",
+                "/Boot",
                 "/MOVEitTransfer",
                 "/MOVEitTransfer/Logs",
                 "/MOVEitTransfer/wwwroot",
@@ -380,6 +381,8 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
                 "/Users/Alice/AppData/Roaming/TeraCopy/History",
                 "/Users/Alice/Videos",
                 "/Users/Alice/AppData/Local",
+                "/Users/Alice/AppData/Local/npm-cache",
+                "/Users/Alice/AppData/Local/npm-cache/_logs",
                 "/Users/Alice/AppData/Local/Microsoft",
                 "/Users/Alice/AppData/Local/Microsoft/Edge Beta",
                 "/Users/Alice/AppData/Local/Microsoft/Edge Beta/User Data",
@@ -411,6 +414,15 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
                 ),
                 (
                     "/Users/Alice/AppData/Roaming/TeraCopy/History/job.db-wal",
+                    payload.as_slice(),
+                ),
+                ("/Boot/BCD.LOG2", payload.as_slice()),
+                (
+                    "/Users/Alice/AppData/Local/npm-cache/_logs/install.log",
+                    payload.as_slice(),
+                ),
+                (
+                    "/Users/Alice/AppData/Local/npm-cache/large-cache-item",
                     payload.as_slice(),
                 ),
                 ("/MOVEitTransfer/Logs/DMZ_WEB.OL2", payload.as_slice()),
@@ -481,6 +493,7 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
             "--artifact",
             "windows.browser-activity.edge",
             "--server-logs",
+            "--software",
             "--artifact",
             "windows.ai.codex",
             "--artifact",
@@ -496,6 +509,7 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
     assert!(!names.iter().any(|n| n.ends_with("/unrelated.txt")));
     assert!(!names.iter().any(|n| n.ends_with("/vlc-video.avi")));
     assert!(!names.iter().any(|n| n.ends_with("/human2.aspx")));
+    assert!(!names.iter().any(|n| n.ends_with("/large-cache-item")));
     assert!(
         !names
             .iter()
@@ -512,6 +526,11 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
     let report: serde_json::Value = serde_json::from_reader(zip.by_name(summary).unwrap()).unwrap();
     assert_eq!(report["Catalogs"], 1);
     for (path, expected) in [
+        ("/Volume-1/Boot/BCD.LOG2", payload.as_slice()),
+        (
+            "/Volume-1/Users/Alice/AppData/Local/npm-cache/_logs/install.log",
+            payload.as_slice(),
+        ),
         (
             "/Volume-1/MOVEitTransfer/Logs/DMZ_WEB.OL2",
             payload.as_slice(),

@@ -2654,3 +2654,161 @@ Artifacts:
       - 'Downloads/veeam-creds-main/**'
       - 'Downloads/Debug/Debug/Veeamhax/**'
       - 'Downloads/Debug/Debug/net6.0/CVE-2023-27532.exe'
+
+  # Windows software locations adapted from Michael Abbassat, artefacts.sh
+  # (2026-12-19, https://artefacts.sh/#windows?section=software, CC BY 4.0).
+  # Grouped by store and limited to relevant file types, with recovery files.
+  # Existing registry, Group Policy, Panther and Intune selectors stay independent.
+  - Id: windows.software.chocolatey
+    Name: Chocolatey installation and upgrade logs
+    Category: Software
+    Patterns: ['ProgramData/chocolatey/logs/*.log']
+  - Id: windows.software.winget
+    Name: WinGet settings for packaged and standalone installations
+    Category: Software
+    ProfilePatterns:
+      - 'AppData/Local/Packages/Microsoft.DesktopAppInstaller_8wekyb3d8bbwe/LocalState/settings.json'
+      - 'AppData/Local/Microsoft/WinGet/Settings/settings.json'
+  - Id: windows.software.npm
+    Name: npm diagnostic logs
+    Category: Software
+    ProfilePatterns: ['AppData/{Local,Roaming}/npm-cache/_logs/*.log']
+  - Id: windows.software.setup
+    Name: Windows upgrade setup and error logs
+    Category: Software
+    Patterns: ['$WINDOWS.~BT/Sources/Panther/{setupact,setuperr}.log']
+  - Id: windows.software.updates
+    Name: Windows Update history, Update Store and database recovery files
+    Category: Software
+    Patterns:
+      - 'Windows/SoftwareDistribution/DataStore/{DataStore.edb,DataStore.jfm}'
+      - 'Windows/SoftwareDistribution/DataStore/Logs/*.{log,jrs,chk,jtx}'
+      - 'ProgramData/USOPrivate/UpdateStore/store.db'
+      - 'ProgramData/USOPrivate/UpdateStore/store.db-{wal,shm,journal}'
+  - Id: windows.software.apprepository
+    Name: AppX State Repository databases and journals
+    Category: Software
+    Patterns:
+      - 'ProgramData/Microsoft/Windows/AppRepository/StateRepository-*.srd'
+      - 'ProgramData/Microsoft/Windows/AppRepository/StateRepository-*.srd-{wal,shm,journal}'
+      - 'ProgramData/Microsoft/Windows/AppRepository/Packages/**/StateRepository-*.srd'
+      - 'ProgramData/Microsoft/Windows/AppRepository/Packages/**/StateRepository-*.srd-{wal,shm,journal}'
+  - Id: windows.software.package-registry
+    Name: Packaged application Registry.dat, User.dat and UserClasses.dat hives and transaction logs
+    Category: Software
+    Patterns:
+      - 'Windows/SystemApps/*/{Registry.dat,Registry.dat.*,Registry.dat[{]*[}].*}'
+      - 'Program Files/WindowsApps/*/{Registry.dat,Registry.dat.*,Registry.dat[{]*[}].*}'
+    # WIN-1720, WIN-1737, WIN-1738. Include .LOG1/.LOG2 and transactional
+    # companions such as User.dat{GUID}.TM.blf. Avoid lookalikes like User.data.
+    ProfilePatterns:
+      - 'AppData/Local/Packages/*/SystemAppData/Helium/{Registry,User,UserClasses}.{dat,dat.*,dat[{]*[}].*}'
+  - Id: windows.software.mandatory-profiles
+    Name: Mandatory user profile hives and transaction logs
+    Category: Software
+    ProfilePatterns: ['NTUSER.MAN', 'NTUSER.MAN.*', 'NTUSER.MAN[{]*[}].*']
+  - Id: windows.software.bcd
+    Name: Boot configuration stores and transaction logs on supplied volumes
+    Category: Software
+    Patterns:
+      - 'Boot/{BCD,BCD.LOG,BCD.LOG1,BCD.LOG2}'
+      - 'EFI/Microsoft/{Boot,Recovery}/{BCD,BCD.LOG,BCD.LOG1,BCD.LOG2}'
+  - Id: windows.software.config
+    Name: Legacy system startup configuration
+    Category: Software
+    Patterns: ['config.sys', 'Windows/config.nt', 'Windows/System32/config.nt']
+  - Id: windows.software.security
+    Name: Security configuration databases and templates
+    Category: Software
+    Patterns:
+      - 'Windows/security/Database/{secedit.sdb,secedit.jfm,edb.chk,edb*.log,edb*.jrs,edb*.jtx}'
+      - 'Windows/security/templates/spsecupd.sdb'
+  - Id: windows.software.power
+    Name: Power efficiency diagnostics reports
+    Category: Software
+    Patterns: ['ProgramData/Microsoft/Windows/Power Efficiency Diagnostics/**']
+  - Id: windows.software.catroot
+    Name: Windows catalog databases
+    Category: Software
+    # Braces around the catalog GUID are literal characters.
+    Patterns:
+      - 'Windows/System32/catroot2/[{]*-*-*-*-*[}]/{catdb,catdb.jfm}'
+      - 'Windows/System32/catroot2/{edb.chk,edb*.log,edb*.jrs,edb*.jtx}'
+  - Id: windows.software.shims
+    Name: Built-in and custom application compatibility databases
+    Category: Software
+    Patterns:
+      - 'Windows/AppPatch/{drvmain,frxmain,msimain,pcamain,sysmain}.sdb'
+      - 'Windows/AppPatch/{Custom,CustomSDB}/**/*.sdb'
+      - 'Windows/AppPatch/AppPatch64/Custom/**/*.sdb'
+  - Id: windows.software.help-center
+    Name: Windows Help and Support Center database
+    Category: Software
+    Patterns: ['Windows/PCHealth/HelpCtr/Database/HCdata.edb']
+  - Id: windows.software.tiles
+    Name: Start menu tiles and Tile Data Layer database
+    Category: Software
+    ProfilePatterns:
+      - 'AppData/Local/Microsoft/Windows/RoamingTiles/**'
+      - 'AppData/Local/TileDataLayer/Database/{vedatamodel.edb,*.log,*.jrs,*.chk,*.jtx}'
+  - Id: windows.software.terminal
+    Name: Windows Terminal settings including Preview and Canary
+    Category: Software
+    ProfilePatterns:
+      - 'AppData/Local/Packages/Microsoft.{WindowsTerminal,WindowsTerminalPreview,WindowsTerminalCanary}_8wekyb3d8bbwe/LocalState/settings.json'
+      - 'AppData/Local/Microsoft/Windows Terminal/settings.json'
+  - Id: windows.software.wsa
+    Name: Windows Subsystem for Android icons and diagnostics
+    Category: Software
+    ProfileRoots: &wsa_roots ['AppData/Local/Packages/MicrosoftCorporationII.WindowsSubsystemForAndroid_8wekyb3d8bbwe']
+    ProfilePatterns: ['LocalCache/*.{ico,png}', 'LocalState/diagnostics/logcat/*.log']
+  - Id: windows.software.cyberduck
+    Name: Cyberduck and Mountain Duck bookmarks, transfer history and logs
+    Category: Software
+    ProfileRoots:
+      - 'AppData/Roaming/Cyberduck'
+      - 'AppData/Local/Packages/iterate.37637C3DE32E5_gr99yradmgg3r/LocalCache/Roaming/Cyberduck'
+    ProfilePatterns: ['Bookmarks/*.duck', 'History/**', 'Transfers/**', '{cyberduck,mountainduck}.log']
+
+  # Keep potentially private content and large stores out of --software.
+  - Id: windows.software-content.cortana
+    Name: Cortana indexed and core databases
+    Category: Software content
+    ProfileRoots: ['AppData/Local/Packages/Microsoft.Windows.Cortana_*']
+    ProfilePatterns:
+      - 'AppData/Indexed DB/{IndexedDB.edb,*.log,*.jrs,*.chk,*.jtx}'
+      - 'LocalState/ESEDatabase_CortanaCoreInstance/{CortanaCoreDb.dat,*.log,*.jrs,*.chk,*.jtx}'
+  - Id: windows.software-content.store-cache
+    Name: Packaged app internet caches and CacheStorage databases
+    Category: Software content
+    ProfilePatterns:
+      - 'AppData/Local/Packages/*/AC/INetCache/**'
+      - 'AppData/Local/Packages/*/AppData/CacheStorage/{CacheStorage.edb,*.log,*.jrs,*.chk,*.jtx}'
+  - Id: windows.software-content.npm
+    Name: npm package caches including diagnostic logs
+    Category: Software content
+    ProfilePatterns: ['AppData/{Local,Roaming}/npm-cache/**']
+  - Id: windows.software-content.wsa
+    Name: Windows Subsystem for Android user disk
+    Category: Software content
+    ProfileRoots: *wsa_roots
+    ProfilePatterns: ['LocalCache/userdata.vhdx']
+
+  # Broad recursive selectors intentionally overlap more focused definitions.
+  # Leave live Program Files/WindowsApps payloads outside this group.
+  - Id: windows.appx-packages.machine
+    Name: Machine-wide package data
+    Category: AppX packages
+    Patterns: ['ProgramData/Packages/**']
+  - Id: windows.appx-packages.system
+    Name: Windows SystemApps files
+    Category: AppX packages
+    Patterns: ['Windows/SystemApps/**']
+  - Id: windows.appx-packages.user
+    Name: Complete per-profile package data including private app content
+    Category: AppX packages
+    ProfilePatterns: ['AppData/Local/Packages/**']
+  - Id: windows.appx-packages.deleted
+    Name: Remaining files in WindowsApps deletion directories
+    Category: AppX packages
+    Patterns: ['Program Files/WindowsApps/Deleted*/**']

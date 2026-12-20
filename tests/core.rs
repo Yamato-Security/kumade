@@ -232,6 +232,9 @@ fn optional_product_definitions_match_their_examples_and_stay_opt_in() {
         "windows.browser-profiles",
         "windows.server-logs",
         "windows.server-content",
+        "windows.software",
+        "windows.software-content",
+        "windows.appx-packages",
     ];
     let in_scope = |id: &str| {
         id.rsplit_once('.')
@@ -245,6 +248,7 @@ fn optional_product_definitions_match_their_examples_and_stay_opt_in() {
         .chain(include_str!("fixtures/windows-comms.tsv").lines())
         .chain(include_str!("fixtures/windows-browsers.tsv").lines())
         .chain(include_str!("fixtures/windows-servers.tsv").lines())
+        .chain(include_str!("fixtures/windows-software.tsv").lines())
     {
         let (ids, path) = line.split_once('\t').unwrap();
         let profile = path.strip_prefix("Users/Alice/");

@@ -99,6 +99,9 @@ See [acquisition order](acquisition-order.md) for every step.
 | [Full browser profiles](collection/browsers.md) (`windows.browser-profiles`) | Off. Use `--browser-profiles` only when authorized to collect caches, cookies and saved logins. Overlapping files count once in the total. |
 | [Additional server logs, audit trails and traces](collection/servers.md) (`windows.server-logs`) | Off. Add `--server-logs`. Server role artifacts and Windows event logs remain separate choices. |
 | [Server settings, web files and data stores](collection/servers.md) (`windows.server-content`) | Off. Add `--server-content` only when authorized. Check the size of database files, exports and build artifacts. |
+| [Software installation, updates and activity](collection/software.md) (`windows.software`) | Off. Add `--software` for installation logs, update history, package registration and settings. |
+| [Software caches, Cortana data and Android user disk](collection/software.md) (`windows.software-content`) | Off. Check the size of the user disk before adding `--software-content`. |
+| [AppX package trees](collection/software.md) (`windows.appx-packages`) | Off. `--appx-packages` can include private data and large files even when other groups are off. |
 | Full Thunderbird profiles (`windows.thunderbird`) | Off. Includes saved logins. Choose Yes separately or use `-a windows.thunderbird` to collect only this family from disk. |
 | DPAPI keys and saved credentials (`windows.dpapi`) | Off. Enable with `-k` or `--dpapi`. |
 | Full-drive PE entropy discovery | Off. Enable with `-e` or `--high-entropy`. |

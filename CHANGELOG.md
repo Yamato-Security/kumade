@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add 27 optional [Windows software definitions](docs/collection/software.md). Use `--software` for installation, update and package records, `--software-content` for selected caches and larger stores, and `--appx-packages` for recursive package trees. All three work in `collect`, `collect-test` and `custom-collector` and leave the existing defaults unchanged.
+
 - Add 47 optional Windows server definitions. Use `--server-logs` for application and audit logs or `--server-content` for selected settings, web files and larger stores. Both choices work in `collect`, `collect-test` and `custom-collector`. Existing server role defaults stay the same.
 
 - Narrow the three default browser definitions to browsing and download history, including Firefox bookmarks, legacy WebCache databases and recovery files. Keep Outlook attachment copies (`Content.Outlook`) in `windows.outlook` and Office and Word files (`Content.MSO` and `Content.Word`) in `windows.office-cache` by default. Scripts that need the previous full profiles must now select them explicitly. Add separate `--browser-activity`, `--browser-content` and `--browser-profiles` choices for 51 Windows browser layouts in `collect`, `collect-test` and `custom-collector`. See the [browser collection guide](docs/collection/browsers.md) for migration examples.
