@@ -111,7 +111,17 @@ for Kumade's measurements.
 
 ## Acknowledgements
 
-This tool was inspired from [Washizukami-Collector](https://github.com/tadmaddad/Washizukami-Collector) by [@tadmaddad](https://x.com/tadmaddad)
+This tool was inspired by [Washizukami-Collector](https://github.com/tadmaddad/Washizukami-Collector) by [@tadmaddad](https://x.com/tadmaddad).
+
+Kumade also builds on the work of:
+
+- [artefacts.sh](https://artefacts.sh/) by Michael Abbassat, for artifact locations.
+- [Sigma](https://github.com/SigmaHQ/sigma), the SigmaHQ community and the IIS detection authors credited in the [Sigma rule sources](THIRD_PARTY_NOTICES/sigma/README.md), for the IIS rules.
+- [YARA Forge](https://yarahq.github.io/), for the YARA rule packages that [Boreal](https://github.com/vthib/boreal) evaluates.
+- [PyrsistenceSniper](https://github.com/Hexastrike/PyrsistenceSniper) by Hexastrike, for the persistence checks.
+- [Velociraptor](https://docs.velociraptor.app/), for live-response artifact references.
+
+The [full acknowledgements](docs/resources/acknowledgements.md) list the other reference projects, libraries and test data.
 
 # Detailed Documentation
 
