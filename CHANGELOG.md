@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add 18 optional [Windows account activity definitions](docs/collection/accounts.md). Choose diagnostic logs (`--account-logs`), profile settings (`--account-profiles`) and command history (`--account-history`) independently. DPAPI stays separate.
+- Add 17 optional [Windows account activity definitions](docs/collection/accounts.md). Choose diagnostic logs (`--account-logs`), profile settings (`--account-profiles`) and command history (`--account-history`) independently. DPAPI stays separate.
 
 - Add 14 optional [Windows log definitions](docs/collection/logs.md) for management and diagnostic logs (`--system-logs`), existing ETW and performance traces (`--system-traces`) and WER attachments (`--wer-content`). Standard event logs and WER summaries keep their defaults.
 

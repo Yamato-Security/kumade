@@ -3664,7 +3664,7 @@ fn account_scopes_exclude_vaults_and_unrelated_temporary_files() {
                 &[
                     "Users/Alice/.aws/cli/history/history.db-WAL",
                     "Users/Alice/.snowsql/history",
-                    "Windows/Temp/__output",
+                    "Users/Alice/.azure/commands/2026-12-21.log",
                 ],
             ),
         ],
@@ -3685,6 +3685,9 @@ fn account_scopes_exclude_vaults_and_unrelated_temporary_files() {
             "Users/Alice/AppData/Roaming/SQL Developer/system23.1/o.jdeveloper.db.connection.23/connections.json",
             "Users/Alice/.sfdx/example@example.test.json",
             "Windows/Temp/other.tmp",
+            "Windows/Temp/__output",
+            "Windows/Temp/execute.bat",
+            "Users/Alice/AppData/Local/Temp/execute.bat",
             "Windows/Temp/execute.bat.bak",
             "Windows/System32/config/SecEvent.evt",
         ],

@@ -518,7 +518,7 @@ fn display_category(s: &str) -> &str {
         "FileAndFolderOpening" => "File and folder opening artifacts",
         "SecurityProducts" => "Security product artifacts",
         "Account logs" => "Account events and client diagnostic logs",
-        "Account profiles" => "Account preferences and aliases (private)",
+        "Account profiles" => "Account preferences and aliases (sensitive)",
         "Account history" => "Account command history and output (sensitive)",
         "System logs" => "Additional Windows, management and Office logs",
         "System traces" => "Windows diagnostic traces and performance logs",
