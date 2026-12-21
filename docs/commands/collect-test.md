@@ -26,6 +26,8 @@ Preview [remote access evidence](../collection/remote.md) with `--remote-logs`, 
 
 Estimate [Windows logs and traces](../collection/logs.md) with `--system-logs` and `--system-traces`. Check `--wer-content` separately for large crash attachments.
 
+Preview [account activity](../collection/accounts.md) groups with `--account-logs`, `--account-profiles` or `--account-history`. Check which user profiles match before collection.
+
 Write the discovery plan to a local directory with `-o DIR`. Preview selected files and streams without copying their contents. The default format is JSON. Use `--plan-format csv` for spreadsheet output.
 Each source line gives its ID, computer, root, acquisition mode, and planned file/stream counts and sizes.
 Each artifact line gives its name, ID, and matches. Both lists show size first, followed by the file/stream count.
@@ -141,6 +143,9 @@ Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a differen
           --system-logs        Add Windows diagnostic, management agent and Office logs (default: off)
           --system-traces      Add Windows ETW, power, performance and diagnostic traces (default: off)
           --wer-content        Add Windows Error Reporting attachments and dumps (may contain memory) (default: off)
+          --account-logs       Add authentication channels and account client diagnostics (default: off)
+          --account-profiles   Add client preferences, profile names and aliases (sensitive) (default: off)
+          --account-history    Add selected account command histories and output (sensitive) (default: off)
       -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition

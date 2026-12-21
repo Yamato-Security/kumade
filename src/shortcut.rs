@@ -1089,6 +1089,9 @@ mod tests {
             ("windows.system-logs", "--system-logs"),
             ("windows.system-traces", "--system-traces"),
             ("windows.wer-content", "--wer-content"),
+            ("windows.account-logs", "--account-logs"),
+            ("windows.account-profiles", "--account-profiles"),
+            ("windows.account-history", "--account-history"),
         ] {
             s.choices
                 .artifacts

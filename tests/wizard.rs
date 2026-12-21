@@ -1769,3 +1769,24 @@ fn logs_wizard_prices_traces_and_wer_attachments_separately() {
         ),
     ]);
 }
+
+#[test]
+fn account_preferences_logs_and_command_history_have_separate_estimates() {
+    check_optional_preview(&[
+        (
+            "Users/Alice/.snowsql/log",
+            "windows.account-logs.snowflake",
+            "Account events and client diagnostic logs",
+        ),
+        (
+            "Users/Alice/.azure/azureProfile.json",
+            "windows.account-profiles.azure",
+            "Account preferences and aliases (sensitive)",
+        ),
+        (
+            "Users/Alice/.snowsql/history",
+            "windows.account-history.snowflake",
+            "Account command history and output (sensitive)",
+        ),
+    ]);
+}

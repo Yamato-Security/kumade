@@ -31,6 +31,8 @@ Use `--comms` for [communication activity](comms.md) and `--comms-content` for m
 
 [Windows diagnostic logs](logs.md) include management and Office logs (`--system-logs`), ETW and performance traces (`--system-traces`) and WER attachments (`--wer-content`). Each is optional.
 
+[Windows account activity](accounts.md) separates event and client logs (`--account-logs`), preferences and aliases (`--account-profiles`), and command history (`--account-history`). All three are off by default.
+
 The default scope does not mean every file on the computer. A catalogue match
 is a collection candidate, not a conclusion about malicious activity.
 

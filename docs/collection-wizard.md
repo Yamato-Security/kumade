@@ -119,6 +119,9 @@ See [acquisition order](acquisition-order.md) for every step.
 | [System logs](collection/logs.md) (`windows.system-logs`) | Off. `--system-logs` adds Windows and management agent text logs. |
 | [System traces](collection/logs.md) (`windows.system-traces`) | Off. `--system-traces` adds existing ETW and performance traces. |
 | [WER content](collection/logs.md) (`windows.wer-content`) | Off. `--wer-content` can include private memory from crashes. |
+| [Account logs](collection/accounts.md) (`windows.account-logs`) | Off. `--account-logs` adds account event channels and diagnostic logs. |
+| [Account profiles](collection/accounts.md) (`windows.account-profiles`) | Off. `--account-profiles` adds selected settings, profile names and aliases. |
+| [Account history](collection/accounts.md) (`windows.account-history`) | Off. `--account-history` may include queries, arguments and their output. |
 | Full Thunderbird profiles (`windows.thunderbird`) | Off. Includes saved logins. Choose Yes separately or use `-a windows.thunderbird` to collect only this family from disk. |
 | DPAPI keys and saved credentials (`windows.dpapi`) | Off. Enable with `-k` or `--dpapi`. |
 | Full-drive PE entropy discovery | Off. Enable with `-e` or `--high-entropy`. |

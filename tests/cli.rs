@@ -1575,6 +1575,9 @@ fn app_bundles_are_independent_additive_and_never_duplicate_legacy_files() {
         "--system-logs",
         "--system-traces",
         "--wer-content",
+        "--account-logs",
+        "--account-profiles",
+        "--account-history",
     ] {
         let out = run(&[
             "collect-test",
@@ -3631,6 +3634,62 @@ fn optional_logs_traces_and_wer_attachments_stay_independent() {
             "PerfLogs/Admin/program.exe",
             "Users/Alice/AppData/Local/Temp/Diagnostics/WORD/document.docx",
             "Users/Alice/AppData/Local/Temp/Other/Example.etl",
+        ],
+    );
+}
+
+#[test]
+fn account_scopes_exclude_vaults_and_unrelated_temporary_files() {
+    check_optional_groups(
+        &[
+            (
+                "account-logs",
+                &[
+                    "Windows/System32/winevt/Logs/Security.evtx",
+                    "Users/Alice/AppData/Local/1Password/logs/2026-12-20.LOG",
+                    "Users/Alice/.sf/sf-2026-12-20.log",
+                ],
+            ),
+            (
+                "account-profiles",
+                &[
+                    "Users/Alice/AppData/Roaming/GitHub CLI/config.yml",
+                    "Users/Alice/AppData/Roaming/KeePassXC/keepassxc.ini",
+                    "Program Files/KeePass Password Safe 2/KeePass.exe.config",
+                    "Users/調査 用/.azure/azureProfile.json",
+                ],
+            ),
+            (
+                "account-history",
+                &[
+                    "Users/Alice/.aws/cli/history/history.db-WAL",
+                    "Users/Alice/.snowsql/history",
+                    "Users/Alice/.azure/commands/2026-12-21.log",
+                ],
+            ),
+        ],
+        &[
+            "Users/Alice/.aws/credentials",
+            "Users/Alice/.aws/sso/cache/token.json",
+            "Users/Alice/.aws/cli/history/history.db.txt",
+            "Users/Alice/.azure/accessTokens.json",
+            "Users/Alice/.azure/msal_token_cache.bin",
+            "Users/Alice/AppData/Roaming/gcloud/application_default_credentials.json",
+            "Users/Alice/AppData/Roaming/GitHub CLI/hosts.yml",
+            "Users/Alice/.oci/sessions/dev/token",
+            "Users/Alice/AppData/Local/1Password/data/1password10.sqlite",
+            "Users/Alice/AppData/Local/1Password/backups/1Password10.sqlite",
+            "Users/Alice/AppData/Local/KeePassXC/Passwords.kdbx",
+            "Users/Alice/AppData/Roaming/KeePass/Vault.kdbx",
+            "Users/Alice/AppData/Roaming/Microsoft/Protect/Example/key",
+            "Users/Alice/AppData/Roaming/SQL Developer/system23.1/o.jdeveloper.db.connection.23/connections.json",
+            "Users/Alice/.sfdx/example@example.test.json",
+            "Windows/Temp/other.tmp",
+            "Windows/Temp/__output",
+            "Windows/Temp/execute.bat",
+            "Users/Alice/AppData/Local/Temp/execute.bat",
+            "Windows/Temp/execute.bat.bak",
+            "Windows/System32/config/SecEvent.evt",
         ],
     );
 }

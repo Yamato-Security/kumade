@@ -92,6 +92,9 @@ $LASTEXITCODE
 | [Windows、管理エージェント、Office の追加ログ](collection/logs.md)（`windows.system-logs`） | 無効。`--system-logs` で Windows と管理エージェントのテキストログを追加します。 |
 | [Windows の診断トレースとパフォーマンスログ](collection/logs.md)（`windows.system-traces`） | 無効。`--system-traces` で保存済みの ETW トレースとパフォーマンスログを追加します。 |
 | [Windows エラー報告の添付ファイルとダンプ](collection/logs.md)（`windows.wer-content`） | 無効。`--wer-content` では障害発生時のメモリ内の機密情報が含まれる場合があります。 |
+| [アカウントのイベントとクライアントの診断ログ](collection/accounts.md)（`windows.account-logs`） | 無効。`--account-logs` でアカウント関連のイベントと診断ログを追加します。 |
+| [アカウント設定とエイリアス](collection/accounts.md)（`windows.account-profiles`） | 無効。`--account-profiles` で設定、プロファイル名、エイリアスの一部を追加します。 |
+| [アカウント関連のコマンド履歴と出力](collection/accounts.md)（`windows.account-history`） | 無効。`--account-history` ではクエリ、引数、実行結果が含まれる場合があります。 |
 | Thunderbird のプロファイル全体（`windows.thunderbird`） | 無効。保存済みログイン情報を含みます。専用の質問に Yes と答えて選択します。ディスクの収集対象をこの定義だけに絞るには `-a windows.thunderbird` を指定します。 |
 | DPAPI の鍵と保存済みの資格情報（`windows.dpapi`） | 無効。`-k` または `--dpapi` で有効にします。 |
 | ドライブ全体の PE エントロピー検出 | 無効。`-e` または `--high-entropy` で有効にします。 |

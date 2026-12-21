@@ -277,6 +277,15 @@ struct ActivitySelection {
     /// Add Windows Error Reporting attachments and dumps (may contain memory) (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     wer_content: bool,
+    /// Add authentication channels and account client diagnostics (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    account_logs: bool,
+    /// Add client preferences, profile names and aliases (sensitive) (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    account_profiles: bool,
+    /// Add selected account command histories and output (sensitive) (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    account_history: bool,
     /// Include DPAPI master keys, saved credentials and vaults (default: off)
     #[arg(help_heading = "Artifact Selection", short = 'k', long)]
     dpapi: bool,
@@ -1494,6 +1503,9 @@ fn run_collection(
         (options.activity.system_logs, Bundle::SYSTEM_LOGS),
         (options.activity.system_traces, Bundle::SYSTEM_TRACES),
         (options.activity.wer_content, Bundle::WER_CONTENT),
+        (options.activity.account_logs, Bundle::ACCOUNT_LOGS),
+        (options.activity.account_profiles, Bundle::ACCOUNT_PROFILES),
+        (options.activity.account_history, Bundle::ACCOUNT_HISTORY),
     ];
     for (enabled, group) in bundles {
         if enabled {

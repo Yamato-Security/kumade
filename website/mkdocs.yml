@@ -136,6 +136,7 @@ plugins:
             Windows network: Windows のネットワーク
             Windows remote access: Windows のリモートアクセス
             Windows diagnostic logs: Windows の診断ログ
+            Windows account activity: Windows のアカウント活動
             Locked files and NTFS: ロック中のファイルと NTFS
             Offline directories and disk images: オフラインのディレクトリとディスクイメージ
             Live-system inventory: 稼働中のシステム情報
@@ -236,6 +237,7 @@ nav:
       - Windows network: collection/network.md
       - Windows remote access: collection/remote.md
       - Windows diagnostic logs: collection/logs.md
+      - Windows account activity: collection/accounts.md
       - Locked files and NTFS: collection/locked-files.md
       - Offline directories and disk images: collection/offline.md
       - Live-system inventory: live-info.md

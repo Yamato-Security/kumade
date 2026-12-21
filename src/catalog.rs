@@ -325,7 +325,22 @@ impl Bundle {
         flag: "--wer-content",
         description: "WER attachment",
     };
-    pub const ALL: [Self; 30] = [
+    pub const ACCOUNT_LOGS: Self = Self {
+        id: "windows.account-logs",
+        flag: "--account-logs",
+        description: "account logs",
+    };
+    pub const ACCOUNT_PROFILES: Self = Self {
+        id: "windows.account-profiles",
+        flag: "--account-profiles",
+        description: "account profiles",
+    };
+    pub const ACCOUNT_HISTORY: Self = Self {
+        id: "windows.account-history",
+        flag: "--account-history",
+        description: "account history",
+    };
+    pub const ALL: [Self; 33] = [
         Self::AI,
         Self::APPS,
         Self::CONTENT,
@@ -356,6 +371,9 @@ impl Bundle {
         Self::SYSTEM_LOGS,
         Self::SYSTEM_TRACES,
         Self::WER_CONTENT,
+        Self::ACCOUNT_LOGS,
+        Self::ACCOUNT_PROFILES,
+        Self::ACCOUNT_HISTORY,
     ];
 }
 
@@ -446,6 +464,15 @@ impl Definition {
             }
             "WER content" if self.id.starts_with("windows.wer-content.") => {
                 Some(Bundle::WER_CONTENT)
+            }
+            "Account logs" if self.id.starts_with("windows.account-logs.") => {
+                Some(Bundle::ACCOUNT_LOGS)
+            }
+            "Account profiles" if self.id.starts_with("windows.account-profiles.") => {
+                Some(Bundle::ACCOUNT_PROFILES)
+            }
+            "Account history" if self.id.starts_with("windows.account-history.") => {
+                Some(Bundle::ACCOUNT_HISTORY)
             }
             _ if AI_FAMILIES.contains(&self.id.as_str()) => Some(Bundle::AI),
             _ => None,

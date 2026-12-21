@@ -79,6 +79,7 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
         "windows.wmi",
         "windows.activities",
         "windows.notifications",
+        "windows.account-history.aws",
         "windows.print-jobs.shadow",
         "windows.print-jobs.spool",
     ]
