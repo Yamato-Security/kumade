@@ -33,6 +33,9 @@ After scope confirmation:
      [MongoDB WiredTiger files and journals](collection/servers.md).
      Selected [Windows Update and AppX registration databases](collection/software.md)
      and their journals also come early. Package registry hives belong to the registry stage.
+     Selected [endpoint security databases](collection/security.md) and their journals
+     also belong to this stage. Additional quarantine files normally follow other
+     forensic artifacts. An earlier match keeps its priority.
      Server logs come later, before bulk exports, build artifacts, package caches and virtual disks.
 5. **Optional process-memory YARA and remaining live inventory.** Slow software,
    Appx, DISM/patch inventories and other configuration queries do not postpone

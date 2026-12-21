@@ -2895,3 +2895,301 @@ Artifacts:
     Name: VSS difference store files
     Category: VSS store files
     Patterns: ['System Volume Information/[{]????????-????-????-????-????????????[}][{]3808876b-c176-4e48-b7ae-04046e6cc752[}]']
+
+  # Additional endpoint security records. Existing Defender, antivirus, EVTX
+  # and registry selectors remain independent. Keep whole installations,
+  # signature updates and agent enrollment keys out of the new groups.
+  # Adapted from Michael Abbassat, artefacts.sh Windows Security (2026-12-20,
+  # CC BY 4.0). See COPYRIGHT and the Windows security guide.
+  - Id: windows.security-logs.app-control
+    Name: AppLocker and Code Integrity events and active application control policies
+    Category: Security logs
+    Patterns:
+      - 'Windows/System32/winevt/Logs/Microsoft-Windows-{AppLocker,CodeIntegrity}%4*.evtx'
+      - 'Windows/System32/CodeIntegrity/SIPolicy.p7b'
+      - 'Windows/System32/CodeIntegrity/CiPolicies/Active/*.cip'
+      # EFI copies require a supplied source containing those files.
+      - 'EFI/Microsoft/Boot/SIPolicy.p7b'
+      - 'EFI/Microsoft/Boot/CiPolicies/Active/*.cip'
+      - 'Microsoft/Boot/SIPolicy.p7b'
+      - 'Microsoft/Boot/CiPolicies/Active/*.cip'
+  - Id: windows.security-logs.avast
+    Name: Avast antivirus and Icarus logs and Chest index
+    Category: Security logs
+    Patterns:
+      - 'ProgramData/Avast Software/Avast/Chest/index.xml'
+      - 'ProgramData/Avast Software/Avast/Log/**'
+      - 'ProgramData/Avast Software/Icarus/Logs/**'
+      - 'ProgramData/Avast Software/Persistent Data/Avast/Logs/**'
+    ProfilePatterns: ['Avast Software/Avast/Log/**']
+  - Id: windows.security-logs.avg
+    Name: AVG antivirus logs, scan reports and file reputation records
+    Category: Security logs
+    Patterns:
+      - 'ProgramData/AVG/Antivirus/{log,report}/**'
+      - 'ProgramData/AVG/Antivirus/{FileInfo2.db,FileInfo2.db-wal,FileInfo2.db-shm,FileInfo2.db-journal,lsdb2.json}'
+      - 'ProgramData/AVG/Persistent Data/Antivirus/Logs/**'
+  - Id: windows.security-logs.avira
+    Name: Avira Antivirus, Security and VPN logs
+    Category: Security logs
+    Patterns:
+      - 'ProgramData/Avira/Antivirus/LOGFILES/**'
+      - 'ProgramData/Avira/Security/Logs/**'
+      - 'ProgramData/Avira/VPN/{*.log,*.log.*}'
+      - 'ProgramData/Avira/VPN/{Log,Logs}/**'
+  - Id: windows.security-logs.bitdefender
+    Name: Bitdefender product logs and SQLite databases
+    Category: Security logs
+    Patterns:
+      - 'ProgramData/Bitdefender/Endpoint Security/Logs/**'
+      - 'ProgramData/Bitdefender/Desktop/Profiles/Logs/**'
+      - '{Program Files,Program Files (x86)}/Bitdefender*/{*.db,*.db-wal,*.db-shm,*.db-journal}'
+  - Id: windows.security-logs.carbon-black
+    Name: Carbon Black sensor logs and Bit9 Parity Agent cache
+    Category: Security logs
+    Patterns:
+      - 'ProgramData/Bit9/Parity Agent/cache.*'
+      - 'ProgramData/CarbonBlack/Logs/**'
+      - '{Program Files,Program Files (x86)}/Confer/{*.log,*.log.*}'
+      - '{Program Files,Program Files (x86)}/Confer/Logs/**'
+      - 'Windows/CarbonBlack/{*.log,*.log.*}'
+      - 'Windows/CarbonBlack/{Logs,DebugLogs,diagnostics,diags}/**'
+  - Id: windows.security-logs.combofix
+    Name: ComboFix report
+    Category: Security logs
+    Patterns: ['ComboFix.txt']
+  - Id: windows.security-logs.cortex
+    Name: Cortex XDR agent and per-user console logs
+    Category: Security logs
+    Patterns: ['ProgramData/Cyvera/Logs/**']
+    ProfilePatterns:
+      - 'AppData/Roaming/Cyvera/{*.log,*.log.*}'
+      - 'AppData/Roaming/Cyvera/Logs/**'
+  - Id: windows.security-logs.cybereason
+    Name: Cybereason sensor, application control and anti-ransomware logs
+    Category: Security logs
+    Patterns: ['ProgramData/{crs1,crb1,apv2}/Logs/**']
+  - Id: windows.security-logs.cylance
+    Name: CylanceOPTICS and CylancePROTECT logs
+    Category: Security logs
+    Patterns:
+      - 'ProgramData/Cylance/Optics/Log/**'
+      - '{Program Files,Program Files (x86),ProgramData}/Cylance/Desktop/{log,logs}/**'
+      - 'ProgramData/Cylance/Desktop/{*.log,*.log.*}'
+  - Id: windows.security-logs.defender
+    Name: Microsoft Defender detection history, events and diagnostic logs
+    Category: Security logs
+    Patterns:
+      - 'ProgramData/Microsoft/Windows Defender/Scans/History/Service/DetectionHistory/**'
+      - 'ProgramData/Microsoft/Windows Defender/Scans/History/Service/Detections.log'
+      - 'ProgramData/Microsoft/{Windows Defender,Windows Antimalware,Microsoft Antimalware}/Support/{*.log,*.log.*}'
+      - 'Windows/System32/winevt/Logs/Microsoft-Windows-Windows Defender*.evtx'
+      - 'Windows/Temp/MpCmdRun.log'
+    ProfilePatterns: ['AppData/Local/Temp/MpCmdRun.log']
+  - Id: windows.security-logs.elastic
+    Name: Elastic Defend endpoint logs
+    Category: Security logs
+    Patterns: ['{Program Files,Program Files (x86)}/Elastic/Endpoint/state/log/{*.log,*.log.*}']
+  - Id: windows.security-logs.emsisoft
+    Name: Emsisoft scan reports
+    Category: Security logs
+    Patterns: ['ProgramData/Emsisoft/Reports/scan*.txt']
+  - Id: windows.security-logs.eset
+    Name: ESET security product and Remote Administrator agent logs
+    Category: Security logs
+    Patterns:
+      - 'ProgramData/ESET/{ESET Security,ESET NOD32 Antivirus}/Logs/**'
+      - 'ProgramData/ESET/RemoteAdministrator/Agent/EraAgentApplicationData/Logs/**'
+  - Id: windows.security-logs.f-secure
+    Name: F-Secure logs and scheduled scan reports
+    Category: Security logs
+    Patterns:
+      - 'ProgramData/F-Secure/Log/**'
+      - 'ProgramData/F-Secure/Antivirus/ScheduledScanReports/**'
+    ProfilePatterns: ['AppData/Local/F-Secure/Log/**']
+  - Id: windows.security-logs.hitmanpro
+    Name: HitmanPro scan logs and HitmanPro.Alert database and logs
+    Category: Security logs
+    Patterns:
+      - 'ProgramData/{HitmanPro,HitmanPro.Alert}/Logs/**'
+      - 'ProgramData/HitmanPro.Alert/{excalibur.db,excalibur.db-wal,excalibur.db-shm,excalibur.db-journal}'
+  - Id: windows.security-logs.kaspersky
+    Name: Kaspersky Endpoint Security reports
+    Category: Security logs
+    Patterns: ['ProgramData/Kaspersky Lab/KES/Report/**']
+  - Id: windows.security-logs.malwarebytes
+    Name: Malwarebytes service logs, scan logs and results
+    Category: Security logs
+    Patterns:
+      - 'ProgramData/Malwarebytes/Malwarebytes Anti-Malware/Logs/mbam-log-*.xml'
+      - 'ProgramData/Malwarebytes/MBAMService/{ScanResults,logs}/**'
+    ProfilePatterns: ['AppData/Roaming/Malwarebytes/Malwarebytes Anti-Malware/Logs/**']
+  - Id: windows.security-logs.mcafee
+    Name: McAfee and Trellix agent, endpoint, VirusScan, ePO and DLP logs and events
+    Category: Security logs
+    Patterns:
+      - 'ProgramData/McAfee/Agent/{AgentEvents,logs}/**'
+      - 'ProgramData/McAfee/{datareputation,MSC}/Logs/**'
+      - 'ProgramData/McAfee/{DesktopProtection,VirusScan}/{*.txt,*.log,*.log.*}'
+      - 'ProgramData/McAfee/VirusScan/Logs/**'
+      - 'ProgramData/McAfee/Endpoint Security/{Logs,Logs_Old}/**'
+      - 'ProgramData/McAfee/Managed/VirusScan/Logs/**'
+      - '{Program Files,Program Files (x86)}/McAfee/ePolicy Orchestrator/{Apache2,Server}/Logs/**'
+      - '{Program Files,Program Files (x86)}/McAfee/ePolicy Orchestrator/DB/Events/**'
+      - '{Program Files,Program Files (x86)}/McAfee/DLP/WCF Service/Log/**'
+  - Id: windows.security-logs.nessus
+    Name: Tenable Nessus scanner and web server logs
+    Category: Security logs
+    Patterns: ['ProgramData/Tenable/Nessus/nessus/logs/**']
+  - Id: windows.security-logs.roguekiller
+    Name: RogueKiller scan reports
+    Category: Security logs
+    Patterns: ['ProgramData/RogueKiller/logs/AdliceReport_*.json']
+  - Id: windows.security-logs.safety-scanner
+    Name: Microsoft Safety Scanner report
+    Category: Security logs
+    Patterns: ['Windows/Debug/msert.log']
+  - Id: windows.security-logs.secureage
+    Name: SecureAge logs
+    Category: Security logs
+    Patterns: ['ProgramData/SecureAge Technology/SecureAge/log/**']
+  - Id: windows.security-logs.sentinelone
+    Name: SentinelOne agent logs
+    Category: Security logs
+    Patterns: ['ProgramData/Sentinel/logs/**']
+  - Id: windows.security-logs.sophos
+    Name: Sophos security product logs
+    Category: Security logs
+    Patterns: ['ProgramData/Sophos/Logs/**', 'ProgramData/Sophos/*/Logs/**']
+  - Id: windows.security-logs.superantispyware
+    Name: SUPERAntiSpyware scan logs
+    Category: Security logs
+    ProfilePatterns: ['AppData/Roaming/SUPERAntiSpyware/Logs/**']
+  - Id: windows.security-logs.symantec
+    Name: Symantec Endpoint Protection registration, event and client logs
+    Category: Security logs
+    ExcludePatterns: ['ProgramData/Symantec/Symantec Endpoint Protection/**/*.vbn']
+    Patterns:
+      - 'ProgramData/Symantec/Symantec Endpoint Protection/*/Data/registrationInfo.xml'
+      - 'ProgramData/Symantec/Symantec Endpoint Protection/*/Data/Logs/**'
+      - 'ProgramData/Symantec/Symantec Endpoint Protection/Logs/AV/*.log'
+      - 'Windows/System32/winevt/Logs/Symantec Endpoint Protection Client.evtx'
+    ProfilePatterns: ['AppData/Local/Symantec/Symantec Endpoint Protection/Logs/**']
+  - Id: windows.security-logs.sysmon
+    Name: Sysmon Operational events
+    Category: Security logs
+    Patterns: ['Windows/System32/winevt/Logs/Microsoft-Windows-Sysmon%4Operational.evtx']
+  - Id: windows.security-logs.tanium
+    Name: Tanium Client installation and activity logs
+    Category: Security logs
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Tanium/Tanium Client/Logs/**'
+      - '{Program Files,Program Files (x86)}/Tanium/Tanium Client/Install.log'
+  - Id: windows.security-logs.totalav
+    Name: TotalAV logs
+    Category: Security logs
+    Patterns: ['{ProgramData,Program Files,Program Files (x86)}/TotalAV/logs/**']
+  - Id: windows.security-logs.trend-micro
+    Name: Trend Micro product logs and Security Agent connection and report logs
+    Category: Security logs
+    Patterns:
+      - 'ProgramData/Trend Micro/{*.log,*.log.*}'
+      - 'ProgramData/Trend Micro/{Log,Logs}/**'
+      - 'ProgramData/Trend Micro/*/{Log,Logs,ConnLog,Report}/**'
+      - '{Program Files,Program Files (x86)}/Trend Micro/Security Agent/{ConnLog,Report}/*.log'
+  - Id: windows.security-logs.vipre
+    Name: VIPRE Business agent and user logs
+    Category: Security logs
+    Patterns: ['ProgramData/VIPRE Business Agent/Logs/**']
+    ProfilePatterns:
+      - 'AppData/Roaming/{Sunbelt Software,GFI Software}/AntiMalware/Logs/**'
+      - 'AppData/Roaming/VIPRE Business/{*.log,*.log.*}'
+      - 'AppData/Roaming/VIPRE Business/Logs/**'
+  - Id: windows.security-logs.wazuh
+    Name: Wazuh agent logs
+    Category: Security logs
+    Patterns: ['{Program Files,Program Files (x86)}/ossec-agent/{ossec.log,ossec.log.*}']
+  - Id: windows.security-logs.webroot
+    Name: Webroot log
+    Category: Security logs
+    Patterns: ['ProgramData/WRData/WRLog.log']
+
+  # Additional quarantine stores, queues, selected configuration and suspect
+  # files are opt-in. Collect these as opaque bytes, without unpacking them.
+  # Published Careto indicators are filenames, not verdicts. Never select
+  # entire System32, profile or Temp directories to find these files.
+  - Id: windows.security-content.careto
+    Name: Files with known Careto indicator names
+    Category: Security content
+    Patterns:
+      - 'Windows/System32/{FCache.bin,HPQueue.bin,LPQueue.bin,drvinfo.bin}'
+      - 'Windows/System32/{FFExtendedCommand.dll,WifiScan.dll,awcodc32.dll,awview32.dll,cdgext32.dll,cdllait32.dll}'
+      - 'Windows/System32/{cdllait64.dll,cdlluninstallsgh32.dll,cdlluninstallsgh64.dll,cdlluninstallws32.dll,cdlluninstallws64.dll,cfgbkmgrs.dll}'
+      - 'Windows/System32/{cfgmgr64.dll,comsvrpcs.dll,d3dx8_20.dll,dllcomm.dll,gpktcsp32.dll,mdwmnsp.dll}'
+      - 'Windows/System32/{mfcn30.dll,nmwcdlog.dll,objframe.dll,rpcdist.dll,scsvrft.dll,sdptbw.dll}'
+      - 'Windows/System32/{shlink32.dll,shlink64.dll,siiw9x.dll,skypeie6plugin.dll,slbkbw.dll,wmspdmgr.dll}'
+      - 'Windows/System32/{c_50225.nls,c_50227.nls,c_50229.nls,c_51932.nls,c_51936.nls,c_51949.nls}'
+      - 'Windows/System32/{c_51950.nls,c_57002.nls,c_57006.nls,c_57008.nls,c_57010.nls}'
+      - 'Windows/System32/drivers/wmimgr.sys'
+      - 'Windows/Temp/{~DF01AC74D8BE15EE01.tmp,~DF23BF45A473C42B56.tmp,~DF8471938479DA49221.tmp,~DFA0528CD81300F372.tmp}'
+    ProfilePatterns:
+      - 'AppData/Roaming/Microsoft/c_27803.nls'
+      - 'AppData/Roaming/Microsoft/{objframe.dll,shmgr.dll}'
+      - 'AppData/Local/Temp/{~DF01AC74D8BE15EE01.tmp,~DF23BF45A473C42B56.tmp,~DF8471938479DA49221.tmp,~DFA0528CD81300F372.tmp}'
+  - Id: windows.security-content.cortex
+    Name: Cortex XDR files queued for analysis
+    Category: Security content
+    Patterns: ['ProgramData/Cyvera/Temp/**']
+  - Id: windows.security-content.crowdstrike
+    Name: CrowdStrike Falcon quarantine files
+    Category: Security content
+    Patterns: ['Windows/System32/drivers/CrowdStrike/Quarantine/**']
+  - Id: windows.security-content.defender
+    Name: Microsoft Defender and Microsoft Antimalware quarantine files
+    Category: Security content
+    Patterns: ['ProgramData/Microsoft/{Windows Defender,Microsoft Antimalware}/Quarantine/**']
+  - Id: windows.security-content.elastic
+    Name: Elastic Defend quarantine metadata and files on the selected volume
+    Category: Security content
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Elastic/Endpoint/state/.equarantine/**'
+      - '{Program Files,Program Files (x86)}/Elastic/Endpoint/state/*.mdata'
+      - '.equarantine/**'
+  - Id: windows.security-content.eset
+    Name: ESET quarantine files in user and service profiles
+    Category: Security content
+    ProfilePatterns: ['AppData/Local/ESET/ESET Security/Quarantine/**']
+  - Id: windows.security-content.hitmanpro
+    Name: HitmanPro quarantine files
+    Category: Security content
+    Patterns: ['ProgramData/HitmanPro/Quarantine/**']
+  - Id: windows.security-content.kaspersky
+    Name: Kaspersky Endpoint Security backups of disinfected or deleted files
+    Category: Security content
+    Patterns: ['ProgramData/Kaspersky Lab/KES/QB/**']
+  - Id: windows.security-content.nessus
+    Name: Tenable Nessus scanner rules
+    Category: Security content
+    Patterns:
+      - 'ProgramData/Tenable/Nessus/conf/nessusd.rules'
+      - 'ProgramData/Tenable/Nessus/nessus/conf/nessusd.rules'
+  - Id: windows.security-content.sophos
+    Name: Sophos Anti-Virus quarantine files
+    Category: Security content
+    Patterns: ['ProgramData/Sophos/Sophos Anti-Virus/INFECTED/**']
+  - Id: windows.security-content.symantec
+    Name: Symantec Endpoint Protection quarantine, VBN and ccSubSDK stores
+    Category: Security content
+    Patterns:
+      - 'ProgramData/Symantec/Symantec Endpoint Protection/*/Data/Quarantine/**'
+      - 'ProgramData/Symantec/Symantec Endpoint Protection/*/Data/CmnClnt/ccSubSDK/**'
+      - 'ProgramData/Symantec/Symantec Endpoint Protection/Quarantine/**'
+      - 'ProgramData/Symantec/Symantec Endpoint Protection/**/*.vbn'
+  - Id: windows.security-content.trend-micro
+    Name: Trend Micro product quarantine files
+    Category: Security content
+    Patterns: ['{Program Files,Program Files (x86)}/Trend Micro/*/Quarantine/**']
+  - Id: windows.security-content.wazuh
+    Name: Wazuh agent configuration
+    Category: Security content
+    Patterns: ['{Program Files,Program Files (x86)}/ossec-agent/ossec.conf']

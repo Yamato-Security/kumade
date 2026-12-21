@@ -1,0 +1,209 @@
+windows.security-content.careto	Users/Alice/AppData/Local/Temp/~DF01AC74D8BE15EE01.tmp
+windows.security-content.careto	Users/Alice/AppData/Local/Temp/~DF23BF45A473C42B56.tmp
+windows.security-content.careto	Users/Alice/AppData/Local/Temp/~DF8471938479DA49221.tmp
+windows.security-content.careto	Users/Alice/AppData/Local/Temp/~DFA0528CD81300F372.tmp
+windows.security-content.careto	Users/Alice/AppData/Roaming/microsoft/c_27803.nls
+windows.security-content.careto	Users/Alice/AppData/Roaming/microsoft/objframe.dll
+windows.security-content.careto	Users/Alice/AppData/Roaming/microsoft/shmgr.dll
+windows.security-content.careto	Windows/System32/FCache.bin
+windows.security-content.careto	Windows/System32/FFExtendedCommand.dll
+windows.security-content.careto	Windows/System32/HPQueue.bin
+windows.security-content.careto	Windows/System32/LPQueue.bin
+windows.security-content.careto	Windows/System32/WifiScan.dll
+windows.security-content.careto	Windows/System32/awcodc32.dll
+windows.security-content.careto	Windows/System32/awview32.dll
+windows.security-content.careto	Windows/System32/c_50225.nls
+windows.security-content.careto	Windows/System32/c_50227.nls
+windows.security-content.careto	Windows/System32/c_50229.nls
+windows.security-content.careto	Windows/System32/c_51932.nls
+windows.security-content.careto	Windows/System32/c_51936.nls
+windows.security-content.careto	Windows/System32/c_51949.nls
+windows.security-content.careto	Windows/System32/c_51950.nls
+windows.security-content.careto	Windows/System32/c_57002.nls
+windows.security-content.careto	Windows/System32/c_57006.nls
+windows.security-content.careto	Windows/System32/c_57008.nls
+windows.security-content.careto	Windows/System32/c_57010.nls
+windows.security-content.careto	Windows/System32/cdgext32.dll
+windows.security-content.careto	Windows/System32/cdllait32.dll
+windows.security-content.careto	Windows/System32/cdllait64.dll
+windows.security-content.careto	Windows/System32/cdlluninstallsgh32.dll
+windows.security-content.careto	Windows/System32/cdlluninstallsgh64.dll
+windows.security-content.careto	Windows/System32/cdlluninstallws32.dll
+windows.security-content.careto	Windows/System32/cdlluninstallws64.dll
+windows.security-content.careto	Windows/System32/cfgbkmgrs.dll
+windows.security-content.careto	Windows/System32/cfgmgr64.dll
+windows.security-content.careto	Windows/System32/comsvrpcs.dll
+windows.security-content.careto	Windows/System32/d3dx8_20.dll
+windows.security-content.careto	Windows/System32/dllcomm.dll
+windows.security-content.careto	Windows/System32/drivers/wmimgr.sys
+windows.security-content.careto	Windows/System32/drvinfo.bin
+windows.security-content.careto	Windows/System32/gpktcsp32.dll
+windows.security-content.careto	Windows/System32/mdwmnsp.dll
+windows.security-content.careto	Windows/System32/mfcn30.dll
+windows.security-content.careto	Windows/System32/nmwcdlog.dll
+windows.security-content.careto	Windows/System32/objframe.dll
+windows.security-content.careto	Windows/System32/rpcdist.dll
+windows.security-content.careto	Windows/System32/scsvrft.dll
+windows.security-content.careto	Windows/System32/sdptbw.dll
+windows.security-content.careto	Windows/System32/shlink32.dll
+windows.security-content.careto	Windows/System32/shlink64.dll
+windows.security-content.careto	Windows/System32/siiw9x.dll
+windows.security-content.careto	Windows/System32/skypeie6plugin.dll
+windows.security-content.careto	Windows/System32/slbkbw.dll
+windows.security-content.careto	Windows/System32/wmspdmgr.dll
+windows.security-content.careto	Windows/Temp/~DF01AC74D8BE15EE01.tmp
+windows.security-content.cortex	ProgramData/Cyvera/Temp/analysis.queue
+windows.security-content.crowdstrike	Windows/System32/drivers/CrowdStrike/Quarantine/item.bin
+windows.security-content.defender	ProgramData/Microsoft/Microsoft Antimalware/Quarantine/ResourceData/00/item.bin
+windows.security-content.defender	ProgramData/Microsoft/Windows Defender/Quarantine/Entries/item.bin
+windows.security-content.elastic	.equarantine/item.bin
+windows.security-content.elastic	Program Files/Elastic/Endpoint/state/.equarantine/item.bin
+windows.security-content.elastic	Program Files/Elastic/Endpoint/state/example.mdata
+windows.security-content.eset	Users/Alice/AppData/Local/ESET/ESET Security/Quarantine/entry.NQF
+windows.security-content.eset	Users/Alice/AppData/Local/ESET/ESET Security/Quarantine/item.NDF
+windows.security-content.hitmanpro	ProgramData/HitmanPro/Quarantine/item.bin
+windows.security-content.kaspersky	ProgramData/Kaspersky Lab/KES/QB/01/item.bin
+windows.security-content.nessus	ProgramData/Tenable/Nessus/conf/nessusd.rules
+windows.security-content.nessus	ProgramData/Tenable/Nessus/nessus/conf/nessusd.rules
+windows.security-content.sophos	ProgramData/Sophos/Sophos Anti-Virus/INFECTED/item.bin
+windows.security-content.symantec	ProgramData/Symantec/Symantec Endpoint Protection/14.3/Data/CmnClnt/ccSubSDK/events/state.db
+windows.security-content.symantec	ProgramData/Symantec/Symantec Endpoint Protection/14.3/Data/CmnClnt/ccSubSDK/state.db
+windows.security-content.symantec	ProgramData/Symantec/Symantec Endpoint Protection/14.3/Data/Logs/sample.vbn
+windows.security-content.symantec	ProgramData/Symantec/Symantec Endpoint Protection/14.3/Data/Quarantine/archive/000001.vbn
+windows.security-content.symantec	ProgramData/Symantec/Symantec Endpoint Protection/14.3/Data/Quarantine/item.vbn
+windows.security-content.symantec	ProgramData/Symantec/Symantec Endpoint Protection/Quarantine/store/item.vbn
+windows.security-content.symantec	ProgramData/Symantec/Symantec Endpoint Protection/other/abc.VBN
+windows.security-content.trend-micro	Program Files (x86)/Trend Micro/Security Agent/Quarantine/item.vir
+windows.security-content.wazuh	Program Files (x86)/ossec-agent/ossec.conf
+windows.security-logs.app-control	EFI/Microsoft/Boot/SiPolicy.p7b
+windows.security-logs.app-control	Microsoft/Boot/CiPolicies/Active/{00f89434-e11d-4c58-ab82-000012345678}.cip
+windows.security-logs.app-control	Windows/System32/CodeIntegrity/CiPolicies/Active/00f89434-e11d-4c58-ab82-000012345678.cip
+windows.security-logs.app-control	Windows/System32/CodeIntegrity/SIPolicy.p7b
+windows.security-logs.app-control	Windows/System32/winevt/Logs/Microsoft-Windows-AppLocker%4EXE and DLL.evtx
+windows.security-logs.app-control	Windows/System32/winevt/Logs/Microsoft-Windows-AppLocker%4MSI and Script.evtx
+windows.security-logs.app-control	Windows/System32/winevt/Logs/Microsoft-Windows-CodeIntegrity%4Operational.evtx
+windows.security-logs.avast	ProgramData/Avast Software/Avast/Chest/index.xml
+windows.security-logs.avast	ProgramData/Avast Software/Avast/Log/agent.log
+windows.security-logs.avast	ProgramData/Avast Software/Icarus/Logs/agent.log
+windows.security-logs.avast	ProgramData/Avast Software/Persistent Data/Avast/Logs/agent.log
+windows.security-logs.avast	Users/Alice/Avast Software/Avast/Log/agent.log
+windows.security-logs.avg	ProgramData/AVG/Antivirus/FileInfo2.db
+windows.security-logs.avg	ProgramData/AVG/Antivirus/FileInfo2.db-journal
+windows.security-logs.avg	ProgramData/AVG/Antivirus/FileInfo2.db-shm
+windows.security-logs.avg	ProgramData/AVG/Antivirus/FileInfo2.db-wal
+windows.security-logs.avg	ProgramData/AVG/Antivirus/log/agent.log
+windows.security-logs.avg	ProgramData/AVG/Antivirus/lsdb2.json
+windows.security-logs.avg	ProgramData/AVG/Antivirus/report/agent.log
+windows.security-logs.avg	ProgramData/AVG/Persistent Data/Antivirus/Logs/agent.log
+windows.security-logs.avira	ProgramData/Avira/Antivirus/LOGFILES/agent.log
+windows.security-logs.avira	ProgramData/Avira/Security/Logs/agent.log
+windows.security-logs.avira	ProgramData/Avira/VPN/Avira.Vpn.log
+windows.security-logs.avira	ProgramData/Avira/VPN/Logs/monitor.log
+windows.security-logs.bitdefender	Program Files (x86)/Bitdefender Security/inventory.db
+windows.security-logs.bitdefender	Program Files (x86)/Bitdefender Security/inventory.db-shm
+windows.security-logs.bitdefender	Program Files (x86)/Bitdefender Security/inventory.db-wal
+windows.security-logs.bitdefender	Program Files/Bitdefender/scan.db
+windows.security-logs.bitdefender	Program Files/Bitdefender/scan.db-journal
+windows.security-logs.bitdefender	Program Files/Bitdefender/scan.db-shm
+windows.security-logs.bitdefender	Program Files/Bitdefender/scan.db-wal
+windows.security-logs.bitdefender	ProgramData/Bitdefender/Desktop/Profiles/Logs/agent.log
+windows.security-logs.bitdefender	ProgramData/Bitdefender/Endpoint Security/Logs/agent.log
+windows.security-logs.carbon-black	Program Files/Confer/confer.log
+windows.security-logs.carbon-black	ProgramData/Bit9/Parity Agent/cache.db
+windows.security-logs.carbon-black	ProgramData/CarbonBlack/Logs/sensor.log
+windows.security-logs.carbon-black	Windows/CarbonBlack/DebugLogs/sensor.log
+windows.security-logs.carbon-black	Windows/CarbonBlack/diagnostics/debug.log
+windows.security-logs.combofix	ComboFix.txt
+windows.security-logs.cortex	ProgramData/Cyvera/Logs/service.log
+windows.security-logs.cortex	Users/Alice/AppData/Roaming/Cyvera/Logs/console.log
+windows.security-logs.cortex	Users/Alice/AppData/Roaming/Cyvera/console.log
+windows.security-logs.cybereason	ProgramData/apv2/Logs/agent.log
+windows.security-logs.cybereason	ProgramData/crb1/Logs/agent.log
+windows.security-logs.cybereason	ProgramData/crs1/Logs/agent.log
+windows.security-logs.cylance	Program Files/Cylance/Desktop/log/agent.log
+windows.security-logs.cylance	ProgramData/Cylance/Desktop/log/agent.log
+windows.security-logs.cylance	ProgramData/Cylance/Optics/Log/agent.log
+windows.security-logs.defender	ProgramData/Microsoft/Microsoft Antimalware/Support/MPLog-20261001.log
+windows.security-logs.defender	ProgramData/Microsoft/Windows AntiMalware/Support/MPDetection-20261220.log
+windows.security-logs.defender	ProgramData/Microsoft/Windows AntiMalware/Support/MPLog-20261220.log
+windows.security-logs.defender	ProgramData/Microsoft/Windows Defender/Scans/History/Service/DetectionHistory/01/00f89434-e11d-4c58-ab82-000012345678
+windows.security-logs.defender	ProgramData/Microsoft/Windows Defender/Scans/History/Service/DetectionHistory/02/00f89434-e11d-4c58-ab82-000012345678
+windows.security-logs.defender	ProgramData/Microsoft/Windows Defender/Scans/History/Service/DetectionHistory/03/opaque-history
+windows.security-logs.defender	ProgramData/Microsoft/Windows Defender/Scans/History/Service/Detections.log
+windows.security-logs.defender	ProgramData/Microsoft/Windows Defender/Support/MPDetection-20261220.log
+windows.security-logs.defender	ProgramData/Microsoft/Windows Defender/Support/MPLog-20261001.log
+windows.security-logs.defender	ProgramData/Microsoft/Windows Defender/Support/MPLog-20261220.log
+windows.security-logs.defender	Users/Alice/AppData/Local/Temp/MpCmdRun.log
+windows.security-logs.defender	Windows/System32/winevt/Logs/Microsoft-Windows-Windows Defender%4Operational.evtx
+windows.security-logs.defender	Windows/System32/winevt/Logs/Microsoft-Windows-Windows Defender%4WHC.evtx
+windows.security-logs.defender	Windows/Temp/MpCmdRun.log
+windows.security-logs.elastic	Program Files/Elastic/Endpoint/state/log/archive.log.1
+windows.security-logs.elastic	Program Files/Elastic/Endpoint/state/log/endpoint-20261001.log
+windows.security-logs.emsisoft	ProgramData/Emsisoft/Reports/scan.20261220.txt
+windows.security-logs.eset	ProgramData/ESET/ESET NOD32 Antivirus/Logs/agent.log
+windows.security-logs.eset	ProgramData/ESET/ESET Security/Logs/agent.log
+windows.security-logs.eset	ProgramData/ESET/RemoteAdministrator/Agent/EraAgentApplicationData/Logs/agent.log
+windows.security-logs.f-secure	ProgramData/F-Secure/Antivirus/ScheduledScanReports/agent.log
+windows.security-logs.f-secure	ProgramData/F-Secure/Log/agent.log
+windows.security-logs.f-secure	Users/Alice/AppData/Local/F-Secure/Log/agent.log
+windows.security-logs.hitmanpro	ProgramData/HitmanPro.Alert/Logs/agent.log
+windows.security-logs.hitmanpro	ProgramData/HitmanPro.Alert/excalibur.db
+windows.security-logs.hitmanpro	ProgramData/HitmanPro.Alert/excalibur.db-journal
+windows.security-logs.hitmanpro	ProgramData/HitmanPro.Alert/excalibur.db-shm
+windows.security-logs.hitmanpro	ProgramData/HitmanPro.Alert/excalibur.db-wal
+windows.security-logs.hitmanpro	ProgramData/HitmanPro/Logs/agent.log
+windows.security-logs.kaspersky	ProgramData/Kaspersky Lab/KES/Report/scan.rpt
+windows.security-logs.malwarebytes	ProgramData/Malwarebytes/MBAMService/ScanResults/scan.json
+windows.security-logs.malwarebytes	ProgramData/Malwarebytes/MBAMService/logs/mbamservice.log.1
+windows.security-logs.malwarebytes	ProgramData/Malwarebytes/Malwarebytes Anti-Malware/Logs/mbam-log-2026-12-20.xml
+windows.security-logs.malwarebytes	Users/Alice/AppData/Roaming/Malwarebytes/Malwarebytes Anti-Malware/Logs/agent.log
+windows.security-logs.mcafee	Program Files (x86)/McAfee/DLP/WCF Service/Log/agent.log
+windows.security-logs.mcafee	Program Files (x86)/McAfee/ePolicy Orchestrator/Apache2/Logs/agent.log
+windows.security-logs.mcafee	Program Files (x86)/McAfee/ePolicy Orchestrator/DB/Events/Debug/debug.xml
+windows.security-logs.mcafee	Program Files (x86)/McAfee/ePolicy Orchestrator/DB/Events/event.xml
+windows.security-logs.mcafee	Program Files (x86)/McAfee/ePolicy Orchestrator/Server/Logs/agent.log
+windows.security-logs.mcafee	ProgramData/McAfee/Agent/AgentEvents/event.xml
+windows.security-logs.mcafee	ProgramData/McAfee/Agent/logs/agent.log
+windows.security-logs.mcafee	ProgramData/McAfee/DesktopProtection/OnAccessScanLog.txt
+windows.security-logs.mcafee	ProgramData/McAfee/Endpoint Security/Logs/agent.log
+windows.security-logs.mcafee	ProgramData/McAfee/Endpoint Security/Logs_Old/agent.log
+windows.security-logs.mcafee	ProgramData/McAfee/MSC/Logs/agent.log
+windows.security-logs.mcafee	ProgramData/McAfee/Managed/VirusScan/Logs/agent.log
+windows.security-logs.mcafee	ProgramData/McAfee/VirusScan/OnDemandScanLog.txt
+windows.security-logs.mcafee	ProgramData/McAfee/datareputation/Logs/agent.log
+windows.security-logs.nessus	ProgramData/Tenable/Nessus/nessus/logs/nessusd.dump
+windows.security-logs.nessus	ProgramData/Tenable/Nessus/nessus/logs/nessusd.messages
+windows.security-logs.nessus	ProgramData/Tenable/Nessus/nessus/logs/www_server.log
+windows.security-logs.roguekiller	ProgramData/RogueKiller/logs/AdliceReport_2026.json
+windows.security-logs.safety-scanner	Windows/Debug/msert.log
+windows.security-logs.secureage	ProgramData/SecureAge Technology/SecureAge/log/agent.log
+windows.security-logs.sentinelone	ProgramData/sentinel/logs/agent.log
+windows.security-logs.sophos	ProgramData/Sophos/Logs/agent.log
+windows.security-logs.sophos	ProgramData/Sophos/Sophos Anti-Virus/Logs/agent.log
+windows.security-logs.sophos	ProgramData/Sophos/Sophos Endpoint Agent/Logs/agent.log
+windows.security-logs.superantispyware	Users/Alice/AppData/Roaming/SUPERAntiSpyware/Logs/agent.log
+windows.security-logs.symantec	ProgramData/Symantec/Symantec Endpoint Protection/14.3/Data/Logs/AV/day.log
+windows.security-logs.symantec	ProgramData/Symantec/Symantec Endpoint Protection/14.3/Data/Logs/day.log
+windows.security-logs.symantec	ProgramData/Symantec/Symantec Endpoint Protection/14.3/Data/Logs/events.log.1
+windows.security-logs.symantec	ProgramData/Symantec/Symantec Endpoint Protection/14.3/Data/registrationInfo.xml
+windows.security-logs.symantec	ProgramData/Symantec/Symantec Endpoint Protection/Logs/AV/day.log
+windows.security-logs.symantec	Users/Alice/AppData/Local/Symantec/Symantec Endpoint Protection/Logs/agent.log
+windows.security-logs.symantec	Users/Alice/AppData/Local/Symantec/Symantec Endpoint Protection/Logs/day.log
+windows.security-logs.symantec	Windows/System32/winevt/Logs/Symantec Endpoint Protection Client.evtx
+windows.security-logs.sysmon	Windows/System32/winevt/Logs/Microsoft-Windows-Sysmon%4Operational.evtx
+windows.security-logs.tanium	Program Files (x86)/Tanium/Tanium Client/Install.log
+windows.security-logs.tanium	Program Files (x86)/Tanium/Tanium Client/Logs/agent.log
+windows.security-logs.totalav	Program Files (x86)/TotalAV/logs/agent.log
+windows.security-logs.totalav	ProgramData/TotalAV/logs/agent.log
+windows.security-logs.trend-micro	Program Files (x86)/Trend Micro/Security Agent/ConnLog/day.log
+windows.security-logs.trend-micro	Program Files (x86)/Trend Micro/Security Agent/Report/day.log
+windows.security-logs.trend-micro	Program Files/Trend Micro/Security Agent/ConnLog/record.log
+windows.security-logs.trend-micro	ProgramData/Trend Micro/Security Agent/Logs/events.log
+windows.security-logs.vipre	ProgramData/VIPRE Business Agent/Logs/agent.log
+windows.security-logs.vipre	Users/Alice/AppData/Roaming/GFI Software/AntiMalware/Logs/agent.log
+windows.security-logs.vipre	Users/Alice/AppData/Roaming/Sunbelt Software/AntiMalware/Logs/agent.log
+windows.security-logs.vipre	Users/Alice/AppData/Roaming/VIPRE Business/Logs/scan.log
+windows.security-logs.wazuh	Program Files (x86)/ossec-agent/ossec.log
+windows.security-logs.wazuh	Program Files (x86)/ossec-agent/ossec.log.20261220.gz
+windows.security-logs.wazuh	Program Files/ossec-agent/ossec.log.1
+windows.security-logs.webroot	ProgramData/WRData/WRLog.log

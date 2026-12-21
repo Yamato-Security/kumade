@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add 47 optional [Windows security definitions](docs/collection/security.md). `--security-logs` adds endpoint logs, scan databases and application control policies. `--security-content` adds quarantine stores, analysis queues, files with known indicator names and selected settings. Both work with `collect`, `collect-test` and `custom-collector`. Default collection stays the same.
+
 - Add 15 optional [Windows storage definitions](docs/collection/storage.md). Use `--storage` for the MFT mirror, exported NTFS records, boot and package hives, settings and sync records. Select `--storage-content`, `--wsl` and `--vss-store-files` separately for larger files. All four work in `collect`, `collect-test` and `custom-collector`.
 - Retire pre-Vista and pre-Server 2008 acquisition paths, including the `windows.software.help-center` ID, old profile and Recycle Bin layouts, `.evt` logs and the old WMI repository. Custom catalogs can use `ExcludePatterns` to exclude a volume-relative path from a single definition.
 

@@ -228,6 +228,12 @@ struct ArtifactSelection {
     /// Add existing VSS catalog and difference store files without creating or mounting snapshots (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     vss_store_files: bool,
+    /// Add security product logs, scan records and application control policies (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    security_logs: bool,
+    /// Add security product quarantine, suspect files and selected settings (may contain malware) (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    security_content: bool,
     /// Include DPAPI master keys, saved credentials and vaults (default: off)
     #[arg(help_heading = "Artifact Selection", short = 'k', long)]
     dpapi: bool,
@@ -1428,6 +1434,8 @@ fn run_collection(
         (options.selection.storage_content, Bundle::STORAGE_CONTENT),
         (options.selection.wsl, Bundle::WSL),
         (options.selection.vss_store_files, Bundle::VSS_STORE_FILES),
+        (options.selection.security_logs, Bundle::SECURITY_LOGS),
+        (options.selection.security_content, Bundle::SECURITY_CONTENT),
     ];
     for (enabled, group) in bundles {
         if enabled {

@@ -28,6 +28,8 @@ Kumade は内蔵の[アーティファクトカタログ](catalogue.md)を使い
 
 [Windows ストレージ](storage.md)では、`--storage` で NTFS メタデータ、ブート構成やパッケージのハイブ、同期記録を追加します。大容量のファイルは `--storage-content`、`--wsl`、`--vss-store-files` で個別に選択します。内蔵カタログは、Windows Vista および Windows Server 2008 以降の証拠の保存場所を対象とします。
 
+[Windows のセキュリティ](security.md)では、`--security-logs` で端末のログ、スキャン記録、アプリケーション制御ポリシーを追加します。追加の隔離データ、調査対象のファイル、一部の設定は `--security-content` で個別に選択します。Defender の隔離データは引き続き既定の収集対象です。
+
 ## 収集範囲を絞って計画する { #plan-a-narrower-collection }
 
 ```powershell

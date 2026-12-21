@@ -303,6 +303,47 @@ fn preview_choices(root: &Path) -> impl Fn(&str) -> (Vec<String>, String) {
 }
 
 #[test]
+fn security_choices_show_estimates_and_count_default_matches_once() {
+    let root = tempfile::tempdir().unwrap();
+    for (relative, bytes) in [
+        ("ProgramData/Avast Software/Avast/Log/scan.log", 1),
+        (
+            "ProgramData/Microsoft/Windows Defender/Quarantine/Entries/item",
+            2,
+        ),
+        ("ProgramData/AVG/Antivirus/FileInfo2.db", 4),
+        ("ProgramData/Cyvera/Temp/queued", 8),
+    ] {
+        let path = root.path().join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, vec![0; bytes]).unwrap();
+    }
+    let run = preview_choices(root.path());
+    let (normal, text) = run(&"?\n\n".repeat(3));
+    for msg in [
+        "Additional security logs, scan records and application control policies (5 B; 2 files/streams)? (y/N/?)",
+        "Additional quarantine, suspect files and security settings (may contain malware) (10 B; 2 files/streams)? (y/N/?)",
+        "Includes endpoint protection logs",
+        "The existing Defender selection also includes its quarantine",
+        "Estimated transfer: 3 B (2 files/streams)",
+    ] {
+        assert!(text.contains(msg), "missing {msg} in {text}");
+    }
+    assert!(!normal.iter().any(|id| id.starts_with("windows.security-")));
+    let (selected, text) = run("y\ny\ny\n");
+    assert!(selected.iter().any(|id| id == "windows.security-logs.avg"));
+    assert!(
+        selected
+            .iter()
+            .any(|id| id == "windows.security-content.cortex")
+    );
+    assert!(
+        text.contains("Estimated transfer: 15 B (4 files/streams)"),
+        "{text}"
+    );
+}
+
+#[test]
 fn storage_choices_preview_sizes_and_count_a_shared_wsl_disk_only_once() {
     let root = tempfile::tempdir().unwrap();
     for (relative, bytes) in [

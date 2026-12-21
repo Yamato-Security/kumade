@@ -96,3 +96,10 @@ restore points and include additional WSL paths. The two shell history examples
 follow Microsoft's [original WSL filesystem layout](https://learn.microsoft.com/en-us/archive/blogs/wsl/wsl-file-system-support).
 The application and software examples also cover overlapping boot and package
 stores. See the [storage guide](../../docs/collection/storage.md).
+
+`windows-security.tsv` adapts Michael Abbassat’s [Windows Security reference](https://artefacts.sh/#windows?section=security)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Examples use
+synthetic names and paths, group related files by product and include additional
+database journals, product variants and application control policies.
+The [Windows security guide](../../docs/collection/security.md) links to the
+vendor references. No product binaries or quarantine data are included.

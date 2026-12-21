@@ -54,3 +54,10 @@ artefacts.sh (https://artefacts.sh/#windows?section=storage, 2026-12-19),
 licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
 Kumade limits the scope by file type and Windows generation, groups related
 locations and adds synthetic paths. See docs/collection/storage.md.
+
+Windows security locations in artifacts/default.yaml and examples in
+tests/fixtures/windows-security.tsv were adapted from Michael Abbassat,
+artefacts.sh (https://artefacts.sh/#windows?section=security, 2026-12-20),
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Kumade groups paths by product, limits broad paths, adds vendor locations
+and includes synthetic examples. See docs/collection/security.md.

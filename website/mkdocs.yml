@@ -132,6 +132,7 @@ plugins:
             Windows servers: Windows サーバー
             Windows software: Windows ソフトウェア
             Windows storage: Windows ストレージ
+            Windows security: Windows のセキュリティ
             Locked files and NTFS: ロック中のファイルと NTFS
             Offline directories and disk images: オフラインのディレクトリとディスクイメージ
             Live-system inventory: 稼働中のシステム情報
@@ -228,6 +229,7 @@ nav:
       - Windows servers: collection/servers.md
       - Windows software: collection/software.md
       - Windows storage: collection/storage.md
+      - Windows security: collection/security.md
       - Locked files and NTFS: collection/locked-files.md
       - Offline directories and disk images: collection/offline.md
       - Live-system inventory: live-info.md
