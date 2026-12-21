@@ -526,13 +526,15 @@ fn display_category(s: &str) -> &str {
         "File content" => {
             "Recovered documents, screenshots and selected transfer files (sensitive)"
         }
-        "Sync content" => "Synced folders and Google Drive cache (sensitive, can be large)",
+        "Sync content" => {
+            "Local sync content (large, sensitive, live Windows skips placeholder folders)"
+        }
         "Startup files" => "Startup scripts, Office projects and configuration",
         "Startup binaries" => "Startup program and library locations",
         "Driver files" => "Windows driver binaries (can be large)",
         "WMI backups" => "Numbered WMI repository backups (can be large)",
         "Account logs" => "Account events and client diagnostic logs",
-        "Account profiles" => "Account preferences and aliases (private)",
+        "Account profiles" => "Account preferences and aliases (sensitive)",
         "Account history" => "Account command history and output (sensitive)",
         "System logs" => "Additional Windows, management and Office logs",
         "System traces" => "Windows diagnostic traces and performance logs",
@@ -1170,16 +1172,16 @@ fn category_help(rules: &Rules, ids: &[String]) -> String {
         .iter()
         .any(|id| id.starts_with("windows.startup-files."))
     {
-        text.push_str("\nKeeps selected scripts and settings even without a finding. Includes PowerShell profiles, Outlook VBA projects, WSL shell files and runner diagnostics. Existing startup folders, tasks, GPO, WMI, BITS and registry hives remain separate.");
+        text.push_str("\nKeeps selected scripts and settings even without a finding. Includes PowerShell profiles, Outlook VBA projects, WSL shell startup and logout files and runner diagnostics. Existing startup folders, tasks, GPO, WMI, BITS and registry hives remain separate.");
     }
     if ids
         .iter()
         .any(|id| id.starts_with("windows.startup-binaries."))
     {
-        text.push_str("\nAdds accessibility programs and specific executable and library locations. A filename alone does not prove that a file ran or was loaded. Treat these files as untrusted.");
+        text.push_str("\nAdds accessibility programs, selected libraries and executables, and every .exe directly in AppData\\Roaming. A filename alone does not prove that a file ran or was loaded. Treat these files as untrusted.");
     }
     if ids.iter().any(|id| id.starts_with("windows.driver-files.")) {
-        text.push_str("\nAdds driver files in the system drivers directory. Correlate with service registrations and load events. Files on disk can be inactive. The Driver Store is outside this group.");
+        text.push_str("\nAdds *.sys files directly in System32\\drivers. Correlate with service registrations and load events. Files on disk can be inactive. The Driver Store is outside this group.");
     }
     if ids.iter().any(|id| id.starts_with("windows.wmi-backups.")) {
         text.push_str("\nKeeps numbered WMI repository copies for offline review. The current repository is already in the default selection. Older copies do not describe current subscriptions.");
@@ -1200,7 +1202,7 @@ fn category_help(rules: &Rules, ids: &[String]) -> String {
         text.push_str("\nAdds Office drafts and caches, screen clips, selected transfer content and a few known staging paths. These can include personal documents and untrusted programs. Does not take every temporary file.");
     }
     if ids.iter().any(|id| id.starts_with("windows.sync-content.")) {
-        text.push_str("\nAdds selected local sync folders and Google Drive content caches. This may include entire documents. Cloud-only content cannot be recovered from an offline image. Review size and authorization first.");
+        text.push_str("\nAdds local sync folders and Google Drive caches. Windows skips reparse directories, including cloud placeholders, so the estimate can be low or zero. A DD or E01 image can preserve supported downloaded OneDrive content. Online-only files are unavailable. Check authorization first.");
     }
     if ids
         .iter()

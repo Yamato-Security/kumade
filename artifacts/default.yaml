@@ -4424,7 +4424,10 @@ Artifacts:
     Category: Remote binaries
     Patterns: ['{Program Files,Program Files (x86)}/ZOC8/*.exe']
 
-# Optional Windows logs evidence. See docs/collection/logs.md.
+  # Windows Logs, adapted from Michael Abbassat, artefacts.sh (CC BY 4.0).
+  # https://artefacts.sh/#windows?section=logs
+  # https://creativecommons.org/licenses/by/4.0/
+  # Optional groups and scope described in docs/collection/logs.md.
   - Id: windows.system-logs.operations
     Name: Pending file rename operations
     Category: System logs
@@ -4509,7 +4512,10 @@ Artifacts:
     ProfilePatterns:
       - 'AppData/Local/Microsoft/Windows/WER/{ReportArchive,ReportQueue,Temp}/**/*.{dmp,hdmp,cab,etl,werhdmp,werdump,tmp}'
 
-# Optional Windows accounts evidence. See docs/collection/accounts.md.
+  # Windows Accounts, adapted from Michael Abbassat, artefacts.sh (CC BY 4.0).
+  # https://artefacts.sh/#windows?section=accounts
+  # https://creativecommons.org/licenses/by/4.0/
+  # Optional groups and scope described in docs/collection/accounts.md.
   - Id: windows.account-logs.events
     Name: Security, directory and identity event channels
     Category: Account logs
@@ -4598,13 +4604,11 @@ Artifacts:
     ProfilePatterns:
       - '.aws/cli/history/history.db'
       - '.aws/cli/history/history.db-{wal,shm,journal}'
-  - Id: windows.account-history.remote-execution
-    Name: Named temporary command and output files
-    Category: Account history
-    Patterns: ['Windows/Temp/{__output,execute.bat}']
-    ProfilePatterns: ['AppData/Local/Temp/execute.bat']
 
-# Optional Windows persistence evidence. See docs/collection/persistence.md.
+  # Windows Persistence, adapted from Michael Abbassat, artefacts.sh (CC BY 4.0).
+  # https://artefacts.sh/#windows?section=persistence
+  # https://creativecommons.org/licenses/by/4.0/
+  # Optional groups and scope described in docs/collection/persistence.md.
   - Id: windows.startup-files.powershell
     Name: Windows PowerShell and PowerShell startup profiles
     Category: Startup files
@@ -4668,19 +4672,19 @@ Artifacts:
     Name: WSL 1 user and root shell startup and logout files
     Category: Startup files
     Patterns:
-      - 'rootfs/home/*/{.profile,.bash_logout,.bash_profile,.bashrc,.cshrc,.ksh,.kshrc,.tcsh,.tcshrc,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv,.logout}'
-      - 'rootfs/root/{.profile,.bash_logout,.bash_profile,.bashrc,.cshrc,.ksh,.kshrc,.tcsh,.tcshrc,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv,.logout}'
-      - 'WSL/*/rootfs/home/*/{.profile,.bash_logout,.bash_profile,.bashrc,.cshrc,.ksh,.kshrc,.tcsh,.tcshrc,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv,.logout}'
-      - 'WSL/*/rootfs/root/{.profile,.bash_logout,.bash_profile,.bashrc,.cshrc,.ksh,.kshrc,.tcsh,.tcshrc,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv,.logout}'
+      - 'rootfs/home/*/{.profile,.bash_login,.bash_logout,.bash_profile,.bashrc,.cshrc,.kshrc,.tcshrc,.login,.logout,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv}'
+      - 'rootfs/root/{.profile,.bash_login,.bash_logout,.bash_profile,.bashrc,.cshrc,.kshrc,.tcshrc,.login,.logout,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv}'
+      - 'WSL/*/rootfs/home/*/{.profile,.bash_login,.bash_logout,.bash_profile,.bashrc,.cshrc,.kshrc,.tcshrc,.login,.logout,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv}'
+      - 'WSL/*/rootfs/root/{.profile,.bash_login,.bash_logout,.bash_profile,.bashrc,.cshrc,.kshrc,.tcshrc,.login,.logout,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv}'
     ProfilePatterns:
-      - 'AppData/Local/Packages/*/LocalState/rootfs/home/*/{.profile,.bash_logout,.bash_profile,.bashrc,.cshrc,.ksh,.kshrc,.tcsh,.tcshrc,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv,.logout}'
-      - 'AppData/Local/Packages/*/LocalState/rootfs/root/{.profile,.bash_logout,.bash_profile,.bashrc,.cshrc,.ksh,.kshrc,.tcsh,.tcshrc,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv,.logout}'
-      - 'AppData/Local/wsl/*/rootfs/home/*/{.profile,.bash_logout,.bash_profile,.bashrc,.cshrc,.ksh,.kshrc,.tcsh,.tcshrc,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv,.logout}'
-      - 'AppData/Local/wsl/*/rootfs/root/{.profile,.bash_logout,.bash_profile,.bashrc,.cshrc,.ksh,.kshrc,.tcsh,.tcshrc,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv,.logout}'
-      - 'AppData/Local/lxss/home/*/{.profile,.bash_logout,.bash_profile,.bashrc,.cshrc,.ksh,.kshrc,.tcsh,.tcshrc,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv,.logout}'
-      - 'AppData/Local/lxss/root/{.profile,.bash_logout,.bash_profile,.bashrc,.cshrc,.ksh,.kshrc,.tcsh,.tcshrc,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv,.logout}'
-      - 'AppData/Local/lxss/rootfs/home/*/{.profile,.bash_logout,.bash_profile,.bashrc,.cshrc,.ksh,.kshrc,.tcsh,.tcshrc,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv,.logout}'
-      - 'AppData/Local/lxss/rootfs/root/{.profile,.bash_logout,.bash_profile,.bashrc,.cshrc,.ksh,.kshrc,.tcsh,.tcshrc,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv,.logout}'
+      - 'AppData/Local/Packages/*/LocalState/rootfs/home/*/{.profile,.bash_login,.bash_logout,.bash_profile,.bashrc,.cshrc,.kshrc,.tcshrc,.login,.logout,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv}'
+      - 'AppData/Local/Packages/*/LocalState/rootfs/root/{.profile,.bash_login,.bash_logout,.bash_profile,.bashrc,.cshrc,.kshrc,.tcshrc,.login,.logout,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv}'
+      - 'AppData/Local/wsl/*/rootfs/home/*/{.profile,.bash_login,.bash_logout,.bash_profile,.bashrc,.cshrc,.kshrc,.tcshrc,.login,.logout,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv}'
+      - 'AppData/Local/wsl/*/rootfs/root/{.profile,.bash_login,.bash_logout,.bash_profile,.bashrc,.cshrc,.kshrc,.tcshrc,.login,.logout,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv}'
+      - 'AppData/Local/lxss/home/*/{.profile,.bash_login,.bash_logout,.bash_profile,.bashrc,.cshrc,.kshrc,.tcshrc,.login,.logout,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv}'
+      - 'AppData/Local/lxss/root/{.profile,.bash_login,.bash_logout,.bash_profile,.bashrc,.cshrc,.kshrc,.tcshrc,.login,.logout,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv}'
+      - 'AppData/Local/lxss/rootfs/home/*/{.profile,.bash_login,.bash_logout,.bash_profile,.bashrc,.cshrc,.kshrc,.tcshrc,.login,.logout,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv}'
+      - 'AppData/Local/lxss/rootfs/root/{.profile,.bash_login,.bash_logout,.bash_profile,.bashrc,.cshrc,.kshrc,.tcshrc,.login,.logout,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv}'
   - Id: windows.startup-binaries.accessibility
     Name: Accessibility tools and reference programs
     Category: Startup binaries
@@ -4733,7 +4737,10 @@ Artifacts:
       - 'Windows/System32/wbem/Repository.00[1-9]/FS/**'
       - 'Windows/System32/wbem/Repository.00[1-9]/MAPPING.VER'
 
-# Optional Windows files evidence. See docs/collection/files.md.
+  # Windows Files, adapted from Michael Abbassat, artefacts.sh (CC BY 4.0).
+  # https://artefacts.sh/#windows?section=files
+  # https://creativecommons.org/licenses/by/4.0/
+  # Optional groups and scope described in docs/collection/files.md.
   - Id: windows.file-activity.file-history
     Name: File History catalogs, configuration and recovery files
     Category: File activity
@@ -4746,7 +4753,7 @@ Artifacts:
     Category: File activity
     ProfilePatterns: ['AppData/Roaming/Microsoft/Office/Recent/*.{lnk,dat,url}']
   - Id: windows.file-activity.tablacus
-    Name: Tablacus Explorer recent folders and window layouts
+    Name: Possible Tablacus Explorer recent folders and window layouts
     Category: File activity
     ProfilePatterns: ['AppData/Local/Temp/*/config/{remember,window,window1}.xml']
   - Id: windows.file-activity.faststone

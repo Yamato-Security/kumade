@@ -9,7 +9,7 @@ To investigate a suspected upload, establish which account used the computer, wh
 | [`--file-activity`](catalogue.md#file-activity) | 14 | File History catalogs, Office recent items, ShareX history, viewer indexes and selected sync client databases, journals, settings and logs. |
 | [`--transfer-history`](catalogue.md#transfer-history) | 12 | Selected IBM Aspera Connect, Usenet and peer-to-peer client queues, histories, settings and transfer logs. |
 | [`--file-content`](catalogue.md#file-content) | 5 | Office recovery files and cache, screenshots, AceText clips, selected peer-to-peer content, incomplete downloads, backups and specific incident staging paths. |
-| [`--sync-content`](catalogue.md#sync-content) | 4 | Local OneDrive, Dropbox, Google Drive, Box and Box Sync folders with recognized names, plus DriveFS cached and unsynced files. Potentially very large. |
+| [`--sync-content`](catalogue.md#sync-content) | 4 | Local OneDrive, Dropbox, Google Drive, Box and Box Sync folders with recognized names, plus DriveFS cached and unsynced files. Live Windows collection skips placeholder folders. Use a DD or E01 image for supported downloaded OneDrive data in those folders. Potentially very large. |
 
 These groups are off by default. `--file-activity` adds to the usual disk selection. `-a windows.file-activity` selects that group. A file selected by several definitions is copied once. The [wizard](../collection-wizard.md) estimates size before acquisition. The same choices are available in [custom-collector](../commands/custom-collector.md), where the target size is unknown.
 
@@ -44,7 +44,9 @@ The catalog targets specific locations, even with all four groups enabled. It do
 
 ## Check collection limits
 
-A synced filename does not guarantee local content. On Windows, the directory walker skips reparse directories. In a [DD or E01 image](offline.md#compressed-files-and-reparse-points), Kumade can read supported downloaded OneDrive files and directories. Data stored only online is absent from the image. Check discovery issues, the manifest and provider records before concluding a file never existed.
+Check the contents of `windows.file-activity.tablacus` matches before attributing them to Tablacus Explorer. Other programs can also write files such as `config\window.xml` under a temporary folder.
+
+On Windows, Kumade skips reparse directories before enumerating their contents. These include Files On-Demand folders even when some files have been downloaded. The wizard estimate can therefore be low or zero. Selected directories that were skipped appear as `Excluded` in `DiscoveryIssues.csv`. Native file reads also refuse reparse payloads. In a [DD or E01 image](offline.md#compressed-files-and-reparse-points), Kumade can read supported downloaded OneDrive files and directories. Data stored only online is absent from the image. Check discovery issues, the manifest and provider records before concluding a file never existed.
 
 `Zone.Identifier` is an NTFS alternate data stream. For selected files on Windows, archive and remote collection can inventory streams on supported file systems. Verify that the stream appears in the manifest. Plain directory output and ordinary file matching inside disk images do not automatically preserve this stream. Its absence cannot rule out a download.
 

@@ -1781,7 +1781,7 @@ fn account_preferences_logs_and_command_history_have_separate_estimates() {
         (
             "Users/Alice/.azure/azureProfile.json",
             "windows.account-profiles.azure",
-            "Account preferences and aliases (private)",
+            "Account preferences and aliases (sensitive)",
         ),
         (
             "Users/Alice/.snowsql/history",
@@ -1838,7 +1838,7 @@ fn file_selection_previews_charge_only_the_chosen_groups() {
         (
             "Users/Alice/Box Sync/Report.pdf",
             "windows.sync-content.box",
-            "Synced folders and Google Drive cache (sensitive, can be large)",
+            "Local sync content (large, sensitive, live Windows skips placeholder folders)",
         ),
     ]);
 }

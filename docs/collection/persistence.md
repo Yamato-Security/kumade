@@ -6,8 +6,8 @@ Start with the standard collection to find out what Windows is configured to sta
 
 | Optional switch | Definitions | Evidence |
 |---|---|---|
-| [`--startup-files`](catalogue.md#startup-files) | 10 | PowerShell profiles and configuration, Office startup files, classic Outlook VBA projects, Windows Terminal settings, selected task and startup XML, AutoRun, WSL 1 shell profiles and selected runner diagnostics. |
-| [`--startup-binaries`](catalogue.md#startup-binaries) | 3 | Accessibility tools and reference programs, selected program locations and 149 specific library filenames directly in the Windows directory. |
+| [`--startup-files`](catalogue.md#startup-files) | 10 | PowerShell profiles and configuration, Office startup files, classic Outlook VBA projects, Windows Terminal settings, selected task and startup XML, AutoRun, WSL 1 shell profiles (including `.bash_login` and `.login`) and selected runner diagnostics. |
+| [`--startup-binaries`](catalogue.md#startup-binaries) | 3 | Accessibility tools and reference programs, selected program locations, all `*.exe` files directly in `AppData\Roaming` and 149 specific library filenames directly in the Windows directory. |
 | [`--driver-files`](catalogue.md#driver-files) | 1 | `*.sys` directly in `Windows\System32\drivers`. Use service registrations and load events to determine which drivers were active. |
 | [`--wmi-backups`](catalogue.md#wmi-backups) | 1 | Numbered WMI repository copies (`Repository.001` through `Repository.009`), excluding the `FS` subdirectory and `MAPPING.VER`. Review these separately from the current repository. |
 

@@ -292,7 +292,7 @@ struct ActivitySelection {
     /// Add selected program and library locations for persistence review (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     startup_binaries: bool,
-    /// Add installed Windows driver files from System32 drivers (default: off)
+    /// Add *.sys files directly in System32\drivers (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     driver_files: bool,
     /// Add numbered WMI repository backup files (default: off)
@@ -307,7 +307,7 @@ struct ActivitySelection {
     /// Add Office recovery, screenshots and selected transfer files (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     file_content: bool,
-    /// Add local sync folders and Google Drive cached content (default: off)
+    /// Add local synced files and caches (live Windows skips placeholder folders) (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     sync_content: bool,
     /// Add CLR, compatibility, job, shortcut and application traces (default: off)

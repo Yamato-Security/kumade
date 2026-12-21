@@ -2962,6 +2962,36 @@ fn link_arguments(link: &[u8]) -> String {
     strings.pop().unwrap()
 }
 
+// Clap builds a second command to validate a generated shortcut. Exercise
+// the actual debug binary with the Windows main-thread stack budget. Only
+// the child gets the limit, and no paths or arguments enter the shell code.
+#[cfg(target_os = "linux")]
+#[test]
+fn custom_collector_validates_a_shortcut_on_a_one_mib_main_stack() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("Kit.lnk");
+    let answers = temp.path().join("answers.txt");
+    fs::write(&answers, "\n".repeat(128)).unwrap();
+    let output = Command::new("/bin/sh")
+        .args(["-c", r#"ulimit -s 1024 && exec "$@""#, "stack-check"])
+        .arg(env!("CARGO_BIN_EXE_kumade"))
+        .args(["custom-collector", "-o"])
+        .arg(&path)
+        .stdin(fs::File::open(answers).unwrap())
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "shortcut validation failed ({}): {}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        link_arguments(&fs::read(path).unwrap()),
+        "collect --no-wizard --pause-on-exit --zip"
+    );
+}
+
 #[test]
 fn custom_collector_saves_an_unattended_collection_and_never_overwrites_silently() {
     let temp = tempfile::tempdir().unwrap();
@@ -3646,7 +3676,7 @@ fn account_scopes_exclude_vaults_and_unrelated_temporary_files() {
                 &[
                     "Users/Alice/.aws/cli/history/history.db-WAL",
                     "Users/Alice/.snowsql/history",
-                    "Windows/Temp/__output",
+                    "Users/Alice/.azure/commands/2026-12-21.log",
                 ],
             ),
         ],
@@ -3667,6 +3697,9 @@ fn account_scopes_exclude_vaults_and_unrelated_temporary_files() {
             "Users/Alice/AppData/Roaming/SQL Developer/system23.1/o.jdeveloper.db.connection.23/connections.json",
             "Users/Alice/.sfdx/example@example.test.json",
             "Windows/Temp/other.tmp",
+            "Windows/Temp/__output",
+            "Windows/Temp/execute.bat",
+            "Users/Alice/AppData/Local/Temp/execute.bat",
             "Windows/Temp/execute.bat.bak",
             "Windows/System32/config/SecEvent.evt",
         ],
@@ -3683,6 +3716,10 @@ fn startup_collection_is_bounded_and_independent_of_hunting() {
                     "Program Files (x86)/PowerShell/7/profile.ps1",
                     "Users/Alice/AppData/Roaming/Microsoft/Outlook/VBAPROJECT.OTM",
                     "Users/Alice/AppData/Local/lxss/home/alice/.bashrc",
+                    "Users/Alice/AppData/Local/lxss/home/alice/.bash_login",
+                    "Users/Alice/AppData/Local/lxss/root/.login",
+                    "WSL/Debian/rootfs/home/alice/.kshrc",
+                    "rootfs/root/.tcshrc",
                     "actions-runner/_diag/Runner_Test.log",
                     "Windows/System32/WDI/LogFiles/StartupInfo/Test.xml",
                 ],
@@ -3724,6 +3761,10 @@ fn startup_collection_is_bounded_and_independent_of_hunting() {
             "Users/Alice/AppData/Roaming/Microsoft/Outlook/VbaProject.otm.bak",
             "Users/Alice/AppData/Local/Temp/Other.xml",
             "Users/Alice/AppData/Local/lxss/root/.bash_history",
+            "Users/Alice/AppData/Local/lxss/root/.ksh",
+            "rootfs/home/alice/.tcsh",
+            "rootfs/root/.login.bak",
+            "Users/Alice/AppData/Roaming/Other/Example.exe",
             "Users/Alice/Documents/profile.ps1",
             "Users/Alice/Documents/PowerShell/backup-profile.ps1",
         ],

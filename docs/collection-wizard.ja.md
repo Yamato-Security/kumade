@@ -102,7 +102,7 @@ $LASTEXITCODE
 | [ファイル履歴と同期クライアントのメタデータ](collection/files.md)（`windows.file-activity`） | 無効。`--file-activity` でファイルの索引や同期メタデータを追加します。 |
 | [転送クライアントの履歴とキュー](collection/files.md)（`windows.transfer-history`） | 無効。`--transfer-history` でクライアント側の転送記録やキューを追加します。 |
 | [Office 復旧ファイル、画面キャプチャ、転送ファイルの一部](collection/files.md)（`windows.file-content`） | 無効。`--file-content` で Office の下書きや画面キャプチャなどを収集します。 |
-| [ローカルの同期フォルダーと Google ドライブのキャッシュ](collection/files.md)（`windows.sync-content`） | 無効。`--sync-content` でローカルの同期フォルダーやキャッシュを収集します。 |
+| [ローカルの同期フォルダーと Google ドライブのキャッシュ](collection/files.md)（`windows.sync-content`） | 無効。`--sync-content` でローカルの同期フォルダーやキャッシュを収集します。稼働中の Windows ではプレースホルダーのフォルダーをスキップするため、見積もりがゼロになる場合があります。 |
 | [実行やアプリの利用に関する追加の痕跡](collection/execution.md)（`windows.execution-traces`） | 無効。`--execution-traces` で利用ログ、索引、ショートカット、スケジュールされたジョブの定義を追加します。 |
 | [シェル履歴と Git の操作記録](collection/execution.md)（`windows.command-history`） | 無効。`--command-history` でシェル履歴と所定の作業フォルダー内の Git 記録を追加します。 |
 | [コマンド出力、トランスクリプト、ジョブの実行結果](collection/execution.md)（`windows.command-output`） | 無効。`--command-output` でトランスクリプト、ジョブ結果、一部の一時ファイルを追加します。 |

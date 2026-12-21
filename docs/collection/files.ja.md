@@ -9,7 +9,7 @@
 | [`--file-activity`](catalogue.md#file-activity) | 14 | ファイル履歴のカタログ、Office の最近使った項目、ShareX の履歴、ビューアーの索引、同期クライアントのデータベース・ジャーナル・設定・ログの一部。 |
 | [`--transfer-history`](catalogue.md#transfer-history) | 12 | IBM Aspera Connect、Usenet、P2P クライアントのキュー・履歴・設定・転送ログの一部。 |
 | [`--file-content`](catalogue.md#file-content) | 5 | Office の復旧ファイルとキャッシュ、画面キャプチャ、AceText のクリップ、一部の P2P コンテンツ、ダウンロード途中のデータ、バックアップ、インシデントに関連する特定の保存場所。 |
-| [`--sync-content`](catalogue.md#sync-content) | 4 | 既知の名前を持つ OneDrive、Dropbox、Google ドライブ、Box、Box Sync のローカルフォルダーと DriveFS のキャッシュ・未同期ファイル。容量が非常に大きくなる場合があります。 |
+| [`--sync-content`](catalogue.md#sync-content) | 4 | 既知の名前を持つ OneDrive、Dropbox、Google ドライブ、Box、Box Sync のローカルフォルダーと DriveFS のキャッシュ・未同期ファイル。稼働中の Windows ではプレースホルダーのフォルダーをスキップします。その中のダウンロード済み OneDrive ファイルは、対応する形式であれば DD または E01 イメージから収集できます。容量が非常に大きくなる場合があります。 |
 
 いずれのグループも既定では無効です。`--file-activity` は通常の収集に追加し、`-a windows.file-activity` はディスク上の収集対象をそのグループに絞ります。複数の定義に一致したファイルは 1 回だけコピーします。[ウィザード](../collection-wizard.md)では収集前に容量の目安を確認できます。[custom-collector](../commands/custom-collector.md) でも同じ項目を選択できますが、対象端末の容量は表示されません。
 
@@ -44,7 +44,9 @@
 
 ## 収集範囲の制限 { #check-collection-limits }
 
-同期ファイル名だけではデータがローカルにあるとは判断できません。Windows では再解析ポイントのディレクトリをたどりません。[DD または E01 イメージ](offline.md#compressed-files-and-reparse-points)では、対応するダウンロード済み OneDrive ファイルやフォルダーを読み取れます。オンラインにしか存在しない内容はイメージに含まれません。存在しなかったと判断する前に、検出時の問題、マニフェスト、サービス側の記録を確認します。
+`windows.file-activity.tablacus` に一致したファイルは、内容を確認してから Tablacus Explorer との関連を判断します。他のアプリケーションも一時フォルダー内に `config\window.xml` などのファイルを作成することがあります。
+
+Windows では再解析ポイントのディレクトリを列挙前にスキップします。ファイル オンデマンドのフォルダーでは、ダウンロード済みのファイルが含まれていても対象外となり、ウィザードの見積もりが実際より少なくなったり、ゼロになったりする場合があります。選択範囲内でスキップしたディレクトリは `Excluded` として `DiscoveryIssues.csv` に記録されます。Windows のファイル API では再解析ポイントの内容も読み取りません。[DD または E01 イメージ](offline.md#compressed-files-and-reparse-points)では、対応するダウンロード済み OneDrive ファイルやフォルダーを読み取れます。オンラインにしか存在しない内容はイメージに含まれません。存在しなかったと判断する前に、検出時の問題、マニフェスト、サービス側の記録を確認します。
 
 `Zone.Identifier` は NTFS の代替データストリームです。Windows 上でアーカイブ出力やリモート収集を使う場合、対応ファイルシステム上の選択したファイルについてストリームを列挙できます。マニフェストでストリームの有無を確認します。通常のフォルダー出力やディスクイメージ内の一般的なファイル照合では、このストリームは自動的には保全されません。見つからなくてもダウンロードしていないとは言えません。
 

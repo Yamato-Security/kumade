@@ -129,7 +129,7 @@ See [acquisition order](acquisition-order.md) for every step.
 | [File activity](collection/files.md) (`windows.file-activity`) | Off. `--file-activity` adds file indexes and sync client metadata. |
 | [Transfer history](collection/files.md) (`windows.transfer-history`) | Off. `--transfer-history` adds transfer client records and queues. |
 | [File content](collection/files.md) (`windows.file-content`) | Off. `--file-content` can include Office drafts and screenshots. |
-| [Sync content](collection/files.md) (`windows.sync-content`) | Off. `--sync-content` adds local sync folders and caches. |
+| [Sync content](collection/files.md) (`windows.sync-content`) | Off. `--sync-content` adds local sync folders and caches. Live Windows discovery skips placeholder folders, so the estimate can be zero. |
 | [Execution traces](collection/execution.md) (`windows.execution-traces`) | Off. `--execution-traces` adds usage logs, indexes, shortcuts and scheduled job definitions. |
 | [Command history](collection/execution.md) (`windows.command-history`) | Off. `--command-history` adds shell histories and Git records in selected workspaces. |
 | [Command output](collection/execution.md) (`windows.command-output`) | Off. `--command-output` adds transcripts, job results and selected temporary files. |
