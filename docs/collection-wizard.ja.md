@@ -102,7 +102,7 @@ $LASTEXITCODE
 | [ファイル履歴と同期クライアントのメタデータ](collection/files.md)（`windows.file-activity`） | 無効。`--file-activity` でファイルの索引や同期メタデータを追加します。 |
 | [転送クライアントの履歴とキュー](collection/files.md)（`windows.transfer-history`） | 無効。`--transfer-history` でクライアント側の転送記録やキューを追加します。 |
 | [Office 復旧ファイル、画面キャプチャ、転送ファイルの一部](collection/files.md)（`windows.file-content`） | 無効。`--file-content` で Office の下書きや画面キャプチャなどを収集します。 |
-| [ローカルの同期フォルダーと Google ドライブのキャッシュ](collection/files.md)（`windows.sync-content`） | 無効。`--sync-content` でローカルの同期フォルダーやキャッシュを収集します。 |
+| [ローカルの同期フォルダーと Google ドライブのキャッシュ](collection/files.md)（`windows.sync-content`） | 無効。`--sync-content` でローカルの同期フォルダーやキャッシュを収集します。稼働中の Windows ではプレースホルダーのフォルダーをスキップするため、見積もりがゼロになる場合があります。 |
 | Thunderbird のプロファイル全体（`windows.thunderbird`） | 無効。保存済みログイン情報を含みます。専用の質問に Yes と答えて選択します。ディスクの収集対象をこの定義だけに絞るには `-a windows.thunderbird` を指定します。 |
 | DPAPI の鍵と保存済みの資格情報（`windows.dpapi`） | 無効。`-k` または `--dpapi` で有効にします。 |
 | ドライブ全体の PE エントロピー検出 | 無効。`-e` または `--high-entropy` で有効にします。 |

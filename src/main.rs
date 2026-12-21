@@ -307,7 +307,7 @@ struct ActivitySelection {
     /// Add Office recovery, screenshots and selected transfer files (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     file_content: bool,
-    /// Add local sync folders and Google Drive cached content (default: off)
+    /// Add local synced files and caches (live Windows skips placeholder folders) (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     sync_content: bool,
     /// Include DPAPI master keys, saved credentials and vaults (default: off)

@@ -20,7 +20,6 @@ use std::{
     path::{Path, PathBuf},
     time::SystemTime,
 };
-use walkdir::WalkDir;
 
 /// Already preserved unnamed streams are analyzed from their verified collected copy.
 #[derive(Clone)]
@@ -237,6 +236,99 @@ pub fn find_case_path(root: &Path, relative: &Path) -> Result<Option<PathBuf>> {
     Ok(Some(current))
 }
 
+/// Check scope and reparse attributes *before* opening a directory. A
+/// WalkDir filter runs after read_dir, which can contact a cloud provider
+/// even when we then discard all the placeholder's children.
+fn walk_selected_files(
+    source: &Source,
+    should_descend: impl Fn(&Path) -> bool,
+    mut visit: impl FnMut(&Path, &fs::DirEntry) -> Result<()>,
+) -> Result<Vec<Issue>> {
+    // Raw NTFS candidates on metadata-only volumes are resolved separately.
+    if source.metadata_only && source.raw_device.is_some() {
+        return Ok(Vec::new());
+    }
+    let mut issues = Vec::new();
+    let mut report = |path: &Path, status: &str, reason: String| {
+        issues.push(Issue {
+            source_id: source.id.clone(),
+            path: path.display().to_string(),
+            status: status.into(),
+            reason,
+        });
+    };
+    let mut pending = vec![source.root.clone()];
+    while let Some(dir) = pending.pop() {
+        // Recheck a queued directory in case it changed since enumeration.
+        if dir != source.root {
+            match dir.symlink_metadata() {
+                Ok(meta) if meta.is_symlink() || crate::platform::is_reparse_point(&meta) => {
+                    report(
+                        &dir,
+                        "Excluded",
+                        "Skipped link or reparse directory, which may be a cloud placeholder"
+                            .into(),
+                    );
+                    continue;
+                }
+                Ok(_) => {}
+                Err(e) => {
+                    report(&dir, "Failed", format!("Cannot inspect directory: {e}"));
+                    continue;
+                }
+            }
+        }
+        let entries = match fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(e) => {
+                report(&dir, "Failed", format!("Directory enumeration failed: {e}"));
+                continue;
+            }
+        };
+        for item in entries {
+            let entry = match item {
+                Ok(entry) => entry,
+                Err(e) => {
+                    report(&dir, "Failed", format!("Directory enumeration failed: {e}"));
+                    continue;
+                }
+            };
+            let path = entry.path();
+            let ty = match entry.file_type() {
+                Ok(ty) => ty,
+                Err(e) => {
+                    report(
+                        &path,
+                        "Failed",
+                        format!("Cannot identify directory entry: {e}"),
+                    );
+                    continue;
+                }
+            };
+            #[cfg(windows)]
+            use std::os::windows::fs::FileTypeExt;
+            #[cfg(windows)]
+            let directory = ty.is_dir() || ty.is_symlink_dir();
+            #[cfg(not(windows))]
+            let directory = ty.is_dir();
+            if directory {
+                if should_descend(&path) {
+                    pending.push(path);
+                }
+            } else if ty.is_symlink() {
+                report(
+                    &path,
+                    "Excluded",
+                    "Symbolic link traversal is disabled".into(),
+                );
+            } else if ty.is_file() {
+                visit(&path, &entry)?;
+            }
+        }
+    }
+    Ok(issues)
+}
+
 pub fn build_plan(
     sources: Vec<Source>,
     rules: &Rules,
@@ -336,89 +428,42 @@ pub fn build_plan(
                         .and_then(|r| paths::relative_text(r).ok())
                 })
             };
-            let walker = WalkDir::new(&source.root)
-                .follow_links(false)
-                .sort_by_file_name()
-                .into_iter()
-                .filter_entry(|e| {
-                    // NTFS system files on a live data volume are requested by raw
-                    // path below. Do not enumerate unrelated payloads or locked
-                    // system directories merely to rediscover those candidates.
-                    if source.metadata_only && source.raw_device.is_some() {
-                        return false;
-                    }
-                    if !e.file_type().is_dir() || e.depth() == 0 {
-                        return true;
-                    }
-                    if crate::platform::is_reparse_directory(e.path()) {
-                        return false;
-                    }
-                    let Ok(relative) = e.path().strip_prefix(&source.root) else {
-                        return false;
-                    };
-                    let Ok(text) = paths::relative_text(relative) else {
-                        return true;
-                    };
-                    let p = profile_relative(e.path());
-                    (profiles_enabled
-                        && source.profile_roots.iter().any(|r| r.starts_with(e.path())))
-                        || rules.can_descend_in(
-                            &text,
-                            p.as_deref(),
-                            source_selection.iter().copied(),
-                        )
-                });
-            for entry in walker {
-                let entry = match entry {
-                    Ok(e) => e,
-                    Err(e) => {
-                        plan.issues.push(Issue {
-                            source_id: source.id.clone(),
-                            path: e
-                                .path()
-                                .map(|p| p.display().to_string())
-                                .unwrap_or_default(),
-                            status: "Failed".into(),
-                            reason: format!("Directory enumeration failed: {e}"),
-                        });
-                        continue;
-                    }
+            let should_descend = |path: &Path| {
+                let Ok(relative) = path.strip_prefix(&source.root) else {
+                    return false;
                 };
-                if entry.file_type().is_symlink() {
-                    plan.issues.push(Issue {
-                        source_id: source.id.clone(),
-                        path: entry.path().display().to_string(),
-                        status: "Excluded".into(),
-                        reason: "Symbolic link traversal is disabled".into(),
-                    });
-                    continue;
-                }
-                if !entry.file_type().is_file() {
-                    continue;
-                }
-                let relative = entry.path().strip_prefix(&source.root)?;
+                let Ok(text) = paths::relative_text(relative) else {
+                    return true;
+                };
+                let p = profile_relative(path);
+                (profiles_enabled && source.profile_roots.iter().any(|r| r.starts_with(path)))
+                    || rules.can_descend_in(&text, p.as_deref(), source_selection.iter().copied())
+            };
+            let first_issue = plan.issues.len();
+            let issues = walk_selected_files(source, should_descend, |path, entry| {
+                let relative = path.strip_prefix(&source.root)?;
                 let text = match paths::relative_text(relative) {
                     Ok(p) => p,
                     Err(e) => {
                         plan.issues.push(Issue {
                             source_id: source.id.clone(),
-                            path: entry.path().display().to_string(),
+                            path: path.display().to_string(),
                             status: "Unsupported".into(),
                             reason: e.to_string(),
                         });
-                        continue;
+                        return Ok(());
                     }
                 };
-                let profile = profile_relative(entry.path());
+                let profile = profile_relative(path);
                 let indexes =
                     rules.matching_in(&text, profile.as_deref(), source_selection.iter().copied());
                 if indexes.is_empty() {
-                    continue;
+                    return Ok(());
                 }
                 let (meta, app_exec_link) = match entry.metadata() {
                     Ok(m) => (
                         Some(fingerprint(&m)),
-                        crate::platform::is_app_exec_link(entry.path(), &m),
+                        crate::platform::is_app_exec_link(path, &m),
                     ),
                     Err(e) => {
                         plan.issues.push(Issue {
@@ -443,7 +488,7 @@ pub fn build_plan(
                     PlannedFile {
                         id: uuid::Uuid::new_v4().to_string(),
                         source_id: source.id.clone(),
-                        source_path: entry.path().to_owned(),
+                        source_path: path.to_owned(),
                         relative_path: relative.to_owned(),
                         stream: None,
                         artifacts: ids,
@@ -452,7 +497,11 @@ pub fn build_plan(
                         expected_sha256: None,
                     },
                 );
-            }
+                Ok(())
+            })?;
+            plan.issues.extend(issues);
+            // Files are sorted by the plan's BTreeMap. Keep issue order stable too.
+            plan.issues[first_issue..].sort_by(|a, b| a.path.cmp(&b.path));
             if source.raw_device.is_some() {
                 for (i, d) in rules
                     .catalog

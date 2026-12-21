@@ -4737,7 +4737,10 @@ Artifacts:
       - 'Windows/System32/wbem/Repository.00[1-9]/FS/**'
       - 'Windows/System32/wbem/Repository.00[1-9]/MAPPING.VER'
 
-# Optional Windows files evidence. See docs/collection/files.md.
+  # Windows Files, adapted from Michael Abbassat, artefacts.sh (CC BY 4.0).
+  # https://artefacts.sh/#windows?section=files
+  # https://creativecommons.org/licenses/by/4.0/
+  # Optional groups and scope described in docs/collection/files.md.
   - Id: windows.file-activity.file-history
     Name: File History catalogs, configuration and recovery files
     Category: File activity
@@ -4750,7 +4753,7 @@ Artifacts:
     Category: File activity
     ProfilePatterns: ['AppData/Roaming/Microsoft/Office/Recent/*.{lnk,dat,url}']
   - Id: windows.file-activity.tablacus
-    Name: Tablacus Explorer recent folders and window layouts
+    Name: Possible Tablacus Explorer recent folders and window layouts
     Category: File activity
     ProfilePatterns: ['AppData/Local/Temp/*/config/{remember,window,window1}.xml']
   - Id: windows.file-activity.faststone

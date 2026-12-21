@@ -1838,7 +1838,7 @@ fn file_selection_previews_charge_only_the_chosen_groups() {
         (
             "Users/Alice/Box Sync/Report.pdf",
             "windows.sync-content.box",
-            "Synced folders and Google Drive cache (sensitive, can be large)",
+            "Local sync content (large, sensitive, live Windows skips placeholder folders)",
         ),
     ]);
 }

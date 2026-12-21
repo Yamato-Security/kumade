@@ -426,12 +426,24 @@ pub fn open_source(path: &Path) -> Result<File> {
     Ok(options.open(path)?)
 }
 
-pub fn is_reparse_directory(path: &Path) -> bool {
+pub(crate) fn is_reparse_point(metadata: &std::fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
-        path.symlink_metadata()
-            .is_ok_and(|m| m.file_attributes() & 0x400 != 0)
+        use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+        metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = metadata;
+        false
+    }
+}
+
+pub fn is_reparse_directory(path: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        path.symlink_metadata().is_ok_and(|m| is_reparse_point(&m))
     }
     #[cfg(not(windows))]
     {
@@ -445,8 +457,7 @@ pub fn validate_open_file(file: &File, root: &Path) -> Result<()> {
     validate_open_path(file, root)?;
     #[cfg(windows)]
     {
-        use std::os::windows::fs::MetadataExt;
-        if file.metadata()?.file_attributes() & 0x400 != 0 {
+        if is_reparse_point(&file.metadata()?) {
             bail!("Reparse-point payload is not acquired through native reads");
         }
     }
@@ -538,9 +549,7 @@ pub(crate) fn validate_open_path(file: &File, root: &Path) -> Result<()> {
 pub(crate) fn is_app_exec_link(path: &Path, metadata: &std::fs::Metadata) -> bool {
     #[cfg(windows)]
     {
-        use std::os::windows::fs::MetadataExt;
-        use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
-        metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+        is_reparse_point(metadata)
             && open_source(path).is_ok_and(|file| crate::app_exec_link::has_tag(&file))
     }
     #[cfg(not(windows))]

@@ -522,7 +522,9 @@ fn display_category(s: &str) -> &str {
         "File content" => {
             "Recovered documents, screenshots and selected transfer files (sensitive)"
         }
-        "Sync content" => "Synced folders and Google Drive cache (sensitive, can be large)",
+        "Sync content" => {
+            "Local sync content (large, sensitive, live Windows skips placeholder folders)"
+        }
         "Startup files" => "Startup scripts, Office projects and configuration",
         "Startup binaries" => "Startup program and library locations",
         "Driver files" => "Windows driver binaries (can be large)",
@@ -1196,7 +1198,7 @@ fn category_help(rules: &Rules, ids: &[String]) -> String {
         text.push_str("\nAdds Office drafts and caches, screen clips, selected transfer content and a few known staging paths. These can include personal documents and untrusted programs. Does not take every temporary file.");
     }
     if ids.iter().any(|id| id.starts_with("windows.sync-content.")) {
-        text.push_str("\nAdds selected local sync folders and Google Drive content caches. This may include entire documents. Cloud-only content cannot be recovered from an offline image. Review size and authorization first.");
+        text.push_str("\nAdds local sync folders and Google Drive caches. Windows skips reparse directories, including cloud placeholders, so the estimate can be low or zero. A DD or E01 image can preserve supported downloaded OneDrive content. Online-only files are unavailable. Check authorization first.");
     }
     if ids.iter().any(|id| id == "windows.swapfile") {
         text.push_str("\nThis choice affects disk collection only. RAM capture also copies the active swapfile by default.");

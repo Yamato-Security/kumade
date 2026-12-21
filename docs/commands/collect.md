@@ -197,7 +197,7 @@ Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a differen
           --file-activity      Add file history, recent items and sync client metadata (default: off)
           --transfer-history   Add transfer histories, queues, logs and selected client state (default: off)
           --file-content       Add Office recovery, screenshots and selected transfer files (default: off)
-          --sync-content       Add local sync folders and Google Drive cached content (default: off)
+          --sync-content       Add local synced files and caches (live Windows skips placeholder folders) (default: off)
       -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition

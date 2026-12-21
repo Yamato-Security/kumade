@@ -129,7 +129,7 @@ See [acquisition order](acquisition-order.md) for every step.
 | [File activity](collection/files.md) (`windows.file-activity`) | Off. `--file-activity` adds file indexes and sync client metadata. |
 | [Transfer history](collection/files.md) (`windows.transfer-history`) | Off. `--transfer-history` adds transfer client records and queues. |
 | [File content](collection/files.md) (`windows.file-content`) | Off. `--file-content` can include Office drafts and screenshots. |
-| [Sync content](collection/files.md) (`windows.sync-content`) | Off. `--sync-content` adds local sync folders and caches. |
+| [Sync content](collection/files.md) (`windows.sync-content`) | Off. `--sync-content` adds local sync folders and caches. Live Windows discovery skips placeholder folders, so the estimate can be zero. |
 | Full Thunderbird profiles (`windows.thunderbird`) | Off. Includes saved logins. Choose Yes separately or use `-a windows.thunderbird` to collect only this family from disk. |
 | DPAPI keys and saved credentials (`windows.dpapi`) | Off. Enable with `-k` or `--dpapi`. |
 | Full-drive PE entropy discovery | Off. Enable with `-e` or `--high-entropy`. |
