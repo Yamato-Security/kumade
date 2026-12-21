@@ -42,6 +42,8 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
 
 [アカウント活動](../collection/accounts.md)のログは `--account-logs`、設定は `--account-profiles` で追加します。コマンド履歴の収集が許可されている場合は、別途 `--account-history` を指定します。
 
+`--startup-files`、`--startup-binaries`、`--driver-files`、`--wmi-backups` で、ハンティングのしきい値にかかわらず[永続化の証拠](../collection/persistence.md)を追加できます。
+
 取得のワーカー数は、既定で利用可能な論理 CPU の数（最大 4）です。`-T` には 1～128 を指定できますが、作業項目の数を超えることはありません。`--reserve-mib` の既定値は 2048 です。ディスクやネットワークの速度に制約がある場合、ワーカーを増やしても速くなるとは限りません。
 
 `--zip` と一緒に `-Z` または `--zip-recipient` を指定すると、耐量子暗号に対応した age の公開鍵で [ZIP 全体を暗号化](../output/zip.md#post-quantum-encryption)できます。例えば `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` を実行すると `.zip.age` ファイルが出力されます。分析用の端末で [`create-encryption-keys`](create-encryption-keys.md) と [`decrypt`](decrypt.md) を実行し、秘密鍵はその端末で保管してください。
@@ -169,6 +171,10 @@ Kumade は署名の整合性をオフラインで検証します。ファイル�
           --account-logs       Add authentication channels and account client diagnostics (default: off)
           --account-profiles   Add client preferences, profile names and aliases (sensitive) (default: off)
           --account-history    Add selected account command histories and output (sensitive) (default: off)
+          --startup-files      Add startup settings, scripts and Office startup files (default: off)
+          --startup-binaries   Add selected program and library locations for persistence review (default: off)
+          --driver-files       Add *.sys files directly in System32\drivers (default: off)
+          --wmi-backups        Add numbered WMI repository backup files (default: off)
       -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition

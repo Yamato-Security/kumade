@@ -52,6 +52,7 @@ const PAYLOAD_FILE_CHECKS: &[&str] = &[
     "startup_folder",
     "shell_folders_startup",
     "office_templates",
+    "outlook_vba",
 ];
 
 pub(crate) type Copies = HashMap<(String, PathBuf), CopyInput>;

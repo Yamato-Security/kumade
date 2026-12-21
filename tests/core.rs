@@ -255,6 +255,10 @@ fn optional_product_definitions_match_their_examples_and_stay_opt_in() {
         "windows.account-logs",
         "windows.account-profiles",
         "windows.account-history",
+        "windows.startup-files",
+        "windows.startup-binaries",
+        "windows.driver-files",
+        "windows.wmi-backups",
     ];
     let in_scope = |id: &str| {
         id == "windows.ntfs.mirror"
@@ -277,6 +281,7 @@ fn optional_product_definitions_match_their_examples_and_stay_opt_in() {
         .chain(include_str!("fixtures/windows-remote.tsv").lines())
         .chain(include_str!("fixtures/windows-logs.tsv").lines())
         .chain(include_str!("fixtures/windows-accounts.tsv").lines())
+        .chain(include_str!("fixtures/windows-persistence.tsv").lines())
     {
         let (ids, path) = line.split_once('\t').unwrap();
         let profile = path.strip_prefix("Users/Alice/");

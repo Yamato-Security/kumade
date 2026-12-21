@@ -340,7 +340,27 @@ impl Bundle {
         flag: "--account-history",
         description: "account history",
     };
-    pub const ALL: [Self; 33] = [
+    pub const STARTUP_FILES: Self = Self {
+        id: "windows.startup-files",
+        flag: "--startup-files",
+        description: "startup files",
+    };
+    pub const STARTUP_BINARIES: Self = Self {
+        id: "windows.startup-binaries",
+        flag: "--startup-binaries",
+        description: "startup binaries",
+    };
+    pub const DRIVER_FILES: Self = Self {
+        id: "windows.driver-files",
+        flag: "--driver-files",
+        description: "driver files",
+    };
+    pub const WMI_BACKUPS: Self = Self {
+        id: "windows.wmi-backups",
+        flag: "--wmi-backups",
+        description: "WMI backup",
+    };
+    pub const ALL: [Self; 37] = [
         Self::AI,
         Self::APPS,
         Self::CONTENT,
@@ -374,6 +394,10 @@ impl Bundle {
         Self::ACCOUNT_LOGS,
         Self::ACCOUNT_PROFILES,
         Self::ACCOUNT_HISTORY,
+        Self::STARTUP_FILES,
+        Self::STARTUP_BINARIES,
+        Self::DRIVER_FILES,
+        Self::WMI_BACKUPS,
     ];
 }
 
@@ -473,6 +497,18 @@ impl Definition {
             }
             "Account history" if self.id.starts_with("windows.account-history.") => {
                 Some(Bundle::ACCOUNT_HISTORY)
+            }
+            "Startup files" if self.id.starts_with("windows.startup-files.") => {
+                Some(Bundle::STARTUP_FILES)
+            }
+            "Startup binaries" if self.id.starts_with("windows.startup-binaries.") => {
+                Some(Bundle::STARTUP_BINARIES)
+            }
+            "Driver files" if self.id.starts_with("windows.driver-files.") => {
+                Some(Bundle::DRIVER_FILES)
+            }
+            "WMI backups" if self.id.starts_with("windows.wmi-backups.") => {
+                Some(Bundle::WMI_BACKUPS)
             }
             _ if AI_FAMILIES.contains(&self.id.as_str()) => Some(Bundle::AI),
             _ => None,

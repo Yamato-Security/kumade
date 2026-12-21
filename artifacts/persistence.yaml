@@ -52,11 +52,11 @@ Artifacts:
     Name: PowerShell profile scripts
     Category: Persistence
     Patterns:
-      - Windows/{System32,SysWOW64}/WindowsPowerShell/v1.0/*profile.ps1
-      - Program Files/PowerShell/*/*profile.ps1
+      - Windows/{System32,SysWOW64}/WindowsPowerShell/v1.0/{profile.ps1,*_profile.ps1}
+      - "{Program Files,Program Files (x86)}/PowerShell/*/{profile.ps1,*_profile.ps1}"
     ProfilePatterns:
-      - Documents/{WindowsPowerShell,PowerShell}/*profile.ps1
-      - OneDrive*/Documents/{WindowsPowerShell,PowerShell}/*profile.ps1
+      - Documents/{WindowsPowerShell,PowerShell}/{profile.ps1,*_profile.ps1}
+      - OneDrive*/Documents/{WindowsPowerShell,PowerShell}/{profile.ps1,*_profile.ps1}
   - Id: persistence.terminal
     Name: Windows Terminal settings
     Category: Persistence
@@ -64,7 +64,7 @@ Artifacts:
       - AppData/Local/Packages/{Microsoft.WindowsTerminal_8wekyb3d8bbwe,Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe}/LocalState/settings.json
       - AppData/Local/Microsoft/Windows Terminal/settings.json
   - Id: persistence.office
-    Name: Office templates and startup folders
+    Name: Office templates, startup folders and Outlook VBA projects
     Category: Persistence
     Patterns:
       - "{Program Files,Program Files (x86)}/Microsoft Office/*/{STARTUP,XLSTART}/*"
@@ -73,6 +73,7 @@ Artifacts:
       - AppData/Roaming/Microsoft/Templates/{Normal.dotm,NormalEmail.dotm}
       - AppData/Roaming/Microsoft/Word/STARTUP/*
       - AppData/Roaming/Microsoft/Excel/XLSTART/*
+      - AppData/Roaming/Microsoft/Outlook/VbaProject.OTM
   - Id: persistence.power_automate
     Name: Power Automate Desktop flows and scripts
     Category: Persistence

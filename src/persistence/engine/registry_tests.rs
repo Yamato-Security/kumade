@@ -638,6 +638,48 @@ fn winlogon_comma_separated_commands_resolve_separately() {
 }
 
 #[test]
+fn alternate_shell_uses_active_control_set_and_rates_only_the_default_as_inventory() {
+    let check = catalogue()
+        .iter()
+        .find(|c| c.id == "safe_mode_alternate_shell")
+        .unwrap();
+    let profile = crate::persistence::engine::profile::Profile::load(None, catalogue()).unwrap();
+    for (shell, expected) in [
+        (None, None),
+        (Some("CmD.ExE"), Some("INFO")),
+        (Some("cmd.exe /?"), Some("MEDIUM")),
+        (Some(r"C:\Tools\cmd.exe"), Some("MEDIUM")),
+        (Some("review.exe"), Some("MEDIUM")),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut system = Node::default();
+        system.number("Select", "Current", 2);
+        system.text(
+            r"ControlSet001\Control\SafeBoot",
+            "AlternateShell",
+            "stale.exe",
+        );
+        system.number(
+            r"ControlSet002\Control\SafeBoot\Option",
+            "UseAlternateShell",
+            1,
+        );
+        if let Some(value) = shell {
+            system.text(r"ControlSet002\Control\SafeBoot", "AlternateShell", value);
+        }
+        save(dir.path(), "SYSTEM", &system);
+        let ctx = Context::open(dir.path(), true).unwrap();
+        let mut scan = run_definitions(&ctx, std::slice::from_ref(check));
+        assert_eq!(scan.findings.len(), usize::from(shell.is_some()));
+        if let Some(row) = scan.findings.first_mut() {
+            assert_eq!(Some(row.value.as_str()), shell);
+            profile.classify(row);
+            assert_eq!(Some(row.severity.as_str()), expected);
+        }
+    }
+}
+
+#[test]
 fn selected_checks_do_not_execute_other_registry_checks() {
     let dir = tempfile::tempdir().unwrap();
     let ctx = Context::open(dir.path(), true).unwrap();

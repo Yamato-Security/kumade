@@ -286,6 +286,18 @@ struct ActivitySelection {
     /// Add selected account command histories and output (sensitive) (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     account_history: bool,
+    /// Add startup settings, scripts and Office startup files (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    startup_files: bool,
+    /// Add selected program and library locations for persistence review (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    startup_binaries: bool,
+    /// Add *.sys files directly in System32\drivers (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    driver_files: bool,
+    /// Add numbered WMI repository backup files (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    wmi_backups: bool,
     /// Include DPAPI master keys, saved credentials and vaults (default: off)
     #[arg(help_heading = "Artifact Selection", short = 'k', long)]
     dpapi: bool,
@@ -1506,6 +1518,10 @@ fn run_collection(
         (options.activity.account_logs, Bundle::ACCOUNT_LOGS),
         (options.activity.account_profiles, Bundle::ACCOUNT_PROFILES),
         (options.activity.account_history, Bundle::ACCOUNT_HISTORY),
+        (options.activity.startup_files, Bundle::STARTUP_FILES),
+        (options.activity.startup_binaries, Bundle::STARTUP_BINARIES),
+        (options.activity.driver_files, Bundle::DRIVER_FILES),
+        (options.activity.wmi_backups, Bundle::WMI_BACKUPS),
     ];
     for (enabled, group) in bundles {
         if enabled {

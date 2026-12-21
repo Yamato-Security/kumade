@@ -4604,3 +4604,135 @@ Artifacts:
     ProfilePatterns:
       - '.aws/cli/history/history.db'
       - '.aws/cli/history/history.db-{wal,shm,journal}'
+
+  # Windows Persistence, adapted from Michael Abbassat, artefacts.sh (CC BY 4.0).
+  # https://artefacts.sh/#windows?section=persistence
+  # https://creativecommons.org/licenses/by/4.0/
+  # Optional groups and scope described in docs/collection/persistence.md.
+  - Id: windows.startup-files.powershell
+    Name: Windows PowerShell and PowerShell startup profiles
+    Category: Startup files
+    Patterns:
+      - 'Windows/{System32,SysWOW64}/WindowsPowerShell/v1.0/{profile.ps1,*_profile.ps1}'
+      - '{Program Files,Program Files (x86)}/PowerShell/*/{profile.ps1,*_profile.ps1}'
+    ProfilePatterns:
+      - 'Documents/{WindowsPowerShell,PowerShell}/{profile.ps1,*_profile.ps1}'
+      - 'OneDrive*/Documents/{WindowsPowerShell,PowerShell}/{profile.ps1,*_profile.ps1}'
+  - Id: windows.startup-files.office
+    Name: Office templates, startup files and Outlook VBA projects
+    Category: Startup files
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Microsoft Office/*/{STARTUP,XLSTART}/*'
+      - '{Program Files,Program Files (x86)}/Microsoft Office/root/*/{STARTUP,XLSTART}/*'
+    ProfilePatterns:
+      - 'AppData/Roaming/Microsoft/Templates/{Normal.dotm,NormalEmail.dotm}'
+      - 'AppData/Roaming/Microsoft/Word/STARTUP/*'
+      - 'AppData/Roaming/Microsoft/Excel/XLSTART/*'
+      - 'AppData/Roaming/Microsoft/Outlook/VbaProject.OTM'
+  - Id: windows.startup-files.terminal
+    Name: Windows Terminal profile and startup settings
+    Category: Startup files
+    ProfilePatterns:
+      - 'AppData/Local/Packages/{Microsoft.WindowsTerminal_8wekyb3d8bbwe,Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe}/LocalState/settings.json'
+      - 'AppData/Local/Microsoft/Windows Terminal/settings.json'
+  - Id: windows.startup-files.error-handler
+    Name: Windows setup error handler
+    Category: Startup files
+    Patterns: ['Windows/System32/ErrorHandler.cmd']
+  - Id: windows.startup-files.ps-config
+    Name: PowerShell startup configuration
+    Category: Startup files
+    Patterns: ['{Program Files,Program Files (x86)}/PowerShell/*/powershell.config.json']
+    ProfilePatterns:
+      - 'Documents/PowerShell/powershell.config.json'
+      - 'OneDrive*/Documents/PowerShell/powershell.config.json'
+  - Id: windows.startup-files.tasks
+    Name: Alternate task files and selected temporary task XML
+    Category: Startup files
+    Patterns: ['Windows/SysWOW64/Tasks/**']
+    ProfilePatterns: ['AppData/Local/Temp/cs_task_*.xml']
+  - Id: windows.startup-files.startup-info
+    Name: Windows startup performance records
+    Category: Startup files
+    Patterns: ['Windows/System32/WDI/LogFiles/StartupInfo/*.xml']
+  - Id: windows.startup-files.autorun
+    Name: Volume AutoRun information
+    Category: Startup files
+    Patterns: ['autorun.inf']
+  - Id: windows.startup-files.runner
+    Name: GitHub Actions runner registration metadata and diagnostics
+    Category: Startup files
+    Patterns:
+      - 'actions-runner/{.runner,.service}'
+      - 'actions-runner/_diag/{Runner_*,Worker_*}.log'
+    ProfilePatterns:
+      - 'actions-runner/{.runner,.service}'
+      - 'actions-runner/_diag/{Runner_*,Worker_*}.log'
+  - Id: windows.startup-files.wsl
+    Name: WSL 1 user and root shell startup and logout files
+    Category: Startup files
+    Patterns:
+      - 'rootfs/home/*/{.profile,.bash_login,.bash_logout,.bash_profile,.bashrc,.cshrc,.kshrc,.tcshrc,.login,.logout,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv}'
+      - 'rootfs/root/{.profile,.bash_login,.bash_logout,.bash_profile,.bashrc,.cshrc,.kshrc,.tcshrc,.login,.logout,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv}'
+      - 'WSL/*/rootfs/home/*/{.profile,.bash_login,.bash_logout,.bash_profile,.bashrc,.cshrc,.kshrc,.tcshrc,.login,.logout,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv}'
+      - 'WSL/*/rootfs/root/{.profile,.bash_login,.bash_logout,.bash_profile,.bashrc,.cshrc,.kshrc,.tcshrc,.login,.logout,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv}'
+    ProfilePatterns:
+      - 'AppData/Local/Packages/*/LocalState/rootfs/home/*/{.profile,.bash_login,.bash_logout,.bash_profile,.bashrc,.cshrc,.kshrc,.tcshrc,.login,.logout,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv}'
+      - 'AppData/Local/Packages/*/LocalState/rootfs/root/{.profile,.bash_login,.bash_logout,.bash_profile,.bashrc,.cshrc,.kshrc,.tcshrc,.login,.logout,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv}'
+      - 'AppData/Local/wsl/*/rootfs/home/*/{.profile,.bash_login,.bash_logout,.bash_profile,.bashrc,.cshrc,.kshrc,.tcshrc,.login,.logout,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv}'
+      - 'AppData/Local/wsl/*/rootfs/root/{.profile,.bash_login,.bash_logout,.bash_profile,.bashrc,.cshrc,.kshrc,.tcshrc,.login,.logout,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv}'
+      - 'AppData/Local/lxss/home/*/{.profile,.bash_login,.bash_logout,.bash_profile,.bashrc,.cshrc,.kshrc,.tcshrc,.login,.logout,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv}'
+      - 'AppData/Local/lxss/root/{.profile,.bash_login,.bash_logout,.bash_profile,.bashrc,.cshrc,.kshrc,.tcshrc,.login,.logout,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv}'
+      - 'AppData/Local/lxss/rootfs/home/*/{.profile,.bash_login,.bash_logout,.bash_profile,.bashrc,.cshrc,.kshrc,.tcshrc,.login,.logout,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv}'
+      - 'AppData/Local/lxss/rootfs/root/{.profile,.bash_login,.bash_logout,.bash_profile,.bashrc,.cshrc,.kshrc,.tcshrc,.login,.logout,.zlogin,.zlogout,.zprofile,.zshrc,.zshenv}'
+  - Id: windows.startup-binaries.accessibility
+    Name: Accessibility tools and reference programs
+    Category: Startup binaries
+    Patterns: ['Windows/System32/{sethc,osk,Narrator,Magnify,Utilman,AtBroker,DisplaySwitch,winlogon,cmd,notepad}.exe']
+  - Id: windows.startup-binaries.libraries
+    Name: Selected library names directly under Windows
+    Category: Startup binaries
+    Patterns:
+      - 'Windows/{7-zip.dll,ACLUI.dll,acppage.dll,Actioncenter.dll,actxprxy.dll,AltTab.dll,apphelp.dll}'
+      - 'Windows/{ATL.dll,ATL90.dll,AUDIOSES.dll,authui.dll,AVRT.dll,BatMeter.dll,bthprops.cpl,credssp.dll}'
+      - 'Windows/{CRYPTBASE.dll,CRYPTSP.dll,CRYPTUI.dll,CSCAPI.dll,CSCDLL.dll,cscobj.dll,cscui.dll}'
+      - 'Windows/{davclnt.dll,DAVHLPR.dll,DEVRTL.dll,dhcpcsvc.dll,dhcpcsvc6.dll,dnsapi.dll,drprov.dll}'
+      - 'Windows/{dsrole.dll,DUI70.dll,DUser.dll,dwmapi.dll,dxp.dll,EhStorAPI.dll,EhStorShell.dll,es.dll}'
+      - 'Windows/{EXPLORERFRAME.dll,framedynos.dll,FXSAPI.dll,FXSRESM.dll,fxsst.dll,gameux.dll,gdiplus.dll}'
+      - 'Windows/{hcproviders.dll,hgcpl.dll,HID.dll,IconCodecService.dll,ieframe.dll,ieproxy.dll,imapi2.dll}'
+      - 'Windows/{IPHLPAPI.dll,ksuser.dll,LINKINFO.dll,midimap.dll,MLANG.dll,MMDevApi.dll,MPR.dll,MSACM32.dll}'
+      - 'Windows/{msacm32.drv,MsftEdit.dll,msi.dll,msiltcfg.dll,msls31.dll,mssprxy.dll,msxml6.dll}'
+      - 'Windows/{NaturalLanguage6.dll,netshell.dll,netutils.dll,NetworkExplorer.dll,nlaapi.dll}'
+      - 'Windows/{NLSData0009.dll,NLSLexicons0009.dll,npmproxy.dll,NTDSAPI.dll,ntlanman.dll,ntmarta.dll}'
+      - 'Windows/{ntshrui.dll,OLEACC.dll,PhotoBase.dll,pnidui.dll,POWRPROF.dll,prnfldr.dll,profapi.dll}'
+      - 'Windows/{PROPSYS.dll,provsvc.dll,QAgent.dll,QUtil.dll,rarext.dll,rasadhlp.dll,RASAPI32.dll}'
+      - 'Windows/{rasman.dll,RpcRtRemote.dll,rsaenh.dll,rtutils.dll,SAMLIB.dll,sbdrop.dll,SearchFolder.dll}'
+      - 'Windows/{Secur32.dll,sensapi.dll,sfc.dll,sfc_os.dll,shacct.dll,shdocvw.dll,shlext010.dll,slc.dll}'
+      - 'Windows/{SndVolSSO.dll,srchadmin.dll,srvcli.dll,SSPICLI.dll,stobject.dll,StructuredQuery.dll,SXS.dll}'
+      - 'Windows/{SyncCenter.dll,SYNCENG.dll,Syncreg.dll,syncui.dll,thumbcache.dll,timedate.cpl,tiptsf.dll}'
+      - 'Windows/{tquery.dll,twext.dll,UIAnimation.dll,USERENV.dll,UxTheme.dll,VERSION.dll,vmhgfs.dll}'
+      - 'Windows/{wdmaud.drv,wer.dll,werconcpl.dll,wercplsupport.dll,wevtapi.dll,WinCDEmuContextMenu.dll}'
+      - 'Windows/{WindowsCodecs.dll,WINMM.dll,WINNSI.dll,WINSPOOL.DRV,WINSTA.dll,wkscli.dll,Wlanapi.dll}'
+      - 'Windows/{wlanutil.dll,WSCAPI.dll,wscinterop.dll,wscui.cpl,WTSAPI32.dll,wwanapi.dll,wwapi.dll}'
+      - 'Windows/{XmlLite.dll,zipfldr.dll}'
+  - Id: windows.startup-binaries.placement
+    Name: Selected program and library placement paths
+    Category: Startup binaries
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Internet Explorer/sxs.dll'
+      - 'explorer.exe'
+      - 'program.exe'
+      - 'Windows/{System32,SysWOW64}/oci.dll'
+      - 'Windows/{System32,SysWOW64}/sysprep/cryptbase.dll'
+    ProfilePatterns: ['AppData/Roaming/*.exe']
+  - Id: windows.driver-files.system
+    Name: System driver binaries
+    Category: Driver files
+    Patterns: ['Windows/System32/drivers/*.sys']
+  - Id: windows.wmi-backups.repository
+    Name: Numbered WMI repository directories
+    Category: WMI backups
+    Patterns: ['Windows/System32/wbem/Repository.00[1-9]/**']
+    ExcludePatterns:
+      - 'Windows/System32/wbem/Repository.00[1-9]/FS/**'
+      - 'Windows/System32/wbem/Repository.00[1-9]/MAPPING.VER'

@@ -1578,6 +1578,10 @@ fn app_bundles_are_independent_additive_and_never_duplicate_legacy_files() {
         "--account-logs",
         "--account-profiles",
         "--account-history",
+        "--startup-files",
+        "--startup-binaries",
+        "--driver-files",
+        "--wmi-backups",
     ] {
         let out = run(&[
             "collect-test",
@@ -3690,6 +3694,71 @@ fn account_scopes_exclude_vaults_and_unrelated_temporary_files() {
             "Users/Alice/AppData/Local/Temp/execute.bat",
             "Windows/Temp/execute.bat.bak",
             "Windows/System32/config/SecEvent.evt",
+        ],
+    );
+}
+
+#[test]
+fn startup_collection_is_bounded_and_independent_of_hunting() {
+    check_optional_groups(
+        &[
+            (
+                "startup-files",
+                &[
+                    "Program Files (x86)/PowerShell/7/profile.ps1",
+                    "Users/Alice/AppData/Roaming/Microsoft/Outlook/VBAPROJECT.OTM",
+                    "Users/Alice/AppData/Local/lxss/home/alice/.bashrc",
+                    "Users/Alice/AppData/Local/lxss/home/alice/.bash_login",
+                    "Users/Alice/AppData/Local/lxss/root/.login",
+                    "WSL/Debian/rootfs/home/alice/.kshrc",
+                    "rootfs/root/.tcshrc",
+                    "actions-runner/_diag/Runner_Test.log",
+                    "Windows/System32/WDI/LogFiles/StartupInfo/Test.xml",
+                ],
+            ),
+            (
+                "startup-binaries",
+                &[
+                    "program.exe",
+                    "Windows/ZIPFLDR.DLL",
+                    "Windows/ntshrui.dll",
+                    "Windows/System32/Magnify.exe",
+                    "Users/調査 用/AppData/Roaming/Example.exe",
+                ],
+            ),
+            ("driver-files", &["Windows/System32/drivers/test.SYS"]),
+            (
+                "wmi-backups",
+                &["Windows/System32/wbem/Repository.001/OBJECTS.DATA"],
+            ),
+        ],
+        &[
+            "Windows/System32/magnifier.exe",
+            "Windows/System32/rover.dll",
+            "Windows/SchedLgU.txt",
+            "autoexec.bat",
+            "Windows/dosstart.bat",
+            "Windows/Temp/random.tmp",
+            "Windows/System32/ntshrui.dll",
+            "Windows/other.dll",
+            "Windows/zipfldr.dll.bak",
+            "Windows/System32/drivers/etc/other.sys",
+            "Windows/System32/drivers/other.sys.txt",
+            "Windows/System32/wbem/Repository/FS/OBJECTS.DATA",
+            "Windows/System32/wbem/Repository.001.bak/OBJECTS.DATA",
+            "Windows/System32/wbem/Repository.001/FS/Old.dat",
+            "actions-runner/.credentials",
+            "actions-runner/_work/project/notes.txt",
+            "Users/Alice/AppData/Roaming/Microsoft/Outlook/backup.otm",
+            "Users/Alice/AppData/Roaming/Microsoft/Outlook/VbaProject.otm.bak",
+            "Users/Alice/AppData/Local/Temp/Other.xml",
+            "Users/Alice/AppData/Local/lxss/root/.bash_history",
+            "Users/Alice/AppData/Local/lxss/root/.ksh",
+            "rootfs/home/alice/.tcsh",
+            "rootfs/root/.login.bak",
+            "Users/Alice/AppData/Roaming/Other/Example.exe",
+            "Users/Alice/Documents/profile.ps1",
+            "Users/Alice/Documents/PowerShell/backup-profile.ps1",
         ],
     );
 }

@@ -1005,3 +1005,28 @@ fn account_events_and_sqlite_journals_precede_preferences() {
         ],
     );
 }
+
+#[test]
+fn startup_scripts_precede_optional_programs_drivers_and_old_repositories() {
+    check_optional_priorities(
+        &[
+            "startup-files",
+            "startup-binaries",
+            "driver-files",
+            "wmi-backups",
+        ],
+        &[
+            ("Windows/System32/Tasks/Example", 7),
+            ("Windows/System32/wbem/Repository/OBJECTS.DATA", 5),
+            ("Windows/System32/wbem/Repository.001/OBJECTS.DATA", 8),
+            ("Windows/System32/drivers/driver.sys", 8),
+            ("Windows/System32/sethc.exe", 8),
+            ("Users/Alice/Documents/PowerShell/profile.ps1", 7),
+            ("Users/Alice/AppData/Local/lxss/root/.bash_profile", 7),
+            (
+                "Users/Alice/AppData/Roaming/Microsoft/Outlook/VbaProject.otm",
+                7,
+            ),
+        ],
+    );
+}

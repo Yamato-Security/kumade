@@ -80,10 +80,10 @@ windows.software.shims	Windows/AppPatch/frxmain.sdb
 windows.software.shims	Windows/AppPatch/msimain.sdb
 windows.software.shims	Windows/AppPatch/pcamain.sdb
 windows.software.shims	Windows/AppPatch/sysmain.sdb
-windows.software.terminal	Users/Alice/AppData/Local/Microsoft/Windows Terminal/settings.json
+windows.software.terminal windows.startup-files.terminal	Users/Alice/AppData/Local/Microsoft/Windows Terminal/settings.json
 windows.software.terminal windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.WindowsTerminalCanary_8wekyb3d8bbwe/LocalState/settings.json
-windows.software.terminal windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe/LocalState/settings.json
-windows.software.terminal windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState/settings.json
+windows.software.terminal windows.appx-packages.user windows.startup-files.terminal	Users/Alice/AppData/Local/Packages/Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe/LocalState/settings.json
+windows.software.terminal windows.appx-packages.user windows.startup-files.terminal	Users/Alice/AppData/Local/Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState/settings.json
 windows.software.tiles	Users/Alice/AppData/Local/Microsoft/Windows/RoamingTiles/Nested/Synthetic.dat
 windows.software.tiles	Users/Alice/AppData/Local/TileDataLayer/Database/EDB00123.log
 windows.software.tiles	Users/Alice/AppData/Local/TileDataLayer/Database/vedatamodel.edb

@@ -35,7 +35,7 @@ windows.security-content.careto	Windows/System32/cfgmgr64.dll
 windows.security-content.careto	Windows/System32/comsvrpcs.dll
 windows.security-content.careto	Windows/System32/d3dx8_20.dll
 windows.security-content.careto	Windows/System32/dllcomm.dll
-windows.security-content.careto	Windows/System32/drivers/wmimgr.sys
+windows.security-content.careto windows.driver-files.system	Windows/System32/drivers/wmimgr.sys
 windows.security-content.careto	Windows/System32/drvinfo.bin
 windows.security-content.careto	Windows/System32/gpktcsp32.dll
 windows.security-content.careto	Windows/System32/mdwmnsp.dll

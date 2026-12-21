@@ -2,7 +2,7 @@
 
 Find persistence entries, rate how suspicious they are and save them as CSV.
 
-`hunt-persistence` checks the places where Windows starts programs automatically: Run keys, services, scheduled tasks, startup folders, WMI event subscriptions, COM hijacks, Winlogon, Image File Execution Options, LSA packages, Office add-ins and more, 131 checks in all. Its checks and default severity profile build on Juntei's `persistence-hunter` and Hexastrike's PyrsistenceSniper. [`collect`](collect.md) runs the same hunt by default and also collects the files that define or are launched by these entries.
+`hunt-persistence` checks the places where Windows starts programs automatically: Run keys, services, scheduled tasks, startup folders, WMI event subscriptions, COM hijacks, Winlogon, Image File Execution Options, LSA packages, Office add-ins and more, 133 checks in all. Its checks and default severity profile build on Juntei's `persistence-hunter` and Hexastrike's PyrsistenceSniper. [`collect`](collect.md) runs the same hunt by default and also collects the files that define or are launched by these entries.
 
 ## Choose the input
 
@@ -23,7 +23,7 @@ To repeat a check against saved evidence, use `-d` for a mounted Windows volume 
 ## How entries are rated
 
 - `MEDIUM` and `HIGH` are alerts. An entry is `MEDIUM` when no allow rule covers it. `HIGH` comes from block rules in your own profile. The built-in profile has none.
-- `LOW` means that an allow rule matched the entry but its required signer was not found. `INFO` means that the entry and its signer match an allow rule, for example a Microsoft-signed built-in service.
+- `LOW` means that an allow rule matched the entry but its required signer was not found. `INFO` means an allow rule matched all its conditions. Some require a specific signer. Others record inventory, such as the presence of a classic Outlook VBA project.
 - Kumade hashes each program or script that an entry starts where it is, and reads the signer from its embedded signature. For built-in programs without one, the Windows catalogs supply the signer. Signer metadata does not validate a certificate chain. Kumade never executes the target. When a target cannot be opened directly and its size is unknown or above 512 MiB, Kumade streams the hash without staging a copy. `SignerStatus` then reads `streamed_hash_only`.
 - `--profile` replaces the built-in allow/block profile with your own YAML profile. `--min-severity` leaves lower entries out of the findings table, and the summary still counts them.
 - Change times come from the System, Security, Task Scheduler and Sysmon event logs. Logs larger than 512 MiB are skipped, and `--no-timeline` skips this step. Windows x86 reads event logs with `hayabusa-evtx` at microsecond precision. The 64-bit builds retain the seventh fractional digit when present. For a live hunt, match the build to Windows (x86, x64 or ARM64) to avoid file-system redirection.
@@ -40,6 +40,8 @@ To repeat a check against saved evidence, use `-d` for a mounted Windows volume 
 Exit code `0` means the hunt completed within its scope. Code `3` means the hunt was incomplete. Check coverage for unreadable or malformed input, no usable inputs, an interrupted WMI query or other failed checks. A missing optional artifact can appear as `not_collected` without making the run partial. Code `2` indicates a setup or command error. Alerts alone do not change the exit code. Confirm execution and intent with independent evidence.
 
 ## Collect the files
+
+To preserve specific [startup files and settings](../collection/persistence.md#how-collection-and-hunting-work-together) regardless of severity, use `collect --startup-files`. For example, the built-in profile records `VbaProject.OTM` as `INFO` and leaves its macros for manual review.
 
 `collect` hunts persistence after the selected artifacts are saved, reading their verified copies where it can. It then collects every file at `LOW` or above that an entry is or starts, such as programs, scripts, task definitions, startup items and PowerShell profiles. A file that is already part of the collection is not copied twice. The collection's `ScanResults` folder also holds `Persistence.csv`, `PersistenceCoverage.csv`, `PersistenceSummary.json` and, when WMI persistence is found, `WmiSubscriptions.txt`. All of them are sealed with the collection.
 

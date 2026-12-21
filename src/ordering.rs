@@ -153,6 +153,9 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
                 || id.starts_with("windows.remote-content.")
                 || id.starts_with("windows.remote-binaries.")
                 || id.starts_with("windows.wer-content.")
+                || id.starts_with("windows.startup-binaries.")
+                || id.starts_with("windows.driver-files.")
+                || id.starts_with("windows.wmi-backups.")
         }))
     {
         8
