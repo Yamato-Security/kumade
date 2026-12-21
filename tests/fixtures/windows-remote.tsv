@@ -1,0 +1,419 @@
+windows.appx-packages.user windows.remote-logs.quick-assist	Users/Alice/AppData/Local/Packages/MicrosoftCorporationII.QuickAssist_8wekyb3d8bbwe/LocalState/Logs/trace.etl
+windows.appx-packages.user windows.remote-profiles.rdp	Users/Alice/AppData/Local/Packages/Microsoft.RemoteDesktop_8wekyb3d8bbwe/LocalState/RemoteDesktopData/JumpListConnectionArgs/Example.model
+windows.remote-binaries.action1	Windows/Action1/scripts/policy.ps1
+windows.remote-binaries.allocentra	Program Files/Allocentra/Agent/allocentra-agent.exe
+windows.remote-binaries.anyviewer	Program Files (x86)/AnyViewer/AnyViewer.exe
+windows.remote-binaries.beacon	Program Files/Beacon/beacon-agent.exe
+windows.remote-binaries.bitvise	Program Files (x86)/Bitvise SSH Client/BvSsh.exe
+windows.remote-binaries.bitvise	Program Files/Bitvise SSH Client/BvSsh.exe
+windows.remote-binaries.bitvise	Program Files/Bitvise SSH Server/BvSshServer.exe
+windows.remote-binaries.bluetrait	Program Files (x86)/Bluetrait Agent/Bluetrait MSP Agent.exe
+windows.remote-binaries.bluetrait	Program Files (x86)/Bluetrait Agent/BluetraitUserAgent.exe
+windows.remote-binaries.bluetrait	Program Files (x86)/Bluetrait Agent/libraries/paexec.exe
+windows.remote-binaries.borealis	Borealis/Agent.exe
+windows.remote-binaries.chrome	Program Files (x86)/Google/Chrome Remote Desktop/124.0.0/remoting_host.exe
+windows.remote-binaries.chrome	Program Files/Google/Chrome Remote Desktop/124.0.0/remoting_host.exe
+windows.remote-binaries.dameware	Program Files/SolarWinds/Dameware Mini Remote Control/DWRCS.exe
+windows.remote-binaries.dameware	Program Files/dwrcs/DWRCS.exe
+windows.remote-binaries.dameware	Windows/dwrcs/DWRCS.exe
+windows.remote-binaries.devolutions	Program Files/Devolutions/Remote Desktop Manager/RemoteDesktopManager.exe
+windows.remote-binaries.ehorus	Program Files/ehorus_agent/ehorus_agent.exe
+windows.remote-binaries.gorelo	Program Files/Gorelo/Agent/Plugins/Downloads/plugin.dll
+windows.remote-binaries.goto	Program Files (x86)/GoTo Opener/GoTo Opener.exe
+windows.remote-binaries.goto	Program Files (x86)/GoTo Resolve Unattended/GoToResolve.exe
+windows.remote-binaries.goto	Program Files/GoTo Resolve Unattended/GoToResolve.exe
+windows.remote-binaries.goverlan	Program Files (x86)/PJ Technologies/GOVsrv/GOVsrv.exe
+windows.remote-binaries.goverlan	Program Files/PJ Technologies/GOVsrv/GOVsrv.exe
+windows.remote-binaries.gxm	ProgramData/GxM/agent/GxM.Agent.exe
+windows.remote-binaries.heartbeat	Program Files (x86)/HeartbeatRM/HeartbeatRM.exe
+windows.remote-binaries.heartbeat	Program Files/HeartbeatRM/HeartbeatRM.exe
+windows.remote-binaries.immybot	ProgramData/ImmyBot/Scripts/Task.ps1
+windows.remote-binaries.komari	Program Files/Komari/komari-agent.exe
+windows.remote-binaries.komari	Program Files/Komari/nssm.exe
+windows.remote-binaries.komari	komari/agent
+windows.remote-binaries.komari	komari/komari-agent.exe
+windows.remote-binaries.landesk	Program Files (x86)/LANDesk/Agent.exe
+windows.remote-binaries.landesk	Program Files/LANDesk/Agent.exe
+windows.remote-binaries.lavawall	Program Files (x86)/Lavawall/LavawallWin.exe
+windows.remote-binaries.lavawall	Program Files/Lavawall/LavawallCheckAndStartService.ps1
+windows.remote-binaries.lavawall	Program Files/Lavawall/LavawallWin.exe
+windows.remote-binaries.lightrmm	Program Files/LightRmmAgent/LightRmmAgentService.exe
+windows.remote-binaries.lightrmm	Windows/Temp/MonitoringPanel.msi
+windows.remote-binaries.litemanager	Program Files (x86)/LiteManager Pro - Viewer/ROMViewer.exe
+windows.remote-binaries.litemanager	Program Files/LiteManager Pro – Viewer/ROMViewer.exe
+windows.remote-binaries.ls-rmm	Program Files (x86)/LS RMM/LS RMM Worker.exe
+windows.remote-binaries.ls-rmm	Program Files (x86)/LS RMM/LS RMM.exe
+windows.remote-binaries.ls-rmm	Program Files/LS RMM/LS RMM Worker.exe
+windows.remote-binaries.ls-rmm	Program Files/LS RMM/LS RMM-Update.exe
+windows.remote-binaries.lunixar	Program Files/Lunixar/Lunixar.Agent.Core.dll
+windows.remote-binaries.lunixar	Program Files/Lunixar/Lunixar.dll
+windows.remote-binaries.lunixar	Program Files/Lunixar/LunixarRemote.dll
+windows.remote-binaries.lunixar	Program Files/Lunixar/LunixarUpdater.dll
+windows.remote-binaries.manageengine	Program Files/ManageEngine/ManageEngine Free Tools/Launcher/Launcher.exe
+windows.remote-binaries.mikogo	Users/Alice/AppData/Roaming/Mikogo/Mikogo.exe
+windows.remote-binaries.minirmm	Program Files/MiniRMM/MiniRmmAgent.exe
+windows.remote-binaries.minirmm	ProgramData/MiniRMM/Invoke-AVExclusions.ps1
+windows.remote-binaries.minirmm	ProgramData/MiniRMM/SmartScreenTest.ps1
+windows.remote-binaries.miradore	Program Files/Miradore/OnlineClient/bin/7z.dll
+windows.remote-binaries.net-monitor	Program Files (x86)/Net Monitor for Employees Pro/nmep.exe
+windows.remote-binaries.net-monitor	Program Files/Net Monitor for Employees Pro/nmep.exe
+windows.remote-binaries.netmaster	ProgramData/NetMaster/NetMaster_Client.exe
+windows.remote-binaries.netop	Program Files/Danware Data/NetOp Packn Deploy/NetOp.exe
+windows.remote-binaries.netop	Program Files/Netop Remote Control/NetOp.exe
+windows.remote-binaries.nezha	Program Files/nezha/nezha-agent.exe
+windows.remote-binaries.nezha	nezha/nezha-agent.exe
+windows.remote-binaries.ninite	Users/Alice/AppData/Local/Temp/NiniteDownloads/Setup.exe
+windows.remote-binaries.obliance	Program Files/OblianceAgent/obliance-agent.exe
+windows.remote-binaries.obliance	Program Files/OblianceAgent/obliance-tray.exe
+windows.remote-binaries.opale	ProgramData/Opale/opale-agent.exe
+windows.remote-binaries.overlord	Users/Alice/AppData/Roaming/Microsoft/DeviceSync/agent-1234.tmp
+windows.remote-binaries.overlord	Users/Alice/AppData/Roaming/Microsoft/DeviceSync/ovd_1234.exe
+windows.remote-binaries.overlord	Users/Alice/AppData/Roaming/Microsoft/DeviceSync/svchost.exe
+windows.remote-binaries.overlord	Users/Alice/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/agent-1234.tmp
+windows.remote-binaries.overlord	Users/Alice/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/ovd_1234.exe
+windows.remote-binaries.overlord	Users/Alice/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/svchost.exe
+windows.remote-binaries.parsec	Program Files/Parsec/parsecd.exe
+windows.remote-binaries.parsec	Program Files/Parsec/pservice.exe
+windows.remote-binaries.parsec	Program Files/Parsec/teams.exe
+windows.remote-binaries.proxiport	Program Files/ProxiPort/proxiport.exe
+windows.remote-binaries.rdclient	Program Files (x86)/RdClient/RdClient.exe
+windows.remote-binaries.rdclient	Program Files/RdClient/RdClient.exe
+windows.remote-binaries.rdclient	Users/Alice/AppData/Roaming/RdClient/RdClient.exe
+windows.remote-binaries.rdp	Windows/System32/mstsc.exe
+windows.remote-binaries.rdp	Windows/System32/termsrv.exe
+windows.remote-binaries.remoteagent	Program Files/RemoteAgent/RemoteAgentAgent.exe
+windows.remote-binaries.remoteagent	Windows/Temp/RemoteAgent.msi
+windows.remote-binaries.remotepulse	Program Files (x86)/RemotePulseAgent/InstallCore.exe
+windows.remote-binaries.remotepulse	Program Files (x86)/RemotePulseAgent/agent.ps1
+windows.remote-binaries.remotepulse	Program Files (x86)/RemotePulseAgent/defender-exclude.ps1
+windows.remote-binaries.remotepulse	Program Files (x86)/RemotePulseAgent/install.cmd
+windows.remote-binaries.remotepulse	Program Files (x86)/RemotePulseAgent/install.ps1
+windows.remote-binaries.rg	Program Files (x86)/RG-Supervision/RG_Supervision.exe
+windows.remote-binaries.rg	Program Files/RG-Supervision/RG_Supervision.exe
+windows.remote-binaries.rg	Users/Alice/AppData/Local/Temp/rgsupv/cache/prepared
+windows.remote-binaries.rmmcrat	ProgramData/RMMAgent/packages/Notepad++.exe
+windows.remote-binaries.rmmcrat	Users/Alice/AppData/Roaming/rmm.exe
+windows.remote-binaries.rmmmax	Windows/Temp/rmmmax_1234.ps1
+windows.remote-binaries.rodex	Program Files/Rodex/RodexAgent.exe
+windows.remote-binaries.smartty	Program Files (x86)/Sysprogs/SmarTTY/SmarTTY.exe
+windows.remote-binaries.smartty	Program Files/Sysprogs/SmarTTY/SmarTTY.exe
+windows.remote-binaries.solar-putty	Program Files/Solar-Putty-v4/Solar-PuTTY.exe
+windows.remote-binaries.superputty	Program Files/SuperPuTTY/SuperPuTTY.exe
+windows.remote-binaries.superputty	Users/Alice/Downloads/SuperPuTTY/SuperPuTTY.exe
+windows.remote-binaries.sysaid	Program Files/SysAid/agent.exe
+windows.remote-binaries.sysaid	Program Files/SysAidServer/agent.exe
+windows.remote-binaries.teleport	ProgramData/TeleportConnectUpdater/Update.msi
+windows.remote-binaries.topia	Program Files/Vicarius/Topia/topiad.exe
+windows.remote-binaries.tsd	Program Files/Total Software Deployment/Setup.exe
+windows.remote-binaries.tsd	ProgramData/Total Software Deployment/Setup.exe
+windows.remote-binaries.xpra	Program Files (x86)/Xpra/Xpra.exe
+windows.remote-binaries.xpra	Program Files/Xpra/Xpra.exe
+windows.remote-binaries.xshell	Program Files (x86)/NetSarang/xShell/Xshell.exe
+windows.remote-binaries.xshell	Program Files/NetSarang/xShell/Xshell.exe
+windows.remote-binaries.zecurit	Program Files/Zecurit/Agent/ZecuritAgentAssetMgr.exe
+windows.remote-binaries.zecurit	Program Files/Zecurit/Agent/ZecuritAgentRegister.exe
+windows.remote-binaries.zecurit	Program Files/Zecurit/Agent/ZecuritAgentService.exe
+windows.remote-binaries.zecurit	Program Files/Zecurit/Agent/ZecuritAgentTray.exe
+windows.remote-binaries.zoc	Program Files/ZOC8/ZOC.exe
+windows.remote-content.anydesk	Users/Alice/AppData/Roaming/AnyDesk/chat/Sample.txt
+windows.remote-content.anydesk	Users/Alice/Videos/AnyDesk/Sample.anydesk
+windows.remote-content.ls-rmm	Program Files/LS RMM/SC.bmp
+windows.remote-content.net-monitor	ProgramData/Net Monitor for Employees Pro/data/archive/data.bin
+windows.remote-content.net-monitor	ProgramData/Net Monitor for Employees Pro/tmp/staged.tmp
+windows.remote-content.quick-assist	Users/Alice/AppData/Local/Temp/QuickAssist/EBWebView/Default/Session Storage/000003.log
+windows.remote-content.quick-assist	Users/Alice/AppData/Local/Temp/QuickAssist/EBWebView/Default/Session Storage/000005.ldb
+windows.remote-content.radmin	Users/Alice/Documents/ChatLogs/Analyst/Sample.htm
+windows.remote-content.radmin	Windows/SysWOW64/rserver30/CHATLOGS/Analyst/Sample.htm
+windows.remote-content.radmin	Windows/System32/rserver30/CHATLOGS/Analyst/Sample.htm
+windows.remote-content.rdp	Users/Alice/AppData/Local/Microsoft/Terminal Server Client/Cache/Cache0001.bin
+windows.remote-content.remsupp	Users/Alice/AppData/Roaming/RemSupp/Crashpad/reports/diagnostic.dmp
+windows.remote-content.remsupp	Users/Alice/AppData/Roaming/RemSupp/Local Storage/leveldb/000005.ldb
+windows.remote-content.remsupp	Users/Alice/AppData/Roaming/RemSupp/sentry/session.json
+windows.remote-content.setme	Windows/Temp/setme/Sentry/queue/event.envelope
+windows.remote-content.supremo	ProgramData/SupremoRemoteDesktop/Inbox/received/file.txt
+windows.remote-content.teamviewer	Users/Alice/AppData/Local/TeamViewer/Database/tvchatfilecache.db
+windows.remote-content.teamviewer	Users/Alice/AppData/Local/TeamViewer/Database/tvchatfilecache.db-journal
+windows.remote-content.ultraviewer	Users/Alice/AppData/Roaming/UltraViewer/Chat/archive.txt
+windows.remote-content.ultraviewer	Users/Alice/AppData/Roaming/UltraViewer/Recordings/test.uvr
+windows.remote-logs.action1	Windows/Action1/logs/Sample.log
+windows.remote-logs.ammyy	ProgramData/Ammyy/AA.log
+windows.remote-logs.anydesk	ProgramData/AnyDesk/ad_brand/connection_trace.txt
+windows.remote-logs.anydesk	ProgramData/AnyDesk/ad_svc.trace
+windows.remote-logs.anydesk	ProgramData/AnyDesk/connection_trace.txt
+windows.remote-logs.anydesk	ProgramData/AnyDesk/file_transfer_trace.txt
+windows.remote-logs.anydesk	Users/Alice/AppData/Roaming/AnyDesk/ad.trace
+windows.remote-logs.anydesk	Users/Alice/AppData/Roaming/AnyDesk/ad_brand_msi/ad_brand_msi.trace.old
+windows.remote-logs.anydesk	Users/Alice/AppData/Roaming/AnyDesk/connection_trace.txt
+windows.remote-logs.anydesk	Users/Alice/AppData/Roaming/AnyDesk/file_transfer_trace.txt
+windows.remote-logs.aspia	Users/Alice/AppData/Local/Temp/aspia/aspia_client-2026.log
+windows.remote-logs.atera	Program Files (x86)/ATERA Networks/AteraAgent/Agent/logs/Agent.log
+windows.remote-logs.atera	Program Files/ATERA Networks/AteraAgent/Sample.txt
+windows.remote-logs.beacon	ProgramData/Beacon/agent.log
+windows.remote-logs.bluetrait	Program Files (x86)/Bluetrait Agent/agent.log
+windows.remote-logs.borealis	Borealis/Logs/Agent/agent.log
+windows.remote-logs.breeze	ProgramData/Breeze/logs/agent.log
+windows.remote-logs.chrome	Program Files (x86)/Google/Chrome Remote Desktop/CurrentVersion/latest.log
+windows.remote-logs.chrome	Program Files/Google/Chrome Remote Desktop/debug.log
+windows.remote-logs.comodo	Program Files (x86)/Comodo/Endpoint Manager/rmmlogs/RmmService.log
+windows.remote-logs.comodo	Program Files (x86)/ITarian/Endpoint Manager/rmmlogs/RmmService.log
+windows.remote-logs.comodo	Program Files/Comodo/Endpoint Manager/rmmlogs/RmmService.log
+windows.remote-logs.comodo	Program Files/ITarian/Endpoint Manager/rmmlogs/RmmService.log
+windows.remote-logs.controlio	ProgramData/{E0E95C6C-F194-4846-928D-E5538022226D}/agent.log
+windows.remote-logs.controlr	ProgramData/ControlR/SiteA/Logs/ControlR.Agent/LogFile1234.log
+windows.remote-logs.controlr	ProgramData/ControlR/SiteA/Logs/ControlR.DesktopClient/LogFile1234.log
+windows.remote-logs.devolutions	Users/Alice/AppData/Local/Devolutions/RemoteDesktopManager/Connections.log
+windows.remote-logs.dwagent	ProgramData/DWAgent-01/Sample.log.1
+windows.remote-logs.faronics	ProgramData/Faronics/StorageSpace/FWA/CloudAgentLogs.LOG
+windows.remote-logs.faronics	ProgramData/Faronics/StorageSpace/FWA/Logs/FWASvc.log
+windows.remote-logs.fleetdeck	Windows/Temp/FleetDeck/Install.log
+windows.remote-logs.freshservice	Program Files (x86)/Freshdesk/Freshservice Discovery Agent/logs/fsagent.log
+windows.remote-logs.freshservice	Program Files (x86)/Freshworks/FreshServiceProbe/db/freshservice_discovery.db
+windows.remote-logs.getscreen	ProgramData/Getscreen.me/Sample.log
+windows.remote-logs.getscreen	ProgramData/Getscreen.me/session.inf
+windows.remote-logs.getscreen	Users/Alice/AppData/Local/Getscreen.me/Getscreen.log
+windows.remote-logs.glpi	Program Files/GLPI-Agent/logs/glpi-agent.log
+windows.remote-logs.gorelo	Program Files/Gorelo/LogFiles/diagnostics-1234.txt
+windows.remote-logs.goto	Users/Alice/AppData/Roaming/GoTo/Logs/goto.log
+windows.remote-logs.gxm	ProgramData/GxM/install.log
+windows.remote-logs.immybot	ProgramData/ImmyBot/Logs/Agent.log
+windows.remote-logs.immybot	Windows/Temp/ImmyBot/task.log
+windows.remote-logs.invgate	Program Files (x86)/Inventec/InvGate.net Client/InvClient-Log.txt
+windows.remote-logs.invgate	Program Files (x86)/Inventec/InvGate.net Client/logs/Client.log
+windows.remote-logs.invgate	Program Files (x86)/Inventec/InvGate.net Client/usbFiles/usbLog.txt
+windows.remote-logs.isl	Program Files (x86)/ISL Online/ISL AlwaysOn/Sample.out
+windows.remote-logs.isl	Program Files (x86)/ISL Online/ISL AlwaysOn/session.xml
+windows.remote-logs.isl	Program Files (x86)/ISL Online/ISL AlwaysOn/sessions/2026-12-01/trace.out
+windows.remote-logs.isl	Users/Alice/AppData/Local/ISL Online Cache/ISL Light Client/2026-12-01/ISLClient.out
+windows.remote-logs.isl	Users/Alice/AppData/Local/ISL Online Cache/ISL Light/2026-12-01/trace.out
+windows.remote-logs.kaseya	Program Files (x86)/Kaseya/SiteA/agentmon.log.1
+windows.remote-logs.kaseya	ProgramData/Kaseya/Log/Endpoint/Endpoint.log
+windows.remote-logs.kaseya	ProgramData/Kaseya/Log/KaseyaEdgeServices/Edge.log
+windows.remote-logs.kaseya	Users/Alice/AppData/Local/Kaseya/Log/KaseyaLiveConnect/LiveConnect.log
+windows.remote-logs.kaseya	Users/Alice/AppData/Local/Temp/KASetup.log
+windows.remote-logs.kaseya	Windows/Temp/KASetup.log
+windows.remote-logs.level	Program Files/Level/Sample.log
+windows.remote-logs.logmein	ProgramData/LogMeIn/Logs/Service.log
+windows.remote-logs.logmein	Users/Alice/AppData/Local/Temp/LogMeInLogs/LogMeIn.log
+windows.remote-logs.ls-rmm	Program Files/LS RMM/LSRMMupdate.txt
+windows.remote-logs.manageengine	ManageEngine/DesktopCentral_Server/logs/server.log
+windows.remote-logs.manageengine	Program Files (x86)/ManageEngine/UEMS_Agent/logs/Sample.log
+windows.remote-logs.manageengine	Program Files/ManageEngine/UEMS_Agent/logs/agent.log
+windows.remote-logs.manageengine	Users/Alice/AppData/Local/VirtualStore/Program Files (x86)/ManageEngine/UEMS_Agent/logs/Sample.log
+windows.remote-logs.mesh	Program Files/Mesh Agent/Sample.log
+windows.remote-logs.mremoteng	Users/Alice/AppData/Roaming/mRemoteNG/mRemoteNG.log
+windows.remote-logs.net-monitor	Program Files (x86)/Net Monitor for Employees Pro/log/service.log
+windows.remote-logs.net-monitor	ProgramData/Net Monitor for Employees Pro/log/Analyst/access.log
+windows.remote-logs.netlock	temp/netlock rmm/installer/logs/setup.log
+windows.remote-logs.netmaster	ProgramData/NetMaster/log.txt
+windows.remote-logs.ninite	Users/Alice/AppData/Local/Temp/NiniteUpdateSummary.log
+windows.remote-logs.ninjaone	ProgramData/NinjaRMMAgent/logs/NinjaRMMAgent.log
+windows.remote-logs.obliance	ProgramData/OblianceAgent/agent.log
+windows.remote-logs.opale	ProgramData/Opale/agent.log
+windows.remote-logs.openuem	Program Files/OpenUEM Agent/logs/openuem-log.txt
+windows.remote-logs.opsbridge	ProgramData/OpsBridge/agent.log
+windows.remote-logs.opsbridge	ProgramData/OpsBridge/install.log
+windows.remote-logs.pdq	ProgramData/Admin Arsenal/PDQ Deploy/Database.db-shm
+windows.remote-logs.pdq	ProgramData/Admin Arsenal/PDQ Deploy/Sample.db
+windows.remote-logs.pdq	ProgramData/PDQ/PDQConnectAgent/PDQConnectAgent.db
+windows.remote-logs.pdq	ProgramData/PDQ/PDQConnectAgent/PDQConnectAgent.db-journal
+windows.remote-logs.quick-assist	Users/Alice/AppData/Local/Temp/QuickAssist/EBWebView/Default/History
+windows.remote-logs.quick-assist	Users/Alice/AppData/Local/Temp/QuickAssist/EBWebView/Default/History-wal
+windows.remote-logs.quick-assist	Users/Alice/AppData/Local/Temp/QuickAssist/EBWebView/Default/Network Action Predictor-shm
+windows.remote-logs.quick-assist	Users/Alice/AppData/Local/Temp/QuickAssist/EBWebView/Default/Network/DIPS-journal
+windows.remote-logs.quick-assist	Users/Alice/AppData/Local/Temp/RemoteHelp/remotehelp.log
+windows.remote-logs.quick-assist	Users/Alice/AppData/Local/Temp/Remote_help_2026.log
+windows.remote-logs.radmin	Windows/SysWOW64/rserver30/Radm_log.htm
+windows.remote-logs.radmin	Windows/System32/rserver30/Radm_log.htm
+windows.remote-logs.rdp	Windows/System32/winevt/logs/Microsoft-Windows-RemoteDesktopServices-RdpCoreTS%4Operational.evtx
+windows.remote-logs.rdp	Windows/System32/winevt/logs/Microsoft-Windows-TerminalServices-LocalSessionManager%4Operational.evtx
+windows.remote-logs.rdp	Windows/System32/winevt/logs/Microsoft-Windows-TerminalServices-RDPClient%4Operational.evtx
+windows.remote-logs.rdp	Windows/System32/winevt/logs/Microsoft-Windows-TerminalServices-RemoteConnectionManager%4Operational.evtx
+windows.remote-logs.remote-utilities	Program Files (x86)/Remote Manipulator System - Host/Logs/rms_log_1234.html
+windows.remote-logs.remote-utilities	Program Files (x86)/Remote Utilities - Host/Logs/rut_log_1234.html
+windows.remote-logs.remote-utilities	ProgramData/Remote Manipulator System/Logs/rms_log_1234.html
+windows.remote-logs.remote-utilities	ProgramData/Remote Manipulator System/install.log
+windows.remote-logs.remote-utilities	ProgramData/Remote Utilities/Logs/rut_log_1234.html
+windows.remote-logs.remote-utilities	ProgramData/Remote Utilities/install.log
+windows.remote-logs.remotely	Users/Alice/AppData/Local/Temp/Remotely_Install.txt
+windows.remote-logs.remotepc	Program Files (x86)/RemotePC/RemotePC.log
+windows.remote-logs.remsupp	Users/Alice/AppData/Roaming/RemSupp/chromium.log
+windows.remote-logs.ripple	Users/Alice/AppData/Local/Temp/Remote_Ripple_setup.log
+windows.remote-logs.rmmmax	ProgramData/RMMmax/AgentService/activity.log
+windows.remote-logs.rustdesk	ProgramData/RustDesk/log/server/RustDesk_rCURRENT.log
+windows.remote-logs.rustdesk	Users/Alice/AppData/Roaming/RustDesk/log/RustDesk_rCURRENT.log
+windows.remote-logs.screenconnect	Program Files (x86)/ScreenConnect Client (ab12)/client.log
+windows.remote-logs.screenconnect	Program Files (x86)/ScreenConnect/App_Data/Session.db
+windows.remote-logs.screenconnect	Program Files (x86)/ScreenConnect/App_Data/Session.db-shm
+windows.remote-logs.screenconnect	Program Files (x86)/ScreenConnect/App_Data/Session.db-wal
+windows.remote-logs.screenconnect	Program Files/ScreenConnect/App_Data/Session.db-journal
+windows.remote-logs.screenconnect	ProgramData/ScreenConnect Client (ab12)/Logs/Service.log
+windows.remote-logs.setme	ProgramData/SetMe Client/SetMe.log
+windows.remote-logs.simplehelp	ProgramData/JWrapper-Remote Access/logs/service.log
+windows.remote-logs.simplehelp	ProgramData/SimpleHelp/logs/server.log
+windows.remote-logs.simplehelp	Users/Alice/AppData/Roaming/JWrapper-SimpleHelp Technician/logs/technician.log
+windows.remote-logs.splashtop	Program Files (x86)/Splashtop/Splashtop Remote/Server/db/SRAgent.sqlite3
+windows.remote-logs.splashtop	Program Files (x86)/Splashtop/Splashtop Remote/Server/log/SPLog.txt
+windows.remote-logs.splashtop	Program Files (x86)/Splashtop/Splashtop Remote/Splashtop Gateway/log/gateway.log
+windows.remote-logs.splashtop	Program Files/Splashtop/Splashtop Remote/Server/db/SRAgent.sqlite3-wal
+windows.remote-logs.splashtop	Program Files/Splashtop/Splashtop Remote/Server/log/FTCLog2026.txt
+windows.remote-logs.splashtop	ProgramData/Splashtop/Splashtop Remote Client for ST1/Sample/log/Client.log
+windows.remote-logs.splashtop	ProgramData/Splashtop/Temp/log/install.log
+windows.remote-logs.splashtop	Windows/System32/winevt/logs/Splashtop-Splashtop Streamer-Remote Session%4Operational.evtx
+windows.remote-logs.splashtop	Windows/System32/winevt/logs/Splashtop-Splashtop Streamer-Status%4Operational.evtx
+windows.remote-logs.ssh	ProgramData/ssh/logs/sshd.log
+windows.remote-logs.ssh	Windows/System32/winevt/Logs/OpenSSH%4Operational.evtx
+windows.remote-logs.supremo	ProgramData/SupremoRemoteDesktop/Log/Sample.log
+windows.remote-logs.tailscale	ProgramData/Tailscale/Logs/tailscaled.log1.txt
+windows.remote-logs.tailscale	ProgramData/Tailscale/tailscaled.log2.txt
+windows.remote-logs.tailscale	Users/Alice/AppData/Local/Tailscale/Logs/user.log
+windows.remote-logs.tailscale	Users/Alice/AppData/Local/Temp/TailscaleSetup.log
+windows.remote-logs.teamviewer	Program Files (x86)/TeamViewer/Connections_incoming.txt
+windows.remote-logs.teamviewer	Program Files (x86)/TeamViewer/TeamViewer15_Logfile_OLD.log
+windows.remote-logs.teamviewer	Program Files/TeamViewer/TeamViewer15_Logfile.log
+windows.remote-logs.teamviewer	ProgramData/TeamViewer/Logs/agent.log
+windows.remote-logs.teamviewer	Users/Alice/AppData/Local/TeamViewer/RemotePrinting/tvprint.db
+windows.remote-logs.teamviewer	Users/Alice/AppData/Local/Temp/TeamViewer/TV15Install.log
+windows.remote-logs.teamviewer	Users/Alice/AppData/Roaming/TeamViewer/Connections.txt
+windows.remote-logs.teamviewer	Users/Alice/AppData/Roaming/TeamViewer/TeamViewer15_Logfile_OLD.log
+windows.remote-logs.teleport	Users/Alice/AppData/Roaming/Teleport Connect/logs/tshd.log
+windows.remote-logs.tiflux	ProgramData/Tiflux/Agent.log
+windows.remote-logs.tiflux	ProgramData/Tiflux/Logs/diagnostics.LOG
+windows.remote-logs.tightvnc	ProgramData/TightVNC/Server/Logs/tvnserver.log
+windows.remote-logs.topia	Program Files/Vicarius/Topia/Trace/TopiaTrace.log
+windows.remote-logs.topia	Program Files/Vicarius/topiaInstaller.log
+windows.remote-logs.ultraviewer	Program Files (x86)/UltraViewer/ConnectionLog.Log
+windows.remote-logs.ultraviewer	Program Files (x86)/UltraViewer/UltraViewerService_log.txt
+windows.remote-logs.ultraviewer	Users/Alice/AppData/Roaming/UltraViewer/ConnectionLog.Log
+windows.remote-logs.veyon	Users/Alice/AppData/Local/VeyonCLI.log
+windows.remote-logs.veyon	Windows/Temp/VeyonServer.log
+windows.remote-logs.veyon	Windows/Temp/VeyonService.log
+windows.remote-logs.vnc	ProgramData/RealVNC-Service/vncserver.log
+windows.remote-logs.vnc	Users/Alice/AppData/Local/RealVNC/vncserver.log
+windows.remote-logs.vnc	Users/Alice/AppData/Local/RealVNC/vncviewer.log
+windows.remote-logs.windows365	Users/Alice/AppData/Local/Temp/DiagOutputDir/Windows365/diagnostics.log
+windows.remote-logs.xeox	Program Files/Xeox/Sample.log
+windows.remote-logs.zecurit	Program Files/Zecurit/Agent/Logs/agent_cmd_handler.log
+windows.remote-logs.zecurit	Program Files/Zecurit/Agent/Logs/agent_service.log
+windows.remote-logs.zoho	Program Files (x86)/ZohoMeeting/UnAttended/ZohoMeeting/Sample.txt
+windows.remote-logs.zoho	Program Files (x86)/ZohoMeeting/UnAttended/ZohoMeeting/logs/Agent.log
+windows.remote-logs.zoho	ProgramData/ZohoMeeting/log/Client.log
+windows.remote-logs.zoho	Users/Alice/AppData/Local/ZohoMeeting/log/Agent.log
+windows.remote-profiles.action1	Windows/Action1/rule_data/rule.json
+windows.remote-profiles.alpemix	Users/Alice/AppData/Local/Alpemix/Alpemix.ini
+windows.remote-profiles.anydesk	ProgramData/AnyDesk/ad_example_msi/service.conf
+windows.remote-profiles.anydesk	ProgramData/AnyDesk/system.conf
+windows.remote-profiles.anydesk	Users/Alice/AppData/Roaming/AnyDesk/user.conf
+windows.remote-profiles.aspia	Program Files/Aspia/Client/qt.conf
+windows.remote-profiles.aspia	Users/Alice/AppData/Roaming/aspia/client.ini
+windows.remote-profiles.atera	Program Files/ATERA Networks/AteraAgent/Sample.cfg
+windows.remote-profiles.atera	Program Files/ATERA Networks/AteraAgent/Sample.config
+windows.remote-profiles.atera	Program Files/ATERA Networks/AteraAgent/Sample.db
+windows.remote-profiles.atera	Program Files/ATERA Networks/AteraAgent/Sample.ini
+windows.remote-profiles.bluetrait	Program Files (x86)/Bluetrait Agent/config.db
+windows.remote-profiles.bluetrait	Program Files (x86)/Bluetrait Agent/config.json
+windows.remote-profiles.borealis	Borealis/agent.json
+windows.remote-profiles.citrix	Users/Alice/AppData/Local/Citrix/SelfService/Stores.json
+windows.remote-profiles.citrix	Users/Alice/AppData/Roaming/ICAClient/appsrv.ini
+windows.remote-profiles.controlr	ProgramData/ControlR/SiteA/appsettings.json
+windows.remote-profiles.devolutions	Users/Alice/AppData/Local/Devolutions/RemoteDesktopManager/Connections.db
+windows.remote-profiles.devolutions	Users/Alice/AppData/Local/Devolutions/RemoteDesktopManager/RemoteDesktopManager.cfg
+windows.remote-profiles.devolutions	Users/Alice/AppData/Local/Devolutions/RemoteDesktopManager/Sample.xml
+windows.remote-profiles.devolutions	Users/Alice/AppData/Local/Devolutions/RemoteDesktopManager/Sample/Favorites.xml
+windows.remote-profiles.devolutions	Users/Alice/AppData/Local/Devolutions/RemoteDesktopManager/Sample/Mru.xml
+windows.remote-profiles.devolutions	Users/Alice/AppData/Local/Devolutions/RemoteDesktopManager00f89434-e11d-4c58-ab82-000012345678/Mru.xml
+windows.remote-profiles.filezilla	Users/Alice/AppData/Roaming/FileZilla/filezilla.xml
+windows.remote-profiles.filezilla	Users/Alice/AppData/Roaming/FileZilla/queue.sqlite3
+windows.remote-profiles.filezilla	Users/Alice/AppData/Roaming/FileZilla/queue.sqlite3-shm
+windows.remote-profiles.filezilla	Users/Alice/AppData/Roaming/FileZilla/queue.sqlite3-wal
+windows.remote-profiles.freshservice	Program Files (x86)/Freshdesk/Freshservice Discovery Agent/fslogger.xml
+windows.remote-profiles.freshservice	Program Files (x86)/Freshdesk/Freshservice Discovery Agent/settings.conf
+windows.remote-profiles.freshservice	Program Files (x86)/Freshworks/FreshServiceProbe/conf/Configurations.json
+windows.remote-profiles.freshservice	Program Files (x86)/Freshworks/FreshServiceProbe/conf/fsautoupdatelogger.xml
+windows.remote-profiles.freshservice	Program Files (x86)/Freshworks/FreshServiceProbe/conf/fslogger.xml
+windows.remote-profiles.glpi	Program Files/GLPI-Agent/etc/agent.cfg
+windows.remote-profiles.glpi	Program Files/GLPI-Agent/var/inventory.xml
+windows.remote-profiles.gxm	ProgramData/GxM/enrollment.json
+windows.remote-profiles.hoptodesk	Users/Alice/AppData/Roaming/HopToDesk/config/HopToDesk_local.toml
+windows.remote-profiles.immybot	ProgramData/ImmyBotAgentService/config.json
+windows.remote-profiles.invgate	Program Files (x86)/Inventec/InvGate.net Client/build.txt
+windows.remote-profiles.invgate	Program Files (x86)/Inventec/InvGate.net Client/invid
+windows.remote-profiles.invgate	Program Files (x86)/Inventec/InvGate.net Client/sm_rep.inv
+windows.remote-profiles.invgate	Program Files (x86)/Inventec/InvGate.net Client/sm_temp.inv
+windows.remote-profiles.isl	Program Files (x86)/ISL Online/ISL AlwaysOn/StaticConfiguration.ini
+windows.remote-profiles.isl	Program Files (x86)/ISL Online/ISL AlwaysOn/status/tray
+windows.remote-profiles.isl	Users/Alice/AppData/Local/ISL Online Cache/ISL Light Client/2026-12-01/conf/session.xml
+windows.remote-profiles.lavawall	Program Files/Lavawall/Storage/UserAgentData.db
+windows.remote-profiles.lightrmm	ProgramData/LightRmmAgent/machine.id
+windows.remote-profiles.mesh	Program Files/Mesh Agent/Sample.msh
+windows.remote-profiles.monitic	Program Files/Monitic/conf.json
+windows.remote-profiles.mremoteng	Users/Alice/AppData/Local/mRemoteNG/user.config
+windows.remote-profiles.mremoteng	Users/Alice/AppData/Roaming/mRemoteNG/confCons.xml.backup
+windows.remote-profiles.net-monitor	Program Files (x86)/Net Monitor for Employees Pro/config/config.ini
+windows.remote-profiles.net-monitor	ProgramData/Net Monitor for Employees Pro/config/options.xml
+windows.remote-profiles.netlock	ProgramData/0x101 Cyber Security/NetLock RMM/Comm Agent/server_config.json
+windows.remote-profiles.netmaster	ProgramData/NetMaster/config.ini
+windows.remote-profiles.nezha	nezha/config.yml
+windows.remote-profiles.obliance	ProgramData/OblianceAgent/config.json
+windows.remote-profiles.obliance	ProgramData/OblianceAgent/watchdog.json
+windows.remote-profiles.opale	ProgramData/Opale/config.json
+windows.remote-profiles.opale	ProgramData/Opale/state.json
+windows.remote-profiles.openuem	Program Files/OpenUEM Agent/config/openuem.ini
+windows.remote-profiles.opsbridge	ProgramData/OpsBridge/.persisted_v4
+windows.remote-profiles.opsbridge	ProgramData/OpsBridge/agent_state.json
+windows.remote-profiles.opsbridge	ProgramData/OpsBridge/task_1234.json
+windows.remote-profiles.opsbridge	Windows/System32/Tasks/OpsBridge Agent
+windows.remote-profiles.proxiport	Program Files/ProxiPort/proxiport.conf
+windows.remote-profiles.rdcman	Sample.RDG
+windows.remote-profiles.rdcman	Tools/Admin/Help.rdg.old
+windows.remote-profiles.rdcman	Users/Alice/AppData/Local/Microsoft/Remote Desktop Connection Manager/Sample.settings
+windows.remote-profiles.rdcman	Users/Alice/Desktop/test.RDG.OLD
+windows.remote-profiles.rdcman	Users/Alice/Documents/Sample.rdg
+windows.remote-profiles.rdcman	Users/Alice/Documents/Sample.rdg.old
+windows.remote-profiles.rdp	Users/Alice/Documents/Default.rdp
+windows.remote-profiles.remoteagent	Program Files/RemoteAgent/config.json
+windows.remote-profiles.remotely	Program Files/Remotely/ConnectionInfo.json
+windows.remote-profiles.remsupp	Users/Alice/AppData/Roaming/RemSupp/Local State
+windows.remote-profiles.remsupp	Users/Alice/AppData/Roaming/RemSupp/Preferences
+windows.remote-profiles.remsupp	Users/Alice/AppData/Roaming/RemSupp/quitAndInstall.json
+windows.remote-profiles.ripple	Users/Alice/AppData/Roaming/GlavSoft/RemoteRipple/Settings.xml
+windows.remote-profiles.rmmcrat	ProgramData/RMMAgent/client_id.bin
+windows.remote-profiles.robo-ftp	Program Files/Robo-FTP 3.12/ProgramData/SSH Keys/server.pub
+windows.remote-profiles.robo-ftp	Program Files/Robo-FTP 3.12/UserData/Analyst/SSH Keys/operator.pub
+windows.remote-profiles.rustdesk	Users/Alice/AppData/Roaming/RustDesk/config/RustDesk_local.toml
+windows.remote-profiles.rustdesk	Users/Alice/AppData/Roaming/RustDesk/config/peers/123.toml
+windows.remote-profiles.screenconnect	Program Files (x86)/ScreenConnect Client (ab12)/user.config
+windows.remote-profiles.screenconnect	Program Files (x86)/ScreenConnect/App_Data/User.xml
+windows.remote-profiles.screenconnect	ProgramData/ScreenConnect Client (0011223344556677)/user.config
+windows.remote-profiles.securecrt	Users/Alice/AppData/Roaming/VanDyke/SecureCRT/Config/Sessions/example.ini
+windows.remote-profiles.setme	ProgramData/Techinline Ltd/settings.ini.bak
+windows.remote-profiles.ssh	ProgramData/ssh/administrators_authorized_keys
+windows.remote-profiles.ssh	ProgramData/ssh/ssh_host_ed25519_key.pub
+windows.remote-profiles.ssh	ProgramData/ssh/sshd_config
+windows.remote-profiles.ssh	Users/Alice/.ssh/Sample.pub
+windows.remote-profiles.ssh	Users/Alice/.ssh/authorized_keys
+windows.remote-profiles.ssh	Users/Alice/.ssh/authorized_keys2
+windows.remote-profiles.ssh	Users/Alice/.ssh/config
+windows.remote-profiles.ssh	Users/Alice/.ssh/known_hosts
+windows.remote-profiles.teamviewer	Users/Alice/AppData/Roaming/TeamViewer/MRU/RemoteSupport/history.json
+windows.remote-profiles.teleport	Users/Alice/AppData/Roaming/Teleport Connect/app_config.json
+windows.remote-profiles.teleport	Users/Alice/AppData/Roaming/Teleport Connect/app_state.json
+windows.remote-profiles.teleport	Users/Alice/AppData/Roaming/Teleport Connect/certs/tshd.crt
+windows.remote-profiles.teramind	ProgramData/Teramind Agent/config
+windows.remote-profiles.teramind	ProgramData/{4CEC2908-5CE4-48F0-A717-8FC833D8017A}/config
+windows.remote-profiles.teramind	ProgramData/{4CEC2908-5CE4-48F0-A717-8FC833D8017A}/updates/rundll32.exe.config
+windows.remote-profiles.tiflux	Program Files (x86)/TiFLUX/TiUpdateService.exe.config
+windows.remote-profiles.tiflux	Program Files (x86)/TiFLUX/desktop/TiAgent.exe.config
+windows.remote-profiles.topia	Program Files/Vicarius/Topia/Topia.config
+windows.remote-profiles.trustconnect	Program Files/TrustConnect Agent/config.json
+windows.remote-profiles.trustconnect	ProgramData/TrustConnect/SiteA/config.json
+windows.remote-profiles.trustconnect	ProgramData/TrustConnect/SiteA/device.id
+windows.remote-profiles.ultravnc	Program Files/UltraVNC/ultravnc.ini
+windows.remote-profiles.winscp	Program Files (x86)/WinSCP/WinSCP.ini
+windows.remote-profiles.winscp	Users/Alice/Documents/WinSCP.ini
+windows.remote-profiles.winscp	Users/Alice/Downloads/Portable/WinSCP.ini
+windows.remote-profiles.winscp	WinSCP.ini
+windows.remote-profiles.zecurit	Program Files/Zecurit/Agent/Storage/AgentSettings.json
+windows.remote-profiles.zerotier	ProgramData/ZeroTier/One/networks.d/1234567890abcdef.conf
+windows.remote-profiles.zoho	Program Files (x86)/ZohoMeeting/UnAttended/ZohoMeeting/Sample.conf
+windows.remote-profiles.zoho	ProgramData/ZohoMeeting/Sample.conf
+windows.remote-profiles.zoho	Users/Alice/AppData/Local/ZohoMeeting/Sample.conf

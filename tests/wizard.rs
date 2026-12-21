@@ -303,6 +303,52 @@ fn preview_choices(root: &Path) -> impl Fn(&str) -> (Vec<String>, String) {
 }
 
 #[test]
+fn remote_choices_explain_sensitivity_and_count_overlapping_traces_once() {
+    let root = tempfile::tempdir().unwrap();
+    for (file, bytes) in [
+        ("ProgramData/AnyDesk/ad_svc.trace", 1),
+        ("Program Files/ScreenConnect/App_Data/Session.db", 2),
+        ("ProgramData/ScreenConnect Client (1234)/user.config", 4),
+        ("Users/Alice/Videos/AnyDesk/example.anydesk", 8),
+        ("Windows/Action1/scripts/test.ps1", 16),
+    ] {
+        let path = root.path().join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, vec![0; bytes]).unwrap();
+    }
+    let run = preview_choices(root.path());
+    let (normal, text) = run(&"?\n\n".repeat(5));
+    for msg in [
+        "Remote access logs and session databases (3 B; 2 files/streams)? (y/N/?)",
+        "Remote access settings and saved connections (may contain secrets) (4 B; 1 files/streams)? (y/N/?)",
+        "Remote session recordings, chats, transfers and caches (large and private) (8 B; 1 files/streams)? (y/N/?)",
+        "Remote tool programs, installers and deployed scripts (16 B; 1 files/streams)? (y/N/?)",
+        "Includes connection and transfer traces",
+        "can include saved credentials",
+        "recorded screens",
+        "without running them",
+        "Estimated transfer: 1 B (1 files/streams)",
+    ] {
+        assert!(text.contains(msg), "missing {msg} in {text}");
+    }
+    assert!(normal.iter().any(|id| id == "windows.remoteaccess"));
+    assert!(!normal.iter().any(|id| id.starts_with("windows.remote-")));
+    let (yes, text) = run(&"y\n".repeat(5));
+    for id in [
+        "windows.remote-logs.screenconnect",
+        "windows.remote-profiles.screenconnect",
+        "windows.remote-content.anydesk",
+        "windows.remote-binaries.action1",
+    ] {
+        assert!(yes.iter().any(|s| s == id), "{id}");
+    }
+    assert!(
+        text.contains("Estimated transfer: 31 B (5 files/streams)"),
+        "{text}"
+    );
+}
+
+#[test]
 fn network_choices_explain_private_content_and_count_earlier_matches_once() {
     let root = tempfile::tempdir().unwrap();
     for (relative, bytes) in [

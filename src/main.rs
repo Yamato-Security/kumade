@@ -246,6 +246,18 @@ struct ArtifactSelection {
     /// Add Apple MobileSync backups (potentially large and private) (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     mobile_backups: bool,
+    /// Add remote access logs, session databases and selected event logs (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    remote_logs: bool,
+    /// Add selected remote access settings and saved connections (may contain secrets) (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    remote_profiles: bool,
+    /// Add remote session content, transfers and diagnostic files (large and private) (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    remote_content: bool,
+    /// Add selected remote tool programs, installers and deployed scripts (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    remote_binaries: bool,
     /// Include DPAPI master keys, saved credentials and vaults (default: off)
     #[arg(help_heading = "Artifact Selection", short = 'k', long)]
     dpapi: bool,
@@ -1452,6 +1464,10 @@ fn run_collection(
         (options.selection.network_profiles, Bundle::NETWORK_PROFILES),
         (options.selection.print_jobs, Bundle::PRINT_JOBS),
         (options.selection.mobile_backups, Bundle::MOBILE_BACKUPS),
+        (options.selection.remote_logs, Bundle::REMOTE_LOGS),
+        (options.selection.remote_profiles, Bundle::REMOTE_PROFILES),
+        (options.selection.remote_content, Bundle::REMOTE_CONTENT),
+        (options.selection.remote_binaries, Bundle::REMOTE_BINARIES),
     ];
     for (enabled, group) in bundles {
         if enabled {

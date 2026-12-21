@@ -3362,3 +3362,1062 @@ Artifacts:
     ProfilePatterns:
       - 'AppData/Roaming/{Apple Computer,Apple}/MobileSync/Backup/**'
       - 'Apple/MobileSync/Backup/**'
+
+  # Windows Remote, adapted from Michael Abbassat, artefacts.sh (CC BY 4.0).
+  # https://artefacts.sh/#windows?section=remote
+  # https://creativecommons.org/licenses/by/4.0/
+  # Keep product traces separate from settings, content and program files.
+  # Include SQLite sidecars without matching arbitrary backups or attachments.
+  - Id: windows.remote-logs.action1
+    Name: Action1 agent logs
+    Category: Remote logs
+    Patterns: ['Windows/Action1/logs/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}']
+  - Id: windows.remote-logs.ammyy
+    Name: Ammyy Admin logs
+    Category: Remote logs
+    Patterns:
+      - 'ProgramData/Ammyy/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+      - 'ProgramData/Ammyy/logs/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+  - Id: windows.remote-logs.anydesk
+    Name: AnyDesk connection, service and file transfer traces
+    Category: Remote logs
+    Patterns:
+      - 'ProgramData/AnyDesk/{*.trace,*.trace.old,connection_trace.txt,file_transfer_trace.txt}'
+      - 'ProgramData/AnyDesk/ad_*/{*.trace,*.trace.old,connection_trace.txt,file_transfer_trace.txt}'
+    ProfilePatterns:
+      - 'AppData/Roaming/AnyDesk/{*.trace,*.trace.old,connection_trace.txt,file_transfer_trace.txt}'
+      - 'AppData/Roaming/AnyDesk/ad_*/{*.trace,*.trace.old,connection_trace.txt,file_transfer_trace.txt}'
+  - Id: windows.remote-logs.aspia
+    Name: Aspia client logs
+    Category: Remote logs
+    ProfilePatterns: ['AppData/Local/Temp/aspia/aspia_client-*.log']
+  - Id: windows.remote-logs.atera
+    Name: Atera agent logs and reports
+    Category: Remote logs
+    Patterns:
+      - '{Program Files,Program Files (x86)}/ATERA Networks/AteraAgent/Agent/logs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.txt}'
+      - '{Program Files,Program Files (x86)}/ATERA Networks/AteraAgent/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.txt}'
+  - Id: windows.remote-logs.beacon
+    Name: Beacon agent log
+    Category: Remote logs
+    Patterns: ['ProgramData/Beacon/agent.log']
+  - Id: windows.remote-logs.bluetrait
+    Name: Bluetrait agent logs
+    Category: Remote logs
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Bluetrait Agent/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+      - '{Program Files,Program Files (x86)}/Bluetrait Agent/logs/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+  - Id: windows.remote-logs.borealis
+    Name: Borealis agent logs
+    Category: Remote logs
+    Patterns: ['Borealis/Logs/Agent/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}']
+  - Id: windows.remote-logs.breeze
+    Name: Breeze agent log
+    Category: Remote logs
+    Patterns: ['ProgramData/Breeze/logs/agent.log']
+  - Id: windows.remote-logs.chrome
+    Name: Chrome Remote Desktop host logs
+    Category: Remote logs
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Google/Chrome Remote Desktop/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+      - '{Program Files,Program Files (x86)}/Google/Chrome Remote Desktop/*/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+      - 'ProgramData/Google/Chrome Remote Desktop/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+      - 'Windows/Temp/chromoting*.log'
+    ProfilePatterns:
+      - 'AppData/Local/Google/Chrome Remote Desktop/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+      - 'AppData/Local/Temp/chromoting*.log'
+  - Id: windows.remote-logs.comodo
+    Name: Comodo and ITarian Endpoint Manager RMM logs
+    Category: Remote logs
+    Patterns:
+      - '{Program Files,Program Files (x86)}/{Comodo,ITarian}/Endpoint Manager/rmmlogs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+  - Id: windows.remote-logs.controlio
+    Name: Controlio agent logs
+    Category: Remote logs
+    Patterns:
+      - 'ProgramData/[{]E0E95C6C-F194-4846-928D-E5538022226D[}]/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+      - 'ProgramData/[{]E0E95C6C-F194-4846-928D-E5538022226D[}]/logs/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+  - Id: windows.remote-logs.controlr
+    Name: ControlR agent and desktop client logs
+    Category: Remote logs
+    Patterns: ['ProgramData/ControlR/*/Logs/{ControlR.Agent,ControlR.DesktopClient}/LogFile*.log']
+  - Id: windows.remote-logs.devolutions
+    Name: Devolutions Remote Desktop Manager connection log
+    Category: Remote logs
+    ProfilePatterns: ['AppData/Local/Devolutions/RemoteDesktopManager/Connections.log']
+  - Id: windows.remote-logs.dwagent
+    Name: DWService agent logs
+    Category: Remote logs
+    Patterns: ['ProgramData/DWAgent*/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}']
+  - Id: windows.remote-logs.faronics
+    Name: Faronics Cloud Agent and service logs
+    Category: Remote logs
+    Patterns:
+      - 'ProgramData/Faronics/StorageSpace/FWA/CloudAgentLogs.LOG'
+      - 'ProgramData/Faronics/StorageSpace/FWA/Logs/FWASvc.log'
+  - Id: windows.remote-logs.fleetdeck
+    Name: FleetDeck setup logs
+    Category: Remote logs
+    Patterns: ['Windows/Temp/FleetDeck/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}']
+  - Id: windows.remote-logs.freshservice
+    Name: Freshservice discovery logs and probe database
+    Category: Remote logs
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Freshdesk/Freshservice Discovery Agent/logs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+      - '{Program Files,Program Files (x86)}/Freshworks/FreshServiceProbe/db/{freshservice_discovery.db,freshservice_discovery.db-wal,freshservice_discovery.db-shm,freshservice_discovery.db-journal}'
+  - Id: windows.remote-logs.getscreen
+    Name: Getscreen.me logs and session record
+    Category: Remote logs
+    Patterns:
+      - 'ProgramData/Getscreen.me/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+      - 'ProgramData/Getscreen.me/session.inf'
+    ProfilePatterns:
+      - 'AppData/Local/Getscreen.me/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+      - 'AppData/Local/Getscreen.me/logs/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+  - Id: windows.remote-logs.glpi
+    Name: GLPI Agent log
+    Category: Remote logs
+    Patterns: ['{Program Files,Program Files (x86)}/GLPI-Agent/logs/glpi-agent.log']
+  - Id: windows.remote-logs.gorelo
+    Name: Gorelo diagnostics
+    Category: Remote logs
+    Patterns: ['{Program Files,Program Files (x86)}/Gorelo/LogFiles/diagnostics-*.txt']
+  - Id: windows.remote-logs.goto
+    Name: GoTo log
+    Category: Remote logs
+    ProfilePatterns: ['AppData/Roaming/GoTo/Logs/goto.log']
+  - Id: windows.remote-logs.gxm
+    Name: GxM installation log
+    Category: Remote logs
+    Patterns: ['ProgramData/GxM/install.log']
+  - Id: windows.remote-logs.immybot
+    Name: ImmyBot agent and setup logs
+    Category: Remote logs
+    Patterns:
+      - 'ProgramData/ImmyBot/Logs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+      - 'Windows/Temp/ImmyBot/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+  - Id: windows.remote-logs.invgate
+    Name: InvGate client and USB logs
+    Category: Remote logs
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Inventec/InvGate.net Client/logs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+      - '{Program Files,Program Files (x86)}/Inventec/InvGate.net Client/usbFiles/usbLog.txt'
+      - '{Program Files,Program Files (x86)}/Inventec/InvGate.net Client/InvClient-Log.txt'
+  - Id: windows.remote-logs.isl
+    Name: ISL AlwaysOn and ISL Light session records
+    Category: Remote logs
+    Patterns:
+      - '{Program Files,Program Files (x86)}/ISL Online/ISL AlwaysOn/{*.out,session.xml}'
+      - '{Program Files,Program Files (x86)}/ISL Online/ISL AlwaysOn/sessions/*/trace.out'
+    ProfilePatterns:
+      - 'AppData/Local/ISL Online Cache/ISL Light/*/trace.out'
+      - 'AppData/Local/ISL Online Cache/ISL Light Client/*/ISLClient.out'
+  - Id: windows.remote-logs.kaseya
+    Name: Kaseya VSA, Live Connect and installer logs
+    Category: Remote logs
+    Patterns:
+      - 'ProgramData/Kaseya/Log/{KaseyaEdgeServices,Endpoint}/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+      - '{Program Files,Program Files (x86)}/Kaseya/*/{agentmon.log,agentmon.log.[0-9],agentmon.log.[0-9][0-9],agentmon.log.old,agentmon.log.bak}'
+      - 'Windows/Temp/KASetup.log'
+    ProfilePatterns:
+      - 'AppData/Local/Kaseya/Log/KaseyaLiveConnect/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+      - 'AppData/Local/Temp/KASetup.log'
+  - Id: windows.remote-logs.level
+    Name: Level agent logs
+    Category: Remote logs
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Level/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+  - Id: windows.remote-logs.logmein
+    Name: LogMeIn user and service logs
+    Category: Remote logs
+    Patterns: ['ProgramData/LogMeIn/Logs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.txt}']
+    ProfilePatterns:
+      - 'AppData/Local/Temp/LogMeInLogs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.txt}'
+  - Id: windows.remote-logs.ls-rmm
+    Name: LS RMM update record
+    Category: Remote logs
+    Patterns: ['{Program Files,Program Files (x86),ProgramData}/LS RMM/LSRMMupdate.txt']
+  - Id: windows.remote-logs.manageengine
+    Name: ManageEngine Desktop Central and UEMS agent logs
+    Category: Remote logs
+    Patterns:
+      - 'ManageEngine/DesktopCentral_Server/logs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+      - '{Program Files,Program Files (x86)}/ManageEngine/UEMS_Agent/logs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+    ProfilePatterns:
+      - 'AppData/Local/VirtualStore/{Program Files,Program Files (x86)}/ManageEngine/UEMS_Agent/logs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+  - Id: windows.remote-logs.mesh
+    Name: Mesh Agent logs
+    Category: Remote logs
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Mesh Agent/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+  - Id: windows.remote-logs.mremoteng
+    Name: mRemoteNG session log
+    Category: Remote logs
+    ProfilePatterns: ['AppData/Roaming/mRemoteNG/mRemoteNG.log']
+  - Id: windows.remote-logs.net-monitor
+    Name: Net Monitor for Employees Pro client and server logs
+    Category: Remote logs
+    Patterns:
+      - '{Program Files,Program Files (x86),ProgramData}/Net Monitor for Employees Pro/log/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.txt,*.htm,*.html}'
+  - Id: windows.remote-logs.netlock
+    Name: NetLock RMM installer logs
+    Category: Remote logs
+    Patterns:
+      - 'Temp/netlock rmm/installer/logs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.txt}'
+  - Id: windows.remote-logs.netmaster
+    Name: NetMaster log
+    Category: Remote logs
+    Patterns: ['ProgramData/NetMaster/log.txt']
+  - Id: windows.remote-logs.ninite
+    Name: Ninite update summary
+    Category: Remote logs
+    ProfilePatterns: ['AppData/Local/Temp/NiniteUpdateSummary.log']
+  - Id: windows.remote-logs.ninjaone
+    Name: NinjaOne agent and installer logs
+    Category: Remote logs
+    Patterns:
+      - 'ProgramData/NinjaRMMAgent/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.txt}'
+      - 'ProgramData/NinjaRMMAgent/logs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.txt}'
+      - '{Program Files,Program Files (x86)}/NinjaRMMAgent/logs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.txt}'
+  - Id: windows.remote-logs.obliance
+    Name: Obliance agent log
+    Category: Remote logs
+    Patterns: ['ProgramData/OblianceAgent/agent.log']
+  - Id: windows.remote-logs.opale
+    Name: Opale agent log
+    Category: Remote logs
+    Patterns: ['ProgramData/Opale/agent.log']
+  - Id: windows.remote-logs.openuem
+    Name: OpenUEM agent log
+    Category: Remote logs
+    Patterns: ['{Program Files,Program Files (x86)}/OpenUEM Agent/logs/openuem-log.txt']
+  - Id: windows.remote-logs.opsbridge
+    Name: OpsBridge agent and installer logs
+    Category: Remote logs
+    Patterns: ['ProgramData/OpsBridge/{agent.log,install.log}']
+  - Id: windows.remote-logs.pdq
+    Name: PDQ Connect and PDQ Deploy databases
+    Category: Remote logs
+    Patterns:
+      - 'ProgramData/PDQ/PDQConnectAgent/{PDQConnectAgent.db,PDQConnectAgent.db-wal,PDQConnectAgent.db-shm,PDQConnectAgent.db-journal}'
+      - 'ProgramData/Admin Arsenal/PDQ Deploy/{*.db,*.db-wal,*.db-shm,*.db-journal}'
+  # Select WebView activity by name. Session Storage belongs to Remote content.
+  - Id: windows.remote-logs.quick-assist
+    Name: Microsoft Quick Assist and Remote Help logs and WebView history
+    Category: Remote logs
+    Patterns: ['Windows/System32/winevt/Logs/Microsoft-Windows-{RemoteHelp,RemoteAssistance,QuickAssist}*.evtx']
+    ProfilePatterns:
+      - 'AppData/Local/Temp/{QuickAssist,RemoteHelp}/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.txt,*.etl}'
+      - 'AppData/Local/Temp/{QuickAssist,RemoteHelp}/{Logs,Diagnostics}/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.txt,*.etl}'
+      - 'AppData/Local/Packages/MicrosoftCorporationII.QuickAssist_*/LocalState/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.txt,*.etl}'
+      - 'AppData/Local/Packages/MicrosoftCorporationII.QuickAssist_*/LocalState/{Logs,Diagnostics}/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.txt,*.etl}'
+      - 'AppData/Local/Temp/{QuickAssist,RemoteHelp}/EBWebView/{Default,Profile *}/{History,History-wal,History-shm,History-journal}'
+      - 'AppData/Local/Temp/{QuickAssist,RemoteHelp}/EBWebView/{Default,Profile *}/{Network Action Predictor,Network Action Predictor-wal,Network Action Predictor-shm,Network Action Predictor-journal}'
+      - 'AppData/Local/Temp/{QuickAssist,RemoteHelp}/EBWebView/{Default,Profile *}/Network/{DIPS,DIPS-wal,DIPS-shm,DIPS-journal}'
+      - 'AppData/Local/Temp/{Remote_help_*.log,QuickAssist*.log}'
+  - Id: windows.remote-logs.radmin
+    Name: Radmin server log
+    Category: Remote logs
+    Patterns: ['Windows/{System32,SysWOW64}/rserver30/Radm_log.htm']
+  - Id: windows.remote-logs.rdp
+    Name: Windows RDP client and server event logs
+    Category: Remote logs
+    Patterns:
+      - 'Windows/System32/winevt/Logs/Microsoft-Windows-TerminalServices-{LocalSessionManager,RemoteConnectionManager,RDPClient,ClientActiveXCore}*.evtx'
+      - 'Windows/System32/winevt/Logs/Microsoft-Windows-RemoteDesktopServices-RdpCoreTS*.evtx'
+  - Id: windows.remote-logs.remote-utilities
+    Name: Remote Utilities and Remote Manipulator connection and installer logs
+    Category: Remote logs
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Remote Manipulator System - Host/Logs/rms_log_*.html'
+      - 'ProgramData/Remote Manipulator System/Logs/rms_log_*.html'
+      - '{Program Files,Program Files (x86)}/Remote Utilities - Host/Logs/rut_log_*.html'
+      - 'ProgramData/Remote Utilities/Logs/rut_log_*.html'
+      - 'ProgramData/{Remote Manipulator System,Remote Utilities}/install.log'
+  - Id: windows.remote-logs.remotely
+    Name: Remotely installer log
+    Category: Remote logs
+    ProfilePatterns: ['AppData/Local/Temp/Remotely_Install.txt']
+  - Id: windows.remote-logs.remotepc
+    Name: RemotePC service and client logs
+    Category: Remote logs
+    Patterns:
+      - '{Program Files,Program Files (x86)}/RemotePC/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+      - '{Program Files,Program Files (x86)}/RemotePC/logs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+  - Id: windows.remote-logs.remsupp
+    Name: RemSupp Chromium log
+    Category: Remote logs
+    ProfilePatterns: ['AppData/Roaming/RemSupp/chromium.log']
+  - Id: windows.remote-logs.ripple
+    Name: Remote Ripple setup logs
+    Category: Remote logs
+    ProfilePatterns: ['AppData/Local/Temp/Remote_Ripple_*.log']
+  - Id: windows.remote-logs.rmmmax
+    Name: RMMmax agent activity
+    Category: Remote logs
+    Patterns: ['ProgramData/RMMmax/AgentService/activity.log']
+  - Id: windows.remote-logs.rustdesk
+    Name: RustDesk client and server logs
+    Category: Remote logs
+    Patterns:
+      - '{Program Files,Program Files (x86),ProgramData}/RustDesk/log/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+    ProfilePatterns: ['AppData/Roaming/RustDesk/log/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}']
+  - Id: windows.remote-logs.screenconnect
+    Name: ScreenConnect session database and client logs
+    Category: Remote logs
+    Patterns:
+      - '{Program Files,Program Files (x86)}/ScreenConnect/App_Data/{Session.db,Session.db-wal,Session.db-shm,Session.db-journal}'
+      - '{Program Files,Program Files (x86),ProgramData}/{ScreenConnect Client,ScreenConnect Client (*)}/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+      - '{Program Files,Program Files (x86),ProgramData}/{ScreenConnect Client,ScreenConnect Client (*)}/Logs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+      - '{Program Files,Program Files (x86)}/ScreenConnect/App_Data/Logs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+  - Id: windows.remote-logs.setme
+    Name: SetMe client logs
+    Category: Remote logs
+    Patterns:
+      - 'ProgramData/SetMe Client/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+      - 'ProgramData/SetMe Client/logs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+  - Id: windows.remote-logs.simplehelp
+    Name: SimpleHelp server, agent and technician logs
+    Category: Remote logs
+    Patterns:
+      - 'ProgramData/{JWrapper-Remote Access,SimpleHelp}/logs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.txt}'
+    ProfilePatterns:
+      - 'AppData/Roaming/JWrapper-SimpleHelp Technician/logs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.txt}'
+  - Id: windows.remote-logs.splashtop
+    Name: Splashtop connection logs, agent database and event logs
+    Category: Remote logs
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Splashtop/Splashtop Remote/Server/db/{SRAgent.sqlite3,SRAgent.sqlite3-wal,SRAgent.sqlite3-shm,SRAgent.sqlite3-journal}'
+      - '{Program Files,Program Files (x86)}/Splashtop/Splashtop Remote/{Server,Splashtop Gateway}/log/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.txt}'
+      - 'ProgramData/Splashtop/Splashtop Remote Client for ST*/*/log/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.txt}'
+      - 'ProgramData/Splashtop/Temp/log/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.txt}'
+      - 'Windows/System32/winevt/Logs/Splashtop-Splashtop Streamer-{Remote Session,Status}%4Operational.evtx'
+  - Id: windows.remote-logs.ssh
+    Name: Windows OpenSSH file and event logs
+    Category: Remote logs
+    Patterns:
+      - 'ProgramData/ssh/logs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+      - 'Windows/System32/winevt/Logs/OpenSSH%4*.evtx'
+  - Id: windows.remote-logs.supremo
+    Name: Supremo session logs
+    Category: Remote logs
+    Patterns:
+      - 'ProgramData/SupremoRemoteDesktop/Log/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+  - Id: windows.remote-logs.tailscale
+    Name: Tailscale diagnostics and setup logs
+    Category: Remote logs
+    Patterns:
+      - 'ProgramData/Tailscale/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.log[0-9].txt}'
+      - 'ProgramData/Tailscale/Logs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.log[0-9].txt}'
+    ProfilePatterns:
+      - 'AppData/Local/Tailscale/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.log[0-9].txt}'
+      - 'AppData/Local/Tailscale/Logs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.log[0-9].txt}'
+      - 'AppData/Local/Temp/Tailscale*.log'
+  - Id: windows.remote-logs.teamviewer
+    Name: TeamViewer logs, connection history and print database
+    Category: Remote logs
+    Patterns:
+      - '{Program Files,Program Files (x86),ProgramData}/TeamViewer/{*.log,TeamViewer*_Logfile*.log.old,TeamViewer*_Logfile*.log.[0-9],Connections*.txt}'
+      - 'ProgramData/TeamViewer/Logs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+    ProfilePatterns:
+      - 'AppData/Roaming/TeamViewer/{*.log,TeamViewer*_Logfile*.log.old,TeamViewer*_Logfile*.log.[0-9],Connections*.txt}'
+      - 'AppData/Local/Temp/TeamViewer/TV*Install.log'
+      - 'AppData/Local/TeamViewer/RemotePrinting/{tvprint.db,tvprint.db-wal,tvprint.db-shm,tvprint.db-journal}'
+  - Id: windows.remote-logs.teleport
+    Name: Teleport Connect logs
+    Category: Remote logs
+    ProfilePatterns:
+      - 'AppData/Roaming/Teleport Connect/logs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+  - Id: windows.remote-logs.tiflux
+    Name: TiFLUX logs
+    Category: Remote logs
+    Patterns:
+      - 'ProgramData/Tiflux/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+      - 'ProgramData/Tiflux/logs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+  - Id: windows.remote-logs.tightvnc
+    Name: TightVNC server logs
+    Category: Remote logs
+    Patterns:
+      - 'ProgramData/TightVNC/Server/Logs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+  - Id: windows.remote-logs.topia
+    Name: Vicarius Topia trace and install log
+    Category: Remote logs
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Vicarius/Topia/Trace/TopiaTrace.log'
+      - '{Program Files,Program Files (x86)}/Vicarius/topiaInstaller.log'
+  - Id: windows.remote-logs.ultraviewer
+    Name: UltraViewer service and connection records
+    Category: Remote logs
+    Patterns: ['{Program Files,Program Files (x86)}/UltraViewer/{UltraViewerService_log.txt,*.log}']
+    ProfilePatterns: ['AppData/Roaming/UltraViewer/{UltraViewerService_log.txt,*.log}']
+  - Id: windows.remote-logs.veyon
+    Name: Veyon command, server and service logs
+    Category: Remote logs
+    Patterns: ['Windows/Temp/{VeyonServer,VeyonService}.log']
+    ProfilePatterns: ['AppData/Local/VeyonCLI.log']
+  - Id: windows.remote-logs.vnc
+    Name: RealVNC service, server and viewer logs
+    Category: Remote logs
+    Patterns: ['ProgramData/RealVNC-Service/vncserver.log']
+    ProfilePatterns: ['AppData/Local/RealVNC/{vncserver,vncviewer}.log']
+  - Id: windows.remote-logs.windows365
+    Name: Windows 365 diagnostic logs
+    Category: Remote logs
+    ProfilePatterns:
+      - 'AppData/Local/Temp/DiagOutputDir/Windows365/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.txt,*.etl}'
+  - Id: windows.remote-logs.xeox
+    Name: Xeox agent logs
+    Category: Remote logs
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Xeox/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak}'
+  - Id: windows.remote-logs.zecurit
+    Name: Zecurit agent command and service logs
+    Category: Remote logs
+    Patterns:
+      - '{Program Files,Program Files (x86),ProgramData}/Zecurit/Agent/Logs/{agent_cmd_handler,agent_service}.log'
+  - Id: windows.remote-logs.zoho
+    Name: Zoho Assist logs and session reports
+    Category: Remote logs
+    Patterns:
+      - '{Program Files,Program Files (x86)}/ZohoMeeting/UnAttended/ZohoMeeting/*.txt'
+      - 'ProgramData/ZohoMeeting/log/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.txt}'
+      - '{Program Files,Program Files (x86)}/ZohoMeeting/UnAttended/ZohoMeeting/logs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.txt}'
+    ProfilePatterns:
+      - 'AppData/Local/ZohoMeeting/log/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.txt}'
+
+  # These settings can contain secrets. The SSH selectors below omit private
+  # keys. The independent windows.ssh definition still covers both SSH trees.
+  - Id: windows.remote-profiles.action1
+    Name: Action1 rule data
+    Category: Remote profiles
+    Patterns: ['Windows/Action1/rule_data/**/{*.json,*.xml,*.ini,*.txt,*.dat}']
+  - Id: windows.remote-profiles.alpemix
+    Name: Alpemix client configuration
+    Category: Remote profiles
+    ProfilePatterns: ['AppData/Local/Alpemix/Alpemix.ini']
+  - Id: windows.remote-profiles.anydesk
+    Name: AnyDesk client and service configuration
+    Category: Remote profiles
+    Patterns:
+      - 'ProgramData/AnyDesk/*.conf'
+      - 'ProgramData/AnyDesk/ad_*/*.conf'
+    ProfilePatterns:
+      - 'AppData/Roaming/AnyDesk/*.conf'
+      - 'AppData/Roaming/AnyDesk/ad_*/*.conf'
+  - Id: windows.remote-profiles.aspia
+    Name: Aspia client settings
+    Category: Remote profiles
+    Patterns: ['{Program Files,Program Files (x86)}/Aspia/Client/qt.conf']
+    ProfilePatterns: ['AppData/Roaming/aspia/client.ini']
+  - Id: windows.remote-profiles.atera
+    Name: Atera agent settings and databases
+    Category: Remote profiles
+    Patterns:
+      - '{Program Files,Program Files (x86)}/ATERA Networks/AteraAgent/{*.ini,*.cfg,*.config}'
+      - '{Program Files,Program Files (x86)}/ATERA Networks/AteraAgent/{*.db,*.db-wal,*.db-shm,*.db-journal}'
+  - Id: windows.remote-profiles.bluetrait
+    Name: Bluetrait agent configuration
+    Category: Remote profiles
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Bluetrait Agent/config.json'
+      - '{Program Files,Program Files (x86)}/Bluetrait Agent/{config.db,config.db-wal,config.db-shm,config.db-journal}'
+  - Id: windows.remote-profiles.borealis
+    Name: Borealis agent settings
+    Category: Remote profiles
+    Patterns: ['Borealis/agent.json']
+  - Id: windows.remote-profiles.citrix
+    Name: Citrix Workspace and ICA client connection files
+    Category: Remote profiles
+    ProfilePatterns:
+      - 'AppData/Roaming/ICAClient/**/{*.ini,*.ica,*.xml}'
+      - 'AppData/Local/Citrix/SelfService/**/{*.json,*.xml,*.ica}'
+      - 'AppData/Local/Citrix/{*.ica,*.ini,*.xml}'
+  - Id: windows.remote-profiles.controlr
+    Name: ControlR settings
+    Category: Remote profiles
+    Patterns: ['ProgramData/ControlR/*/appsettings.json']
+  - Id: windows.remote-profiles.devolutions
+    Name: Devolutions connection profiles, favorites and recent entries
+    Category: Remote profiles
+    ProfilePatterns:
+      - 'AppData/Local/Devolutions/RemoteDesktopManager/{RemoteDesktopManager.cfg,*.xml}'
+      - 'AppData/Local/Devolutions/RemoteDesktopManager/*/{Favorites,Mru}.xml'
+      - 'AppData/Local/Devolutions/RemoteDesktopManager*/Mru.xml'
+      - 'AppData/Local/Devolutions/RemoteDesktopManager/{*.db,*.db-wal,*.db-shm,*.db-journal}'
+  - Id: windows.remote-profiles.filezilla
+    Name: FileZilla client site profiles, settings and transfer queue
+    Category: Remote profiles
+    ProfilePatterns:
+      - 'AppData/Roaming/FileZilla/{*.xml,*.xml.bak,*.xml.old,*.xml~}'
+      - 'AppData/Roaming/FileZilla/{*.sqlite3,*.sqlite3-wal,*.sqlite3-shm,*.sqlite3-journal}'
+  - Id: windows.remote-profiles.freshservice
+    Name: Freshservice discovery agent and probe configuration
+    Category: Remote profiles
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Freshdesk/Freshservice Discovery Agent/{settings.conf,fslogger.xml}'
+      - '{Program Files,Program Files (x86)}/Freshworks/FreshServiceProbe/conf/{Configurations.json,fslogger.xml,fsautoupdatelogger.xml}'
+  - Id: windows.remote-profiles.glpi
+    Name: GLPI Agent settings and inventory records
+    Category: Remote profiles
+    Patterns:
+      - '{Program Files,Program Files (x86)}/GLPI-Agent/etc/agent.cfg'
+      - '{Program Files,Program Files (x86)}/GLPI-Agent/var/**/{*.xml,*.json,*.inv,*.dump,*.ocs,*.gz}'
+  - Id: windows.remote-profiles.gxm
+    Name: GxM enrollment record
+    Category: Remote profiles
+    Patterns: ['ProgramData/GxM/enrollment.json']
+  - Id: windows.remote-profiles.hoptodesk
+    Name: HopToDesk local preferences and saved peers
+    Category: Remote profiles
+    ProfilePatterns:
+      - 'AppData/Roaming/HopToDesk/config/{HopToDesk_local.toml,HopToDesk2.toml,*.ini}'
+      - 'AppData/Roaming/HopToDesk/config/peers/*.toml'
+  - Id: windows.remote-profiles.immybot
+    Name: ImmyBot service settings
+    Category: Remote profiles
+    Patterns: ['ProgramData/ImmyBotAgentService/config.json']
+  - Id: windows.remote-profiles.invgate
+    Name: InvGate agent identity, build and inventory
+    Category: Remote profiles
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Inventec/InvGate.net Client/{invid,sm_rep.inv,sm_temp.inv,build.txt}'
+  - Id: windows.remote-profiles.isl
+    Name: ISL Online client and service settings
+    Category: Remote profiles
+    Patterns:
+      - '{Program Files,Program Files (x86)}/ISL Online/ISL AlwaysOn/StaticConfiguration.ini'
+      - '{Program Files,Program Files (x86)}/ISL Online/ISL AlwaysOn/status/tray'
+    ProfilePatterns: ['AppData/Local/ISL Online Cache/ISL Light Client/*/conf/{*.ini,*.xml,*.conf,*.json}']
+  - Id: windows.remote-profiles.lavawall
+    Name: Lavawall user agent database
+    Category: Remote profiles
+    Patterns:
+      - '{Program Files,Program Files (x86),ProgramData}/Lavawall/Storage/{UserAgentData.db,UserAgentData.db-wal,UserAgentData.db-shm,UserAgentData.db-journal}'
+  - Id: windows.remote-profiles.lightrmm
+    Name: LightRMM machine identifier
+    Category: Remote profiles
+    Patterns: ['ProgramData/LightRmmAgent/machine.id']
+  - Id: windows.remote-profiles.mesh
+    Name: Mesh Agent configuration
+    Category: Remote profiles
+    Patterns: ['{Program Files,Program Files (x86)}/Mesh Agent/*.msh']
+  - Id: windows.remote-profiles.monitic
+    Name: Monitic client configuration
+    Category: Remote profiles
+    Patterns: ['{Program Files,Program Files (x86)}/Monitic/conf.json']
+  - Id: windows.remote-profiles.mremoteng
+    Name: mRemoteNG connection profiles, backups and settings
+    Category: Remote profiles
+    ProfilePatterns:
+      - 'AppData/Roaming/mRemoteNG/{confCons.xml,confCons.xml.backup*,confCons.xml.bak,confCons.xml.old,confCons.xml.[0-9]*}'
+      - 'AppData/{Local,Roaming}/mRemoteNG/user.config'
+      - 'AppData/Local/mRemoteNG/*/*/user.config'
+  - Id: windows.remote-profiles.net-monitor
+    Name: Net Monitor for Employees Pro settings
+    Category: Remote profiles
+    Patterns:
+      - '{Program Files,Program Files (x86),ProgramData}/Net Monitor for Employees Pro/config/**/{*.ini,*.cfg,*.conf,*.json,*.xml,*.dat}'
+  - Id: windows.remote-profiles.netlock
+    Name: NetLock RMM server configuration
+    Category: Remote profiles
+    Patterns: ['ProgramData/0x101 Cyber Security/NetLock RMM/Comm Agent/server_config.json']
+  - Id: windows.remote-profiles.netmaster
+    Name: NetMaster client configuration
+    Category: Remote profiles
+    Patterns: ['ProgramData/NetMaster/config.ini']
+  - Id: windows.remote-profiles.nezha
+    Name: Nezha agent settings
+    Category: Remote profiles
+    Patterns: ['nezha/config.yml']
+  - Id: windows.remote-profiles.obliance
+    Name: Obliance agent and watchdog configuration
+    Category: Remote profiles
+    Patterns: ['ProgramData/OblianceAgent/{config.json,watchdog.json}']
+  - Id: windows.remote-profiles.opale
+    Name: Opale agent configuration and state
+    Category: Remote profiles
+    Patterns: ['ProgramData/Opale/{config.json,state.json}']
+  - Id: windows.remote-profiles.openuem
+    Name: OpenUEM configuration
+    Category: Remote profiles
+    Patterns: ['{Program Files,Program Files (x86)}/OpenUEM Agent/config/openuem.ini']
+  - Id: windows.remote-profiles.opsbridge
+    Name: OpsBridge task and agent state
+    Category: Remote profiles
+    Patterns:
+      - 'Windows/System32/Tasks/OpsBridge Agent'
+      - 'ProgramData/OpsBridge/{agent_state.json,.persisted_v4,task_*.json}'
+  - Id: windows.remote-profiles.proxiport
+    Name: ProxiPort configuration
+    Category: Remote profiles
+    Patterns: ['{Program Files,Program Files (x86)}/ProxiPort/proxiport.conf']
+  # Avoid a drive-wide search during size estimation. Point -d at a portable folder if needed.
+  - Id: windows.remote-profiles.rdcman
+    Name: Remote Desktop Connection Manager settings and RDG files in selected locations
+    Category: Remote profiles
+    Patterns:
+      - '{Program Files,Program Files (x86)}/{RDCMan,Remote Desktop Connection Manager,Sysinternals*}/{*.rdg,*.rdg.old}'
+      - '{*.rdg,*.rdg.old}'
+      - '{Tools,Temp}/{*.rdg,*.rdg.old}'
+      - '{Tools,Temp}/*/{*.rdg,*.rdg.old}'
+      - 'Windows/Temp/{*.rdg,*.rdg.old}'
+      - 'Windows/Temp/*/{*.rdg,*.rdg.old}'
+    ProfilePatterns:
+      - 'AppData/Local/Microsoft/Remote Desktop Connection Manager/*.settings'
+      - '{Desktop,Documents,Downloads}/{*.rdg,*.rdg.old}'
+      - '{Desktop,Downloads}/*/{*.rdg,*.rdg.old}'
+      - 'Documents/{Tools,RDCMan*,Remote Desktop*,Sysinternals*}/{*.rdg,*.rdg.old}'
+      - 'AppData/Local/Temp/{*.rdg,*.rdg.old}'
+      - 'AppData/Local/Temp/*/{*.rdg,*.rdg.old}'
+  - Id: windows.remote-profiles.rdp
+    Name: Remote Desktop client settings, connection files and jump list
+    Category: Remote profiles
+    ProfilePatterns:
+      - '{Desktop,Downloads,Documents}/*.rdp'
+      - 'AppData/Local/Packages/Microsoft.RemoteDesktop_8wekyb3d8bbwe/LocalState/**/{RDPJumpList,*.rdp,*.rdpclient,*.model,*.json,*.xml}'
+  - Id: windows.remote-profiles.remoteagent
+    Name: RemoteAgent configuration
+    Category: Remote profiles
+    Patterns: ['{Program Files,Program Files (x86)}/RemoteAgent/config.json']
+  - Id: windows.remote-profiles.remotely
+    Name: Remotely connection settings
+    Category: Remote profiles
+    Patterns: ['{Program Files,Program Files (x86)}/Remotely/ConnectionInfo.json']
+  - Id: windows.remote-profiles.remsupp
+    Name: RemSupp client preferences and updater settings
+    Category: Remote profiles
+    ProfilePatterns: ['AppData/Roaming/RemSupp/{Local State,Preferences,quitAndInstall.json}']
+  - Id: windows.remote-profiles.ripple
+    Name: Remote Ripple settings
+    Category: Remote profiles
+    ProfilePatterns: ['AppData/Roaming/GlavSoft/RemoteRipple/**/{*.ini,*.xml,*.vnc,*.json}']
+  - Id: windows.remote-profiles.rmmcrat
+    Name: RMMAgent client identifier
+    Category: Remote profiles
+    Patterns: ['ProgramData/RMMAgent/client_id.bin']
+  - Id: windows.remote-profiles.robo-ftp
+    Name: Robo-FTP public SSH key files
+    Category: Remote profiles
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Robo-FTP */ProgramData/SSH Keys/*.pub'
+      - '{Program Files,Program Files (x86)}/Robo-FTP */UserData/*/SSH Keys/*.pub'
+  - Id: windows.remote-profiles.rustdesk
+    Name: RustDesk local preferences and saved peers
+    Category: Remote profiles
+    Patterns:
+      - 'ProgramData/RustDesk/config/{RustDesk_local.toml,RustDesk2.toml}'
+      - 'ProgramData/RustDesk/config/peers/*.toml'
+    ProfilePatterns:
+      - 'AppData/Roaming/RustDesk/config/{RustDesk_local.toml,RustDesk2.toml}'
+      - 'AppData/Roaming/RustDesk/config/peers/*.toml'
+  - Id: windows.remote-profiles.screenconnect
+    Name: ScreenConnect client settings and server user records
+    Category: Remote profiles
+    Patterns:
+      - '{Program Files,Program Files (x86),ProgramData}/{ScreenConnect Client,ScreenConnect Client (*)}/user.config'
+      - '{Program Files,Program Files (x86)}/ScreenConnect/App_Data/User.xml'
+  - Id: windows.remote-profiles.securecrt
+    Name: SecureCRT saved sessions
+    Category: Remote profiles
+    ProfilePatterns: ['AppData/Roaming/VanDyke/SecureCRT/Config/Sessions/**/*.ini']
+  - Id: windows.remote-profiles.setme
+    Name: Techinline client settings
+    Category: Remote profiles
+    Patterns: ['ProgramData/Techinline Ltd/{settings.ini,settings.ini.*,settings.ini~}']
+  - Id: windows.remote-profiles.ssh
+    Name: OpenSSH configuration, host history and public keys
+    Category: Remote profiles
+    Patterns: ['ProgramData/ssh/{sshd_config,ssh_config,administrators_authorized_keys,ssh_known_hosts,*.pub}']
+    ProfilePatterns: ['.ssh/{config,known_hosts,known_hosts.old,authorized_keys,authorized_keys2,*.pub}']
+  - Id: windows.remote-profiles.teamviewer
+    Name: TeamViewer recent support connections
+    Category: Remote profiles
+    ProfilePatterns: ['AppData/Roaming/TeamViewer/MRU/RemoteSupport/**']
+  - Id: windows.remote-profiles.teleport
+    Name: Teleport Connect settings, client state and public certificate
+    Category: Remote profiles
+    ProfilePatterns:
+      - 'AppData/Roaming/Teleport Connect/{app_state,app_config}.json'
+      - 'AppData/Roaming/Teleport Connect/certs/tshd.crt'
+  - Id: windows.remote-profiles.teramind
+    Name: Teramind agent settings
+    Category: Remote profiles
+    Patterns:
+      - 'ProgramData/Teramind Agent/config'
+      - 'ProgramData/[{]4CEC2908-5CE4-48F0-A717-8FC833D8017A[}]/config'
+      - 'ProgramData/[{]4CEC2908-5CE4-48F0-A717-8FC833D8017A[}]/updates/rundll32.exe.config'
+  - Id: windows.remote-profiles.tiflux
+    Name: TiFLUX desktop and update service configuration
+    Category: Remote profiles
+    Patterns:
+      - '{Program Files,Program Files (x86)}/TiFLUX/desktop/TiAgent.exe.config'
+      - '{Program Files,Program Files (x86)}/TiFLUX/TiUpdateService.exe.config'
+  - Id: windows.remote-profiles.topia
+    Name: Vicarius Topia configuration
+    Category: Remote profiles
+    Patterns: ['{Program Files,Program Files (x86)}/Vicarius/Topia/Topia.config']
+  - Id: windows.remote-profiles.trustconnect
+    Name: TrustConnect agent settings and device identifier
+    Category: Remote profiles
+    Patterns:
+      - '{Program Files,Program Files (x86)}/TrustConnect Agent/config.json'
+      - 'ProgramData/TrustConnect/*/{config.json,device.id}'
+  - Id: windows.remote-profiles.ultravnc
+    Name: UltraVNC server configuration
+    Category: Remote profiles
+    Patterns: ['{Program Files,Program Files (x86)}/UltraVNC/ultravnc.ini']
+  # Avoid a drive-wide search during size estimation. Point -d at a portable folder if needed.
+  - Id: windows.remote-profiles.winscp
+    Name: WinSCP INI files in selected locations
+    Category: Remote profiles
+    Patterns:
+      - '{Program Files,Program Files (x86)}/WinSCP/WinSCP.ini'
+      - 'WinSCP.ini'
+      - '{Tools,Temp}/WinSCP.ini'
+      - '{Tools,Temp}/*/WinSCP.ini'
+      - 'Windows/Temp/WinSCP.ini'
+      - 'Windows/Temp/*/WinSCP.ini'
+    ProfilePatterns:
+      - 'AppData/Roaming/WinSCP/WinSCP.ini'
+      - 'AppData/Local/Programs/WinSCP/WinSCP.ini'
+      - '{Desktop,Documents,Downloads}/WinSCP.ini'
+      - '{Desktop,Downloads}/*/WinSCP.ini'
+      - 'Documents/{Tools,WinSCP*}/WinSCP.ini'
+      - 'AppData/Local/Temp/WinSCP.ini'
+      - 'AppData/Local/Temp/*/WinSCP.ini'
+  - Id: windows.remote-profiles.zecurit
+    Name: Zecurit agent settings
+    Category: Remote profiles
+    Patterns: ['{Program Files,Program Files (x86),ProgramData}/Zecurit/Agent/Storage/AgentSettings.json']
+  - Id: windows.remote-profiles.zerotier
+    Name: ZeroTier network memberships and public identity
+    Category: Remote profiles
+    Patterns:
+      - 'ProgramData/ZeroTier/One/{identity.public,local.conf}'
+      - 'ProgramData/ZeroTier/One/networks.d/*.conf'
+  - Id: windows.remote-profiles.zoho
+    Name: Zoho Assist settings
+    Category: Remote profiles
+    Patterns:
+      - 'ProgramData/ZohoMeeting/*.conf'
+      - '{Program Files,Program Files (x86)}/ZohoMeeting/UnAttended/ZohoMeeting/*.conf'
+    ProfilePatterns: ['AppData/Local/ZohoMeeting/*.conf']
+
+  # Recordings, messages, received files and diagnostic queues can be private.
+  - Id: windows.remote-content.anydesk
+    Name: AnyDesk chats and recordings
+    Category: Remote content
+    ProfilePatterns:
+      - 'AppData/Roaming/AnyDesk/chat/*.txt'
+      - 'AppData/Roaming/AnyDesk/ad_*/chat/*.txt'
+      - 'Videos/AnyDesk/*.anydesk'
+  - Id: windows.remote-content.ls-rmm
+    Name: LS RMM screen capture
+    Category: Remote content
+    Patterns: ['{Program Files,Program Files (x86),ProgramData}/LS RMM/SC.bmp']
+  - Id: windows.remote-content.net-monitor
+    Name: Net Monitor for Employees Pro server data and temporary files
+    Category: Remote content
+    Patterns: ['ProgramData/Net Monitor for Employees Pro/{data,tmp}/**']
+  - Id: windows.remote-content.quick-assist
+    Name: Microsoft Quick Assist and Remote Help WebView session storage
+    Category: Remote content
+    ProfilePatterns:
+      - 'AppData/Local/Temp/{QuickAssist,RemoteHelp}/EBWebView/{Default,Profile *}/Session Storage/{*.ldb,*.log,*.txt,CURRENT,MANIFEST-*,LOG,LOG.old}'
+  - Id: windows.remote-content.radmin
+    Name: Radmin chat files
+    Category: Remote content
+    Patterns: ['Windows/{SysWOW64,System32}/rserver30/CHATLOGS/*/*.htm']
+    ProfilePatterns: ['Documents/ChatLogs/*/*.htm']
+  - Id: windows.remote-content.rdp
+    Name: Remote Desktop bitmap cache
+    Category: Remote content
+    ProfilePatterns: ['AppData/Local/Microsoft/Terminal Server Client/Cache/**']
+  - Id: windows.remote-content.remsupp
+    Name: RemSupp local storage, crash reports and telemetry queue
+    Category: Remote content
+    ProfilePatterns:
+      - 'AppData/Roaming/RemSupp/{Crashpad,sentry}/**'
+      - 'AppData/Roaming/RemSupp/Local Storage/leveldb/**'
+  - Id: windows.remote-content.setme
+    Name: SetMe diagnostic queue
+    Category: Remote content
+    Patterns: ['Windows/Temp/setme/Sentry/**']
+  - Id: windows.remote-content.supremo
+    Name: Supremo received files
+    Category: Remote content
+    Patterns: ['ProgramData/SupremoRemoteDesktop/Inbox/**']
+  - Id: windows.remote-content.teamviewer
+    Name: TeamViewer chat file cache database
+    Category: Remote content
+    ProfilePatterns:
+      - 'AppData/Local/TeamViewer/Database/{tvchatfilecache.db,tvchatfilecache.db-wal,tvchatfilecache.db-shm,tvchatfilecache.db-journal}'
+  - Id: windows.remote-content.ultraviewer
+    Name: UltraViewer chats and recordings
+    Category: Remote content
+    ProfilePatterns:
+      - 'AppData/Roaming/UltraViewer/{Chat,ChatLogs,Recordings}/**'
+      - 'AppData/Roaming/UltraViewer/{*.uvr,*.avi,*.mp4}'
+
+  # Program files are a separate opt-in. Match product locations and known
+  # names, never arbitrary executables in Windows or a profile.
+  - Id: windows.remote-binaries.action1
+    Name: Action1 deployed scripts
+    Category: Remote binaries
+    Patterns: ['Windows/Action1/scripts/**/{*.ps1,*.cmd,*.bat,*.js,*.vbs,*.psm1,*.py}']
+  - Id: windows.remote-binaries.allocentra
+    Name: Allocentra agent
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/Allocentra/Agent/allocentra-agent.exe']
+  - Id: windows.remote-binaries.anyviewer
+    Name: AnyViewer programs
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/AnyViewer/*.exe']
+  - Id: windows.remote-binaries.beacon
+    Name: Beacon agent
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/Beacon/beacon-agent.exe']
+  - Id: windows.remote-binaries.bitvise
+    Name: Bitvise SSH client and server programs
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/{Bitvise SSH Client,Bitvise SSH Server}/*.exe']
+  - Id: windows.remote-binaries.bluetrait
+    Name: Bluetrait agents and helper
+    Category: Remote binaries
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Bluetrait Agent/{Bluetrait MSP Agent,BluetraitUserAgent}.exe'
+      - '{Program Files,Program Files (x86)}/Bluetrait Agent/libraries/paexec.exe'
+  - Id: windows.remote-binaries.borealis
+    Name: Borealis agent
+    Category: Remote binaries
+    Patterns: ['Borealis/Agent.exe']
+  - Id: windows.remote-binaries.chrome
+    Name: Chrome Remote Desktop host
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/Google/Chrome Remote Desktop/*/remoting_host.exe']
+  - Id: windows.remote-binaries.dameware
+    Name: Dameware Mini Remote Control programs
+    Category: Remote binaries
+    Patterns:
+      - '{Program Files,Program Files (x86)}/SolarWinds/Dameware Mini Remote Control/*.exe'
+      - '{Program Files,Program Files (x86)}/dwrcs/*.exe'
+      - 'Windows/dwrcs/*.exe'
+  - Id: windows.remote-binaries.devolutions
+    Name: Devolutions Remote Desktop Manager program
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/Devolutions/Remote Desktop Manager/RemoteDesktopManager.exe']
+  - Id: windows.remote-binaries.ehorus
+    Name: eHorus agent programs
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/ehorus_agent/*.exe']
+  - Id: windows.remote-binaries.gorelo
+    Name: Gorelo downloaded agent plugins
+    Category: Remote binaries
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Gorelo/Agent/Plugins/Downloads/**/{*.exe,*.dll,*.msi,*.zip,*.ps1}'
+  - Id: windows.remote-binaries.goto
+    Name: GoTo Opener and Resolve programs
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/{GoTo Opener,GoTo Resolve Unattended}/*.exe']
+  - Id: windows.remote-binaries.goverlan
+    Name: Goverlan server programs
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/PJ Technologies/GOVsrv/*.exe']
+  - Id: windows.remote-binaries.gxm
+    Name: GxM agent
+    Category: Remote binaries
+    Patterns: ['ProgramData/GxM/agent/GxM.Agent.exe']
+  - Id: windows.remote-binaries.heartbeat
+    Name: HeartbeatRM programs
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/HeartbeatRM/*.exe']
+  - Id: windows.remote-binaries.immybot
+    Name: ImmyBot deployed scripts
+    Category: Remote binaries
+    Patterns:
+      - 'ProgramData/ImmyBot/Scripts/**/{*.ps1,*.psm1,*.cmd,*.bat,*.js,*.vbs}'
+      - 'Windows/Temp/ImmyBot/**/{*.ps1,*.cmd,*.bat}'
+  - Id: windows.remote-binaries.komari
+    Name: Komari agent and service wrapper
+    Category: Remote binaries
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Komari/{komari-agent.exe,nssm.exe}'
+      - 'komari/{komari-agent.exe,nssm.exe,agent}'
+  - Id: windows.remote-binaries.landesk
+    Name: LANDesk agent programs
+    Category: Remote binaries
+    Patterns:
+      - '{Program Files,Program Files (x86)}/LANDesk/*.exe'
+      - '{Program Files,Program Files (x86)}/LANDesk/LDClient/*.exe'
+  - Id: windows.remote-binaries.lavawall
+    Name: Lavawall agent and service script
+    Category: Remote binaries
+    Patterns:
+      - '{Program Files,Program Files (x86),ProgramData}/Lavawall/{LavawallWin.exe,LavawallCheckAndStartService.ps1}'
+  - Id: windows.remote-binaries.lightrmm
+    Name: LightRMM service and MonitoringPanel installer
+    Category: Remote binaries
+    Patterns:
+      - '{Program Files,Program Files (x86)}/LightRmmAgent/LightRmmAgentService.exe'
+      - 'Windows/Temp/MonitoringPanel.msi'
+  - Id: windows.remote-binaries.litemanager
+    Name: LiteManager viewer programs
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/{LiteManager Pro - Viewer,LiteManager Pro – Viewer}/*.exe']
+  - Id: windows.remote-binaries.ls-rmm
+    Name: LS RMM agent, worker and updater
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/LS RMM/{LS RMM,LS RMM Worker,LS RMM-Update}.exe']
+  - Id: windows.remote-binaries.lunixar
+    Name: Lunixar agent libraries
+    Category: Remote binaries
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Lunixar/{Lunixar.Agent.Core,Lunixar,LunixarRemote,LunixarUpdater}.dll'
+  - Id: windows.remote-binaries.manageengine
+    Name: ManageEngine Free Tools launcher
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/ManageEngine/ManageEngine Free Tools/Launcher/*.exe']
+  - Id: windows.remote-binaries.mikogo
+    Name: Mikogo client programs
+    Category: Remote binaries
+    ProfilePatterns: ['AppData/Roaming/Mikogo/*.exe']
+  - Id: windows.remote-binaries.minirmm
+    Name: MiniRMM agent and scripts
+    Category: Remote binaries
+    Patterns:
+      - '{Program Files,Program Files (x86)}/MiniRMM/MiniRmmAgent.exe'
+      - 'ProgramData/MiniRMM/{Invoke-AVExclusions,SmartScreenTest}.ps1'
+  - Id: windows.remote-binaries.miradore
+    Name: Miradore online client programs and archive library
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/Miradore/OnlineClient/bin/{*.exe,7z.dll}']
+  - Id: windows.remote-binaries.net-monitor
+    Name: Net Monitor for Employees Pro programs
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/Net Monitor for Employees Pro/*.exe']
+  - Id: windows.remote-binaries.netmaster
+    Name: NetMaster client
+    Category: Remote binaries
+    Patterns: ['ProgramData/NetMaster/NetMaster_Client.exe']
+  - Id: windows.remote-binaries.netop
+    Name: Netop control and deployment programs
+    Category: Remote binaries
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Danware Data/NetOp Packn Deploy/*.exe'
+      - '{Program Files,Program Files (x86)}/Netop Remote Control/*.exe'
+  - Id: windows.remote-binaries.nezha
+    Name: Nezha agent
+    Category: Remote binaries
+    Patterns:
+      - '{Program Files,Program Files (x86)}/nezha/nezha-agent.exe'
+      - 'nezha/nezha-agent.exe'
+  - Id: windows.remote-binaries.ninite
+    Name: Ninite cached installers
+    Category: Remote binaries
+    ProfilePatterns: ['AppData/Local/Temp/NiniteDownloads/**/{*.msi,*.exe,*.msp}']
+  - Id: windows.remote-binaries.obliance
+    Name: Obliance agent and tray programs
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/OblianceAgent/{obliance-agent,obliance-tray}.exe']
+  - Id: windows.remote-binaries.opale
+    Name: Opale agent
+    Category: Remote binaries
+    Patterns: ['ProgramData/Opale/opale-agent.exe']
+  - Id: windows.remote-binaries.overlord
+    Name: Overlord agent and startup file indicators
+    Category: Remote binaries
+    ProfilePatterns:
+      - 'AppData/Roaming/Microsoft/DeviceSync/{agent-*.tmp,ovd_*.exe,svchost.exe}'
+      - 'AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/{agent-*.tmp,ovd_*.exe,svchost.exe}'
+  - Id: windows.remote-binaries.parsec
+    Name: Parsec client and services
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/Parsec/{parsecd,pservice,teams}.exe']
+  - Id: windows.remote-binaries.proxiport
+    Name: ProxiPort agent
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/ProxiPort/proxiport.exe']
+  - Id: windows.remote-binaries.rdclient
+    Name: RdClient programs
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/RdClient/*.exe']
+    ProfilePatterns: ['AppData/Roaming/RdClient/*.exe']
+  - Id: windows.remote-binaries.rdp
+    Name: Remote Desktop client and service filename indicators
+    Category: Remote binaries
+    Patterns: ['Windows/{System32,SysWOW64}/{mstsc.exe,termsrv.exe}']
+  - Id: windows.remote-binaries.remoteagent
+    Name: RemoteAgent installer and agent
+    Category: Remote binaries
+    Patterns:
+      - 'Windows/Temp/RemoteAgent.msi'
+      - '{Program Files,Program Files (x86)}/RemoteAgent/RemoteAgentAgent.exe'
+  - Id: windows.remote-binaries.remotepulse
+    Name: RemotePulse installation files and scripts
+    Category: Remote binaries
+    Patterns:
+      - '{Program Files,Program Files (x86)}/RemotePulseAgent/{agent.ps1,defender-exclude.ps1,install.cmd,install.ps1,InstallCore.exe}'
+  - Id: windows.remote-binaries.rg
+    Name: RG Supervision agent and preparation marker
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/RG-Supervision/RG_Supervision.exe']
+    ProfilePatterns: ['AppData/Local/Temp/rgsupv/cache/prepared']
+  - Id: windows.remote-binaries.rmmcrat
+    Name: RMMAgent package and user program indicators
+    Category: Remote binaries
+    Patterns: ['ProgramData/RMMAgent/packages/Notepad++.exe']
+    ProfilePatterns: ['AppData/Roaming/rmm.exe']
+  - Id: windows.remote-binaries.rmmmax
+    Name: RMMmax temporary scripts
+    Category: Remote binaries
+    Patterns: ['Windows/Temp/rmmmax_*.ps1']
+  - Id: windows.remote-binaries.rodex
+    Name: Rodex agent
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/Rodex/RodexAgent.exe']
+  - Id: windows.remote-binaries.smartty
+    Name: SmarTTY programs
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/Sysprogs/SmarTTY/*.exe']
+  - Id: windows.remote-binaries.solar-putty
+    Name: Solar-PuTTY programs
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/Solar-Putty-v4/*.exe']
+  - Id: windows.remote-binaries.superputty
+    Name: SuperPuTTY programs
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/SuperPuTTY/*.exe']
+    ProfilePatterns: ['Downloads/SuperPuTTY/*.exe']
+  - Id: windows.remote-binaries.sysaid
+    Name: SysAid client and server programs
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/{SysAid,SysAidServer}/*.exe']
+  - Id: windows.remote-binaries.teleport
+    Name: Teleport Connect updater packages
+    Category: Remote binaries
+    Patterns: ['ProgramData/TeleportConnectUpdater/**/{*.msi,*.exe,*.zip}']
+  - Id: windows.remote-binaries.topia
+    Name: Vicarius Topia agent
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/Vicarius/Topia/topiad.exe']
+  - Id: windows.remote-binaries.tsd
+    Name: Total Software Deployment programs
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86),ProgramData}/Total Software Deployment/*.exe']
+  - Id: windows.remote-binaries.xpra
+    Name: Xpra programs
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/Xpra/*.exe']
+  - Id: windows.remote-binaries.xshell
+    Name: Xshell programs
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/NetSarang/xShell*/*.exe']
+  - Id: windows.remote-binaries.zecurit
+    Name: Zecurit agent programs
+    Category: Remote binaries
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Zecurit/Agent/{ZecuritAgentAssetMgr,ZecuritAgentRegister,ZecuritAgentService,ZecuritAgentTray}.exe'
+  - Id: windows.remote-binaries.zoc
+    Name: ZOC 8 programs
+    Category: Remote binaries
+    Patterns: ['{Program Files,Program Files (x86)}/ZOC8/*.exe']

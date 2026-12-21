@@ -290,7 +290,27 @@ impl Bundle {
         flag: "--mobile-backups",
         description: "mobile backup",
     };
-    pub const ALL: [Self; 23] = [
+    pub const REMOTE_LOGS: Self = Self {
+        id: "windows.remote-logs",
+        flag: "--remote-logs",
+        description: "remote access log",
+    };
+    pub const REMOTE_PROFILES: Self = Self {
+        id: "windows.remote-profiles",
+        flag: "--remote-profiles",
+        description: "remote access profile",
+    };
+    pub const REMOTE_CONTENT: Self = Self {
+        id: "windows.remote-content",
+        flag: "--remote-content",
+        description: "remote session content",
+    };
+    pub const REMOTE_BINARIES: Self = Self {
+        id: "windows.remote-binaries",
+        flag: "--remote-binaries",
+        description: "remote tool program",
+    };
+    pub const ALL: [Self; 27] = [
         Self::AI,
         Self::APPS,
         Self::CONTENT,
@@ -314,6 +334,10 @@ impl Bundle {
         Self::NETWORK_PROFILES,
         Self::PRINT_JOBS,
         Self::MOBILE_BACKUPS,
+        Self::REMOTE_LOGS,
+        Self::REMOTE_PROFILES,
+        Self::REMOTE_CONTENT,
+        Self::REMOTE_BINARIES,
     ];
 }
 
@@ -383,6 +407,18 @@ impl Definition {
             "Print jobs" if self.id.starts_with("windows.print-jobs.") => Some(Bundle::PRINT_JOBS),
             "Mobile backups" if self.id.starts_with("windows.mobile-backups.") => {
                 Some(Bundle::MOBILE_BACKUPS)
+            }
+            "Remote logs" if self.id.starts_with("windows.remote-logs.") => {
+                Some(Bundle::REMOTE_LOGS)
+            }
+            "Remote profiles" if self.id.starts_with("windows.remote-profiles.") => {
+                Some(Bundle::REMOTE_PROFILES)
+            }
+            "Remote content" if self.id.starts_with("windows.remote-content.") => {
+                Some(Bundle::REMOTE_CONTENT)
+            }
+            "Remote binaries" if self.id.starts_with("windows.remote-binaries.") => {
+                Some(Bundle::REMOTE_BINARIES)
             }
             _ if AI_FAMILIES.contains(&self.id.as_str()) => Some(Bundle::AI),
             _ => None,

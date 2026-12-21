@@ -843,6 +843,130 @@ fn security_logs_and_quarantine_can_be_added_or_selected_separately() {
 }
 
 #[test]
+fn remote_choices_separate_session_records_from_profiles_content_and_program_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let volume = temp.path().join("volume");
+    let dest = temp.path().join("plan");
+    let service =
+        "Windows/ServiceProfiles/LocalService/AppData/Roaming/RustDesk/log/server/service.log";
+    let user = "Users/Alice/AppData/Roaming/AnyDesk/user.conf";
+    let logs = [
+        service,
+        "Windows/SysWOW64/config/systemprofile/AppData/Roaming/AnyDesk/ad.trace",
+        "Program Files/ScreenConnect/App_Data/Session.db",
+        "Program Files/ScreenConnect/App_Data/Session.db-wal",
+        "Program Files (x86)/ScreenConnect Client (1234)/Logs/Agent.LOG",
+        "ProgramData/Breeze/logs/agent.log",
+        "Users/Alice/AppData/Local/Temp/QuickAssist/EBWebView/Default/History",
+        "Users/Alice/AppData/Local/Temp/QuickAssist/EBWebView/Default/History-journal",
+    ];
+    let profiles = [
+        user,
+        "ProgramData/ScreenConnect Client (1234)/user.config",
+        "ProgramData/AnyDesk/service.conf",
+        "Users/Alice/Downloads/Portable/WinSCP.ini",
+    ];
+    let content = [
+        "Users/Alice/Videos/AnyDesk/example.anydesk",
+        "ProgramData/SupremoRemoteDesktop/Inbox/received/example.txt",
+        "Users/Alice/AppData/Local/Temp/QuickAssist/EBWebView/Default/Session Storage/000003.log",
+    ];
+    let programs = [
+        "Windows/Action1/scripts/example.ps1",
+        "Program Files (x86)/Google/Chrome Remote Desktop/1.0/remoting_host.exe",
+    ];
+    let excluded = [
+        "Program Files/ScreenConnect/App_Data/Session.db.zip",
+        "ProgramData/ScreenConnect Client Backup/user.config",
+        "ProgramData/Breeze/secrets.yaml",
+        "ProgramData/Breeze/agent.env",
+        "Users/Alice/AppData/Local/Temp/QuickAssist/EBWebView/Default/Login Data",
+        "Users/Alice/AppData/Local/Temp/QuickAssist/EBWebView/Default/Network/Cookies",
+        "Users/Alice/AppData/Local/Temp/QuickAssist/EBWebView/Default/Local Storage/leveldb/000003.log",
+        "ProgramData/Beacon/credential.json",
+        "ProgramData/RMMAgent/credentials.dat",
+        "ProgramData/ZeroTier/One/identity.secret",
+        "Program Files/Robo-FTP 3.12/ProgramData/SSH Keys/private.key",
+        "Program Files/TeamViewer/TeamViewer.exe",
+        "ProgramData/LogMeIn/Logs/event.log.1.exe",
+        "Users/Alice/AppData/Roaming/Other/tool.exe",
+        "Documents and Settings/Alice/Application Data/AnyDesk/ad.trace",
+        "Other/Portable/WinSCP.ini",
+    ];
+    let private_key = "Users/Alice/.ssh/id_rsa";
+    for file in logs
+        .into_iter()
+        .chain(profiles)
+        .chain(content)
+        .chain(programs)
+        .chain(excluded)
+        .chain([private_key])
+    {
+        let path = volume.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"x").unwrap();
+    }
+    let preview = |args: &[&str]| preview_one_byte_files(&volume, &dest, args);
+    let normal = preview(&[]);
+    assert_eq!(normal.len(), 4);
+    for f in [user, service, logs[1]] {
+        assert_eq!(normal[Path::new(f)], ["windows.remoteaccess"]);
+    }
+    // Existing SSH coverage is independent. None of the four additions selects private keys.
+    assert_eq!(normal[Path::new(private_key)], ["windows.ssh"]);
+    let mut combined = normal.clone();
+    for (group, flag, paths) in [
+        ("windows.remote-logs", "--remote-logs", &logs[..]),
+        (
+            "windows.remote-profiles",
+            "--remote-profiles",
+            &profiles[..],
+        ),
+        ("windows.remote-content", "--remote-content", &content[..]),
+        (
+            "windows.remote-binaries",
+            "--remote-binaries",
+            &programs[..],
+        ),
+    ] {
+        let only = preview(&["-a", group]);
+        assert_eq!(only.len(), paths.len(), "{group}");
+        let mut added = normal.clone();
+        for path in paths {
+            let ids = &only[Path::new(path)];
+            assert_eq!(ids.len(), 1);
+            assert!(ids[0].starts_with(&format!("{group}.")));
+            added.entry(path.into()).or_default().extend_from_slice(ids);
+            combined
+                .entry(path.into())
+                .or_default()
+                .extend_from_slice(ids);
+        }
+        assert_eq!(preview(&[flag]), added);
+    }
+    assert_eq!(
+        preview(&[
+            "--remote-logs",
+            "--remote-profiles",
+            "--remote-content",
+            "--remote-binaries"
+        ]),
+        combined
+    );
+    let screenconnect = preview(&["-a", "windows.remote-logs.screenconnect"]);
+    assert_eq!(screenconnect.len(), 3);
+    let portable = preview_one_byte_files(
+        &volume.join("Other/Portable"),
+        &dest,
+        &["-a", "windows.remote-profiles.winscp"],
+    );
+    assert_eq!(
+        portable[Path::new("WinSCP.ini")],
+        ["windows.remote-profiles.winscp"]
+    );
+}
+
+#[test]
 fn network_choices_keep_logs_profiles_jobs_and_backups_separate() {
     let temp = tempfile::tempdir().unwrap();
     let volume = temp.path().join("volume");
@@ -1438,6 +1562,10 @@ fn app_bundles_are_independent_additive_and_never_duplicate_legacy_files() {
         "--network-profiles",
         "--print-jobs",
         "--mobile-backups",
+        "--remote-logs",
+        "--remote-profiles",
+        "--remote-content",
+        "--remote-binaries",
     ] {
         let out = run(&[
             "collect-test",
