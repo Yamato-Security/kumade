@@ -259,6 +259,10 @@ fn optional_product_definitions_match_their_examples_and_stay_opt_in() {
         "windows.startup-binaries",
         "windows.driver-files",
         "windows.wmi-backups",
+        "windows.file-activity",
+        "windows.transfer-history",
+        "windows.file-content",
+        "windows.sync-content",
     ];
     let in_scope = |id: &str| {
         id == "windows.ntfs.mirror"
@@ -282,9 +286,13 @@ fn optional_product_definitions_match_their_examples_and_stay_opt_in() {
         .chain(include_str!("fixtures/windows-logs.tsv").lines())
         .chain(include_str!("fixtures/windows-accounts.tsv").lines())
         .chain(include_str!("fixtures/windows-persistence.tsv").lines())
+        .chain(include_str!("fixtures/windows-files.tsv").lines())
     {
         let (ids, path) = line.split_once('\t').unwrap();
-        let profile = path.strip_prefix("Users/Alice/");
+        let profile = path
+            .strip_prefix("Users/")
+            .and_then(|relative| relative.split_once('/'))
+            .map(|(_, tail)| tail);
         let actual = catalog
             .matching(path, profile)
             .into_iter()
@@ -1511,6 +1519,60 @@ fn raw_ntfs_hidden_metadata_and_missing_stream() {
         .err()
         .unwrap();
     assert!(kumade::raw::is_missing(&error));
+}
+
+#[test]
+fn skipped_sync_directory_is_reported_without_following_its_target() {
+    let (temp, source) = fixture();
+    let parent = temp.path().join("source/Users/test");
+    let outside = temp.path().join("outside");
+    let link = parent.join("OneDrive - Example");
+    fs::create_dir(&outside).unwrap();
+    fs::write(outside.join("outside.txt"), b"outside").unwrap();
+    fs::create_dir(parent.join("OneDrive")).unwrap();
+    fs::write(parent.join("OneDrive/local.txt"), b"local").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&outside, &link).unwrap();
+    #[cfg(windows)]
+    assert!(
+        std::process::Command::new("cmd")
+            .args(["/D", "/C", "mklink", "/J"])
+            .arg(&link)
+            .arg(&outside)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+
+    let rules = rules();
+    let plan = discovery::build_plan(
+        vec![source.clone()],
+        &rules,
+        &["windows.sync-content.onedrive".into()],
+        false,
+    )
+    .unwrap();
+    assert_eq!(plan.files.len(), 1);
+    assert!(plan.files[0].relative_path.ends_with("OneDrive/local.txt"));
+    assert_eq!(plan.issues.len(), 1);
+    let issue = &plan.issues[0];
+    assert_eq!(issue.source_id, "C");
+    assert_eq!(issue.status, "Excluded");
+    assert!(Path::new(&issue.path).ends_with("Users/test/OneDrive - Example"));
+    #[cfg(windows)]
+    {
+        assert!(issue.reason.contains("reparse directory"));
+        let other = discovery::build_plan(
+            vec![source],
+            &rules,
+            &["windows.sync-content.box".into()],
+            false,
+        )
+        .unwrap();
+        assert!(other.issues.is_empty());
+        fs::remove_dir(link).unwrap();
+    }
 }
 
 #[cfg(unix)]

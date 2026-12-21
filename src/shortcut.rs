@@ -1096,6 +1096,10 @@ mod tests {
             ("windows.startup-binaries", "--startup-binaries"),
             ("windows.driver-files", "--driver-files"),
             ("windows.wmi-backups", "--wmi-backups"),
+            ("windows.file-activity", "--file-activity"),
+            ("windows.transfer-history", "--transfer-history"),
+            ("windows.file-content", "--file-content"),
+            ("windows.sync-content", "--sync-content"),
         ] {
             s.choices
                 .artifacts

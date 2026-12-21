@@ -35,6 +35,8 @@ Use `--comms` for [communication activity](comms.md) and `--comms-content` for m
 
 [Windows persistence evidence](persistence.md) adds optional startup files, binaries, drivers and WMI backups. Persistence Hunter also checks the Safe Mode shell and classic Outlook VBA projects.
 
+[Windows file activity and transfers](files.md) separates indexes and transfer histories from recovered documents, screenshots and local sync folders.
+
 The default scope does not mean every file on the computer. A catalogue match
 is a collection candidate, not a conclusion about malicious activity.
 

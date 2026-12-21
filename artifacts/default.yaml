@@ -4736,3 +4736,252 @@ Artifacts:
     ExcludePatterns:
       - 'Windows/System32/wbem/Repository.00[1-9]/FS/**'
       - 'Windows/System32/wbem/Repository.00[1-9]/MAPPING.VER'
+
+  # Windows Files, adapted from Michael Abbassat, artefacts.sh (CC BY 4.0).
+  # https://artefacts.sh/#windows?section=files
+  # https://creativecommons.org/licenses/by/4.0/
+  # Optional groups and scope described in docs/collection/files.md.
+  - Id: windows.file-activity.file-history
+    Name: File History catalogs, configuration and recovery files
+    Category: File activity
+    ProfilePatterns:
+      - 'AppData/Local/Microsoft/Windows/FileHistory/Configuration/Catalog[12].{edb,jfm}'
+      - 'AppData/Local/Microsoft/Windows/FileHistory/Configuration/Config[12].xml'
+      - 'AppData/Local/Microsoft/Windows/FileHistory/Configuration/*.{log,chk,jrs,jtx}'
+  - Id: windows.file-activity.office
+    Name: Office recent shortcuts and index
+    Category: File activity
+    ProfilePatterns: ['AppData/Roaming/Microsoft/Office/Recent/*.{lnk,dat,url}']
+  - Id: windows.file-activity.tablacus
+    Name: Possible Tablacus Explorer recent folders and window layouts
+    Category: File activity
+    ProfilePatterns: ['AppData/Local/Temp/*/config/{remember,window,window1}.xml']
+  - Id: windows.file-activity.faststone
+    Name: FastStone Image Viewer index
+    Category: File activity
+    ProfilePatterns:
+      - 'AppData/Local/FastStone/FSIV/FSIV.db'
+      - 'AppData/Local/FastStone/FSIV/FSIV.db-{wal,shm,journal}'
+  - Id: windows.file-activity.sharex
+    Name: ShareX capture history
+    Category: File activity
+    ProfilePatterns:
+      - 'Documents/ShareX/History.json'
+      - 'Documents/ShareX/History.xml'
+      - 'Documents/ShareX/History.db'
+      - 'Documents/ShareX/History.db-{wal,shm,journal}'
+  - Id: windows.file-activity.box
+    Name: Box Drive and Box Sync database files and logs
+    Category: File activity
+    ProfilePatterns:
+      - 'AppData/Local/Box/Box/data/*.{db,db-shm,db-wal,db-journal,sqlite,sqlite-wal,sqlite-shm,sqlite-journal}'
+      - 'AppData/Local/Box/Box/logs/*.log*'
+      - 'AppData/Local/Box Sync/*.{db,db-shm,db-wal,db-journal}'
+      - 'AppData/Local/Box Sync/Logs/*.log*'
+  - Id: windows.file-activity.dropbox
+    Name: Dropbox sync metadata and per-instance databases
+    Category: File activity
+    ProfilePatterns:
+      - 'AppData/Local/Dropbox/info.json'
+      - 'AppData/{Local,Roaming}/Dropbox/*.{db,db-wal,db-shm,db-journal,dbx,dbx-wal,dbx-shm,dbx-journal}'
+      - 'AppData/Local/Dropbox/machine_storage/tray-thumbnails.{db,db-wal,db-shm,db-journal}'
+      - 'AppData/Local/Dropbox/*/{config,filecache,home,icon,sync_history,avatarcache}.{db,db-wal,db-shm,db-journal,dbx,dbx-wal,dbx-shm,dbx-journal}'
+      - 'AppData/Local/Dropbox/*/sync/nucleus.sqlite3'
+      - 'AppData/Local/Dropbox/*/sync/nucleus.sqlite3-{wal,shm,journal}'
+      - 'AppData/Local/Dropbox/*/sync/aggregation.dbx'
+      - 'AppData/Local/Dropbox/*/sync/aggregation.dbx-{wal,shm,journal}'
+  - Id: windows.file-activity.google-drive
+    Name: Google Drive for desktop and Backup and Sync metadata
+    Category: File activity
+    ProfilePatterns:
+      - 'AppData/Local/Google/DriveFS/root_preference_sqlite.db'
+      - 'AppData/Local/Google/DriveFS/root_preference_sqlite.db-{wal,shm,journal}'
+      - 'AppData/Local/Google/DriveFS/*/mirror_sqlite.db'
+      - 'AppData/Local/Google/DriveFS/*/mirror_sqlite.db-{wal,shm,journal}'
+      - 'AppData/Local/Google/DriveFS/*/metadata_sqlite_db'
+      - 'AppData/Local/Google/DriveFS/*/metadata_sqlite_db-{wal,shm,journal}'
+      - 'AppData/Local/Google/DriveFS/Logs/*.log*'
+      - 'AppData/Local/Google/Drive/{sync_config,sync_log}.log*'
+      - 'AppData/Local/Google/Drive/*/{sync_config,sync_log}.log*'
+      - 'AppData/Local/Google/Drive/{snapshot,sync_config}.{db,db-wal,db-shm,db-journal}'
+      - 'AppData/Local/Google/Drive/*/{snapshot,sync_config}.{db,db-wal,db-shm,db-journal}'
+      - 'AppData/Local/Google/Drive/*/cloud_graph/cloud_graph.db'
+      - 'AppData/Local/Google/Drive/*/cloud_graph/cloud_graph.db-{wal,shm,journal}'
+  - Id: windows.file-activity.megasync
+    Name: MEGAsync file indexes, settings and logs
+    Category: File activity
+    ProfilePatterns:
+      - 'AppData/Local/Mega Limited/MEGAsync/*.{db,db-wal,db-shm,db-journal}'
+      - 'AppData/Local/Mega Limited/MEGAsync/MEGAsync.cfg'
+      - 'AppData/Local/Mega Limited/MEGAsync/logs/MEGAsync*.log*'
+  - Id: windows.file-activity.pcloud
+    Name: pCloud client databases
+    Category: File activity
+    ProfilePatterns:
+      - 'AppData/Local/pCloud/*.db'
+      - 'AppData/Local/pCloud/*.db-{wal,shm,journal}'
+  - Id: windows.file-activity.onedrive
+    Name: OneDrive installation and update logs
+    Category: File activity
+    ProfilePatterns:
+      - 'AppData/Local/Microsoft/OneDrive/setup/logs/*.log'
+      - 'AppData/Local/Microsoft/OneDrive/setup/logs/*.log.*'
+  - Id: windows.file-activity.skydrive
+    Name: SkyDrive client settings and logs
+    Category: File activity
+    ProfilePatterns:
+      - 'AppData/Local/Microsoft/SkyDrive/logs/*.log'
+      - 'AppData/Local/Microsoft/SkyDrive/settings/*.{dat,ini}'
+      - 'AppData/Local/Microsoft/SkyDrive/settings/ApplicationSettings.xml'
+      - 'AppData/Local/Microsoft/SkyDrive/setup/logs/*.log'
+  - Id: windows.file-activity.nextcloud
+    Name: Nextcloud client settings, logs and sync journals
+    Category: File activity
+    ProfilePatterns:
+      - 'AppData/Roaming/Nextcloud/Nextcloud.cfg'
+      - 'AppData/Roaming/Nextcloud/*.log*'
+      - 'AppData/Local/Nextcloud/*.log*'
+      - 'Nextcloud*/{.sync_*,._sync_*}.{db,db-wal,db-shm,db-journal}'
+  - Id: windows.file-activity.owncloud
+    Name: ownCloud client settings, logs and sync journals
+    Category: File activity
+    ProfilePatterns:
+      - 'AppData/Roaming/ownCloud/ownCloud.cfg'
+      - 'AppData/Roaming/ownCloud/*.log*'
+      - 'AppData/Local/ownCloud/*.log*'
+      - 'ownCloud*/{.sync_*,._sync_*}.{db,db-wal,db-shm,db-journal}'
+  - Id: windows.transfer-history.aspera
+    Name: IBM Aspera Connect transfer logs
+    Category: Transfer history
+    ProfilePatterns:
+      - 'AppData/Local/Aspera/Aspera Connect/var/log/*.log'
+      - '.aspera/connect/var/log/*.log'
+  - Id: windows.transfer-history.emule
+    Name: eMule file lists, server records and logs
+    Category: Transfer history
+    ProfilePatterns:
+      - 'AppData/Local/eMule/config/*.{met,dat,ini}'
+      - 'AppData/Local/eMule/logs/*.log'
+  - Id: windows.transfer-history.freenet
+    Name: Freenet node state and completed transfer lists
+    Category: Transfer history
+    ProfilePatterns:
+      - 'AppData/Local/Freenet/node*'
+      - 'AppData/Local/Freenet/*completed.list.{uploads,downloads}'
+  - Id: windows.transfer-history.frostwire
+    Name: FrostWire transfer settings
+    Category: Transfer history
+    ProfilePatterns: ['.frostwire5/{itunes,frostwire}.props']
+  - Id: windows.transfer-history.gigatribe
+    Name: GigaTribe settings, indexes and logs
+    Category: Transfer history
+    ProfilePatterns: ['AppData/Local/Shalsoft/**/*.{ini,log,db,db-shm,db-wal,db-journal}']
+  - Id: windows.transfer-history.newsbin
+    Name: Newsbin Pro download history
+    Category: Transfer history
+    ProfilePatterns:
+      - 'AppData/Local/Newsbin/Downloaded.db3'
+      - 'AppData/Local/Newsbin/Downloaded.db3-{wal,shm,journal}'
+  - Id: windows.transfer-history.newsleecher
+    Name: NewsLeecher download history
+    Category: Transfer history
+    ProfilePatterns: ['AppData/Roaming/NewsLeecher/downloaded.dat']
+  - Id: windows.transfer-history.nicotine
+    Name: Nicotine+ shares, transfer history, settings and logs
+    Category: Transfer history
+    ProfilePatterns:
+      - 'AppData/Roaming/nicotine/buddy{fileindex,files,mtimes,streams,wordindex}.{db,db-wal,db-shm,db-journal}'
+      - 'AppData/Roaming/nicotine/{downloads,uploads}.json*'
+      - 'AppData/Roaming/nicotine/config/*.{ini,cfg,json}'
+      - 'AppData/Roaming/nicotine/logs/**/*.log'
+      - 'AppData/Roaming/nicotine/usershares/*.{db,db-wal,db-shm,db-journal,json}'
+  - Id: windows.transfer-history.nzbget
+    Name: NZBGet logs and NZB descriptors
+    Category: Transfer history
+    Patterns:
+      - 'ProgramData/NZBGet/nzbget.log*'
+      - 'ProgramData/NZBGet/nzb/**/*.nzb*'
+  - Id: windows.transfer-history.qbittorrent
+    Name: qBittorrent session state, logs, torrent and country metadata
+    Category: Transfer history
+    ProfilePatterns:
+      - 'AppData/Local/qBittorrent/BT_backup/*.{fastresume,torrent}'
+      - 'AppData/Roaming/qBittorrent/*.ini'
+      - 'AppData/Local/qBittorrent/logs/*.log*'
+      - 'AppData/Local/qBittorrent/GeoDB/GeoLite2-Country.mmdb'
+      - 'AppData/Local/qBittorrent/torrents.db'
+      - 'AppData/Local/qBittorrent/torrents.db-{wal,shm,journal}'
+  - Id: windows.transfer-history.sabnzbd
+    Name: SABnzbd history and logs
+    Category: Transfer history
+    ProfilePatterns:
+      - 'AppData/Local/sabnzbd/logs/sabnzbd.log*'
+      - 'AppData/Local/sabnzbd/admin/history*.db'
+      - 'AppData/Local/sabnzbd/admin/history*.db-{wal,shm,journal}'
+  - Id: windows.transfer-history.soulseek
+    Name: SoulseekQt search and share state
+    Category: Transfer history
+    ProfilePatterns: ['AppData/Local/SoulseekQt/1/*.dat']
+  - Id: windows.file-content.office
+    Name: Office AutoRecover, unsaved documents and document cache
+    Category: File content
+    ProfilePatterns:
+      - 'AppData/Roaming/Microsoft/{Excel,PowerPoint,Publisher,Word}/**/*.{asd,wbk,xar,xls,xlsb,xlsx,xlsm,pub,ppt,pptx,pptm,doc,docx,docm,tmp}'
+      - 'AppData/Local/Microsoft/Office/UnsavedFiles/**'
+      - 'AppData/Local/Microsoft/Office/*/OfficeFileCache/**'
+  - Id: windows.file-content.screen-clips
+    Name: Screen snips, clip metadata and saved screenshots
+    Category: File content
+    ProfilePatterns:
+      - 'AppData/Local/Packages/MicrosoftWindows.Client.CBS_*/TempState/ScreenClip/*.{json,png}'
+      - 'AppData/Local/Packages/MicrosoftWindows.Client.CBS_*/TempState/*.png'
+      - 'AppData/Local/Packages/Microsoft.ScreenSketch_*/TempState/*.png'
+      - 'AppData/Local/Packages/Microsoft.ScreenSketch_*/TempState/Snips/*.png'
+      - 'Pictures/Screenshots/*.png'
+      - 'Documents/ShareX/Screenshots/**'
+  - Id: windows.file-content.acetext
+    Name: AceText clip collections
+    Category: File content
+    ProfilePatterns: ['Documents/*.atc']
+  - Id: windows.file-content.transfer
+    Name: Selected peer-to-peer downloads, partial files, backups and chat logs
+    Category: File content
+    ProfilePatterns:
+      - 'AppData/Local/Freenet/downloads/**'
+      - 'AppData/Local/Freenet/*.bak'
+      - 'Documents/FrostWire/Torrent Data/**'
+      - 'AppData/Roaming/nicotine/incomplete/**'
+      - 'AppData/Local/SoulseekQt/Soulseek Chat Logs/**'
+  - Id: windows.file-content.staging
+    Name: Specific staging locations for incident review
+    Category: File content
+    Patterns:
+      - 'ProgramData/artx5v/**'
+      - 'ProgramData/{svcmon32.exe,p1.ps1,dsn_line.txt}'
+      - 'Windows/Temp/{svchosts.exe,svcmon32.exe,wdiag2.exe}'
+      - 'rwx/RogueWinRM.exe'
+  - Id: windows.sync-content.onedrive
+    Name: OneDrive local personal and organization folders
+    Category: Sync content
+    ProfilePatterns:
+      - 'OneDrive/**'
+      - 'OneDrive - */**'
+  - Id: windows.sync-content.google-drive
+    Name: Google Drive local folders, cached content and unsynced files
+    Category: Sync content
+    ProfilePatterns:
+      - 'Google Drive/**'
+      - 'Google Drive (*)/**'
+      - 'AppData/Local/Google/DriveFS/*/content_cache/**'
+      - 'AppData/Local/Google/DriveFS/lost_and_found/*/**'
+      - 'AppData/Local/Google/Drive/*/TempData/*/change_buffer/**'
+  - Id: windows.sync-content.dropbox
+    Name: Dropbox local folders
+    Category: Sync content
+    ProfilePatterns:
+      - 'Dropbox/**'
+      - 'Dropbox (*)/**'
+  - Id: windows.sync-content.box
+    Name: Box Drive and Box Sync local folders
+    Category: Sync content
+    ProfilePatterns: ['{Box,Box Sync}/**']

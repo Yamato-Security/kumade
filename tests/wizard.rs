@@ -1816,3 +1816,29 @@ fn startup_collection_choices_show_separate_costs() {
         ),
     ]);
 }
+
+#[test]
+fn file_selection_previews_charge_only_the_chosen_groups() {
+    check_optional_preview(&[
+        (
+            "Users/Alice/AppData/Local/pCloud/data.db",
+            "windows.file-activity.pcloud",
+            "File history and sync client metadata",
+        ),
+        (
+            "Users/Alice/AppData/Roaming/NewsLeecher/downloaded.dat",
+            "windows.transfer-history.newsleecher",
+            "Transfer client history and queues",
+        ),
+        (
+            "Users/Alice/Pictures/Screenshots/snippet.png",
+            "windows.file-content.screen-clips",
+            "Recovered documents, screenshots and selected transfer files (sensitive)",
+        ),
+        (
+            "Users/Alice/Box Sync/Report.pdf",
+            "windows.sync-content.box",
+            "Local sync content (large, sensitive, live Windows skips placeholder folders)",
+        ),
+    ]);
+}

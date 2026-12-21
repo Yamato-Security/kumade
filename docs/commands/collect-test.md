@@ -30,6 +30,8 @@ Preview [account activity](../collection/accounts.md) groups with `--account-log
 
 Estimate [startup files, program locations, drivers or WMI backups](../collection/persistence.md) before collection. Files added by the hunt are outside this estimate.
 
+Estimate [file and transfer history](../collection/files.md) separately from `--file-content` and `--sync-content`. Local sync folders can be large.
+
 Write the discovery plan to a local directory with `-o DIR`. Preview selected files and streams without copying their contents. The default format is JSON. Use `--plan-format csv` for spreadsheet output.
 Each source line gives its ID, computer, root, acquisition mode, and planned file/stream counts and sizes.
 Each artifact line gives its name, ID, and matches. Both lists show size first, followed by the file/stream count.
@@ -152,6 +154,10 @@ Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a differen
           --startup-binaries   Add selected program and library locations for persistence review (default: off)
           --driver-files       Add *.sys files directly in System32\drivers (default: off)
           --wmi-backups        Add numbered WMI repository backup files (default: off)
+          --file-activity      Add file history, recent items and sync client metadata (default: off)
+          --transfer-history   Add transfer histories, queues, logs and selected client state (default: off)
+          --file-content       Add Office recovery, screenshots and selected transfer files (default: off)
+          --sync-content       Add local synced files and caches (live Windows skips placeholder folders) (default: off)
       -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition

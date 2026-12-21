@@ -298,6 +298,18 @@ struct ActivitySelection {
     /// Add numbered WMI repository backup files (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     wmi_backups: bool,
+    /// Add file history, recent items and sync client metadata (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    file_activity: bool,
+    /// Add transfer histories, queues, logs and selected client state (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    transfer_history: bool,
+    /// Add Office recovery, screenshots and selected transfer files (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    file_content: bool,
+    /// Add local synced files and caches (live Windows skips placeholder folders) (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    sync_content: bool,
     /// Include DPAPI master keys, saved credentials and vaults (default: off)
     #[arg(help_heading = "Artifact Selection", short = 'k', long)]
     dpapi: bool,
@@ -1522,6 +1534,10 @@ fn run_collection(
         (options.activity.startup_binaries, Bundle::STARTUP_BINARIES),
         (options.activity.driver_files, Bundle::DRIVER_FILES),
         (options.activity.wmi_backups, Bundle::WMI_BACKUPS),
+        (options.activity.file_activity, Bundle::FILE_ACTIVITY),
+        (options.activity.transfer_history, Bundle::TRANSFER_HISTORY),
+        (options.activity.file_content, Bundle::FILE_CONTENT),
+        (options.activity.sync_content, Bundle::SYNC_CONTENT),
     ];
     for (enabled, group) in bundles {
         if enabled {

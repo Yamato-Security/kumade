@@ -31,7 +31,7 @@ windows.startup-files.office	Users/Alice/AppData/Roaming/Microsoft/Word/STARTUP/
 windows.startup-files.powershell	Program Files (x86)/PowerShell/7/profile.ps1
 windows.startup-files.powershell	Program Files/PowerShell/7/profile.ps1
 windows.startup-files.powershell	Users/Alice/Documents/WindowsPowerShell/profile.ps1
-windows.startup-files.powershell	Users/Alice/OneDrive - Example/Documents/PowerShell/Microsoft.PowerShell_profile.ps1
+windows.startup-files.powershell windows.sync-content.onedrive	Users/Alice/OneDrive - Example/Documents/PowerShell/Microsoft.PowerShell_profile.ps1
 windows.startup-files.powershell	Windows/SysWOW64/WindowsPowerShell/v1.0/Microsoft.PowerShell_profile.ps1
 windows.startup-files.powershell	Windows/System32/WindowsPowerShell/v1.0/profile.ps1
 windows.startup-files.ps-config	Program Files/PowerShell/7/powershell.config.json

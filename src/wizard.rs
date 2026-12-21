@@ -517,6 +517,14 @@ fn display_category(s: &str) -> &str {
         "ProcessExecution" => "Process execution artifacts",
         "FileAndFolderOpening" => "File and folder opening artifacts",
         "SecurityProducts" => "Security product artifacts",
+        "File activity" => "File history and sync client metadata",
+        "Transfer history" => "Transfer client history and queues",
+        "File content" => {
+            "Recovered documents, screenshots and selected transfer files (sensitive)"
+        }
+        "Sync content" => {
+            "Local sync content (large, sensitive, live Windows skips placeholder folders)"
+        }
         "Startup files" => "Startup scripts, Office projects and configuration",
         "Startup binaries" => "Startup program and library locations",
         "Driver files" => "Windows driver binaries (can be large)",
@@ -1173,6 +1181,24 @@ fn category_help(rules: &Rules, ids: &[String]) -> String {
     }
     if ids.iter().any(|id| id.starts_with("windows.wmi-backups.")) {
         text.push_str("\nKeeps numbered WMI repository copies for offline review. The current repository is already in the default selection. Older copies do not describe current subscriptions.");
+    }
+    if ids
+        .iter()
+        .any(|id| id.starts_with("windows.file-activity."))
+    {
+        text.push_str("\nAdds File History catalogs, selected application indexes and local cloud sync databases, logs and settings. These can identify users and file names. Synced documents have a separate choice.");
+    }
+    if ids
+        .iter()
+        .any(|id| id.starts_with("windows.transfer-history."))
+    {
+        text.push_str("\nAdds records from transfer, Usenet and peer-to-peer clients. A queued transfer may never have finished. Client logs and settings can contain private information.");
+    }
+    if ids.iter().any(|id| id.starts_with("windows.file-content.")) {
+        text.push_str("\nAdds Office drafts and caches, screen clips, selected transfer content and a few known staging paths. These can include personal documents and untrusted programs. Does not take every temporary file.");
+    }
+    if ids.iter().any(|id| id.starts_with("windows.sync-content.")) {
+        text.push_str("\nAdds local sync folders and Google Drive caches. Windows skips reparse directories, including cloud placeholders, so the estimate can be low or zero. A DD or E01 image can preserve supported downloaded OneDrive content. Online-only files are unavailable. Check authorization first.");
     }
     if ids.iter().any(|id| id == "windows.swapfile") {
         text.push_str("\nThis choice affects disk collection only. RAM capture also copies the active swapfile by default.");
