@@ -93,6 +93,7 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
         || server_database(path, has)
         || software_database(path, has)
         || security_database(path, name, has)
+        || remote_database(path, name, artifacts)
         // Preserve Signal's companion settings in the same stage as its database.
         || (path.ends_with("/signal/config.json") && has("windows.comms.signal"))
         // Keep each client's IndexedDB files together, including new Outlook's
@@ -148,12 +149,37 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
                 || id.starts_with("windows.vss-store-files.")
                 || id.starts_with("windows.security-content.")
                 || id.starts_with("windows.mobile-backups.")
+                || id.starts_with("windows.remote-content.")
+                || id.starts_with("windows.remote-binaries.")
         }))
     {
         8
     } else {
         7
     }
+}
+
+// Keep session databases and their recovery files together. A received
+// attachment called Session.db in a transfer inbox is still bulk content.
+fn remote_database(path: &str, name: &str, artifacts: &[String]) -> bool {
+    artifacts.iter().any(|id| match id.as_str() {
+        "windows.remote-logs.quick-assist" => {
+            matches!(
+                database_name(name),
+                "history" | "network action predictor" | "dips"
+            )
+        }
+        "windows.remote-content.quick-assist" => path.contains("/session storage/"),
+        "windows.remote-content.teamviewer" => database_name(name) == "tvchatfilecache.db",
+        "windows.remote-content.remsupp" => path.contains("/local storage/leveldb/"),
+        id if id.starts_with("windows.remote-logs.")
+            || id.starts_with("windows.remote-profiles.") =>
+        {
+            let base = database_name(name);
+            base.ends_with(".db") || base.ends_with(".sqlite3") || base.ends_with(".sqlite")
+        }
+        _ => false,
+    })
 }
 
 // Keep live product databases and their journals together. A quarantined

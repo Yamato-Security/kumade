@@ -109,3 +109,11 @@ under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The examples
 use synthetic paths, separate logs from sensitive profiles and include
 additional log rotations and product variants. The [Windows network guide](../../docs/collection/network.md)
 lists further sources. No VPN settings, print contents or device backups are included.
+
+`windows-remote.tsv` adapts Michael Abbassat’s [Windows Remote reference](https://artefacts.sh/#windows?section=remote)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). These synthetic
+paths separate logs, profiles, session content and program files. They include
+additional client layouts and database journals. See the [remote access guide](../../docs/collection/remote.md)
+for product references. For WIN-1960, the examples use the Windows service library
+`System32/termsrv.dll` in place of the listed `termsrv.exe` and cover both client paths.
+No real remote sessions, programs or secrets are included.

@@ -32,6 +32,8 @@ Kumade は内蔵の[アーティファクトカタログ](catalogue.md)を使い
 
 [Windows のネットワーク](network.md)ではネットワークと VPN の追加ログ（`--network-logs`）、一部の設定（`--network-profiles`）、印刷待ちのジョブ（`--print-jobs`）、Apple デバイスのバックアップ（`--mobile-backups`）を個別に選択できます。すべて既定では無効です。
 
+[Windows のリモートアクセス](remote.md)では接続ログとセッションデータベース（`--remote-logs`）、接続設定（`--remote-profiles`）、録画と転送ファイル（`--remote-content`）、一部のプログラムとスクリプト（`--remote-binaries`）を個別に選択できます。すべて既定では無効です。
+
 ## 収集範囲を絞って計画する { #plan-a-narrower-collection }
 
 ```powershell

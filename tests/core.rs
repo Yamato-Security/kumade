@@ -245,6 +245,10 @@ fn optional_product_definitions_match_their_examples_and_stay_opt_in() {
         "windows.network-profiles",
         "windows.print-jobs",
         "windows.mobile-backups",
+        "windows.remote-logs",
+        "windows.remote-profiles",
+        "windows.remote-content",
+        "windows.remote-binaries",
     ];
     let in_scope = |id: &str| {
         id == "windows.ntfs.mirror"
@@ -264,6 +268,7 @@ fn optional_product_definitions_match_their_examples_and_stay_opt_in() {
         .chain(include_str!("fixtures/windows-storage.tsv").lines())
         .chain(include_str!("fixtures/windows-security.tsv").lines())
         .chain(include_str!("fixtures/windows-network.tsv").lines())
+        .chain(include_str!("fixtures/windows-remote.tsv").lines())
     {
         let (ids, path) = line.split_once('\t').unwrap();
         let profile = path.strip_prefix("Users/Alice/");
@@ -291,6 +296,26 @@ fn optional_product_definitions_match_their_examples_and_stay_opt_in() {
             };
             assert_eq!(expected_group, group.id);
         }
+    }
+}
+
+#[test]
+fn portable_remote_profiles_do_not_require_a_whole_volume_walk() {
+    let rules = rules();
+    let selected = rules.expand_selection(&["windows.remote-profiles".into()]);
+    assert!(rules.can_descend_selected("Tools/Admin", None, &selected));
+    assert!(!rules.can_descend_selected("Other", None, &selected));
+    assert!(!rules.can_descend_selected("Tools/Admin/Other", None, &selected));
+    for folder in [
+        "Documents/My Music",
+        "Documents/My Pictures",
+        "Documents/My Videos",
+    ] {
+        assert!(!rules.can_descend_selected(
+            &format!("Users/Alice/{folder}"),
+            Some(folder),
+            &selected
+        ));
     }
 }
 
@@ -731,7 +756,12 @@ fn remote_support_collects_logs_and_selected_settings_only() {
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, b"fixture").unwrap();
     }
-    let p = plan(discovery::directory_source(root.path(), "C", "HOST01").unwrap());
+    // Check the normal selection here. An unfiltered catalog preview also
+    // includes the optional remote logs and profiles.
+    let rules = rules();
+    let defaults = kumade::wizard::default_artifacts(&rules, &[]);
+    let source = discovery::directory_source(root.path(), "C", "HOST01").unwrap();
+    let p = discovery::build_plan(vec![source], &rules, &defaults, false).unwrap();
     for path in included {
         assert!(
             p.files

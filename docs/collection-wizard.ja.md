@@ -85,6 +85,10 @@ $LASTEXITCODE
 | [ネットワーク設定、VPN プロファイル、スキャナーのファイル](collection/network.md)（`windows.network-profiles`） | 無効。`--network-profiles` には埋め込まれた機密情報が含まれることがあります。標準のネットワーク項目とは別に選択します。 |
 | [印刷待ちのジョブ](collection/network.md)（`windows.print-jobs`） | 無効。`--print-jobs` には文書全体が含まれることがあります。 |
 | [Apple MobileSync バックアップ](collection/network.md)（`windows.mobile-backups`） | 無効。`--mobile-backups` では個人情報を含む大容量の端末バックアップをコピーする場合があります。 |
+| [リモート接続ログとセッションデータベース](collection/remote.md)（`windows.remote-logs`） | 無効。`--remote-logs` で接続記録、エージェントの診断ログ、一部のイベントを追加します。 |
+| [リモートアクセスの設定](collection/remote.md)（`windows.remote-profiles`） | 無効。`--remote-profiles` には保存済みの認証情報が含まれる場合があります。 |
+| [リモートセッションの内容](collection/remote.md)（`windows.remote-content`） | 無効。`--remote-content` には録画、チャット、受信ファイル、クラッシュダンプが含まれる場合があります。 |
+| [リモートツールのプログラム](collection/remote.md)（`windows.remote-binaries`） | 無効。`--remote-binaries` で一部のプログラム、インストーラー、スクリプトを追加します。安全性が不明なため実行しないでください。 |
 | Thunderbird のプロファイル全体（`windows.thunderbird`） | 無効。保存済みログイン情報を含みます。専用の質問に Yes と答えて選択します。ディスクの収集対象をこの定義だけに絞るには `-a windows.thunderbird` を指定します。 |
 | DPAPI の鍵と保存済みの資格情報（`windows.dpapi`） | 無効。`-k` または `--dpapi` で有効にします。 |
 | ドライブ全体の PE エントロピー検出 | 無効。`-e` または `--high-entropy` で有効にします。 |
@@ -104,7 +108,7 @@ $LASTEXITCODE
 
 組み込みのカタログでは、`systemprofile` を独立したプロファイルとして扱います。**DPAPI keys and saved credentials** の既定の回答は No です。SYSTEM を含む各プロファイルの DPAPI マスターキー、保存済みの資格情報、資格情報コンテナーを収集するには、Yes と答えるか `-k`（`--dpapi`）を指定します。Windows エラー報告（WER）のレポートとミニダンプは **Process execution artifacts** で選択します。組み込みの WER 収集定義ではヒープダンプを除外します。
 
-**Network** の `windows.remoteaccess` は、リモートサポートツールのログと接続記録に加え、AnyDesk の `user.conf` と RustDesk の `RustDesk_local.toml` の 2 種類の設定ファイルを収集します。設定ファイルを除外するには、[カタログ](collection/catalogue.md)のコピーから該当するファイル名を削除し、`--catalog` でそのコピーを指定してください。
+**Network** の `windows.remoteaccess` は、リモートサポートツールのログと接続記録に加え、AnyDesk の `user.conf` と RustDesk の `RustDesk_local.toml` の 2 種類の設定ファイルを収集します。`--remote-logs` を追加しても設定ファイルは対象に残ります。ディスク上の収集対象を[リモート接続ログ](collection/remote.md)に絞るには `-a windows.remote-logs` を指定します。製品単位で絞る場合は `-a windows.remote-logs.anydesk` のように指定します。
 
 ## 質問の例 { #example-questions }
 

@@ -112,6 +112,10 @@ See [acquisition order](acquisition-order.md) for every step.
 | [Network settings, VPN profiles and scanner files](collection/network.md) (`windows.network-profiles`) | Off. `--network-profiles` can include embedded secrets. The standard Network category remains independent. |
 | [Pending print jobs](collection/network.md) (`windows.print-jobs`) | Off. `--print-jobs` can include complete documents. |
 | [Apple MobileSync backups](collection/network.md) (`windows.mobile-backups`) | Off. `--mobile-backups` may copy large, private device backups. |
+| [Remote access logs and session databases](collection/remote.md) (`windows.remote-logs`) | Off. `--remote-logs` adds connection records, agent diagnostics and selected events. |
+| [Remote access settings](collection/remote.md) (`windows.remote-profiles`) | Off. `--remote-profiles` can include saved credentials. |
+| [Remote session content](collection/remote.md) (`windows.remote-content`) | Off. `--remote-content` can include recordings, chats, received files and crash dumps. |
+| [Remote tool programs](collection/remote.md) (`windows.remote-binaries`) | Off. `--remote-binaries` adds selected programs, installers and scripts. Treat them as untrusted. |
 | Full Thunderbird profiles (`windows.thunderbird`) | Off. Includes saved logins. Choose Yes separately or use `-a windows.thunderbird` to collect only this family from disk. |
 | DPAPI keys and saved credentials (`windows.dpapi`) | Off. Enable with `-k` or `--dpapi`. |
 | Full-drive PE entropy discovery | Off. Enable with `-e` or `--high-entropy`. |
@@ -148,9 +152,10 @@ saved credentials and vaults for SYSTEM and other profiles. Choose **Process exe
 (WER) reports and minidumps. The WER rule skips heap dumps.
 
 Under **Network**, `windows.remoteaccess` collects remote support logs, connection
-records and selected client settings. To skip the settings, remove AnyDesk
-`user.conf` and RustDesk `RustDesk_local.toml` from a copy of the
-[catalog](collection/catalogue.md) and pass that copy to `--catalog`.
+records and selected client settings, including AnyDesk `user.conf` and RustDesk
+`RustDesk_local.toml`. Adding `--remote-logs` keeps those settings. To limit disk
+selection to the [remote access logs](collection/remote.md), use `-a windows.remote-logs`.
+For a single product, use an ID such as `-a windows.remote-logs.anydesk`.
 
 ## Example questions
 

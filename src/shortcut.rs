@@ -1082,6 +1082,10 @@ mod tests {
             ("windows.network-profiles", "--network-profiles"),
             ("windows.print-jobs", "--print-jobs"),
             ("windows.mobile-backups", "--mobile-backups"),
+            ("windows.remote-logs", "--remote-logs"),
+            ("windows.remote-profiles", "--remote-profiles"),
+            ("windows.remote-content", "--remote-content"),
+            ("windows.remote-binaries", "--remote-binaries"),
         ] {
             s.choices
                 .artifacts

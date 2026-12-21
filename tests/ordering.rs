@@ -623,6 +623,76 @@ fn application_databases_and_journals_precede_bulk_content() {
 }
 
 #[test]
+fn remote_databases_and_journals_precede_content_without_delaying_startup_files() {
+    let root = tempfile::tempdir().unwrap();
+    let cases = [
+        (
+            "Windows/System32/winevt/Logs/Microsoft-Windows-TerminalServices-LocalSessionManager%4Operational.evtx",
+            3,
+        ),
+        ("Program Files/ScreenConnect/App_Data/Session.db", 5),
+        (
+            "Users/Alice/AppData/Local/Temp/QuickAssist/EBWebView/Default/History-wal",
+            5,
+        ),
+        (
+            "Users/Alice/AppData/Local/Temp/RemoteHelp/EBWebView/Default/Network/DIPS",
+            5,
+        ),
+        (
+            "Users/Alice/AppData/Local/Temp/QuickAssist/EBWebView/Default/Session Storage/000003.log",
+            5,
+        ),
+        ("Program Files/ScreenConnect/App_Data/Session.db-journal", 5),
+        (
+            "Program Files (x86)/Splashtop/Splashtop Remote/Server/db/SRAgent.sqlite3-WAL",
+            5,
+        ),
+        ("Users/Alice/AppData/Roaming/FileZilla/queue.sqlite3-shm", 5),
+        (
+            "Users/Alice/AppData/Local/TeamViewer/Database/tvchatfilecache.db-wal",
+            5,
+        ),
+        (
+            "Users/Alice/AppData/Roaming/RemSupp/Local Storage/leveldb/000005.ldb",
+            5,
+        ),
+        ("ProgramData/ScreenConnect Client (ab12)/user.config", 7),
+        (
+            "Users/Alice/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/ovd_01.exe",
+            7,
+        ),
+        ("Users/Alice/Videos/AnyDesk/session.anydesk", 8),
+        ("ProgramData/SupremoRemoteDesktop/Inbox/Session.db", 8),
+        ("Windows/Action1/scripts/example.ps1", 8),
+    ];
+    for (relative, _) in cases {
+        let path = root.path().join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"test").unwrap();
+    }
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    let selected = rules.expand_selection(&[
+        "windows.startup".into(),
+        "windows.remote-logs".into(),
+        "windows.remote-profiles".into(),
+        "windows.remote-content".into(),
+        "windows.remote-binaries".into(),
+    ]);
+    let plan = discovery::build_plan(vec![source], &rules, &selected, false).unwrap();
+    assert_eq!(plan.files.len(), cases.len());
+    for (relative, stage) in cases {
+        let file = plan
+            .files
+            .iter()
+            .find(|f| f.relative_path == Path::new(relative))
+            .unwrap();
+        assert_eq!(ordering::disk_priority(file), stage, "{relative}");
+    }
+}
+
+#[test]
 fn print_queue_precedes_network_profiles_and_mobile_backups() {
     let root = tempfile::tempdir().unwrap();
     let cases = [

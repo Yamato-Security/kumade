@@ -22,6 +22,8 @@ Preview [security logs](../collection/security.md) with `--security-logs` and ad
 
 Estimate [network and VPN evidence](../collection/network.md) with `--network-logs` and `--network-profiles`. Preview `--print-jobs` and `--mobile-backups` separately before copying documents or device backups.
 
+Preview [remote access evidence](../collection/remote.md) with `--remote-logs`, `--remote-profiles`, `--remote-content` and `--remote-binaries`. Check the file list before copying private sessions or program files.
+
 Write the discovery plan to a local directory with `-o DIR`. Preview selected files and streams without copying their contents. The default format is JSON. Use `--plan-format csv` for spreadsheet output.
 Each source line gives its ID, computer, root, acquisition mode, and planned file/stream counts and sizes.
 Each artifact line gives its name, ID, and matches. Both lists show size first, followed by the file/stream count.
@@ -130,6 +132,10 @@ Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a differen
           --network-profiles   Add selected network settings, VPN profiles and netscan.xml files (may contain secrets) (default: off)
           --print-jobs         Add print queue metadata and spool files (may contain complete documents) (default: off)
           --mobile-backups     Add Apple MobileSync backups (potentially large and private) (default: off)
+          --remote-logs        Add remote access logs, session databases and selected event logs (default: off)
+          --remote-profiles    Add selected remote access settings and saved connections (may contain secrets) (default: off)
+          --remote-content     Add remote session content, transfers and diagnostic files (large and private) (default: off)
+          --remote-binaries    Add selected remote tool programs, installers and deployed scripts (default: off)
       -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition

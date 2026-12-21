@@ -54,6 +54,10 @@ Artifact Selection:
       --network-profiles   Add selected network settings, VPN profiles and netscan.xml files (may contain secrets) (default: off)
       --print-jobs         Add print queue metadata and spool files (may contain complete documents) (default: off)
       --mobile-backups     Add Apple MobileSync backups (potentially large and private) (default: off)
+      --remote-logs        Add remote access logs, session databases and selected event logs (default: off)
+      --remote-profiles    Add selected remote access settings and saved connections (may contain secrets) (default: off)
+      --remote-content     Add remote session content, transfers and diagnostic files (large and private) (default: off)
+      --remote-binaries    Add selected remote tool programs, installers and deployed scripts (default: off)
   -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
       --swapfile           Include swapfile.sys in disk collection (default: on)
       --no-swapfile        Exclude swapfile.sys from disk collection

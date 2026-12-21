@@ -517,6 +517,12 @@ fn display_category(s: &str) -> &str {
         "ProcessExecution" => "Process execution artifacts",
         "FileAndFolderOpening" => "File and folder opening artifacts",
         "SecurityProducts" => "Security product artifacts",
+        "Remote logs" => "Remote access logs and session databases",
+        "Remote profiles" => "Remote access settings and saved connections (may contain secrets)",
+        "Remote content" => {
+            "Remote session recordings, chats, transfers and caches (large and private)"
+        }
+        "Remote binaries" => "Remote tool programs, installers and deployed scripts",
         "Network logs" => "Network and VPN logs, device records and traces",
         "Network profiles" => {
             "Network settings, VPN profiles and scanner files (may contain secrets)"
@@ -1091,6 +1097,27 @@ fn category_help(rules: &Rules, ids: &[String]) -> String {
         .any(|id| id.starts_with("windows.mobile-backups."))
     {
         text.push_str("\nIncludes local Apple device backups, which may contain private messages, photos and application data. Check authorization and available space before copying.");
+    }
+    if ids.iter().any(|id| id.starts_with("windows.remote-logs.")) {
+        text.push_str("\nIncludes connection and transfer traces, agent diagnostics and session records. Logs may identify users and remote systems. Files also selected under Network or Event Logs are copied once.");
+    }
+    if ids
+        .iter()
+        .any(|id| id.starts_with("windows.remote-profiles."))
+    {
+        text.push_str("\nConnection profiles and client settings can include saved credentials. No decryption is attempted. Existing Network choices still include SSH files and some client settings.");
+    }
+    if ids
+        .iter()
+        .any(|id| id.starts_with("windows.remote-content."))
+    {
+        text.push_str("\nMay include recorded screens, private messages, received files and crash dumps. Check authorization and available space. Handle received files as untrusted.");
+    }
+    if ids
+        .iter()
+        .any(|id| id.starts_with("windows.remote-binaries."))
+    {
+        text.push_str("\nCopies program files and scripts from selected remote tool locations without running them. Treat these files as potentially malicious. Installation alone does not prove a connection.");
     }
     if ids.iter().any(|id| id == "windows.swapfile") {
         text.push_str("\nThis choice affects disk collection only. RAM capture also copies the active swapfile by default.");
