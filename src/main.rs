@@ -292,7 +292,7 @@ struct ActivitySelection {
     /// Add selected program and library locations for persistence review (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     startup_binaries: bool,
-    /// Add installed Windows driver files from System32 drivers (default: off)
+    /// Add *.sys files directly in System32\drivers (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     driver_files: bool,
     /// Add numbered WMI repository backup files (default: off)

@@ -137,7 +137,7 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
           --account-history    Add selected account command histories and output (sensitive) (default: off)
           --startup-files      Add startup settings, scripts and Office startup files (default: off)
           --startup-binaries   Add selected program and library locations for persistence review (default: off)
-          --driver-files       Add installed Windows driver files from System32 drivers (default: off)
+          --driver-files       Add *.sys files directly in System32\drivers (default: off)
           --wmi-backups        Add numbered WMI repository backup files (default: off)
           --file-activity      Add file history, recent items and sync client metadata (default: off)
           --transfer-history   Add transfer histories, queues, logs and selected client state (default: off)

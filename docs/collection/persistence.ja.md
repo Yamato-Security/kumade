@@ -6,8 +6,8 @@
 
 | 追加オプション | 定義数 | 収集対象 |
 |---|---|---|
-| [`--startup-files`](catalogue.md#startup-files) | 10 | PowerShell のプロファイルと設定、Office の起動ファイル、従来版 Outlook の VBA プロジェクト、Windows Terminal の設定、一部のタスクや起動時の XML、AutoRun、WSL 1 のシェル設定、ランナーの診断ログ。 |
-| [`--startup-binaries`](catalogue.md#startup-binaries) | 3 | アクセシビリティツールと比較用のプログラム、特定の場所の実行ファイル、Windows ディレクトリ直下のライブラリなど 149 種類のファイル名。 |
+| [`--startup-files`](catalogue.md#startup-files) | 10 | PowerShell のプロファイルと設定、Office の起動ファイル、従来版 Outlook の VBA プロジェクト、Windows Terminal の設定、一部のタスクや起動時の XML、AutoRun、WSL 1 のシェル設定（`.bash_login`、`.login` など）、ランナーの診断ログ。 |
+| [`--startup-binaries`](catalogue.md#startup-binaries) | 3 | アクセシビリティツールと比較用のプログラム、特定の場所の実行ファイル、`AppData\Roaming` 直下のすべての `*.exe`、Windows ディレクトリ直下のライブラリなど 149 種類のファイル名。 |
 | [`--driver-files`](catalogue.md#driver-files) | 1 | `Windows\System32\drivers` 直下の `*.sys`。どのドライバーが動作していたかはサービス登録やロードイベントと照合します。 |
 | [`--wmi-backups`](catalogue.md#wmi-backups) | 1 | WMI リポジトリの世代別コピー（`Repository.001`～`Repository.009`）。`FS` サブディレクトリと `MAPPING.VER` を除きます。現在のリポジトリと区別して確認します。 |
 

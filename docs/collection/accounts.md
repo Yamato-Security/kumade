@@ -8,7 +8,7 @@ If a workstation may have been used to administer a cloud account, start with Wi
 |---|---|---|
 | [`--account-logs`](catalogue.md#account-logs) | 6 | Selected Windows security and identity event channels, plus logs from 1Password, SnowSQL, Salesforce, Google Cloud and Azure CLI. |
 | [`--account-profiles`](catalogue.md#account-profiles) | 8 | Selected client preferences and aliases, including KeePass, KeePassXC, Oracle, GitHub, Salesforce, Azure, Google Cloud, AWS and OCI. |
-| [`--account-history`](catalogue.md#account-history) | 4 | AWS CLI history with SQLite recovery files, SnowSQL history, Azure CLI command logs and a few specifically named temporary files. |
+| [`--account-history`](catalogue.md#account-history) | 3 | AWS CLI history with SQLite recovery files, SnowSQL history and Azure CLI command logs. |
 
 These groups are off by default. `--account-logs` adds to the usual disk selection. `-a windows.account-logs` selects that group. A file selected by several definitions is copied once. The [wizard](../collection-wizard.md) estimates size before acquisition. The same choices are available in [custom-collector](../commands/custom-collector.md), where the target size is unknown.
 
@@ -31,7 +31,7 @@ Preview the logs and settings first. If command history is authorized, collect o
 .\kumade.exe collect -w -L -P -a windows.account-history.aws -o E:\ClientHistory
 ```
 
-Correlate command times and the selected subscription with provider audit records. Failed or locally rejected commands can also appear in history. Temporary files named `execute.bat` and `__output` have legitimate uses. Check the creator and timestamps before attributing them to a tool.
+Correlate command times and the selected subscription with provider audit records. Failed or locally rejected commands can also appear in history.
 
 ## Protect the results
 

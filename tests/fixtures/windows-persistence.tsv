@@ -1,3 +1,4 @@
+windows.appx-packages.user windows.wsl.rootfs windows.startup-files.wsl	Users/Alice/AppData/Local/Packages/Ubuntu/LocalState/rootfs/home/alice/.bash_login
 windows.appx-packages.user windows.wsl.rootfs windows.startup-files.wsl	Users/Alice/AppData/Local/Packages/Ubuntu/LocalState/rootfs/home/alice/.profile
 windows.driver-files.system	Windows/System32/drivers/driver.sys
 windows.software.terminal windows.appx-packages.user windows.startup-files.terminal	Users/Alice/AppData/Local/Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState/settings.json
@@ -45,6 +46,8 @@ windows.wmi-backups.repository	Windows/System32/wbem/Repository.001/OBJECTS.DATA
 windows.wmi-backups.repository	Windows/System32/wbem/Repository.009/MAPPING1.MAP
 windows.wsl.rootfs windows.startup-files.wsl	Users/Alice/AppData/Local/lxss/home/alice/.bashrc
 windows.wsl.rootfs windows.startup-files.wsl	Users/Alice/AppData/Local/lxss/root/.bash_profile
+windows.wsl.rootfs windows.startup-files.wsl	Users/Alice/AppData/Local/wsl/Example/rootfs/root/.login
 windows.wsl.rootfs windows.startup-files.wsl	Users/Alice/AppData/Local/wsl/Example/rootfs/root/.zshrc
+windows.wsl.rootfs windows.startup-files.wsl	WSL/Debian/rootfs/home/alice/.kshrc
 windows.wsl.rootfs windows.startup-files.wsl	WSL/Debian/rootfs/home/alice/.zlogin
 windows.wsl.rootfs windows.startup-files.wsl	rootfs/root/.tcshrc

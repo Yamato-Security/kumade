@@ -8,7 +8,7 @@
 |---|---|---|
 | [`--account-logs`](catalogue.md#account-logs) | 6 | Windows のセキュリティ・認証関連イベントの一部と、1Password、SnowSQL、Salesforce、Google Cloud、Azure CLI の診断ログ。 |
 | [`--account-profiles`](catalogue.md#account-profiles) | 8 | KeePass、KeePassXC、Oracle、GitHub、Salesforce、Azure、Google Cloud、AWS、OCI のクライアント設定やエイリアスの一部。 |
-| [`--account-history`](catalogue.md#account-history) | 4 | AWS CLI の履歴と SQLite の復旧用ファイル、SnowSQL の履歴、Azure CLI のコマンドログ、特定の名前の一時ファイル。 |
+| [`--account-history`](catalogue.md#account-history) | 3 | AWS CLI の履歴と SQLite の復旧用ファイル、SnowSQL の履歴、Azure CLI のコマンドログ。 |
 
 いずれのグループも既定では無効です。`--account-logs` は通常の収集に追加し、`-a windows.account-logs` はディスク上の収集対象をそのグループに絞ります。複数の定義に一致したファイルは 1 回だけコピーします。[ウィザード](../collection-wizard.md)では収集前に容量の目安を確認できます。[custom-collector](../commands/custom-collector.md) でも同じ項目を選択できますが、対象端末の容量は表示されません。
 
@@ -31,7 +31,7 @@
 .\kumade.exe collect -w -L -P -a windows.account-history.aws -o E:\ClientHistory
 ```
 
-コマンドの時刻と対象サブスクリプションをクラウド側の監査記録と照合します。失敗したコマンドや端末側で拒否されたコマンドも履歴に残る場合があります。`execute.bat` や `__output` という名前は正規の一時ファイルにも使われるため、作成元や時刻を調べてから使用ツールを判断します。
+コマンドの時刻と対象サブスクリプションをクラウド側の監査記録と照合します。失敗したコマンドや端末側で拒否されたコマンドも履歴に残る場合があります。
 
 ## 収集結果の保護 { #protect-the-results }
 
