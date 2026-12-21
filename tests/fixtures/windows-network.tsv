@@ -9,7 +9,7 @@ windows.network-logs.cisco	ProgramData/Cisco/Cisco Secure Client/VPN/Logs/histor
 windows.network-logs.cisco	Users/Alice/AppData/Local/Cisco/Cisco AnyConnect Secure Mobility Client/ac.log
 windows.network-logs.cryptnet	Users/Alice/AppData/LocalLow/Microsoft/CryptnetUrlCache/MetaData/BCAAA
 windows.network-logs.cryptnet	Users/Alice/AppData/LocalLow/Microsoft/CryptnetUrlCache/MetaData/DDDDD
-windows.network-logs.delivery-optimization	Windows/ServiceProfiles/NetworkService/AppData/Local/Microsoft/Windows/DeliveryOptimization/Logs/dosvc.etl.1
+windows.network-logs.delivery-optimization windows.system-traces.diagnostics	Windows/ServiceProfiles/NetworkService/AppData/Local/Microsoft/Windows/DeliveryOptimization/Logs/dosvc.etl.1
 windows.network-logs.devices	Windows/System32/winevt/Logs/Microsoft-Windows-DriverFrameworks-UserMode%4Operational.evtx
 windows.network-logs.devices	Windows/System32/winevt/Logs/Microsoft-Windows-Kernel-PnP%4Configuration.evtx
 windows.network-logs.devices	Windows/inf/setupapi.app.log

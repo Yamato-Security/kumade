@@ -58,6 +58,9 @@ Artifact Selection:
       --remote-profiles    Add selected remote access settings and saved connections (may contain secrets) (default: off)
       --remote-content     Add remote session content, transfers and diagnostic files (large and private) (default: off)
       --remote-binaries    Add selected remote tool programs, installers and deployed scripts (default: off)
+      --system-logs        Add Windows diagnostic, management agent and Office logs (default: off)
+      --system-traces      Add Windows ETW, power, performance and diagnostic traces (default: off)
+      --wer-content        Add Windows Error Reporting attachments and dumps (may contain memory) (default: off)
   -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
       --swapfile           Include swapfile.sys in disk collection (default: on)
       --no-swapfile        Exclude swapfile.sys from disk collection

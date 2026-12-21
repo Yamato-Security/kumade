@@ -48,6 +48,7 @@ After scope confirmation:
 6. **Remaining disk evidence.** Execution traces, other artifacts, then bulk
    mail, chat, Office and browser caches, other profile files, recycle data and default swapfile, hibernation file, existing crash dump and minidumps. Active pagefiles are acquired during the RAM phase.
    Existing dump files are disk artifacts, distinct from capturing current RAM.
+   [Windows diagnostic logs and traces](collection/logs.md) normally follow execution traces. Extra WER dumps and attachments wait for the bulk stage.
 7. **[Persistence hunt](commands/hunt-persistence.md), optional entropy, [EXE signature checks](commands/collect.md#collect-unsigned-exe-files) and [YARA file scans](commands/scan-files.md), then additional files.**
    Core payloads are already preserved. The persistence hunt runs first, unless
    `--no-persistence-files` is given, and adds the files that persistence entries start. When a local copy is available, the scans

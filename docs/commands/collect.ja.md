@@ -38,6 +38,8 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
 
 [リモートアクセスの調査](../collection/remote.md)では、まず `--remote-logs` でログを取得します。必要に応じて接続設定は `--remote-profiles`、セッションの内容は `--remote-content`、プログラムやスクリプトは `--remote-binaries` で追加します。
 
+[Windows の診断ログ](../collection/logs.md)は `--system-logs` と `--system-traces` で追加します。`--wer-content` はメモリの内容を含む可能性のあるクラッシュ時の添付ファイルが必要な場合に使います。
+
 取得のワーカー数は、既定で利用可能な論理 CPU の数（最大 4）です。`-T` には 1～128 を指定できますが、作業項目の数を超えることはありません。`--reserve-mib` の既定値は 2048 です。ディスクやネットワークの速度に制約がある場合、ワーカーを増やしても速くなるとは限りません。
 
 `--zip` と一緒に `-Z` または `--zip-recipient` を指定すると、耐量子暗号に対応した age の公開鍵で [ZIP 全体を暗号化](../output/zip.md#post-quantum-encryption)できます。例えば `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` を実行すると `.zip.age` ファイルが出力されます。分析用の端末で [`create-encryption-keys`](create-encryption-keys.md) と [`decrypt`](decrypt.md) を実行し、秘密鍵はその端末で保管してください。
@@ -159,6 +161,9 @@ Kumade は署名の整合性をオフラインで検証します。ファイル�
           --remote-profiles    Add selected remote access settings and saved connections (may contain secrets) (default: off)
           --remote-content     Add remote session content, transfers and diagnostic files (large and private) (default: off)
           --remote-binaries    Add selected remote tool programs, installers and deployed scripts (default: off)
+          --system-logs        Add Windows diagnostic, management agent and Office logs (default: off)
+          --system-traces      Add Windows ETW, power, performance and diagnostic traces (default: off)
+          --wer-content        Add Windows Error Reporting attachments and dumps (may contain memory) (default: off)
       -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition

@@ -116,6 +116,9 @@ See [acquisition order](acquisition-order.md) for every step.
 | [Remote access settings](collection/remote.md) (`windows.remote-profiles`) | Off. `--remote-profiles` can include saved credentials. |
 | [Remote session content](collection/remote.md) (`windows.remote-content`) | Off. `--remote-content` can include recordings, chats, received files and crash dumps. |
 | [Remote tool programs](collection/remote.md) (`windows.remote-binaries`) | Off. `--remote-binaries` adds selected programs, installers and scripts. Treat them as untrusted. |
+| [System logs](collection/logs.md) (`windows.system-logs`) | Off. `--system-logs` adds Windows and management agent text logs. |
+| [System traces](collection/logs.md) (`windows.system-traces`) | Off. `--system-traces` adds existing ETW and performance traces. |
+| [WER content](collection/logs.md) (`windows.wer-content`) | Off. `--wer-content` can include private memory from crashes. |
 | Full Thunderbird profiles (`windows.thunderbird`) | Off. Includes saved logins. Choose Yes separately or use `-a windows.thunderbird` to collect only this family from disk. |
 | DPAPI keys and saved credentials (`windows.dpapi`) | Off. Enable with `-k` or `--dpapi`. |
 | Full-drive PE entropy discovery | Off. Enable with `-e` or `--high-entropy`. |
@@ -149,7 +152,7 @@ into a container.
 The built-in catalog treats `systemprofile` as a profile. **DPAPI keys and saved credentials**
 defaults to No. Answer Yes, or pass `-k` (`--dpapi`), to collect the DPAPI master keys,
 saved credentials and vaults for SYSTEM and other profiles. Choose **Process execution artifacts** to collect Windows Error Reporting
-(WER) reports and minidumps. The WER rule skips heap dumps.
+(WER) reports and minidumps. Heap dumps require the separate `--wer-content` selection.
 
 Under **Network**, `windows.remoteaccess` collects remote support logs, connection
 records and selected client settings, including AnyDesk `user.conf` and RustDesk

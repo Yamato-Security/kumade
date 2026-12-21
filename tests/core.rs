@@ -249,6 +249,9 @@ fn optional_product_definitions_match_their_examples_and_stay_opt_in() {
         "windows.remote-profiles",
         "windows.remote-content",
         "windows.remote-binaries",
+        "windows.system-logs",
+        "windows.system-traces",
+        "windows.wer-content",
     ];
     let in_scope = |id: &str| {
         id == "windows.ntfs.mirror"
@@ -269,6 +272,7 @@ fn optional_product_definitions_match_their_examples_and_stay_opt_in() {
         .chain(include_str!("fixtures/windows-security.tsv").lines())
         .chain(include_str!("fixtures/windows-network.tsv").lines())
         .chain(include_str!("fixtures/windows-remote.tsv").lines())
+        .chain(include_str!("fixtures/windows-logs.tsv").lines())
     {
         let (ids, path) = line.split_once('\t').unwrap();
         let profile = path.strip_prefix("Users/Alice/");

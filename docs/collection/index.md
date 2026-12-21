@@ -29,6 +29,8 @@ Use `--comms` for [communication activity](comms.md) and `--comms-content` for m
 
 [Windows remote access](remote.md) separates connection logs and session databases (`--remote-logs`), saved connections (`--remote-profiles`), recordings and transfers (`--remote-content`) and selected programs and scripts (`--remote-binaries`). All four are off by default.
 
+[Windows diagnostic logs](logs.md) include management and Office logs (`--system-logs`), ETW and performance traces (`--system-traces`) and WER attachments (`--wer-content`). Each is optional.
+
 The default scope does not mean every file on the computer. A catalogue match
 is a collection candidate, not a conclusion about malicious activity.
 

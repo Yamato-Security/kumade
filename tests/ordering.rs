@@ -941,3 +941,50 @@ fn broad_package_collection_does_not_delay_more_specific_matches() {
         }
     }
 }
+
+fn check_optional_priorities(groups: &[&str], cases: &[(&str, usize)]) {
+    let root = tempfile::tempdir().unwrap();
+    for &(relative, _) in cases {
+        let path = root.path().join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"test").unwrap();
+    }
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    let mut selected = kumade::wizard::default_artifacts(&rules, &[]);
+    selected.extend(
+        rules.expand_selection(
+            &groups
+                .iter()
+                .map(|g| format!("windows.{g}"))
+                .collect::<Vec<_>>(),
+        ),
+    );
+    let plan = discovery::build_plan(vec![source], &rules, &selected, false).unwrap();
+    assert_eq!(plan.files.len(), cases.len());
+    for &(relative, stage) in cases {
+        let file = plan
+            .files
+            .iter()
+            .find(|f| f.relative_path == Path::new(relative))
+            .unwrap_or_else(|| panic!("Missing {relative}"));
+        assert_eq!(ordering::disk_priority(file), stage, "{relative}");
+    }
+}
+
+#[test]
+fn event_logs_precede_diagnostics_and_wer_attachments() {
+    check_optional_priorities(
+        &["system-logs", "system-traces", "wer-content"],
+        &[
+            ("Windows/System32/winevt/Logs/System.evtx", 3),
+            ("Windows/System32/WDI/LogFiles/ShutdownCKCL.etl.001", 7),
+            ("Windows/CCM/Logs/AppEnforce.lo_", 7),
+            ("Windows/Logs/WindowsUpdate/WindowsUpdate.20261221.etl", 7),
+            (
+                "ProgramData/Microsoft/Windows/WER/ReportQueue/AppCrash/report.dmp",
+                8,
+            ),
+        ],
+    );
+}

@@ -34,6 +34,8 @@ Kumade は内蔵の[アーティファクトカタログ](catalogue.md)を使い
 
 [Windows のリモートアクセス](remote.md)では接続ログとセッションデータベース（`--remote-logs`）、接続設定（`--remote-profiles`）、録画と転送ファイル（`--remote-content`）、一部のプログラムとスクリプト（`--remote-binaries`）を個別に選択できます。すべて既定では無効です。
 
+[Windows の診断ログ](logs.md)では、管理エージェントや Office のログ（`--system-logs`）、ETW とパフォーマンスのトレース（`--system-traces`）、WER の添付ファイル（`--wer-content`）を個別に追加できます。
+
 ## 収集範囲を絞って計画する { #plan-a-narrower-collection }
 
 ```powershell

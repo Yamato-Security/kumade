@@ -89,6 +89,9 @@ $LASTEXITCODE
 | [リモートアクセスの設定](collection/remote.md)（`windows.remote-profiles`） | 無効。`--remote-profiles` には保存済みの認証情報が含まれる場合があります。 |
 | [リモートセッションの内容](collection/remote.md)（`windows.remote-content`） | 無効。`--remote-content` には録画、チャット、受信ファイル、クラッシュダンプが含まれる場合があります。 |
 | [リモートツールのプログラム](collection/remote.md)（`windows.remote-binaries`） | 無効。`--remote-binaries` で一部のプログラム、インストーラー、スクリプトを追加します。安全性が不明なため実行しないでください。 |
+| [Windows、管理エージェント、Office の追加ログ](collection/logs.md)（`windows.system-logs`） | 無効。`--system-logs` で Windows と管理エージェントのテキストログを追加します。 |
+| [Windows の診断トレースとパフォーマンスログ](collection/logs.md)（`windows.system-traces`） | 無効。`--system-traces` で保存済みの ETW トレースとパフォーマンスログを追加します。 |
+| [Windows エラー報告の添付ファイルとダンプ](collection/logs.md)（`windows.wer-content`） | 無効。`--wer-content` では障害発生時のメモリ内の機密情報が含まれる場合があります。 |
 | Thunderbird のプロファイル全体（`windows.thunderbird`） | 無効。保存済みログイン情報を含みます。専用の質問に Yes と答えて選択します。ディスクの収集対象をこの定義だけに絞るには `-a windows.thunderbird` を指定します。 |
 | DPAPI の鍵と保存済みの資格情報（`windows.dpapi`） | 無効。`-k` または `--dpapi` で有効にします。 |
 | ドライブ全体の PE エントロピー検出 | 無効。`-e` または `--high-entropy` で有効にします。 |
@@ -106,7 +109,7 @@ $LASTEXITCODE
 
 ### 機密性の高いファイルの収集範囲 { #sensitive-files }
 
-組み込みのカタログでは、`systemprofile` を独立したプロファイルとして扱います。**DPAPI keys and saved credentials** の既定の回答は No です。SYSTEM を含む各プロファイルの DPAPI マスターキー、保存済みの資格情報、資格情報コンテナーを収集するには、Yes と答えるか `-k`（`--dpapi`）を指定します。Windows エラー報告（WER）のレポートとミニダンプは **Process execution artifacts** で選択します。組み込みの WER 収集定義ではヒープダンプを除外します。
+組み込みのカタログでは、`systemprofile` を独立したプロファイルとして扱います。**DPAPI keys and saved credentials** の既定の回答は No です。SYSTEM を含む各プロファイルの DPAPI マスターキー、保存済みの資格情報、資格情報コンテナーを収集するには、Yes と答えるか `-k`（`--dpapi`）を指定します。Windows エラー報告（WER）のレポートとミニダンプは **Process execution artifacts** で選択します。ヒープダンプの収集には別途 `--wer-content` を指定します。
 
 **Network** の `windows.remoteaccess` は、リモートサポートツールのログと接続記録に加え、AnyDesk の `user.conf` と RustDesk の `RustDesk_local.toml` の 2 種類の設定ファイルを収集します。`--remote-logs` を追加しても設定ファイルは対象に残ります。ディスク上の収集対象を[リモート接続ログ](collection/remote.md)に絞るには `-a windows.remote-logs` を指定します。製品単位で絞る場合は `-a windows.remote-logs.anydesk` のように指定します。
 

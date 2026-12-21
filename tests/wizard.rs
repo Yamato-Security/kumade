@@ -980,11 +980,19 @@ fn declining_credentials_keeps_system_profile_secrets_out_of_registry_collection
     };
     let expected = registry.map(|p| config.join(p));
     assert_eq!(paths(&plan.files), expected.clone().into());
-    // The full discovery preview includes DPAPI and WER minidumps, and always skips heap dumps.
+    // Discovery estimates optional inputs too. Only the WER content choice can
+    // collect a heap dump, even under the system registry directory.
+    let heap = preview
+        .files
+        .iter()
+        .find(|file| file.relative_path == config.join(reports[1]))
+        .unwrap();
+    assert_eq!(heap.artifacts, ["windows.wer-content.attachments"]);
+    assert!(!selected.artifacts.contains(&heap.artifacts[0]));
     let all = expected
         .into_iter()
         .chain(credentials.map(|p| config.join(p)))
-        .chain([config.join(reports[0])]);
+        .chain(reports.map(|p| config.join(p)));
     assert_eq!(paths(&preview.files), all.collect());
 }
 
@@ -1712,4 +1720,52 @@ fn wizard_can_select_only_unsigned_pe_collection() {
     .unwrap();
     assert!(choice.unsigned_pe && choice.artifacts.is_empty());
     assert!(!choice.persistence && !choice.entropy && !choice.file_yara);
+}
+
+fn check_optional_preview(examples: &[(&str, &str, &str)]) {
+    let root = tempfile::tempdir().unwrap();
+    for file in std::iter::once("Users/Alice/NTUSER.DAT").chain(examples.iter().map(|e| e.0)) {
+        let path = root.path().join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"x").unwrap();
+    }
+    let run = preview_choices(root.path());
+    let (defaults, text) = run(&"?\n\n".repeat(examples.len() + 1));
+    let (added, summary) = run(&"y\n".repeat(examples.len() + 1));
+    assert!(
+        text.contains("Estimated transfer: 1 B (1 files/streams)"),
+        "{text}"
+    );
+    for &(_, id, label) in examples {
+        let prompt = format!("{label} (1 B; 1 files/streams)? (y/N/?)");
+        assert!(text.contains(&prompt), "missing {prompt} in {text}");
+        assert!(!defaults.iter().any(|key| key == id), "{id}");
+        assert!(added.iter().any(|key| key == id), "{id}");
+    }
+    let n = examples.len() + 1;
+    assert!(
+        summary.contains(&format!("Estimated transfer: {n} B ({n} files/streams)")),
+        "{summary}"
+    );
+}
+
+#[test]
+fn logs_wizard_prices_traces_and_wer_attachments_separately() {
+    check_optional_preview(&[
+        (
+            "Windows/PFRO.log",
+            "windows.system-logs.operations",
+            "Additional Windows, management and Office logs",
+        ),
+        (
+            "Windows/System32/SleepStudy/SleepStudyTraceSession.etl",
+            "windows.system-traces.power",
+            "Windows diagnostic traces and performance logs",
+        ),
+        (
+            "ProgramData/Microsoft/Windows/WER/ReportQueue/AppCrash/report.dmp",
+            "windows.wer-content.attachments",
+            "Windows Error Reporting attachments (large and private)",
+        ),
+    ]);
 }
