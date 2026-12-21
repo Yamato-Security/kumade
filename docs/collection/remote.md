@@ -55,6 +55,7 @@ The [catalogue](catalogue.md#remote-logs) lists all product IDs and file pattern
 | Splashtop | `windows.remote-logs.splashtop` | Compare the agent database `SRAgent.sqlite3` with session events, client and gateway logs. |
 | Quick Assist / Remote Help | `windows.remote-logs.quick-assist` | Check the WebView `History` database when present. `windows.remote-content.quick-assist` adds session storage. Opening the app alone does not prove control. |
 | Remote Desktop | `windows.remote-profiles.rdp` | Compare saved `.rdp` files and Store app `.model` records with `windows.remote-logs.rdp`. |
+| Remote Desktop binaries | `windows.remote-binaries.rdp` | Check `mstsc.exe` (client) in `System32` and `SysWOW64`. Compare `System32\termsrv.dll` (service) with a known-good copy from the same Windows build. These files can exist even if no one has used RDP. |
 | Chrome Remote Desktop | `windows.remote-logs.chrome` | Check the installation and version folders for host logs. A host program alone only shows that the file was present. |
 | Atera | `windows.remote-logs.atera` | Look for service activity under `Agent/logs`. An installation log alone cannot establish a session. |
 | NinjaOne | `windows.remote-logs.ninjaone` | Compare agent activity with approved maintenance windows and the service desk record. |

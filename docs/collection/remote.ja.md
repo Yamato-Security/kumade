@@ -55,6 +55,7 @@ Windows で管理者権限の PowerShell を起動します。まず既定の収
 | Splashtop | `windows.remote-logs.splashtop` | エージェントの `SRAgent.sqlite3` を、セッションイベントやクライアントとゲートウェイのログと照合します。 |
 | Quick Assist / Remote Help | `windows.remote-logs.quick-assist` | WebView の `History` があれば調べます。セッションストレージは `windows.remote-content.quick-assist` で追加します。アプリの起動だけでは遠隔操作が行われたとは判断できません。 |
 | Remote Desktop | `windows.remote-profiles.rdp` | 保存された `.rdp` ファイルやストアアプリの `.model` ファイルを `windows.remote-logs.rdp` の記録と照合します。 |
+| リモート デスクトップのバイナリ | `windows.remote-binaries.rdp` | クライアントの `mstsc.exe` は `System32` と `SysWOW64` にあります。サービスの DLL `System32\termsrv.dll` は、同じ Windows ビルドの正常なファイルと照合します。ファイルが存在するだけでは RDP 接続があったとは判断できません。 |
 | Chrome Remote Desktop | `windows.remote-logs.chrome` | インストール先とバージョン別フォルダーでホストのログを探します。実行ファイルの存在だけで接続の有無は判断できません。 |
 | Atera | `windows.remote-logs.atera` | `Agent/logs` でサービスの動作を確認します。インストールログだけでは接続の成立を確認できません。 |
 | NinjaOne | `windows.remote-logs.ninjaone` | エージェントの動作を承認済みの保守時間やサポート記録と照合します。 |

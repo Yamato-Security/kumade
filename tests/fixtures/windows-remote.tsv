@@ -79,8 +79,9 @@ windows.remote-binaries.proxiport	Program Files/ProxiPort/proxiport.exe
 windows.remote-binaries.rdclient	Program Files (x86)/RdClient/RdClient.exe
 windows.remote-binaries.rdclient	Program Files/RdClient/RdClient.exe
 windows.remote-binaries.rdclient	Users/Alice/AppData/Roaming/RdClient/RdClient.exe
+windows.remote-binaries.rdp	Windows/SysWOW64/mstsc.exe
 windows.remote-binaries.rdp	Windows/System32/mstsc.exe
-windows.remote-binaries.rdp	Windows/System32/termsrv.exe
+windows.remote-binaries.rdp	Windows/System32/termsrv.dll
 windows.remote-binaries.remoteagent	Program Files/RemoteAgent/RemoteAgentAgent.exe
 windows.remote-binaries.remoteagent	Windows/Temp/RemoteAgent.msi
 windows.remote-binaries.remotepulse	Program Files (x86)/RemotePulseAgent/InstallCore.exe

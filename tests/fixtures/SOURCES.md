@@ -114,4 +114,6 @@ lists further sources. No VPN settings, print contents or device backups are inc
 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). These synthetic
 paths separate logs, profiles, session content and program files. They include
 additional client layouts and database journals. See the [remote access guide](../../docs/collection/remote.md)
-for product references. No real remote sessions, programs or secrets are included.
+for product references. For WIN-1960, the examples use the Windows service library
+`System32/termsrv.dll` in place of the listed `termsrv.exe` and cover both client paths.
+No real remote sessions, programs or secrets are included.

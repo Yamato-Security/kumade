@@ -874,8 +874,14 @@ fn remote_choices_separate_session_records_from_profiles_content_and_program_fil
     let programs = [
         "Windows/Action1/scripts/example.ps1",
         "Program Files (x86)/Google/Chrome Remote Desktop/1.0/remoting_host.exe",
+        "Windows/System32/mstsc.exe",
+        "Windows/SysWOW64/mstsc.exe",
+        "Windows/System32/TermSrv.DLL",
     ];
     let excluded = [
+        "Windows/System32/termsrv.exe",
+        "Windows/System32/termsrv.dll.bak",
+        "Other/termsrv.dll",
         "Program Files/ScreenConnect/App_Data/Session.db.zip",
         "ProgramData/ScreenConnect Client Backup/user.config",
         "ProgramData/Breeze/secrets.yaml",

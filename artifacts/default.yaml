@@ -4343,9 +4343,11 @@ Artifacts:
     Patterns: ['{Program Files,Program Files (x86)}/RdClient/*.exe']
     ProfilePatterns: ['AppData/Roaming/RdClient/*.exe']
   - Id: windows.remote-binaries.rdp
-    Name: Remote Desktop client and service filename indicators
+    Name: Remote Desktop Connection client and Remote Desktop Services DLL
     Category: Remote binaries
-    Patterns: ['Windows/{System32,SysWOW64}/{mstsc.exe,termsrv.exe}']
+    Patterns:
+      - 'Windows/{System32,SysWOW64}/mstsc.exe'
+      - 'Windows/System32/termsrv.dll'
   - Id: windows.remote-binaries.remoteagent
     Name: RemoteAgent installer and agent
     Category: Remote binaries
