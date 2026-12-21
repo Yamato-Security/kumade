@@ -34,6 +34,8 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
 
 [セキュリティ製品のログとアプリケーション制御ポリシー](../collection/security.md)を追加するには `--security-logs` を指定します。追加の隔離データ、調査対象のファイル、設定は `--security-content` で個別に選択します。Defender の隔離データは既定の収集対象です。
 
+[ネットワークと VPN のログ](../collection/network.md)を追加するには `--network-logs` を指定します。機密情報を含む設定、印刷データ、Apple デバイスのバックアップはそれぞれ `--network-profiles`、`--print-jobs`、`--mobile-backups` で個別に選択します。
+
 取得のワーカー数は、既定で利用可能な論理 CPU の数（最大 4）です。`-T` には 1～128 を指定できますが、作業項目の数を超えることはありません。`--reserve-mib` の既定値は 2048 です。ディスクやネットワークの速度に制約がある場合、ワーカーを増やしても速くなるとは限りません。
 
 `--zip` と一緒に `-Z` または `--zip-recipient` を指定すると、耐量子暗号に対応した age の公開鍵で [ZIP 全体を暗号化](../output/zip.md#post-quantum-encryption)できます。例えば `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` を実行すると `.zip.age` ファイルが出力されます。分析用の端末で [`create-encryption-keys`](create-encryption-keys.md) と [`decrypt`](decrypt.md) を実行し、秘密鍵はその端末で保管してください。
@@ -147,6 +149,10 @@ Kumade は署名の整合性をオフラインで検証します。ファイル�
           --vss-store-files    Add existing VSS catalog and difference store files without creating or mounting snapshots (default: off)
           --security-logs      Add security product logs, scan records and application control policies (default: off)
           --security-content   Add security product quarantine, suspect files and selected settings (may contain malware) (default: off)
+          --network-logs       Add network and VPN logs, device records and transfer traces (default: off)
+          --network-profiles   Add selected network settings, VPN profiles and netscan.xml files (may contain secrets) (default: off)
+          --print-jobs         Add print queue metadata and spool files (may contain complete documents) (default: off)
+          --mobile-backups     Add Apple MobileSync backups (potentially large and private) (default: off)
       -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition

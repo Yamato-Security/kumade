@@ -241,6 +241,10 @@ fn optional_product_definitions_match_their_examples_and_stay_opt_in() {
         "windows.vss-store-files",
         "windows.security-logs",
         "windows.security-content",
+        "windows.network-logs",
+        "windows.network-profiles",
+        "windows.print-jobs",
+        "windows.mobile-backups",
     ];
     let in_scope = |id: &str| {
         id == "windows.ntfs.mirror"
@@ -259,6 +263,7 @@ fn optional_product_definitions_match_their_examples_and_stay_opt_in() {
         .chain(include_str!("fixtures/windows-software.tsv").lines())
         .chain(include_str!("fixtures/windows-storage.tsv").lines())
         .chain(include_str!("fixtures/windows-security.tsv").lines())
+        .chain(include_str!("fixtures/windows-network.tsv").lines())
     {
         let (ids, path) = line.split_once('\t').unwrap();
         let profile = path.strip_prefix("Users/Alice/");
@@ -287,6 +292,33 @@ fn optional_product_definitions_match_their_examples_and_stay_opt_in() {
             assert_eq!(expected_group, group.id);
         }
     }
+}
+
+#[test]
+fn network_preview_prunes_unrelated_trees_and_respects_backup_scope() {
+    let rules = rules();
+    let profiles = rules.expand_selection(&["windows.network-profiles".into()]);
+    assert!(rules.can_descend_selected("Tools/Scanner", None, &profiles));
+    assert!(!rules.can_descend_selected("Unrelated", None, &profiles));
+    assert!(!rules.can_descend_selected("Tools/Scanner/unrelated", None, &profiles));
+
+    for name in ["My Music", "My Pictures", "My Videos"] {
+        let folder = format!("Documents/{name}");
+        assert!(!rules.can_descend_selected(
+            &format!("Users/Alice/{folder}"),
+            Some(&folder),
+            &profiles
+        ));
+    }
+
+    let backup = "Users/Alice/Apple/MobileSync/Backup";
+    let suffix = backup.strip_prefix("Users/Alice/");
+    let defaults = kumade::wizard::default_artifacts(&rules, &[]);
+    let logs = rules.expand_selection(&["windows.network-logs".into()]);
+    let mobile = rules.expand_selection(&["windows.mobile-backups".into()]);
+    assert!(!rules.can_descend_selected(backup, suffix, &defaults));
+    assert!(!rules.can_descend_selected(backup, suffix, &logs));
+    assert!(rules.can_descend_selected(backup, suffix, &mobile));
 }
 
 #[test]
@@ -763,7 +795,12 @@ fn system_profile_downloads_certificates_and_temp_files_stay_collected() {
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, b"fixture").unwrap();
     }
-    let p = plan(discovery::directory_source(root.path(), "C", "HOST01").unwrap());
+    // A preview of every definition also includes optional Cryptnet metadata.
+    // Check the exact IDs selected in a default collection.
+    let rules = rules();
+    let defaults = kumade::wizard::default_artifacts(&rules, &[]);
+    let source = discovery::directory_source(root.path(), "C", "HOST01").unwrap();
+    let p = discovery::build_plan(vec![source], &rules, &defaults, false).unwrap();
     for (family, path) in &included {
         assert!(
             p.files

@@ -1078,6 +1078,10 @@ mod tests {
             ("windows.vss-store-files", "--vss-store-files"),
             ("windows.security-logs", "--security-logs"),
             ("windows.security-content", "--security-content"),
+            ("windows.network-logs", "--network-logs"),
+            ("windows.network-profiles", "--network-profiles"),
+            ("windows.print-jobs", "--print-jobs"),
+            ("windows.mobile-backups", "--mobile-backups"),
         ] {
             s.choices
                 .artifacts

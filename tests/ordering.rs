@@ -623,6 +623,46 @@ fn application_databases_and_journals_precede_bulk_content() {
 }
 
 #[test]
+fn print_queue_precedes_network_profiles_and_mobile_backups() {
+    let root = tempfile::tempdir().unwrap();
+    let cases = [
+        (
+            "Windows/System32/winevt/Logs/Microsoft-Windows-PrintService%4Operational.evtx",
+            3,
+        ),
+        ("Windows/System32/spool/PRINTERS/003.SHD", 5),
+        ("Windows/System32/spool/PRINTERS/003.spl", 5),
+        ("Users/Alice/OpenVPN/config/office.ovpn", 7),
+        ("Windows/System32/drivers/etc/hosts", 7),
+        ("Users/Alice/Apple/MobileSync/Backup/id/Manifest.db", 8),
+    ];
+    for (relative, _) in cases {
+        let path = root.path().join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"test").unwrap();
+    }
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    let selected = rules.expand_selection(&[
+        "windows.network".into(),
+        "windows.network-logs".into(),
+        "windows.network-profiles".into(),
+        "windows.print-jobs".into(),
+        "windows.mobile-backups".into(),
+    ]);
+    let plan = discovery::build_plan(vec![source], &rules, &selected, false).unwrap();
+    assert_eq!(plan.files.len(), cases.len());
+    for (relative, stage) in cases {
+        let file = plan
+            .files
+            .iter()
+            .find(|f| f.relative_path == Path::new(relative))
+            .unwrap();
+        assert_eq!(ordering::disk_priority(file), stage, "{relative}");
+    }
+}
+
+#[test]
 fn security_journals_stay_with_databases_without_delaying_existing_files() {
     let root = tempfile::tempdir().unwrap();
     let cases = [

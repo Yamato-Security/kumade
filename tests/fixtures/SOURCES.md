@@ -103,3 +103,9 @@ synthetic names and paths, group related files by product and include additional
 database journals, product variants and application control policies.
 The [Windows security guide](../../docs/collection/security.md) links to the
 vendor references. No product binaries or quarantine data are included.
+
+`windows-network.tsv` adapts Michael Abbassat’s [Windows Network reference](https://artefacts.sh/#windows?section=network)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The examples
+use synthetic paths, separate logs from sensitive profiles and include
+additional log rotations and product variants. The [Windows network guide](../../docs/collection/network.md)
+lists further sources. No VPN settings, print contents or device backups are included.

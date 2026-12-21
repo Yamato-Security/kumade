@@ -3193,3 +3193,172 @@ Artifacts:
     Name: Wazuh agent configuration
     Category: Security content
     Patterns: ['{Program Files,Program Files (x86)}/ossec-agent/ossec.conf']
+
+  # Adapted from Michael Abbassat, artefacts.sh Windows Network (2026-12-20,
+  # CC BY 4.0). See COPYRIGHT and the Windows network guide. Focused selections
+  # can overlap the default network, EVTX, setup and Cryptnet families.
+  - Id: windows.network-logs.apple
+    Name: Apple device associations and mobile crash reports
+    Category: Network logs
+    Patterns: ['ProgramData/Apple Computer/iTunes/iPodDevices.xml']
+    ProfilePatterns:
+      - 'AppData/Local/Apple Computer/iTunes/iPodDevices.xml'
+      - 'AppData/Roaming/Apple Computer/Logs/CrashReporter/MobileDevice/**'
+  - Id: windows.network-logs.cisco
+    Name: Cisco AnyConnect and Secure Client logs
+    Category: Network logs
+    Patterns:
+      - 'ProgramData/Cisco/{Cisco AnyConnect Secure Mobility Client,Cisco Secure Client}/**/{*.log,*.log.*}'
+    ProfilePatterns:
+      - 'AppData/Local/Cisco/{Cisco AnyConnect Secure Mobility Client,Cisco Secure Client}/**/{*.log,*.log.*}'
+  - Id: windows.network-logs.cryptnet
+    Name: Cryptnet URL cache metadata
+    Category: Network logs
+    ProfilePatterns: ['AppData/LocalLow/Microsoft/CryptnetUrlCache/MetaData/**']
+  - Id: windows.network-logs.delivery-optimization
+    Name: Delivery Optimization transfer traces
+    Category: Network logs
+    Patterns:
+      - 'Windows/ServiceProfiles/NetworkService/AppData/Local/Microsoft/Windows/DeliveryOptimization/Logs/*.etl*'
+  - Id: windows.network-logs.devices
+    Name: SetupAPI installation and USB device events
+    Category: Network logs
+    Patterns:
+      - 'Windows/inf/setupapi.*.log'
+      - 'Windows/System32/winevt/Logs/Microsoft-Windows-Kernel-PnP%4Configuration.evtx'
+      - 'Windows/System32/winevt/Logs/Microsoft-Windows-DriverFrameworks-UserMode%4Operational.evtx'
+  - Id: windows.network-logs.expressvpn
+    Name: ExpressVPN client logs
+    Category: Network logs
+    ProfilePatterns:
+      - 'AppData/Roaming/ExpressVPN/**/{*.log,*.log.*,log*.txt,*-log*.txt}'
+  - Id: windows.network-logs.firewall
+    Name: Windows Firewall traffic and rule change events
+    Category: Network logs
+    Patterns:
+      - 'Windows/System32/LogFiles/Firewall/pfirewall.*'
+      - 'Windows/System32/winevt/Logs/Microsoft-Windows-Windows Firewall With Advanced Security%4Firewall.evtx'
+  - Id: windows.network-logs.forticlient
+    Name: FortiClient VPN trace logs
+    Category: Network logs
+    Patterns: ['{Program Files,Program Files (x86)}/Fortinet/FortiClient/logs/trace/**']
+    ProfilePatterns: ['AppData/Local/FortiClient/logs/trace/**']
+  - Id: windows.network-logs.globalprotect
+    Name: Palo Alto GlobalProtect logs
+    Category: Network logs
+    Patterns:
+      - '{Program Files,Program Files (x86)}/Palo Alto Networks/GlobalProtect/{*.log,*.log.*,*.log-*,*.log[0-9]*}'
+    ProfilePatterns:
+      - 'AppData/Local/Palo Alto Networks/GlobalProtect/{PanGP*.log,PanGP*.log.*,PanGP*.log-*,PanGP*.log[0-9]*}'
+  - Id: windows.network-logs.ivanti
+    Name: Ivanti Secure Access and Pulse Secure connection and setup logs
+    Category: Network logs
+    Patterns:
+      - '{ProgramData,Program Files,Program Files (x86)}/{Pulse Secure,Ivanti Secure Access Client}/Logging/**'
+    ProfilePatterns:
+      - 'AppData/{Local,Roaming}/{Pulse Secure,Ivanti Secure Access Client}/Logging/**'
+      - 'AppData/Roaming/Pulse Secure/Setup Client/{*.log,*.log.*}'
+  - Id: windows.network-logs.mullvad
+    Name: Mullvad VPN client and daemon logs
+    Category: Network logs
+    Patterns: ['ProgramData/Mullvad VPN/{*.log,*.log.*}']
+    ProfilePatterns:
+      - 'AppData/{Local,Roaming}/Mullvad VPN/{*.log,*.log.*}'
+      - 'AppData/{Local,Roaming}/Mullvad VPN/logs/**'
+  - Id: windows.network-logs.openvpn
+    Name: OpenVPN GUI, service and Connect logs
+    Category: Network logs
+    Patterns: ['{Program Files,Program Files (x86)}/OpenVPN/log/{*.log,*.log.*}']
+    ProfilePatterns:
+      - 'OpenVPN/log/{*.log,*.log.*}'
+      - 'AppData/Roaming/OpenVPN Connect/log/{*.log,*.log.*}'
+  - Id: windows.network-logs.printservice
+    Name: PrintService operational events
+    Category: Network logs
+    Patterns: ['Windows/System32/winevt/Logs/Microsoft-Windows-PrintService%4Operational.evtx']
+  - Id: windows.network-logs.protonvpn
+    Name: Proton VPN connection and service logs
+    Category: Network logs
+    Patterns: ['{Program Files,Program Files (x86)}/Proton/VPN/v*/ServiceData/Logs/**']
+    ProfilePatterns:
+      - 'AppData/Local/Proton/Proton VPN/Logs/**'
+      - 'AppData/Local/ProtonVPN/Logs/**'
+  - Id: windows.network-logs.wlan
+    Name: WLAN AutoConfig operational events
+    Category: Network logs
+    Patterns: ['Windows/System32/winevt/Logs/Microsoft-Windows-WLAN-AutoConfig%4Operational.evtx']
+  - Id: windows.network-logs.zscaler
+    Name: Zscaler Client Connector logs
+    Category: Network logs
+    Patterns: ['ProgramData/Zscaler/logs/**']
+    ProfilePatterns: ['AppData/Local/Zscaler/**/{*.log,*.log.*,*.log-*,*.log[0-9]*}']
+
+  # Limit client configuration to known profile and settings formats.
+  # Profiles can themselves contain secrets. Never import or decrypt them.
+  - Id: windows.network-profiles.cisco
+    Name: Cisco AnyConnect and Secure Client VPN profile XML
+    Category: Network profiles
+    Patterns:
+      - 'ProgramData/Cisco/Cisco AnyConnect Secure Mobility Client/Profile/*.xml'
+      - 'ProgramData/Cisco/Cisco Secure Client/VPN/Profile/*.xml'
+  - Id: windows.network-profiles.hosts
+    Name: Windows hosts, LMHOSTS and network service tables
+    Category: Network profiles
+    Patterns: ['Windows/System32/drivers/etc/*']
+  - Id: windows.network-profiles.mullvad
+    Name: Mullvad VPN client settings
+    Category: Network profiles
+    ProfilePatterns: ['AppData/{Local,Roaming}/Mullvad VPN/{gui_settings.json,settings.json}']
+  - Id: windows.network-profiles.openvpn
+    Name: OpenVPN connection profiles
+    Category: Network profiles
+    Patterns: ['{Program Files,Program Files (x86)}/OpenVPN/{config,config-auto}/**/*.ovpn']
+    ProfilePatterns: ['OpenVPN/config/**/*.ovpn']
+  - Id: windows.network-profiles.protonvpn
+    Name: Proton VPN settings, profiles, recent connections and server lists
+    Category: Network profiles
+    ProfilePatterns:
+      - 'AppData/Local/Proton/Proton VPN/Storage/{GlobalSettings.json,UserSettings*.json,Profiles*.bin,RecentConnections*.bin,Servers*.bin}'
+  - Id: windows.network-profiles.softperfect
+    Name: SoftPerfect netscan.xml in selected locations
+    Category: Network profiles
+    # A leading ** would traverse every directory even during a wizard estimate.
+    # A directory source can also point directly at a portable scanner folder.
+    Patterns:
+      - 'netscan.xml'
+      - '{Tools,Temp}/netscan.xml'
+      - '{Tools,Temp}/*/netscan.xml'
+      - 'Windows/Temp/netscan.xml'
+      - 'Windows/Temp/*/netscan.xml'
+      - '{Program Files,Program Files (x86),ProgramData}/SoftPerfect Network Scanner/netscan.xml'
+    ProfilePatterns:
+      - 'AppData/Roaming/SoftPerfect Network Scanner/netscan.xml'
+      - '{Desktop,Documents,Downloads}/netscan.xml'
+      - '{Desktop,Downloads}/*/netscan.xml'
+      # Avoid probing the My Music/Pictures/Videos compatibility junctions.
+      - 'Documents/{Tools,SoftPerfect*,netscan*}/netscan.xml'
+      - 'AppData/Local/Temp/netscan.xml'
+      - 'AppData/Local/Temp/*/netscan.xml'
+  - Id: windows.network-profiles.wireguard
+    Name: WireGuard protected tunnel profiles
+    Category: Network profiles
+    Patterns: ['{Program Files,Program Files (x86)}/WireGuard/Data/Configurations/*.conf.dpapi']
+  - Id: windows.network-profiles.wlan
+    Name: WLAN interface profile XML
+    Category: Network profiles
+    Patterns: ['ProgramData/Microsoft/Wlansvc/Profiles/Interfaces/*/*.xml']
+
+  - Id: windows.print-jobs.shadow
+    Name: Spooler shadow files with print job metadata
+    Category: Print jobs
+    Patterns: ['Windows/System32/spool/PRINTERS/*.shd']
+  - Id: windows.print-jobs.spool
+    Name: Spool files with print job data
+    Category: Print jobs
+    Patterns: ['Windows/System32/spool/PRINTERS/*.spl']
+  - Id: windows.mobile-backups.apple
+    Name: Apple MobileSync device backups
+    Category: Mobile backups
+    ProfilePatterns:
+      - 'AppData/Roaming/{Apple Computer,Apple}/MobileSync/Backup/**'
+      - 'Apple/MobileSync/Backup/**'

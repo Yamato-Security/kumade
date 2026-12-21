@@ -61,3 +61,10 @@ artefacts.sh (https://artefacts.sh/#windows?section=security, 2026-12-20),
 licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
 Kumade groups paths by product, limits broad paths, adds vendor locations
 and includes synthetic examples. See docs/collection/security.md.
+
+Windows network locations in artifacts/default.yaml and examples in
+tests/fixtures/windows-network.tsv were adapted from Michael Abbassat,
+artefacts.sh (https://artefacts.sh/#windows?section=network, 2026-12-20),
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Kumade groups the paths by product, narrows broad locations and adds
+synthetic examples and product variants. See docs/collection/network.md.

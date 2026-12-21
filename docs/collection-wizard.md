@@ -108,6 +108,10 @@ See [acquisition order](acquisition-order.md) for every step.
 | [VSS backing files](collection/storage.md) (`windows.vss-store-files`) | Off. `--vss-store-files` copies existing VSS files. It does not create a snapshot. |
 | [Additional security logs, scan records and application control policies](collection/security.md) (`windows.security-logs`) | Off. Use `--security-logs` to add logs, reports, security databases and policies. |
 | [Additional quarantine, suspect files and security settings](collection/security.md) (`windows.security-content`) | Off. `--security-content` may include malware or private data. The default Defender selection already includes its quarantine. |
+| [Network and VPN logs, device records and traces](collection/network.md) (`windows.network-logs`) | Off. `--network-logs` adds diagnostics and device activity. |
+| [Network settings, VPN profiles and scanner files](collection/network.md) (`windows.network-profiles`) | Off. `--network-profiles` can include embedded secrets. The standard Network category remains independent. |
+| [Pending print jobs](collection/network.md) (`windows.print-jobs`) | Off. `--print-jobs` can include complete documents. |
+| [Apple MobileSync backups](collection/network.md) (`windows.mobile-backups`) | Off. `--mobile-backups` may copy large, private device backups. |
 | Full Thunderbird profiles (`windows.thunderbird`) | Off. Includes saved logins. Choose Yes separately or use `-a windows.thunderbird` to collect only this family from disk. |
 | DPAPI keys and saved credentials (`windows.dpapi`) | Off. Enable with `-k` or `--dpapi`. |
 | Full-drive PE entropy discovery | Off. Enable with `-e` or `--high-entropy`. |

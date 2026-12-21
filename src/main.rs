@@ -234,6 +234,18 @@ struct ArtifactSelection {
     /// Add security product quarantine, suspect files and selected settings (may contain malware) (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     security_content: bool,
+    /// Add network and VPN logs, device records and transfer traces (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    network_logs: bool,
+    /// Add selected network settings, VPN profiles and netscan.xml files (may contain secrets) (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    network_profiles: bool,
+    /// Add print queue metadata and spool files (may contain complete documents) (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    print_jobs: bool,
+    /// Add Apple MobileSync backups (potentially large and private) (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    mobile_backups: bool,
     /// Include DPAPI master keys, saved credentials and vaults (default: off)
     #[arg(help_heading = "Artifact Selection", short = 'k', long)]
     dpapi: bool,
@@ -1436,6 +1448,10 @@ fn run_collection(
         (options.selection.vss_store_files, Bundle::VSS_STORE_FILES),
         (options.selection.security_logs, Bundle::SECURITY_LOGS),
         (options.selection.security_content, Bundle::SECURITY_CONTENT),
+        (options.selection.network_logs, Bundle::NETWORK_LOGS),
+        (options.selection.network_profiles, Bundle::NETWORK_PROFILES),
+        (options.selection.print_jobs, Bundle::PRINT_JOBS),
+        (options.selection.mobile_backups, Bundle::MOBILE_BACKUPS),
     ];
     for (enabled, group) in bundles {
         if enabled {
