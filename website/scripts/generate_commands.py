@@ -68,6 +68,8 @@ For [Windows servers](../collection/servers.md), use `--server-logs` to add appl
 
 For [Windows software](../collection/software.md), add installation and update evidence with `--software`. Use `--software-content` for selected caches and larger stores or `--appx-packages` for recursive package trees. All three default to off. Limit disk collection to the AppX registration databases with `-a windows.software.apprepository`.
 
+[Windows storage](../collection/storage.md) adds the MFT mirror, boot records, package hives and sync settings with `--storage`. Request catalogs and kernel live dumps with `--storage-content`, Linux filesystems with `--wsl` or existing VSS backing files with `--vss-store-files`. All four default to off.
+
 Use `-Z` or `--zip-recipient` with `--zip` to [encrypt the entire ZIP](../output/zip.md#post-quantum-encryption) with a post-quantum age public key. For example, `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` writes a `.zip.age` file. Use [`create-encryption-keys`](create-encryption-keys.md) and [`decrypt`](decrypt.md) on the analyst workstation. Keep the private key there.
 
 With `--vhdx` or `--e01`, add `--zip` for a plain [image ZIP](../output/zip.md#packaging-images) or `-Z encryption-key.pub` to encrypt it. For example, `.\kumade.exe collect -w --e01 E:\Evidence\case.E01 -Z .\encryption-key.pub` writes `case.E01.zip.age`. Plain `--vhdx` and `--e01` output also works on an exFAT USB drive, but an image ZIP needs an NTFS drive. A VHDX ZIP needs free space of at least twice the collection size.
@@ -256,6 +258,8 @@ acquisition definitions, not every matching file on the computer.
 Use an explicit `--catalog` to select custom definitions. Kumade does not
 silently load a catalogue found beside the executable. See the
 [generated catalogue reference](../collection/catalogue.md).
+
+In a custom definition, `ExcludePatterns` filters volume-relative paths for just that definition. For example, `Windows/System32/config/*.evt` excludes old event logs from the registry selection. For a named stream, match the path of its containing file. Other definitions can still select the file.
 '''),
     'list-vss': ('List local Volume Shadow Copies', r'''List local VSS snapshots without creating or deleting them.
 
@@ -297,6 +301,8 @@ Preview [additional browser activity](../collection/browsers.md), caches and ful
 Preview [server logs and content](../collection/servers.md) separately with `-a windows.server-logs` and `-a windows.server-content`. Add `--server-logs` or `--server-content` to include them in a normal plan.
 
 Preview [software and package evidence](../collection/software.md) with `--software`, `--software-content` or `--appx-packages`. Check the size and private data in package folders before collecting them.
+
+Preview [storage evidence](../collection/storage.md) with `--storage`, `--storage-content`, `--wsl` or `--vss-store-files`. Check the size of virtual disks and VSS backing files before collecting them.
 
 Write the discovery plan to a local directory with `-o DIR`. Preview selected files and streams without copying their contents. The default format is JSON. Use `--plan-format csv` for spreadsheet output.
 Each source line gives its ID, computer, root, acquisition mode, and planned file/stream counts and sizes.

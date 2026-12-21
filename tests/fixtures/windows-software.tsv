@@ -18,25 +18,23 @@ windows.software.apprepository	ProgramData/Microsoft/Windows/AppRepository/Packa
 windows.software.apprepository	ProgramData/Microsoft/Windows/AppRepository/StateRepository-Deployment.srd
 windows.software.apprepository	ProgramData/Microsoft/Windows/AppRepository/StateRepository-Machine.srd
 windows.software.apprepository	ProgramData/Microsoft/Windows/AppRepository/StateRepository-Machine.srd-wal
-windows.software.bcd	Boot/BCD
-windows.software.bcd	Boot/BCD.LOG
-windows.software.bcd	Boot/BCD.LOG1
-windows.software.bcd	Boot/BCD.LOG2
-windows.software.bcd	EFI/Microsoft/Boot/BCD
-windows.software.bcd	EFI/Microsoft/Boot/BCD.LOG
-windows.software.bcd	EFI/Microsoft/Boot/BCD.LOG1
-windows.software.bcd	EFI/Microsoft/Boot/BCD.LOG2
-windows.software.bcd	EFI/Microsoft/Recovery/BCD
-windows.software.bcd	EFI/Microsoft/Recovery/BCD.LOG
-windows.software.bcd	EFI/Microsoft/Recovery/BCD.LOG1
-windows.software.bcd	EFI/Microsoft/Recovery/BCD.LOG2
+windows.software.bcd windows.storage.bcd	Boot/BCD
+windows.software.bcd windows.storage.bcd	Boot/BCD.LOG
+windows.software.bcd windows.storage.bcd	Boot/BCD.LOG1
+windows.software.bcd windows.storage.bcd	Boot/BCD.LOG2
+windows.software.bcd windows.storage.bcd	EFI/Microsoft/Boot/BCD
+windows.software.bcd windows.storage.bcd	EFI/Microsoft/Boot/BCD.LOG
+windows.software.bcd windows.storage.bcd	EFI/Microsoft/Boot/BCD.LOG1
+windows.software.bcd windows.storage.bcd	EFI/Microsoft/Boot/BCD.LOG2
+windows.software.bcd windows.storage.bcd	EFI/Microsoft/Recovery/BCD
+windows.software.bcd windows.storage.bcd	EFI/Microsoft/Recovery/BCD.LOG
+windows.software.bcd windows.storage.bcd	EFI/Microsoft/Recovery/BCD.LOG1
+windows.software.bcd windows.storage.bcd	EFI/Microsoft/Recovery/BCD.LOG2
 windows.software.catroot	Windows/System32/catroot2/edb.chk
 windows.software.catroot	Windows/System32/catroot2/{F750E6C3-38EE-11D1-85E5-00C04FC295EE}/catdb
 windows.software.catroot	Windows/System32/catroot2/{F750E6C3-38EE-11D1-85E5-00C04FC295EE}/catdb.jfm
 windows.software.chocolatey	ProgramData/chocolatey/logs/chocolatey.log
 windows.software.config	Windows/System32/CONFIG.NT
-windows.software.config	Windows/config.nt
-windows.software.config	config.sys
 windows.software.cyberduck	Users/Alice/AppData/Roaming/Cyberduck/Bookmarks/Example.duck
 windows.software.cyberduck	Users/Alice/AppData/Roaming/Cyberduck/History/Example.duck
 windows.software.cyberduck	Users/Alice/AppData/Roaming/Cyberduck/Transfers/Synthetic.test
@@ -44,7 +42,6 @@ windows.software.cyberduck	Users/Alice/AppData/Roaming/Cyberduck/cyberduck.log
 windows.software.cyberduck	Users/Alice/AppData/Roaming/Cyberduck/mountainduck.log
 windows.software.cyberduck windows.appx-packages.user	Users/Alice/AppData/Local/Packages/iterate.37637C3DE32E5_gr99yradmgg3r/LocalCache/Roaming/Cyberduck/Bookmarks/Demo.duck
 windows.software.cyberduck windows.appx-packages.user	Users/Alice/AppData/Local/Packages/iterate.37637C3DE32E5_gr99yradmgg3r/LocalCache/Roaming/Cyberduck/History/Example.duck
-windows.software.help-center	Windows/PCHEALTH/HELPCTR/Database/HCdata.edb
 windows.software.mandatory-profiles	Users/Alice/NTUSER.MAN
 windows.software.mandatory-profiles	Users/Alice/NTUSER.MAN.LOG1
 windows.software.npm windows.software-content.npm	Users/Alice/AppData/Local/npm-cache/_logs/install.log
@@ -53,14 +50,14 @@ windows.software.package-registry	Program Files/WindowsApps/Demo/Registry.dat.LO
 windows.software.package-registry	Program Files/WindowsApps/Example.Synthetic_0123456789abc/Registry.dat
 windows.software.package-registry windows.appx-packages.system	Windows/SystemApps/Demo/registry.dat.LOG
 windows.software.package-registry windows.appx-packages.system	Windows/SystemApps/Example.Synthetic_0123456789abc/Registry.dat
-windows.software.package-registry windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/Registry.dat.LOG1
-windows.software.package-registry windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/User.dat
-windows.software.package-registry windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/User.dat.LOG1
-windows.software.package-registry windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/User.dat.LOG2
-windows.software.package-registry windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/UserClasses.dat
-windows.software.package-registry windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/UserClasses.dat.LOG1
-windows.software.package-registry windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/UserClasses.dat.LOG2
-windows.software.package-registry windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Example.Synthetic_0123456789abc/SystemAppData/Helium/Registry.dat
+windows.software.package-registry windows.appx-packages.user windows.storage.package-hives	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/Registry.dat.LOG1
+windows.software.package-registry windows.appx-packages.user windows.storage.package-hives	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/User.dat
+windows.software.package-registry windows.appx-packages.user windows.storage.package-hives	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/User.dat.LOG1
+windows.software.package-registry windows.appx-packages.user windows.storage.package-hives	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/User.dat.LOG2
+windows.software.package-registry windows.appx-packages.user windows.storage.package-hives	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/UserClasses.dat
+windows.software.package-registry windows.appx-packages.user windows.storage.package-hives	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/UserClasses.dat.LOG1
+windows.software.package-registry windows.appx-packages.user windows.storage.package-hives	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/UserClasses.dat.LOG2
+windows.software.package-registry windows.appx-packages.user windows.storage.package-hives	Users/Alice/AppData/Local/Packages/Example.Synthetic_0123456789abc/SystemAppData/Helium/Registry.dat
 windows.software.power	ProgramData/Microsoft/Windows/Power Efficiency Diagnostics/Example/energy-report.xml
 windows.software.security	Windows/security/Database/edb.chk
 windows.software.security	Windows/security/Database/edb.log

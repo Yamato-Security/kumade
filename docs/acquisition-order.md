@@ -24,7 +24,7 @@ After scope confirmation:
 4. **Hot disk artifacts**, with a completion barrier between these groups:
    - USN journal, including `$J` and `$Max`.
    - NTFS `$LogFile`.
-   - `$MFT` and its mirror.
+   - `$MFT` and, with [`--storage`](collection/storage.md), `$MFTMirr`.
    - Windows event logs.
    - Registry hives, Amcache and recovery files.
    - Active databases/queues: SRUM, SUM, BITS, WMI, ActivitiesCache,

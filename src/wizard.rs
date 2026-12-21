@@ -534,6 +534,10 @@ fn display_category(s: &str) -> &str {
         "Software" => "Software installation, updates and activity",
         "Software content" => "Software caches, Cortana data and Android user disk",
         "AppX packages" => "AppX package trees (can be large and private)",
+        "Storage" => "Storage metadata, package hives and sync records",
+        "Storage content" => "Signature catalogs and kernel live dumps",
+        "WSL" => "WSL filesystems and disks (can be large and private)",
+        "VSS store files" => "VSS backing files (can be very large)",
         "Server logs" => "Additional server logs, audit trails and traces",
         "Server content" => "Server settings, web files and data stores (can be large)",
         "OperatingSystem" => "Operating system logs",
@@ -1024,6 +1028,27 @@ fn category_help(rules: &Rules, ids: &[String]) -> String {
         .any(|id| id.starts_with("windows.appx-packages."))
     {
         text.push_str("\nCopies per-user and machine package data, SystemApps and WindowsApps deletion folders recursively. This can include private messages, cookies and virtual disks even when other groups are off.");
+    }
+    if ids
+        .iter()
+        .any(|id| id.starts_with("windows.storage.") || id == "windows.ntfs.mirror")
+    {
+        text.push_str("\nIncludes per-user package hives, boot stores, disk encryption settings and sync client records. The MFT mirror also applies to NTFS metadata-only volumes.");
+    }
+    if ids
+        .iter()
+        .any(|id| id.starts_with("windows.storage-content."))
+    {
+        text.push_str("\nCopies existing LiveKernelReports dumps and CatRoot catalogs. They can be large and contain private data. WSL and VSS backing files have separate choices.");
+    }
+    if ids.iter().any(|id| id.starts_with("windows.wsl.")) {
+        text.push_str("\nCopies WSL 1 filesystems, including separate home directories used by the WSL beta on Windows 10, and WSL 2 ext4.vhdx files from known locations. A disk can contain an entire private Linux system. Full AppX collection can independently include packaged distributions.");
+    }
+    if ids
+        .iter()
+        .any(|id| id.starts_with("windows.vss-store-files."))
+    {
+        text.push_str("\nCopies existing VSS backing files when accessible. These may be very large and require the original volume for analysis. For earlier versions of selected files on Windows, use Historical VSS snapshots.");
     }
     if ids.iter().any(|id| id == "windows.swapfile") {
         text.push_str("\nThis choice affects disk collection only. RAM capture also copies the active swapfile by default.");

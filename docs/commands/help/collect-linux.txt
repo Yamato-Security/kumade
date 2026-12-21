@@ -44,6 +44,10 @@ Artifact Selection:
       --software           Add Windows installation, update, package registration and software activity records (default: off)
       --software-content   Add package caches, Cortana databases and the Windows Subsystem for Android user disk (default: off)
       --appx-packages      Add full AppX data trees, SystemApps and WindowsApps deletion folders, including private files (default: off)
+      --storage            Add the MFT mirror, exported NTFS metadata, package hives, settings and sync records (default: off)
+      --storage-content    Add signature catalogs and kernel live dumps (default: off)
+      --wsl                Add Windows Subsystem for Linux root filesystems and ext4.vhdx disks (default: off)
+      --vss-store-files    Add existing VSS catalog and difference store files without creating or mounting snapshots (default: off)
   -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
       --swapfile           Include swapfile.sys in disk collection (default: on)
       --no-swapfile        Exclude swapfile.sys from disk collection

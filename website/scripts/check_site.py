@@ -34,7 +34,7 @@ def check_catalogue(root):
     expected = Counter(
         path
         for item in catalogue['Artifacts']
-        for field in ('Patterns', 'ProfileRoots', 'ProfilePatterns', 'RawPaths')
+        for field in ('Patterns', 'ExcludePatterns', 'ProfileRoots', 'ProfilePatterns', 'RawPaths')
         for path in item.get(field, [])
     )
     for language in ('', 'ja'):

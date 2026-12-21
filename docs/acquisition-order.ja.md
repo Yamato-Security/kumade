@@ -10,7 +10,7 @@ Kumade は、変化しやすい証拠から先に取得します。以下の順�
 4. **更新頻度の高いディスク上のアーティファクト**：次のグループの間には、前のグループの完了を待つ区切りがあります。
    - `$J` と `$Max` を含む USN ジャーナル
    - NTFS の `$LogFile`
-   - `$MFT` とそのミラー
+   - `$MFT` と、[`--storage`](collection/storage.md) を指定した場合は `$MFTMirr`
    - Windows のイベントログ
    - レジストリハイブ、Amcache、復旧用ファイル
    - 使用中のデータベースとキュー：SRUM、SUM、BITS、WMI、ActivitiesCache、通知、[ブラウザーの履歴と使用中のデータベース](collection/browsers.md)、SQL Server の master と msdb のデータベースファイル、AD CS のデータベースフォルダー（`CertLog`）、選択した [MongoDB の WiredTiger ファイルとジャーナル](collection/servers.md)。選択した [Windows Update と AppX の登録データベース](collection/software.md)やそのジャーナルもこの段階で取得します。パッケージのレジストリハイブはレジストリの段階で取得します。サーバーのログはこの後、大容量のエクスポート、ビルド成果物、パッケージキャッシュ、仮想ディスクよりも前に取得します。

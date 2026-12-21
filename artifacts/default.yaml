@@ -3,11 +3,13 @@ Artifacts:
   - Id: windows.eventlogs
     Name: Windows event logs and archives
     Category: EventLogs
-    Patterns: ['Windows/System32/winevt/Logs/**', 'Windows/System32/config/*.evt']
+    Patterns: ['Windows/System32/winevt/Logs/**']
   - Id: windows.registry.system
     Name: System registry hives and recovery files
     Category: Registry
     # The SYSTEM profile also lives under config. Its files belong to the profile selectors.
+    # Keep unknown modern hives and recovery files, but skip pre-Vista event logs.
+    ExcludePatterns: ['Windows/System32/config/*.evt']
     Patterns:
       - 'Windows/System32/config/*'
       - 'Windows/System32/config/RegBack/**'
@@ -69,7 +71,7 @@ Artifacts:
   - Id: windows.recent
     Name: Recent shortcuts and Jump Lists
     Category: FileAndFolderOpening
-    ProfilePatterns: ['AppData/Roaming/Microsoft/Windows/Recent/**', 'Recent/**']
+    ProfilePatterns: ['AppData/Roaming/Microsoft/Windows/Recent/**']
   - Id: windows.shellcache
     Name: Thumbnail and icon cache
     Category: FileAndFolderOpening
@@ -89,7 +91,7 @@ Artifacts:
   - Id: windows.bits
     Name: BITS queue stores
     Category: Persistence
-    Patterns: ['ProgramData/Microsoft/Network/Downloader/**', 'Documents and Settings/All Users/Application Data/Microsoft/Network/Downloader/**']
+    Patterns: ['ProgramData/Microsoft/Network/Downloader/**']
   - Id: windows.tasks
     Name: Scheduled task files
     Category: Persistence
@@ -98,7 +100,7 @@ Artifacts:
     Name: User and machine startup folders
     Category: Persistence
     Patterns: ['ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/**']
-    ProfilePatterns: ['AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/**', 'Start Menu/Programs/Startup/**']
+    ProfilePatterns: ['AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/**']
   - Id: windows.gpo
     Name: Local Group Policy and locally present SYSVOL
     Category: Persistence
@@ -108,6 +110,7 @@ Artifacts:
     Name: WMI repository and related logs
     Category: Persistence
     Patterns: ['Windows/System32/wbem/Repository/**', 'Windows/System32/wbem/Logs/**']
+    ExcludePatterns: ['Windows/System32/wbem/Repository/FS/**', 'Windows/System32/wbem/Repository/MAPPING.VER']
   - Id: windows.defender
     Name: Original Defender history, logs and quarantine resources
     Category: SecurityProducts
@@ -192,7 +195,7 @@ Artifacts:
   - Id: windows.recycle
     Name: Recycle Bin metadata and content
     Category: FileSystem
-    Patterns: ['$Recycle.Bin/**', 'RECYCLER/**', 'RECYCLED/**']
+    Patterns: ['$Recycle.Bin/**']
   - Id: windows.rdp
     Name: RDP client configuration and cache
     Category: Network
@@ -1750,7 +1753,6 @@ Artifacts:
       - 'AppData/{Local,Roaming}/Microsoft/Windows/{History,IEDownloadHistory}/**/index.dat'
       - 'AppData/Local/Microsoft/Feeds Cache/index.dat'
       - 'AppData/Local/Microsoft/Windows/Temporary Internet Files/**/index.dat'
-      - 'Local Settings/History/History.IE5/**/index.dat'
       - 'AppData/{Local,Roaming}/Microsoft/Internet Explorer/Recovery/**'
   - Id: windows.browser-activity.edge-legacy
     Name: Legacy Microsoft Edge Spartan database and logs
@@ -2313,7 +2315,6 @@ Artifacts:
       - 'AppData/Local/Microsoft/Windows/{WebCache,INetCache,Temporary Internet Files}/**'
       - 'AppData/{Local,Roaming}/Microsoft/Internet Explorer/**'
       - 'AppData/Local/Microsoft/Feeds Cache/**'
-      - 'Local Settings/History/History.IE5/**'
   - Id: windows.browser-profiles.edge-legacy
     Name: Legacy Microsoft Edge full profile stores
     Category: Browser profiles
@@ -2701,7 +2702,7 @@ Artifacts:
       - 'Program Files/WindowsApps/*/{Registry.dat,Registry.dat.*,Registry.dat[{]*[}].*}'
     # WIN-1720, WIN-1737, WIN-1738. Include .LOG1/.LOG2 and transactional
     # companions such as User.dat{GUID}.TM.blf. Avoid lookalikes like User.data.
-    ProfilePatterns:
+    ProfilePatterns: &package_user_hives
       - 'AppData/Local/Packages/*/SystemAppData/Helium/{Registry,User,UserClasses}.{dat,dat.*,dat[{]*[}].*}'
   - Id: windows.software.mandatory-profiles
     Name: Mandatory user profile hives and transaction logs
@@ -2710,13 +2711,13 @@ Artifacts:
   - Id: windows.software.bcd
     Name: Boot configuration stores and transaction logs on supplied volumes
     Category: Software
-    Patterns:
+    Patterns: &boot_stores
       - 'Boot/{BCD,BCD.LOG,BCD.LOG1,BCD.LOG2}'
       - 'EFI/Microsoft/{Boot,Recovery}/{BCD,BCD.LOG,BCD.LOG1,BCD.LOG2}'
   - Id: windows.software.config
-    Name: Legacy system startup configuration
+    Name: NTVDM configuration for 32-bit Windows
     Category: Software
-    Patterns: ['config.sys', 'Windows/config.nt', 'Windows/System32/config.nt']
+    Patterns: ['Windows/System32/config.nt']
   - Id: windows.software.security
     Name: Security configuration databases and templates
     Category: Software
@@ -2741,10 +2742,6 @@ Artifacts:
       - 'Windows/AppPatch/{drvmain,frxmain,msimain,pcamain,sysmain}.sdb'
       - 'Windows/AppPatch/{Custom,CustomSDB}/**/*.sdb'
       - 'Windows/AppPatch/AppPatch64/Custom/**/*.sdb'
-  - Id: windows.software.help-center
-    Name: Windows Help and Support Center database
-    Category: Software
-    Patterns: ['Windows/PCHealth/HelpCtr/Database/HCdata.edb']
   - Id: windows.software.tiles
     Name: Start menu tiles and Tile Data Layer database
     Category: Software
@@ -2812,3 +2809,89 @@ Artifacts:
     Name: Remaining files in WindowsApps deletion directories
     Category: AppX packages
     Patterns: ['Program Files/WindowsApps/Deleted*/**']
+
+  # Optional storage artifacts. Adapted from Michael Abbassat, artefacts.sh
+  # (Windows Storage, 2026-12-19, CC BY 4.0). See COPYRIGHT and the storage guide.
+  # Only the mirror belongs on live secondary volumes with NTFS-only scope.
+  - Id: windows.ntfs.mirror
+    Name: NTFS master file table mirror
+    Category: Storage
+    Patterns: ['$MFTMirr']
+    RawPaths: ['$MFTMirr']
+  # These names represent streams already exported to ordinary files. Leave
+  # native stream reads to the existing NTFS definitions.
+  - Id: windows.storage.usn-exports
+    Name: Exported USN journal data and control files under $Extend
+    Category: Storage
+    Patterns: ['$Extend/{$J,$Max}']
+  - Id: windows.storage.ntfs-exports
+    Name: Exported NTFS security descriptors and TxF operations
+    Category: Storage
+    Patterns: ['$Secure_$SDS', '$Extend/$RmMetadata/$TxfLog/$T']
+  - Id: windows.storage.bcd
+    Name: Boot configuration stores and transaction logs on supplied volumes
+    Category: Storage
+    Patterns: *boot_stores
+  - Id: windows.storage.package-hives
+    Name: Per-user MSIX Helium hives and transaction logs
+    Category: Storage
+    ProfilePatterns: *package_user_hives
+  - Id: windows.storage.encryption
+    Name: VeraCrypt and TrueCrypt configuration
+    Category: Storage
+    ProfilePatterns: ['AppData/Roaming/{VeraCrypt,TrueCrypt}/Configuration.xml']
+  - Id: windows.storage.synctrayzor
+    Name: SyncTrayzor settings, configuration backups and logs
+    Category: Storage
+    ProfilePatterns:
+      - 'AppData/Roaming/SyncTrayzor/config.xml'
+      - 'AppData/Roaming/SyncTrayzor/{config-backups,logs}/**'
+  - Id: windows.storage.megacmd
+    Name: MEGAcmd logs, sync and backup records and settings
+    Category: Storage
+    # Omit the reusable sign-in session.
+    ProfilePatterns:
+      - 'AppData/Local/MEGAcmd/.megaCmd/{megacmdserver.log,megacmdserver.log.*,syncs,backups,megacmd.cfg}'
+  - Id: windows.storage.wsl-config
+    Name: Windows Subsystem for Linux user configuration
+    Category: Storage
+    ProfilePatterns: ['.wslconfig']
+
+  - Id: windows.storage-content.catroot
+    Name: Windows signature catalogs
+    Category: Storage content
+    Patterns: ['Windows/System32/CatRoot/**/*.cat']
+  - Id: windows.storage-content.live-kernel
+    Name: Kernel live dumps and component minidumps
+    Category: Storage content
+    Patterns: ['Windows/LiveKernelReports/*.dmp', 'Windows/LiveKernelReports/*/*.dmp']
+
+  # A custom import can be supplied directly as a directory source. Avoid
+  # wildcard scans of the entire drive for arbitrary virtual disks.
+  - Id: windows.wsl.disks
+    Name: WSL 2 distribution disks
+    Category: WSL
+    Patterns: ['ext4.vhdx', 'WSL/*/ext4.vhdx']
+    ProfilePatterns:
+      - 'AppData/Local/Packages/*/LocalState/ext4.vhdx'
+      - 'AppData/Local/wsl/*/ext4.vhdx'
+  - Id: windows.wsl.rootfs
+    Name: WSL 1 Linux filesystems
+    Category: WSL
+    Patterns: ['rootfs/**', 'WSL/*/rootfs/**']
+    ProfilePatterns:
+      - 'AppData/Local/Packages/*/LocalState/rootfs/**'
+      - 'AppData/Local/wsl/*/rootfs/**'
+      # The Windows 10 WSL beta stored /home and /root alongside rootfs.
+      - 'AppData/Local/lxss/{rootfs,home,root}/**'
+
+  # These are existing backing files, independent of VSS snapshot creation
+  # and historical collection. Match the exact identifier and literal braces.
+  - Id: windows.vss-store-files.catalog
+    Name: VSS catalog file
+    Category: VSS store files
+    Patterns: ['System Volume Information/[{]3808876b-c176-4e48-b7ae-04046e6cc752[}]']
+  - Id: windows.vss-store-files.stores
+    Name: VSS difference store files
+    Category: VSS store files
+    Patterns: ['System Volume Information/[{]????????-????-????-????-????????????[}][{]3808876b-c176-4e48-b7ae-04046e6cc752[}]']

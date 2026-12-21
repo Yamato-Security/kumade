@@ -68,13 +68,14 @@ def catalogue(lang='en'):
         lines = ['# アーティファクト一覧', '',
                  f"Kumade の内蔵カタログには **{len(data['Artifacts'])} 個の収集定義**があります。このページは、ドキュメントをビルドするたびに"
                  '[組み込みのカタログ](https://github.com/Yamato-Security/kumade/blob/main/artifacts/default.yaml)から生成されます。', '',
-                 '収集定義は、1 つの ID にまとめたパスの検索条件です。`windows.dpapi`、`windows.thunderbird`、`windows.ai.*`、`windows.apps.*`、`windows.app-content.*`、`windows.comms.*`、`windows.comms-content.*`、`windows.browser-activity.*`、`windows.browser-content.*`、`windows.browser-profiles.*`、`windows.server-logs.*`、`windows.server-content.*`、`windows.software.*`、`windows.software-content.*`、`windows.appx-packages.*` は既定で無効です。`--ai` で [AI アシスタントの追加データ](ai-assistants.md)を収集します。'
+                 '収集定義は、1 つの ID にまとめたパスの検索条件です。`windows.dpapi`、`windows.thunderbird`、`windows.ai.*`、`windows.apps.*`、`windows.app-content.*`、`windows.comms.*`、`windows.comms-content.*`、`windows.browser-activity.*`、`windows.browser-content.*`、`windows.browser-profiles.*`、`windows.server-logs.*`、`windows.server-content.*`、`windows.software.*`、`windows.software-content.*`、`windows.appx-packages.*`、`windows.ntfs.mirror`、`windows.storage.*`、`windows.storage-content.*`、`windows.wsl.*`、`windows.vss-store-files.*` は既定で無効です。`--ai` で [AI アシスタントの追加データ](ai-assistants.md)を収集します。'
                  'DPAPI のマスターキーと保存済みの資格情報は `-k`（`--dpapi`）を指定した場合だけ収集します。'
                  '実際に取得できるファイルは端末によって異なります。'
                  '稼働中のシステム情報や永続化の調査、オプションのスキャンは別に集計します。使用中のページファイルは `-m` で RAM と一緒に取得します。', '',
                  *checklist_coverage(lang),
                  '## パスの読み方 { #how-to-read-the-paths }', '',
                  '- **Volume** のパスは、選択した各ボリュームのルートからの相対パスです（例: `Windows/Prefetch/**`）。',
+                 '- **Volume exclusions** は該当の定義に限り、指定パスを除外します。名前付きストリームの場合は、それを含むファイルのパスを照合します。',
                  '- **Profile** のパスは、検出した各プロファイルからの相対パスです。該当するサービスのプロファイルも含み、ログオン中のユーザーに限りません。',
                  '- **Profile roots** はユーザープロファイル内の起点です。それぞれの起点から **Under each root** の相対パスを照合します。',
                  '- **Raw NTFS** のパスは、ロック中のファイルや NTFS を直接読み取るときのメタファイルまたは名前付きストリームを示します。`:$J` は名前付きデータストリームを表します。',
@@ -88,13 +89,14 @@ def catalogue(lang='en'):
         lines = ['# Artifact catalogue', '',
                  f"Kumade ships **{len(data['Artifacts'])} collection definitions** in its built-in catalog. This reference is generated from "
                  '[the embedded catalogue](https://github.com/Yamato-Security/kumade/blob/main/artifacts/default.yaml) on every documentation build.', '',
-                 'Each definition groups path patterns under one artifact ID. `windows.dpapi`, `windows.thunderbird`, `windows.ai.*`, `windows.apps.*`, `windows.app-content.*`, `windows.comms.*`, `windows.comms-content.*`, `windows.browser-activity.*`, `windows.browser-content.*`, `windows.browser-profiles.*`, `windows.server-logs.*`, `windows.server-content.*`, `windows.software.*`, `windows.software-content.*` and `windows.appx-packages.*` are off by default. '
+                 'Each definition groups path patterns under one artifact ID. `windows.dpapi`, `windows.thunderbird`, `windows.ai.*`, `windows.apps.*`, `windows.app-content.*`, `windows.comms.*`, `windows.comms-content.*`, `windows.browser-activity.*`, `windows.browser-content.*`, `windows.browser-profiles.*`, `windows.server-logs.*`, `windows.server-content.*`, `windows.software.*`, `windows.software-content.*`, `windows.appx-packages.*`, `windows.ntfs.mirror`, `windows.storage.*`, `windows.storage-content.*`, `windows.wsl.*` and `windows.vss-store-files.*` are off by default. '
                  'Use `--ai` for [additional AI assistant data](ai-assistants.md). Add `-k` (`--dpapi`) to collect DPAPI master keys and saved credentials. '
                  'Which files it can recover depends on the host. Live inventory, persistence hunting and optional scans '
                  'are counted separately. Use `-m` to acquire active pagefiles alongside RAM.', '',
                  *checklist_coverage(lang),
                  '## How to read the paths', '',
                  '- **Volume** paths are relative to each selected volume root, for example `Windows/Prefetch/**`.',
+                 '- **Volume exclusions** remove matching paths from this definition only. For named streams, the path applies to the containing file.',
                  '- **Profile** paths are relative to each discovered profile, including applicable service profiles. They are not restricted to the logged-on user.',
                  '- **Profile roots** lists starting directories in each user profile. Match each **Under each root** path relative to each of those directories.',
                  '- **Raw NTFS** paths identify metafiles or named streams for the locked-file/raw reader. `:$J` identifies a named data stream.',
@@ -106,7 +108,7 @@ def catalogue(lang='en'):
                  'See [collection guidance](index.md) and [verification](../output/verification.md).', '']
     for group, items in sorted(groups.items()):
         title = re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', group)
-        if group == 'AppX packages':
+        if group in ('AppX packages', 'WSL', 'VSS store files'):
             title = group
         if group == 'BrowserActivity':
             title = 'Browser history and download records'
@@ -140,6 +142,11 @@ def catalogue(lang='en'):
             lines += [(f'既定では無効です。通常の収集に追加するには `--{name}`、このグループに絞るには `-a windows.{name}` を指定します。[ソフトウェアの収集範囲](software.md)も参照してください。'
                        if lang == 'ja' else
                        f'Off by default. Use `--{name}` to add these definitions or `-a windows.{name}` to select this group. See [software scope and limits](software.md).'), '']
+        if group in ('Storage', 'Storage content', 'WSL', 'VSS store files'):
+            name = group.lower().replace(' ', '-')
+            lines += [(f'既定では無効です。通常の収集に追加するには `--{name}`、このグループに絞るには `-a windows.{name}` を指定します。[ストレージの収集範囲](storage.md)も参照してください。'
+                       if lang == 'ja' else
+                       f'Off by default. Use `--{name}` to add these definitions or `-a windows.{name}` to select this group. See [storage scope and limits](storage.md).'), '']
         if group == 'AI assistants':
             lines += [('通常の収集に追加するには `--ai`、このグループに絞るには `-a windows.ai` を指定します。[製品別の選択と注意点](ai-assistants.md)も参照してください。'
                        if lang == 'ja' else
@@ -149,6 +156,7 @@ def catalogue(lang='en'):
             lines += ['### ' + item['Id'], '', item['Name'] + '.', '', header, '|---|---|']
             for key, label in [
                 ('Patterns', 'Volume'),
+                ('ExcludePatterns', 'Volume exclusions'),
                 ('ProfileRoots', 'Profile roots'),
                 ('ProfilePatterns', 'Under each root' if item.get('ProfileRoots') else 'Profile'),
                 ('RawPaths', 'Raw NTFS'),

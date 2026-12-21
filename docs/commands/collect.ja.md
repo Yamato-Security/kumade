@@ -30,6 +30,8 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
 
 [Windows ソフトウェア](../collection/software.md)のインストール・更新履歴は `--software`、一部のキャッシュや大容量データは `--software-content`、パッケージのフォルダー全体は `--appx-packages` で追加します。すべて既定では無効です。ディスクの収集対象を AppX の登録データベースに絞るには `-a windows.software.apprepository` を指定します。
 
+[Windows ストレージ](../collection/storage.md)では、`--storage` で MFT ミラー、ブート構成データ、パッケージのハイブ、同期設定を追加します。署名カタログとカーネルライブダンプは `--storage-content`、Linux ファイルシステムは `--wsl`、既存の VSS の保存ファイルは `--vss-store-files` で指定します。4 つとも既定では無効です。
+
 取得のワーカー数は、既定で利用可能な論理 CPU の数（最大 4）です。`-T` には 1～128 を指定できますが、作業項目の数を超えることはありません。`--reserve-mib` の既定値は 2048 です。ディスクやネットワークの速度に制約がある場合、ワーカーを増やしても速くなるとは限りません。
 
 `--zip` と一緒に `-Z` または `--zip-recipient` を指定すると、耐量子暗号に対応した age の公開鍵で [ZIP 全体を暗号化](../output/zip.md#post-quantum-encryption)できます。例えば `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` を実行すると `.zip.age` ファイルが出力されます。分析用の端末で [`create-encryption-keys`](create-encryption-keys.md) と [`decrypt`](decrypt.md) を実行し、秘密鍵はその端末で保管してください。
@@ -137,6 +139,10 @@ Kumade は署名の整合性をオフラインで検証します。ファイル�
           --software           Add Windows installation, update, package registration and software activity records (default: off)
           --software-content   Add package caches, Cortana databases and the Windows Subsystem for Android user disk (default: off)
           --appx-packages      Add full AppX data trees, SystemApps and WindowsApps deletion folders, including private files (default: off)
+          --storage            Add the MFT mirror, exported NTFS metadata, package hives, settings and sync records (default: off)
+          --storage-content    Add signature catalogs and kernel live dumps (default: off)
+          --wsl                Add Windows Subsystem for Linux root filesystems and ext4.vhdx disks (default: off)
+          --vss-store-files    Add existing VSS catalog and difference store files without creating or mounting snapshots (default: off)
       -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition

@@ -7,7 +7,7 @@ To investigate an unexpected installation, start with `--software`. Compare the 
 | Selection | Default | What it adds |
 |---|---|---|
 | [Existing disk collection](index.md) | **On** | System and profile registry hives, packaged app `settings.dat`, Group Policy, Panther setup logs, Intune logs and selected temporary files. |
-| [Software](catalogue.md#software) · `--software` | Off | 19 definitions for installation and update records, package registration, compatibility databases, boot settings and application activity. |
+| [Software](catalogue.md#software) · `--software` | Off | 18 definitions for installation and update records, package registration, compatibility databases, boot settings and application activity. |
 | [Software content](catalogue.md#software-content) · `--software-content` | Off | Four definitions for npm and packaged app caches, Cortana databases and the Windows Subsystem for Android user disk. |
 | [AppX packages](catalogue.md#appx-packages) · `--appx-packages` | Off | Four recursive trees for machine and user package data, SystemApps and WindowsApps deletion folders. |
 
@@ -50,13 +50,15 @@ Append a suffix from the table to the group ID. For example, `-a windows.softwar
 | `windows.software` | `chocolatey`, `winget`, `npm` | Chocolatey logs, WinGet settings and npm diagnostic logs. |
 | `windows.software` | `setup`, `updates` | Upgrade logs in `$WINDOWS.~BT`, Windows Update history and the Update Store, including recovery files. |
 | `windows.software` | `apprepository`, `package-registry` | AppX State Repository databases and journals, packaged `Registry.dat` hives and per-user `User.dat` and `UserClasses.dat` in `SystemAppData\Helium`, including transaction logs. |
-| `windows.software` | `mandatory-profiles`, `bcd`, `config`, `security` | Mandatory profile hives, boot configuration stores, legacy startup settings and security databases. |
-| `windows.software` | `shims`, `catroot`, `power`, `help-center` | Built-in and custom compatibility databases, catalog databases, power diagnostics and the legacy Help Center database. |
+| `windows.software` | `mandatory-profiles`, `bcd`, `config`, `security` | Mandatory profile hives, boot configuration stores, `Windows\System32\config.nt` for 32-bit Windows and security databases. |
+| `windows.software` | `shims`, `catroot`, `power` | Built-in and custom compatibility databases, catalog databases and power diagnostics. |
 | `windows.software` | `tiles`, `terminal`, `wsa`, `cyberduck` | Start tiles, Terminal settings, Android icons and diagnostics, Cyberduck and Mountain Duck bookmarks, history, transfers and logs. |
 | `windows.software-content` | `cortana`, `store-cache`, `npm`, `wsa` | Cortana databases, packaged app internet caches and CacheStorage databases, npm caches and the Android user disk. |
 | `windows.appx-packages` | `machine`, `system`, `user`, `deleted` | Respectively `ProgramData\Packages`, `Windows\SystemApps`, profile `AppData\Local\Packages` and `Program Files\WindowsApps\Deleted*`. The last selection skips active installation trees. |
 
 ## Interpretation and limits
+
+- **Shared files.** [Storage](storage.md) also selects the boot stores and per-user Helium hives. Selecting both groups keeps one copy per file.
 
 - **Package hives.** Select `windows.software.package-registry` to collect these hives without the full package contents. Even with only `--appx-packages` selected, the hives and their logs are acquired in the registry stage. Adding the package tree keeps previously selected Notepad tab data and Windows Search files in their earlier stage.
 - **Database companions.** Keep the selected [ESE logs and checkpoints](https://learn.microsoft.com/en-us/windows/win32/extensible-storage-engine/extensible-storage-engine-files) alongside `secedit.sdb`. Preserve the flush maps `secedit.jfm` and `catdb.jfm` with their respective databases when present.

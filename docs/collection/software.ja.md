@@ -7,7 +7,7 @@
 | 選択項目 | 既定 | 収集対象 |
 |---|---|---|
 | [既存のディスク収集](index.md) | **有効** | システムとユーザープロファイルのレジストリハイブ、パッケージアプリの `settings.dat`、グループポリシー、Panther のセットアップログ、Intune ログ、一部の一時ファイル。 |
-| [ソフトウェア](catalogue.md#software) · `--software` | 無効 | インストール・更新履歴、パッケージの登録情報、互換性データベース、起動設定、アプリの利用状況に関する 19 個の定義。 |
+| [ソフトウェア](catalogue.md#software) · `--software` | 無効 | インストール・更新履歴、パッケージの登録情報、互換性データベース、起動設定、アプリの利用状況に関する 18 個の定義。 |
 | [ソフトウェアのデータ](catalogue.md#software-content) · `--software-content` | 無効 | npm とパッケージアプリのキャッシュ、Cortana のデータベース、Windows Subsystem for Android のユーザーディスクに関する 4 個の定義。 |
 | [AppX パッケージ](catalogue.md#appx-packages) · `--appx-packages` | 無効 | コンピューターとユーザーのパッケージデータ、SystemApps、WindowsApps の削除用フォルダーを再帰的に収集する 4 個の定義。 |
 
@@ -50,13 +50,15 @@ Windows での通常の収集にソフトウェアの利用状況を追加しま
 | `windows.software` | `chocolatey`、`winget`、`npm` | Chocolatey のログ、WinGet の設定、npm の診断ログ。 |
 | `windows.software` | `setup`、`updates` | `$WINDOWS.~BT` 内のアップグレードログ、Windows Update の履歴、更新ストアとその復旧用ファイル。 |
 | `windows.software` | `apprepository`、`package-registry` | AppX State Repository のデータベースとジャーナル、パッケージアプリの `Registry.dat`、`SystemAppData\Helium` 内のユーザー別ハイブ `User.dat` と `UserClasses.dat`、各ハイブのトランザクションログ。 |
-| `windows.software` | `mandatory-profiles`、`bcd`、`config`、`security` | 固定ユーザープロファイルのハイブ、ブート構成データ、旧バージョンの起動設定、セキュリティデータベース。 |
-| `windows.software` | `shims`、`catroot`、`power`、`help-center` | 標準およびカスタムの互換性データベース、カタログデータベース、電源効率の診断結果、旧ヘルプセンターのデータベース。 |
+| `windows.software` | `mandatory-profiles`、`bcd`、`config`、`security` | 固定ユーザープロファイルのハイブ、ブート構成データ、32 ビット版 Windows の `Windows\System32\config.nt`、セキュリティデータベース。 |
+| `windows.software` | `shims`、`catroot`、`power` | 標準およびカスタムの互換性データベース、カタログデータベース、電源効率の診断結果。 |
 | `windows.software` | `tiles`、`terminal`、`wsa`、`cyberduck` | スタートメニューのタイル、ターミナルの設定、Android のアイコンと診断ログ、Cyberduck と Mountain Duck のブックマーク、履歴、転送記録、ログ。 |
 | `windows.software-content` | `cortana`、`store-cache`、`npm`、`wsa` | Cortana のデータベース、パッケージアプリのインターネットキャッシュと CacheStorage データベース、npm のキャッシュ、Android のユーザーディスク。 |
 | `windows.appx-packages` | `machine`、`system`、`user`、`deleted` | 順に `ProgramData\Packages`、`Windows\SystemApps`、各プロファイルの `AppData\Local\Packages`、`Program Files\WindowsApps\Deleted*`。最後の選択では、インストール済みのアプリ本体のフォルダーは対象外です。 |
 
 ## 分析上の注意点と制限 { #interpretation-and-limits }
+
+- **重複するファイル。** [ストレージ](storage.md)でもブート構成データとユーザー別の Helium ハイブが対象になります。両方を選択してもファイルは 1 回だけ保存されます。
 
 - **パッケージのハイブ**　パッケージの全データをコピーせずにハイブを収集するには、`windows.software.package-registry` を指定します。`--appx-packages` だけを選んだ場合も、ハイブとログはレジストリの段階で収集します。パッケージ全体を追加しても、すでに選択していたメモ帳のタブの状態や Windows Search のファイルの収集順序は遅くなりません。
 - **データベースの関連ファイル**　[ESE のログとチェックポイント](https://learn.microsoft.com/en-us/windows/win32/extensible-storage-engine/extensible-storage-engine-files)は `secedit.sdb` と一緒に保管してください。フラッシュマップの `secedit.jfm` と `catdb.jfm` がある場合は、対応するデータベースと一緒に保管します。

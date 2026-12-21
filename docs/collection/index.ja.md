@@ -26,6 +26,8 @@ Kumade は内蔵の[アーティファクトカタログ](catalogue.md)を使い
 
 [Windows ソフトウェア](software.md)のインストール・更新履歴は `--software` で追加します。キャッシュや大容量データ（`--software-content`）とパッケージのフォルダー全体（`--appx-packages`）は個別に選択できます。すべて既定では無効です。
 
+[Windows ストレージ](storage.md)では、`--storage` で NTFS メタデータ、ブート構成やパッケージのハイブ、同期記録を追加します。大容量のファイルは `--storage-content`、`--wsl`、`--vss-store-files` で個別に選択します。内蔵カタログは、Windows Vista および Windows Server 2008 以降の証拠の保存場所を対象とします。
+
 ## 収集範囲を絞って計画する { #plan-a-narrower-collection }
 
 ```powershell

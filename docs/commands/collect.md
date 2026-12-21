@@ -45,6 +45,8 @@ For [Windows servers](../collection/servers.md), use `--server-logs` to add appl
 
 For [Windows software](../collection/software.md), add installation and update evidence with `--software`. Use `--software-content` for selected caches and larger stores or `--appx-packages` for recursive package trees. All three default to off. Limit disk collection to the AppX registration databases with `-a windows.software.apprepository`.
 
+[Windows storage](../collection/storage.md) adds the MFT mirror, boot records, package hives and sync settings with `--storage`. Request catalogs and kernel live dumps with `--storage-content`, Linux filesystems with `--wsl` or existing VSS backing files with `--vss-store-files`. All four default to off.
+
 Use `-Z` or `--zip-recipient` with `--zip` to [encrypt the entire ZIP](../output/zip.md#post-quantum-encryption) with a post-quantum age public key. For example, `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` writes a `.zip.age` file. Use [`create-encryption-keys`](create-encryption-keys.md) and [`decrypt`](decrypt.md) on the analyst workstation. Keep the private key there.
 
 With `--vhdx` or `--e01`, add `--zip` for a plain [image ZIP](../output/zip.md#packaging-images) or `-Z encryption-key.pub` to encrypt it. For example, `.\kumade.exe collect -w --e01 E:\Evidence\case.E01 -Z .\encryption-key.pub` writes `case.E01.zip.age`. Plain `--vhdx` and `--e01` output also works on an exFAT USB drive, but an image ZIP needs an NTFS drive. A VHDX ZIP needs free space of at least twice the collection size.
@@ -154,6 +156,10 @@ Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a differen
           --software           Add Windows installation, update, package registration and software activity records (default: off)
           --software-content   Add package caches, Cortana databases and the Windows Subsystem for Android user disk (default: off)
           --appx-packages      Add full AppX data trees, SystemApps and WindowsApps deletion folders, including private files (default: off)
+          --storage            Add the MFT mirror, exported NTFS metadata, package hives, settings and sync records (default: off)
+          --storage-content    Add signature catalogs and kernel live dumps (default: off)
+          --wsl                Add Windows Subsystem for Linux root filesystems and ext4.vhdx disks (default: off)
+          --vss-store-files    Add existing VSS catalog and difference store files without creating or mounting snapshots (default: off)
       -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition

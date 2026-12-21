@@ -14,6 +14,8 @@ Use an explicit `--catalog` to select custom definitions. Kumade does not
 silently load a catalogue found beside the executable. See the
 [generated catalogue reference](../collection/catalogue.md).
 
+In a custom definition, `ExcludePatterns` filters volume-relative paths for just that definition. For example, `Windows/System32/config/*.evt` excludes old event logs from the registry selection. For a named stream, match the path of its containing file. Other definitions can still select the file.
+
 ## Full command help
 
 Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a different source/release revision.

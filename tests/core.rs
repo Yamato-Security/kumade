@@ -235,10 +235,16 @@ fn optional_product_definitions_match_their_examples_and_stay_opt_in() {
         "windows.software",
         "windows.software-content",
         "windows.appx-packages",
+        "windows.storage",
+        "windows.storage-content",
+        "windows.wsl",
+        "windows.vss-store-files",
     ];
     let in_scope = |id: &str| {
-        id.rsplit_once('.')
-            .is_some_and(|(group, _)| groups.contains(&group))
+        id == "windows.ntfs.mirror"
+            || id
+                .rsplit_once('.')
+                .is_some_and(|(group, _)| groups.contains(&group))
     };
     let selected = catalog.expand_selection(&groups.map(str::to_owned));
     let defaults = kumade::wizard::default_artifacts(&catalog, &[]);
@@ -249,6 +255,7 @@ fn optional_product_definitions_match_their_examples_and_stay_opt_in() {
         .chain(include_str!("fixtures/windows-browsers.tsv").lines())
         .chain(include_str!("fixtures/windows-servers.tsv").lines())
         .chain(include_str!("fixtures/windows-software.tsv").lines())
+        .chain(include_str!("fixtures/windows-storage.tsv").lines())
     {
         let (ids, path) = line.split_once('\t').unwrap();
         let profile = path.strip_prefix("Users/Alice/");
@@ -269,9 +276,68 @@ fn optional_product_definitions_match_their_examples_and_stay_opt_in() {
             assert!(checked.contains(id), "Missing example for {id}");
             assert!(!defaults.contains(&definition.id), "{id} should be opt-in");
             let group = definition.optional_bundle().unwrap();
-            assert_eq!(id.rsplit_once('.').unwrap().0, group.id);
+            let expected_group = if id == "windows.ntfs.mirror" {
+                "windows.storage"
+            } else {
+                id.rsplit_once('.').unwrap().0
+            };
+            assert_eq!(expected_group, group.id);
         }
     }
+}
+
+#[test]
+fn volume_exclusions_are_local_to_one_definition_including_raw_streams() {
+    let catalog = r#"
+SchemaVersion: 1
+Artifacts:
+ - Id: one
+   Name: One
+   Category: Test
+   Patterns: ['Windows/*']
+   ProfilePatterns: ['*.evt']
+   ExcludePatterns: ['Windows/*.evt', 'Users/*/Old.evt']
+   RawPaths: ['Windows/Old.evt:Data']
+ - Id: two
+   Name: Two
+   Category: Test
+   Patterns: ['Windows/*']
+   RawPaths: ['Windows/Old.evt:Data']
+"#;
+    let rules = Rules::load(catalog).unwrap();
+    assert_eq!(rules.matching("Windows/Old.EVT", None), [1]);
+    assert_eq!(rules.matching("Windows/New.evtx", None), [0, 1]);
+    assert!(
+        rules
+            .matching("Users/Alice/Old.evt", Some("Old.evt"))
+            .is_empty()
+    );
+    assert_eq!(
+        rules.matching("Users/Alice/Keep.evt", Some("Keep.evt")),
+        [0]
+    );
+    assert!(Rules::load(&catalog.replace("Windows/*.evt", "../*.evt")).is_err());
+    let root = tempfile::tempdir().unwrap();
+    let mut source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    source.raw_device = Some(ntfs_image());
+    let p = discovery::build_plan(vec![source], &rules, &[], false).unwrap();
+    assert_eq!(p.files.len(), 1);
+    assert_eq!(p.files[0].artifacts, ["two"]);
+}
+
+#[test]
+fn storage_on_a_metadata_only_volume_requests_only_the_raw_mirror() {
+    let temp = tempfile::tempdir().unwrap();
+    fs::write(temp.path().join("ext4.vhdx"), b"private").unwrap();
+    let mut source = discovery::scoped_directory_source(temp.path(), "D", "HOST", true).unwrap();
+    source.raw_device = Some(ntfs_image());
+    source.live = true;
+    let rules = rules();
+    let ids = rules.expand_selection(&["windows.storage".into(), "windows.wsl".into()]);
+    let p = discovery::build_plan(vec![source], &rules, &ids, false).unwrap();
+    assert_eq!(p.files.len(), 1);
+    assert_eq!(p.files[0].relative_path, Path::new("$MFTMirr"));
+    assert_eq!(p.files[0].artifacts, ["windows.ntfs.mirror"]);
 }
 
 #[test]

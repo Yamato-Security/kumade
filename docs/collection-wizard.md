@@ -102,6 +102,10 @@ See [acquisition order](acquisition-order.md) for every step.
 | [Software installation, updates and activity](collection/software.md) (`windows.software`) | Off. Add `--software` for installation logs, update history, package registration and settings. |
 | [Software caches, Cortana data and Android user disk](collection/software.md) (`windows.software-content`) | Off. Check the size of the user disk before adding `--software-content`. |
 | [AppX package trees](collection/software.md) (`windows.appx-packages`) | Off. `--appx-packages` can include private data and large files even when other groups are off. |
+| [Storage metadata, package hives and sync records](collection/storage.md) (`windows.storage`) | Off. `--storage` includes the MFT mirror. |
+| [Signature catalogs and kernel live dumps](collection/storage.md) (`windows.storage-content`) | Off. `--storage-content` can include sensitive memory contents. |
+| [WSL filesystems and disks](collection/storage.md) (`windows.wsl`) | Off. `--wsl` can copy an entire Linux distribution. |
+| [VSS backing files](collection/storage.md) (`windows.vss-store-files`) | Off. `--vss-store-files` copies existing VSS files. It does not create a snapshot. |
 | Full Thunderbird profiles (`windows.thunderbird`) | Off. Includes saved logins. Choose Yes separately or use `-a windows.thunderbird` to collect only this family from disk. |
 | DPAPI keys and saved credentials (`windows.dpapi`) | Off. Enable with `-k` or `--dpapi`. |
 | Full-drive PE entropy discovery | Off. Enable with `-e` or `--high-entropy`. |

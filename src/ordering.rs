@@ -48,16 +48,21 @@ pub fn artifact_priority(id: &str) -> usize {
 fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
     let name = path.rsplit('/').next().unwrap_or("");
     let has = |id: &str| artifacts.iter().any(|a| a == id);
-    if has("windows.ntfs.usn") || usn_journal {
+    if has("windows.ntfs.usn") || has("windows.storage.usn-exports") || usn_journal {
         0
     } else if has("windows.ntfs.logfile") || name == "$logfile" {
         1
-    } else if has("windows.ntfs.mft") || matches!(name, "$mft" | "$mftmirr") {
+    } else if has("windows.ntfs.mft")
+        || has("windows.ntfs.mirror")
+        || matches!(name, "$mft" | "$mftmirr")
+    {
         2
     } else if has("windows.eventlogs") || path.ends_with(".evtx") {
         3
     } else if artifacts.iter().any(|a| a.starts_with("windows.registry."))
         || has("windows.amcache")
+        || has("windows.storage.bcd")
+        || has("windows.storage.package-hives")
         || has("windows.software.bcd")
         || has("windows.software.mandatory-profiles")
         || has("windows.software.package-registry")
@@ -133,7 +138,11 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
         // A broad selection must not delay an existing, more specific match
         // such as Notepad's tab state, Windows Search or npm diagnostic logs.
         || (!artifacts.is_empty() && artifacts.iter().all(|id| {
-            id.starts_with("windows.software-content.") || id.starts_with("windows.appx-packages.")
+            id.starts_with("windows.software-content.")
+                || id.starts_with("windows.appx-packages.")
+                || id.starts_with("windows.storage-content.")
+                || id.starts_with("windows.wsl.")
+                || id.starts_with("windows.vss-store-files.")
         }))
     {
         8
@@ -170,7 +179,6 @@ fn software_database(path: &str, has: impl Fn(&str) -> bool) -> bool {
         || has("windows.software.updates")
         || has("windows.software.catroot")
         || has("windows.software.security")
-        || has("windows.software.help-center")
         || (has("windows.software.tiles") && path.contains("/tiledatalayer/database/"))
         || has("windows.software-content.cortana")
         || ((has("windows.software-content.store-cache") || has("windows.appx-packages.user"))
