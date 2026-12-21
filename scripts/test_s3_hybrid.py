@@ -13,7 +13,7 @@ import tempfile
 import threading
 from collections import Counter
 from http.server import ThreadingHTTPServer
-from test_s3_phases import Store
+from test_s3_phases import Store, wait_for_upload
 
 
 class HybridStore(Store):
@@ -144,16 +144,13 @@ def main(binary):
             server.pause_digest = hashlib.sha256(first_chunk).digest()
             p = command(*collect(stage), "--scan-files", "--yara-rules", rules)
             try:
-                assert server.paused.wait(35), "Cold file not reached"
-                (source / hot).write_bytes(marker)
-                server.continue_read.set()
-                out, err = p.communicate(timeout=80)
+                with wait_for_upload(p, server.paused, "Cold file not reached") as output:
+                    (source / hot).write_bytes(marker)
+                    server.continue_read.set()
+                    out, err = output.result(timeout=80)
                 assert p.returncode == 3, (p.returncode, out, err)
             finally:
                 server.continue_read.set()
-                if p.poll() is None:
-                    p.kill()
-                    p.communicate(timeout=20)
                 server.pause_digest = None
                 server.continue_read.clear()
                 server.paused.clear()
@@ -217,17 +214,14 @@ def main(binary):
             stage = root / "short-read"
             p = command(*collect(stage))
             try:
-                assert server.paused.wait(35), "First chunk was never uploaded"
-                with (source / cold).open("r+b") as f:
-                    f.truncate(len(prefix))
-                server.continue_read.set()
-                out, err = p.communicate(timeout=80)
+                with wait_for_upload(p, server.paused, "First chunk was never uploaded") as output:
+                    with (source / cold).open("r+b") as f:
+                        f.truncate(len(prefix))
+                    server.continue_read.set()
+                    out, err = output.result(timeout=80)
                 assert p.returncode == 3, (p.returncode, out, err)
             finally:
                 server.continue_read.set()
-                if p.poll() is None:
-                    p.kill()
-                    p.communicate(timeout=20)
                 server.pause_digest = None
             ws, = stage.iterdir()
             no_disk_copies(ws)
@@ -268,14 +262,11 @@ def main(binary):
             server.block_bytes = b"last distinct bytes"
             p = command(*collect())
             try:
-                assert server.blocked.wait(35), "Cold upload was never reached"
-                ws, = set(root.glob("kumade-recovery-*")) - existing
-                no_disk_copies(ws)
-                p.kill()
-            finally:
-                if p.poll() is None:
+                with wait_for_upload(p, server.blocked, "Cold upload was never reached"):
+                    ws, = set(root.glob("kumade-recovery-*")) - existing
+                    no_disk_copies(ws)
                     p.kill()
-                p.communicate(timeout=20)
+            finally:
                 server.release_block.set()
             server.block_bytes = None
             shutil.rmtree(source)
