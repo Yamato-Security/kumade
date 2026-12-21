@@ -1086,6 +1086,9 @@ mod tests {
             ("windows.remote-profiles", "--remote-profiles"),
             ("windows.remote-content", "--remote-content"),
             ("windows.remote-binaries", "--remote-binaries"),
+            ("windows.system-logs", "--system-logs"),
+            ("windows.system-traces", "--system-traces"),
+            ("windows.wer-content", "--wer-content"),
         ] {
             s.choices
                 .artifacts

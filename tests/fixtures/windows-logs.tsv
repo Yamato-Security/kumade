@@ -1,0 +1,32 @@
+windows.appx-packages.user windows.system-traces.user	Users/Alice/AppData/Local/Packages/Microsoft.Windows.Photos_8wekyb3d8bbwe/LocalState/Photos.etl
+windows.system-logs.azure	WindowsAzure/Logs/Plugins/Microsoft.Example/1.0/CommandExecution.log.1
+windows.system-logs.azure	WindowsAzure/Logs/WaAppAgent.log
+windows.system-logs.configmgr	Windows/CCM/Logs/AppEnforce.lo_
+windows.system-logs.configmgr	Windows/CCM/Logs/CcmExec.log
+windows.system-logs.logfiles	Windows/System32/LogFiles/Example.log
+windows.system-logs.logfiles	Windows/System32/LogFiles/WMI/wmiaprpl.log
+windows.system-logs.office	Users/Alice/AppData/Local/Temp/Diagnostics/WINWORD/trace.log
+windows.system-logs.operations	Windows/PFRO.log
+windows.system-logs.search	ProgramData/Microsoft/Search/Data/Applications/Windows/GatherLogs/SystemIndex.1.gthr
+windows.system-logs.search	Users/Alice/AppData/Roaming/Microsoft/Search/Data/Applications/S-1-5-21-101-202-303-1001/GatherLogs/SystemIndex.2.gthr
+windows.system-traces.diagnostics	ProgramData/Microsoft/Diagnosis/ETLLogs/ShutdownLogger/Trace.etl
+windows.system-traces.diagnostics	ProgramData/Microsoft/Diagnosis/events00.rbs
+windows.system-traces.diagnostics	ProgramData/Microsoft/Windows/wfp/Wfp.etl
+windows.system-traces.diagnostics	Windows/Logs/Diagnostics/example.etl
+windows.system-traces.diagnostics	Windows/Security/Logs/diag.etl
+windows.system-traces.performance	PerfLogs/Admin/20261221/Perfmon.blg
+windows.system-traces.power	ProgramData/Microsoft/Windows/PowerEfficiency Diagnostics/energy-ntkl.etl
+windows.system-traces.power	Windows/System32/SleepStudy/ScreenOn/Screen.etl
+windows.system-traces.power	Windows/System32/SleepStudy/SleepStudyTraceSession.etl
+windows.system-traces.updates	ProgramData/USOShared/Logs/System/UpdateSessionOrchestration.etl
+windows.system-traces.updates	Windows/Logs/WindowsUpdate/WindowsUpdate.20261221.etl
+windows.system-traces.user	Users/Alice/AppData/Local/Microsoft/OneDrive/logs/Personal/Sample.etl
+windows.system-traces.user	Users/Alice/AppData/Local/Microsoft/Windows/Explorer/Test.etl
+windows.system-traces.wdi	Windows/System32/WDI/LogFiles/ShutdownCKCL.etl.001
+windows.system-traces.wdi	Windows/System32/WDI/{86432a0b-3c7d-4ddf-a89c-172faa90485d}/20260101/Test.etl
+windows.system-traces.wmi	Windows/System32/LogFiles/WMI/BootCKCL.etl
+windows.system-traces.wmi	Windows/System32/LogFiles/WMI/RtBackup/EtwRTExample.etl
+windows.system-traces.wmi	Windows/System32/LogFiles/WMI/WdiContextLog.etl.001
+windows.wer-content.attachments	ProgramData/Microsoft/Windows/WER/ReportQueue/AppCrash/report.dmp
+windows.wer-content.attachments	ProgramData/Microsoft/Windows/WER/Temp/WER0123.tmp
+windows.wer-content.attachments	Users/Alice/AppData/Local/Microsoft/Windows/WER/ReportArchive/Crash/App.hdmp

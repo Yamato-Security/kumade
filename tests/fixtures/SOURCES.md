@@ -117,3 +117,8 @@ additional client layouts and database journals. See the [remote access guide](.
 for product references. For WIN-1960, the examples use the Windows service library
 `System32/termsrv.dll` in place of the listed `termsrv.exe` and cover both client paths.
 No real remote sessions, programs or secrets are included.
+
+`windows-logs.tsv` adapts Michael Abbassat’s [Windows Logs reference](https://artefacts.sh/#windows?section=logs)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Examples include rotated ETL and client logs and separate WER attachments. For scope and limitations, see
+[Windows diagnostic logs](../../docs/collection/logs.md). All example paths are synthetic.

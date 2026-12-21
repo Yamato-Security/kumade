@@ -4423,3 +4423,88 @@ Artifacts:
     Name: ZOC 8 programs
     Category: Remote binaries
     Patterns: ['{Program Files,Program Files (x86)}/ZOC8/*.exe']
+
+# Optional Windows logs evidence. See docs/collection/logs.md.
+  - Id: windows.system-logs.operations
+    Name: Pending file rename operations
+    Category: System logs
+    Patterns: ['Windows/PFRO.log']
+  - Id: windows.system-logs.logfiles
+    Name: Windows LogFiles text logs and WMI diagnostics
+    Category: System logs
+    Patterns:
+      - 'Windows/System32/LogFiles/{*.log,*.log.old,*.log.bak,*.log.[0-9],*.log.[0-9][0-9],*.lo_,*.txt}'
+      - 'Windows/System32/LogFiles/WMI/**/{*.log,*.log.old,*.log.bak,*.log.[0-9],*.log.[0-9][0-9],*.lo_,*.txt}'
+  - Id: windows.system-logs.search
+    Name: Windows Search gather and crawl logs
+    Category: System logs
+    Patterns: ['ProgramData/Microsoft/Search/Data/Applications/Windows/GatherLogs/**']
+    ProfilePatterns: ['AppData/Roaming/Microsoft/Search/Data/Applications/S-1-*/GatherLogs/**']
+  - Id: windows.system-logs.configmgr
+    Name: Configuration Manager client and rollover logs
+    Category: System logs
+    Patterns: ['Windows/CCM/Logs/**/{*.log,*.log.old,*.log.bak,*.log.[0-9],*.log.[0-9][0-9],*.lo_,*.txt}']
+  - Id: windows.system-logs.azure
+    Name: Azure VM guest agent and extension logs
+    Category: System logs
+    Patterns: ['WindowsAzure/Logs/**/{*.log,*.log.old,*.log.bak,*.log.[0-9],*.log.[0-9][0-9],*.lo_,*.txt}']
+  - Id: windows.system-logs.office
+    Name: Office diagnostic logs
+    Category: System logs
+    ProfilePatterns: ['AppData/Local/Temp/Diagnostics/**/{*.log,*.log.old,*.log.bak,*.log.[0-9],*.log.[0-9][0-9],*.lo_,*.txt}']
+  - Id: windows.system-traces.updates
+    Name: Windows Update and Update Session Orchestrator traces
+    Category: System traces
+    Patterns:
+      - 'Windows/Logs/WindowsUpdate/WindowsUpdate*.etl'
+      - 'ProgramData/USOShared/Logs/{*.etl,*.etl.old,*.etl.bak,*.etl.[0-9],*.etl.[0-9][0-9],*.etl.[0-9][0-9][0-9],*.etl.[0-9][0-9][0-9][0-9]}'
+      - 'ProgramData/USOShared/Logs/System/{*.etl,*.etl.old,*.etl.bak,*.etl.[0-9],*.etl.[0-9][0-9],*.etl.[0-9][0-9][0-9],*.etl.[0-9][0-9][0-9][0-9]}'
+  - Id: windows.system-traces.power
+    Name: Power efficiency and SleepStudy traces
+    Category: System traces
+    Patterns:
+      - 'ProgramData/Microsoft/Windows/PowerEfficiency Diagnostics/energy-ntkl.etl'
+      - 'Windows/System32/SleepStudy/**/{*.etl,*.etl.old,*.etl.bak,*.etl.[0-9],*.etl.[0-9][0-9],*.etl.[0-9][0-9][0-9],*.etl.[0-9][0-9][0-9][0-9]}'
+  - Id: windows.system-traces.wdi
+    Name: Windows Diagnostic Infrastructure traces
+    Category: System traces
+    Patterns:
+      - 'Windows/System32/WDI/LogFiles/**/{*.etl,*.etl.old,*.etl.bak,*.etl.[0-9],*.etl.[0-9][0-9],*.etl.[0-9][0-9][0-9],*.etl.[0-9][0-9][0-9][0-9]}'
+      - 'Windows/System32/WDI/[{]*[}]/**/{*.etl,*.etl.old,*.etl.bak,*.etl.[0-9],*.etl.[0-9][0-9],*.etl.[0-9][0-9][0-9],*.etl.[0-9][0-9][0-9][0-9]}'
+  - Id: windows.system-traces.wmi
+    Name: Windows WMI trace directory and real-time backups
+    Category: System traces
+    Patterns:
+      - 'Windows/System32/LogFiles/WMI/**/{*.etl,*.etl.old,*.etl.bak,*.etl.[0-9],*.etl.[0-9][0-9],*.etl.[0-9][0-9][0-9],*.etl.[0-9][0-9][0-9][0-9]}'
+  - Id: windows.system-traces.performance
+    Name: Performance Monitor logs and counters
+    Category: System traces
+    Patterns: ['PerfLogs/**/*.{blg,etl,csv,tsv,xml,html,log}']
+  - Id: windows.system-traces.diagnostics
+    Name: Diagnostic, security and setup traces
+    Category: System traces
+    Patterns:
+      - 'ProgramData/Microsoft/Diagnosis/ETLLogs/ShutdownLogger/{*.etl,*.etl.old,*.etl.bak,*.etl.[0-9],*.etl.[0-9][0-9],*.etl.[0-9][0-9][0-9],*.etl.[0-9][0-9][0-9][0-9]}'
+      - 'ProgramData/Microsoft/Diagnosis/events*.rbs'
+      - 'ProgramData/Microsoft/DiagnosticLogCSP/Collectors/{*.etl,*.etl.old,*.etl.bak,*.etl.[0-9],*.etl.[0-9][0-9],*.etl.[0-9][0-9][0-9],*.etl.[0-9][0-9][0-9][0-9]}'
+      - 'ProgramData/Microsoft/Windows Security Health/Logs/{*.etl,*.etl.old,*.etl.bak,*.etl.[0-9],*.etl.[0-9][0-9],*.etl.[0-9][0-9][0-9],*.etl.[0-9][0-9][0-9][0-9]}'
+      - 'ProgramData/Microsoft/Windows/wfp/{*.etl,*.etl.old,*.etl.bak,*.etl.[0-9],*.etl.[0-9][0-9],*.etl.[0-9][0-9][0-9],*.etl.[0-9][0-9][0-9][0-9]}'
+      - 'Windows/Panther/{*.etl,*.etl.old,*.etl.bak,*.etl.[0-9],*.etl.[0-9][0-9],*.etl.[0-9][0-9][0-9],*.etl.[0-9][0-9][0-9][0-9]}'
+      - 'Windows/Security/Logs/{*.etl,*.etl.old,*.etl.bak,*.etl.[0-9],*.etl.[0-9][0-9],*.etl.[0-9][0-9][0-9],*.etl.[0-9][0-9][0-9][0-9]}'
+      - 'Windows/Logs/*/{*.etl,*.etl.old,*.etl.bak,*.etl.[0-9],*.etl.[0-9][0-9],*.etl.[0-9][0-9][0-9],*.etl.[0-9][0-9][0-9][0-9]}'
+      - 'Windows/ServiceProfiles/NetworkService/AppData/Local/Microsoft/Windows/DeliveryOptimization/Logs/{*.etl,*.etl.old,*.etl.bak,*.etl.[0-9],*.etl.[0-9][0-9],*.etl.[0-9][0-9][0-9],*.etl.[0-9][0-9][0-9][0-9]}'
+    ExcludePatterns: ['Windows/Logs/WindowsUpdate/WindowsUpdate*.etl']
+  - Id: windows.system-traces.user
+    Name: Explorer, OneDrive and Photos traces
+    Category: System traces
+    ProfilePatterns:
+      - 'AppData/Local/Microsoft/Windows/Explorer/{*.etl,*.etl.old,*.etl.bak,*.etl.[0-9],*.etl.[0-9][0-9],*.etl.[0-9][0-9][0-9],*.etl.[0-9][0-9][0-9][0-9]}'
+      - 'AppData/Local/Microsoft/OneDrive/logs/Personal/{*.etl,*.etl.old,*.etl.bak,*.etl.[0-9],*.etl.[0-9][0-9],*.etl.[0-9][0-9][0-9],*.etl.[0-9][0-9][0-9][0-9]}'
+      - 'AppData/Local/Packages/Microsoft.Windows.Photos_*/LocalState/{*.etl,*.etl.old,*.etl.bak,*.etl.[0-9],*.etl.[0-9][0-9],*.etl.[0-9][0-9][0-9],*.etl.[0-9][0-9][0-9][0-9]}'
+  - Id: windows.wer-content.attachments
+    Name: Windows Error Reporting crash dumps and diagnostic attachments
+    Category: WER content
+    Patterns:
+      - 'ProgramData/Microsoft/Windows/WER/{ReportArchive,ReportQueue,Temp}/**/*.{dmp,hdmp,cab,etl,werhdmp,werdump,tmp}'
+    ProfilePatterns:
+      - 'AppData/Local/Microsoft/Windows/WER/{ReportArchive,ReportQueue,Temp}/**/*.{dmp,hdmp,cab,etl,werhdmp,werdump,tmp}'

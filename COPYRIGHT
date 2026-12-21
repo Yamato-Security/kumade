@@ -75,3 +75,10 @@ artefacts.sh (https://artefacts.sh/#windows?section=remote, 2026-12-20),
 licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
 Kumade narrows product locations, separates groups by evidence type and
 adds synthetic examples and variants. See docs/collection/remote.md.
+
+Windows logs locations in artifacts/default.yaml and examples in
+tests/fixtures/windows-logs.tsv were adapted from Michael Abbassat,
+artefacts.sh (https://artefacts.sh/#windows?section=logs, 2026-12-20),
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Kumade narrows broad paths and adds synthetic examples and variants.
+See docs/collection/logs.md.

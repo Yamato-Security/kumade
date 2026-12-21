@@ -310,7 +310,22 @@ impl Bundle {
         flag: "--remote-binaries",
         description: "remote tool program",
     };
-    pub const ALL: [Self; 27] = [
+    pub const SYSTEM_LOGS: Self = Self {
+        id: "windows.system-logs",
+        flag: "--system-logs",
+        description: "system logs",
+    };
+    pub const SYSTEM_TRACES: Self = Self {
+        id: "windows.system-traces",
+        flag: "--system-traces",
+        description: "system traces",
+    };
+    pub const WER_CONTENT: Self = Self {
+        id: "windows.wer-content",
+        flag: "--wer-content",
+        description: "WER attachment",
+    };
+    pub const ALL: [Self; 30] = [
         Self::AI,
         Self::APPS,
         Self::CONTENT,
@@ -338,6 +353,9 @@ impl Bundle {
         Self::REMOTE_PROFILES,
         Self::REMOTE_CONTENT,
         Self::REMOTE_BINARIES,
+        Self::SYSTEM_LOGS,
+        Self::SYSTEM_TRACES,
+        Self::WER_CONTENT,
     ];
 }
 
@@ -419,6 +437,15 @@ impl Definition {
             }
             "Remote binaries" if self.id.starts_with("windows.remote-binaries.") => {
                 Some(Bundle::REMOTE_BINARIES)
+            }
+            "System logs" if self.id.starts_with("windows.system-logs.") => {
+                Some(Bundle::SYSTEM_LOGS)
+            }
+            "System traces" if self.id.starts_with("windows.system-traces.") => {
+                Some(Bundle::SYSTEM_TRACES)
+            }
+            "WER content" if self.id.starts_with("windows.wer-content.") => {
+                Some(Bundle::WER_CONTENT)
             }
             _ if AI_FAMILIES.contains(&self.id.as_str()) => Some(Bundle::AI),
             _ => None,

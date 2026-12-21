@@ -24,6 +24,8 @@ Estimate [network and VPN evidence](../collection/network.md) with `--network-lo
 
 Preview [remote access evidence](../collection/remote.md) with `--remote-logs`, `--remote-profiles`, `--remote-content` and `--remote-binaries`. Check the file list before copying private sessions or program files.
 
+Estimate [Windows logs and traces](../collection/logs.md) with `--system-logs` and `--system-traces`. Check `--wer-content` separately for large crash attachments.
+
 Write the discovery plan to a local directory with `-o DIR`. Preview selected files and streams without copying their contents. The default format is JSON. Use `--plan-format csv` for spreadsheet output.
 Each source line gives its ID, computer, root, acquisition mode, and planned file/stream counts and sizes.
 Each artifact line gives its name, ID, and matches. Both lists show size first, followed by the file/stream count.
@@ -136,6 +138,9 @@ Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a differen
           --remote-profiles    Add selected remote access settings and saved connections (may contain secrets) (default: off)
           --remote-content     Add remote session content, transfers and diagnostic files (large and private) (default: off)
           --remote-binaries    Add selected remote tool programs, installers and deployed scripts (default: off)
+          --system-logs        Add Windows diagnostic, management agent and Office logs (default: off)
+          --system-traces      Add Windows ETW, power, performance and diagnostic traces (default: off)
+          --wer-content        Add Windows Error Reporting attachments and dumps (may contain memory) (default: off)
       -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition

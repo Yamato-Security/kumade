@@ -1572,6 +1572,9 @@ fn app_bundles_are_independent_additive_and_never_duplicate_legacy_files() {
         "--remote-profiles",
         "--remote-content",
         "--remote-binaries",
+        "--system-logs",
+        "--system-traces",
+        "--wer-content",
     ] {
         let out = run(&[
             "collect-test",
@@ -3507,4 +3510,97 @@ fn encrypted_zip_includes_reports_preserves_data_and_rejects_tampering() {
     bytes.pop();
     assert!(age::decrypt(&identity, &bytes).is_err());
     reject(&bytes);
+}
+
+// Exercise the actual CLI selectors. Overlapping defaults may add another ID
+// to a file, but should never add a second copy of its bytes to the plan.
+fn check_optional_groups(groups: &[(&str, &[&str])], outside: &[&str]) {
+    let temp = tempfile::tempdir().unwrap();
+    let volume = temp.path().join("volume");
+    let dest = temp.path().join("preview");
+    let default = "Users/Alice/NTUSER.DAT";
+    for &path in groups
+        .iter()
+        .flat_map(|(_, paths)| paths.iter())
+        .chain(outside)
+        .chain([&default])
+    {
+        let file = volume.join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, b"x").unwrap();
+    }
+    let preview = |args: &[&str]| preview_one_byte_files(&volume, &dest, args);
+    let original = preview(&[]);
+    assert!(original.contains_key(Path::new(default)));
+    for &(group, paths) in groups {
+        let id = format!("windows.{group}");
+        let prefix = format!("{id}.");
+        let only = preview(&["-a", &id]);
+        assert_eq!(only.len(), paths.len(), "{group}: {only:?}");
+        for path in paths {
+            assert!(
+                only[Path::new(path)]
+                    .iter()
+                    .all(|key| key.starts_with(&prefix)),
+                "{path}"
+            );
+        }
+        let mut expected = original.clone();
+        for (path, keys) in only {
+            let old = expected.entry(path).or_default();
+            assert!(old.iter().all(|key| !key.starts_with(&prefix)));
+            old.extend(keys);
+        }
+        let mut actual = preview(&[&format!("--{group}")]);
+        for values in actual.values_mut().chain(expected.values_mut()) {
+            values.sort();
+        }
+        assert_eq!(actual, expected, "{group}");
+    }
+}
+
+#[test]
+fn optional_logs_traces_and_wer_attachments_stay_independent() {
+    check_optional_groups(
+        &[
+            (
+                "system-logs",
+                &[
+                    "Windows/CCM/Logs/AppEnforce.LO_",
+                    "Windows/PFRO.log",
+                    "ProgramData/Microsoft/Search/Data/Applications/Windows/GatherLogs/SystemIndex.1.gthr",
+                ],
+            ),
+            (
+                "system-traces",
+                &[
+                    "Windows/System32/WDI/LogFiles/ShutdownCKCL.etl.001",
+                    "Windows/Logs/WindowsUpdate/WindowsUpdate.20261221.etl",
+                    "ProgramData/USOShared/Logs/UpdateSessionOrchestration.etl",
+                    "Windows/System32/WDI/{86432a0b-3c7d-4ddf-a89c-172faa90485d}/20260101/Test.etl",
+                ],
+            ),
+            (
+                "wer-content",
+                &[
+                    "ProgramData/Microsoft/Windows/WER/ReportQueue/AppCrash/report.dmp",
+                    "Users/調査 用/AppData/Local/Microsoft/Windows/WER/ReportArchive/Crash/App.hdmp",
+                ],
+            ),
+        ],
+        &[
+            "Windows/System32/config/AppEvent.evt",
+            "Windows/System32/config/SecEvent.evt",
+            "Windows/System32/config/SysEvent.evt",
+            "Windows/System32/LogFiles/WMI/boot.etl.exe",
+            "Windows/System32/WDI/Other/Test.etl",
+            "Windows/System32/WDI/LogFiles/Test.etl.001.cmd",
+            "Windows/CCM/Logs/ccmexec.exe",
+            "WindowsAzure/Logs/Plugins/Agent/1.0/protectedSettings.json",
+            "ProgramData/Microsoft/Windows/WER/Other/Application.dmp",
+            "PerfLogs/Admin/program.exe",
+            "Users/Alice/AppData/Local/Temp/Diagnostics/WORD/document.docx",
+            "Users/Alice/AppData/Local/Temp/Other/Example.etl",
+        ],
+    );
 }

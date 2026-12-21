@@ -258,6 +258,15 @@ struct ArtifactSelection {
     /// Add selected remote tool programs, installers and deployed scripts (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     remote_binaries: bool,
+    /// Add Windows diagnostic, management agent and Office logs (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    system_logs: bool,
+    /// Add Windows ETW, power, performance and diagnostic traces (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    system_traces: bool,
+    /// Add Windows Error Reporting attachments and dumps (may contain memory) (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    wer_content: bool,
     /// Include DPAPI master keys, saved credentials and vaults (default: off)
     #[arg(help_heading = "Artifact Selection", short = 'k', long)]
     dpapi: bool,
@@ -1468,6 +1477,9 @@ fn run_collection(
         (options.selection.remote_profiles, Bundle::REMOTE_PROFILES),
         (options.selection.remote_content, Bundle::REMOTE_CONTENT),
         (options.selection.remote_binaries, Bundle::REMOTE_BINARIES),
+        (options.selection.system_logs, Bundle::SYSTEM_LOGS),
+        (options.selection.system_traces, Bundle::SYSTEM_TRACES),
+        (options.selection.wer_content, Bundle::WER_CONTENT),
     ];
     for (enabled, group) in bundles {
         if enabled {
