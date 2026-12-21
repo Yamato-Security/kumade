@@ -36,6 +36,8 @@ After scope confirmation:
      Selected [endpoint security databases](collection/security.md) and their journals
      also belong to this stage. Additional quarantine files normally follow other
      forensic artifacts. An earlier match keeps its priority.
+     Selected [print jobs](collection/network.md) join the active queues because the spooler can delete files as jobs finish.
+     Apple device backups run in the bulk stage.
      Server logs come later, before bulk exports, build artifacts, package caches and virtual disks.
 5. **Optional process-memory YARA and remaining live inventory.** Slow software,
    Appx, DISM/patch inventories and other configuration queries do not postpone

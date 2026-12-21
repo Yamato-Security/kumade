@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add 27 optional [Windows network definitions](docs/collection/network.md). Choose network and VPN logs (`--network-logs`), profiles (`--network-profiles`), print queue files (`--print-jobs`) and Apple MobileSync backups (`--mobile-backups`) independently in `collect`, `collect-test` and `custom-collector`. Defaults stay the same.
+
 - Add 47 optional [Windows security definitions](docs/collection/security.md). `--security-logs` adds endpoint logs, scan databases and application control policies. `--security-content` adds quarantine stores, analysis queues, files with known indicator names and selected settings. Both work with `collect`, `collect-test` and `custom-collector`. Default collection stays the same.
 
 - Add 15 optional [Windows storage definitions](docs/collection/storage.md). Use `--storage` for the MFT mirror, exported NTFS records, boot and package hives, settings and sync records. Select `--storage-content`, `--wsl` and `--vss-store-files` separately for larger files. All four work in `collect`, `collect-test` and `custom-collector`.

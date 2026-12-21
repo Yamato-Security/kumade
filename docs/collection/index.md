@@ -25,6 +25,8 @@ Use `--comms` for [communication activity](comms.md) and `--comms-content` for m
 
 [Windows security](security.md) adds endpoint logs, scan records and application control policies with `--security-logs`. Add `--security-content` separately for additional quarantine stores, suspect files and selected settings. Defender quarantine remains part of the default selection.
 
+[Windows network](network.md) covers additional network and VPN logs (`--network-logs`), selected settings (`--network-profiles`), pending print jobs (`--print-jobs`) and Apple device backups (`--mobile-backups`). Each group is off by default.
+
 The default scope does not mean every file on the computer. A catalogue match
 is a collection candidate, not a conclusion about malicious activity.
 

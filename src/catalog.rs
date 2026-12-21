@@ -270,7 +270,27 @@ impl Bundle {
         flag: "--security-content",
         description: "security content",
     };
-    pub const ALL: [Self; 19] = [
+    pub const NETWORK_LOGS: Self = Self {
+        id: "windows.network-logs",
+        flag: "--network-logs",
+        description: "network log",
+    };
+    pub const NETWORK_PROFILES: Self = Self {
+        id: "windows.network-profiles",
+        flag: "--network-profiles",
+        description: "network profile",
+    };
+    pub const PRINT_JOBS: Self = Self {
+        id: "windows.print-jobs",
+        flag: "--print-jobs",
+        description: "print job",
+    };
+    pub const MOBILE_BACKUPS: Self = Self {
+        id: "windows.mobile-backups",
+        flag: "--mobile-backups",
+        description: "mobile backup",
+    };
+    pub const ALL: [Self; 23] = [
         Self::AI,
         Self::APPS,
         Self::CONTENT,
@@ -290,6 +310,10 @@ impl Bundle {
         Self::VSS_STORE_FILES,
         Self::SECURITY_LOGS,
         Self::SECURITY_CONTENT,
+        Self::NETWORK_LOGS,
+        Self::NETWORK_PROFILES,
+        Self::PRINT_JOBS,
+        Self::MOBILE_BACKUPS,
     ];
 }
 
@@ -349,6 +373,16 @@ impl Definition {
             }
             "Security content" if self.id.starts_with("windows.security-content.") => {
                 Some(Bundle::SECURITY_CONTENT)
+            }
+            "Network logs" if self.id.starts_with("windows.network-logs.") => {
+                Some(Bundle::NETWORK_LOGS)
+            }
+            "Network profiles" if self.id.starts_with("windows.network-profiles.") => {
+                Some(Bundle::NETWORK_PROFILES)
+            }
+            "Print jobs" if self.id.starts_with("windows.print-jobs.") => Some(Bundle::PRINT_JOBS),
+            "Mobile backups" if self.id.starts_with("windows.mobile-backups.") => {
+                Some(Bundle::MOBILE_BACKUPS)
             }
             _ if AI_FAMILIES.contains(&self.id.as_str()) => Some(Bundle::AI),
             _ => None,

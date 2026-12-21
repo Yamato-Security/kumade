@@ -20,6 +20,8 @@ Preview [storage evidence](../collection/storage.md) with `--storage`, `--storag
 
 Preview [security logs](../collection/security.md) with `--security-logs` and additional quarantine files and settings with `--security-content`. Use `-a windows.security-logs` to focus the disk plan on logs without the default Defender quarantine.
 
+Estimate [network and VPN evidence](../collection/network.md) with `--network-logs` and `--network-profiles`. Preview `--print-jobs` and `--mobile-backups` separately before copying documents or device backups.
+
 Write the discovery plan to a local directory with `-o DIR`. Preview selected files and streams without copying their contents. The default format is JSON. Use `--plan-format csv` for spreadsheet output.
 Each source line gives its ID, computer, root, acquisition mode, and planned file/stream counts and sizes.
 Each artifact line gives its name, ID, and matches. Both lists show size first, followed by the file/stream count.
@@ -124,6 +126,10 @@ Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a differen
           --vss-store-files    Add existing VSS catalog and difference store files without creating or mounting snapshots (default: off)
           --security-logs      Add security product logs, scan records and application control policies (default: off)
           --security-content   Add security product quarantine, suspect files and selected settings (may contain malware) (default: off)
+          --network-logs       Add network and VPN logs, device records and transfer traces (default: off)
+          --network-profiles   Add selected network settings, VPN profiles and netscan.xml files (may contain secrets) (default: off)
+          --print-jobs         Add print queue metadata and spool files (may contain complete documents) (default: off)
+          --mobile-backups     Add Apple MobileSync backups (potentially large and private) (default: off)
       -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition

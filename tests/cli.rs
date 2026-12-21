@@ -843,6 +843,119 @@ fn security_logs_and_quarantine_can_be_added_or_selected_separately() {
 }
 
 #[test]
+fn network_choices_keep_logs_profiles_jobs_and_backups_separate() {
+    let temp = tempfile::tempdir().unwrap();
+    let volume = temp.path().join("volume");
+    let dest = temp.path().join("plan");
+    let hosts = "Windows/System32/drivers/etc/hosts";
+    let evtx = "Windows/System32/winevt/Logs/Microsoft-Windows-PrintService%4Operational.evtx";
+    let metadata = "Windows/SysWOW64/config/systemprofile/AppData/LocalLow/Microsoft/CryptnetUrlCache/MetaData/abc";
+    let content = "Windows/SysWOW64/config/systemprofile/AppData/LocalLow/Microsoft/CryptnetUrlCache/Content/abc";
+    let logs = [
+        evtx,
+        metadata,
+        "Users/Alice/OpenVPN/log/office.log",
+        "Windows/ServiceProfiles/NetworkService/AppData/Local/Microsoft/Windows/DeliveryOptimization/Logs/trace.etl.1",
+    ];
+    let profiles = [
+        hosts,
+        "Users/Alice/OpenVPN/config/office/office.OVPN",
+        "Program Files/WireGuard/Data/Configurations/tunnel.conf.dpapi",
+        "Users/Alice/Downloads/portable/NetScan.xml",
+    ];
+    let jobs = [
+        "Windows/System32/spool/PRINTERS/001.shd",
+        "Windows/System32/spool/PRINTERS/001.SPL",
+    ];
+    let backups = [
+        "Users/Alice/Apple/MobileSync/Backup/id/Manifest.db",
+        "Users/Alice/AppData/Roaming/Apple Computer/MobileSync/Backup/id/ab/abcdef",
+    ];
+    let excluded = [
+        "Windows/setupapi.log",
+        "Users/Alice/OpenVPN/config/office/office.key",
+        "Users/Alice/OpenVPN/config/office/credentials.txt",
+        "Program Files/WireGuard/Data/Configurations/plain.conf",
+        "Users/Alice/AppData/Local/Proton/Proton VPN/Storage/Token.json",
+        "Users/Alice/AppData/Local/Mullvad VPN/account-history.json",
+        "ProgramData/Cisco/Cisco Secure Client/VPN/Profile/other.pem",
+        "Program Files/Palo Alto Networks/GlobalProtect/other.login",
+        "Other/Folder/netscan.xml",
+        "Windows/System32/spool/PRINTERS/001.SPL.old",
+        "Users/Alice/Apple/MobileSync/Backup-old/id/Manifest.db",
+        "Documents and Settings/Alice/Apple/MobileSync/Backup/id/Manifest.db",
+    ];
+    for file in logs
+        .into_iter()
+        .chain(profiles)
+        .chain(jobs)
+        .chain(backups)
+        .chain(excluded)
+        .chain([content])
+    {
+        let path = volume.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"x").unwrap();
+    }
+    let preview = |args: &[&str]| preview_one_byte_files(&volume, &dest, args);
+    let normal = preview(&[]);
+    assert_eq!(normal.len(), 4);
+    assert_eq!(normal[Path::new(hosts)], ["windows.network"]);
+    assert_eq!(normal[Path::new(evtx)], ["windows.eventlogs"]);
+    for path in [metadata, content] {
+        assert_eq!(normal[Path::new(path)], ["windows.cryptnet"]);
+    }
+    assert_eq!(preview(&["-a", "windows.network"]).len(), 1);
+    let mut combined = normal.clone();
+    for (id, flag, paths) in [
+        ("windows.network-logs", "--network-logs", &logs[..]),
+        (
+            "windows.network-profiles",
+            "--network-profiles",
+            &profiles[..],
+        ),
+        ("windows.print-jobs", "--print-jobs", &jobs[..]),
+        ("windows.mobile-backups", "--mobile-backups", &backups[..]),
+    ] {
+        let focused = preview(&["-a", id]);
+        assert_eq!(focused.len(), paths.len(), "{id}");
+        let mut added = normal.clone();
+        for path in paths {
+            let ids = &focused[Path::new(path)];
+            assert_eq!(ids.len(), 1);
+            assert!(ids[0].starts_with(&format!("{id}.")));
+            added.entry(path.into()).or_default().extend_from_slice(ids);
+            combined
+                .entry(path.into())
+                .or_default()
+                .extend_from_slice(ids);
+        }
+        assert_eq!(preview(&[flag]), added);
+    }
+    assert_eq!(
+        preview(&[
+            "--network-logs",
+            "--network-profiles",
+            "--print-jobs",
+            "--mobile-backups"
+        ]),
+        combined
+    );
+    let shadow = preview(&["-a", "windows.print-jobs.shadow"]);
+    assert_eq!(shadow.len(), 1);
+    assert!(shadow.contains_key(Path::new(jobs[0])));
+    let custom = preview_one_byte_files(
+        &volume.join("Other/Folder"),
+        &dest,
+        &["-a", "windows.network-profiles.softperfect"],
+    );
+    assert_eq!(
+        custom[Path::new("netscan.xml")],
+        ["windows.network-profiles.softperfect"]
+    );
+}
+
+#[test]
 fn built_in_choices_skip_pre_vista_locations_but_keep_supported_layouts() {
     let temp = tempfile::tempdir().unwrap();
     let volume = temp.path().join("volume");
@@ -1321,6 +1434,10 @@ fn app_bundles_are_independent_additive_and_never_duplicate_legacy_files() {
         "--vss-store-files",
         "--security-logs",
         "--security-content",
+        "--network-logs",
+        "--network-profiles",
+        "--print-jobs",
+        "--mobile-backups",
     ] {
         let out = run(&[
             "collect-test",

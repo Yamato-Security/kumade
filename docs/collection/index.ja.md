@@ -30,6 +30,8 @@ Kumade は内蔵の[アーティファクトカタログ](catalogue.md)を使い
 
 [Windows のセキュリティ](security.md)では、`--security-logs` で端末のログ、スキャン記録、アプリケーション制御ポリシーを追加します。追加の隔離データ、調査対象のファイル、一部の設定は `--security-content` で個別に選択します。Defender の隔離データは引き続き既定の収集対象です。
 
+[Windows のネットワーク](network.md)ではネットワークと VPN の追加ログ（`--network-logs`）、一部の設定（`--network-profiles`）、印刷待ちのジョブ（`--print-jobs`）、Apple デバイスのバックアップ（`--mobile-backups`）を個別に選択できます。すべて既定では無効です。
+
 ## 収集範囲を絞って計画する { #plan-a-narrower-collection }
 
 ```powershell

@@ -517,6 +517,12 @@ fn display_category(s: &str) -> &str {
         "ProcessExecution" => "Process execution artifacts",
         "FileAndFolderOpening" => "File and folder opening artifacts",
         "SecurityProducts" => "Security product artifacts",
+        "Network logs" => "Network and VPN logs, device records and traces",
+        "Network profiles" => {
+            "Network settings, VPN profiles and scanner files (may contain secrets)"
+        }
+        "Print jobs" => "Pending print jobs (may include document contents)",
+        "Mobile backups" => "Apple MobileSync backups (large and private)",
         "Security logs" => {
             "Additional security logs, scan records and application control policies"
         }
@@ -1067,6 +1073,24 @@ fn category_help(rules: &Rules, ids: &[String]) -> String {
         .any(|id| id.starts_with("windows.security-content."))
     {
         text.push_str("\nCopies additional quarantine stores, analysis queues, Careto filename matches and selected settings as opaque files. Handle as potentially malicious and private. The existing Defender selection also includes its quarantine.");
+    }
+    if ids.iter().any(|id| id.starts_with("windows.network-logs.")) {
+        text.push_str("\nIncludes connection logs, IP addresses, device identifiers and mobile crash reports. Some files also match existing network, event log, setup or Cryptnet selections. Each file is copied once.");
+    }
+    if ids
+        .iter()
+        .any(|id| id.starts_with("windows.network-profiles."))
+    {
+        text.push_str("\nVPN profiles can contain sensitive settings or embedded keys. Kumade copies files without decrypting them. Only selected locations are checked for netscan.xml. The default Network category still collects WLAN profiles and Windows network configuration.");
+    }
+    if ids.iter().any(|id| id.starts_with("windows.print-jobs.")) {
+        text.push_str("\nSHD files can identify the user and document. SPL files can contain the printed pages. The spooler may remove files as jobs finish. PrintService events are selected separately.");
+    }
+    if ids
+        .iter()
+        .any(|id| id.starts_with("windows.mobile-backups."))
+    {
+        text.push_str("\nIncludes local Apple device backups, which may contain private messages, photos and application data. Check authorization and available space before copying.");
     }
     if ids.iter().any(|id| id == "windows.swapfile") {
         text.push_str("\nThis choice affects disk collection only. RAM capture also copies the active swapfile by default.");

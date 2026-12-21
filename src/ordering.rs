@@ -79,6 +79,8 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
         "windows.wmi",
         "windows.activities",
         "windows.notifications",
+        "windows.print-jobs.shadow",
+        "windows.print-jobs.spool",
     ]
     .iter()
     .any(|id| has(id))
@@ -145,6 +147,7 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
                 || id.starts_with("windows.wsl.")
                 || id.starts_with("windows.vss-store-files.")
                 || id.starts_with("windows.security-content.")
+                || id.starts_with("windows.mobile-backups.")
         }))
     {
         8

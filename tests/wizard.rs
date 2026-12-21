@@ -303,6 +303,52 @@ fn preview_choices(root: &Path) -> impl Fn(&str) -> (Vec<String>, String) {
 }
 
 #[test]
+fn network_choices_explain_private_content_and_count_earlier_matches_once() {
+    let root = tempfile::tempdir().unwrap();
+    for (relative, bytes) in [
+        ("Windows/System32/drivers/etc/hosts", 1),
+        ("Users/Alice/OpenVPN/log/work.log", 2),
+        ("Users/Alice/OpenVPN/config/work.ovpn", 4),
+        ("Windows/System32/spool/PRINTERS/01.SHD", 8),
+        ("Windows/System32/spool/PRINTERS/01.SPL", 16),
+        ("Users/Alice/Apple/MobileSync/Backup/id/Info.plist", 32),
+    ] {
+        let path = root.path().join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, vec![0; bytes]).unwrap();
+    }
+    let run = preview_choices(root.path());
+    let (normal, text) = run(&"?\n\n".repeat(5));
+    for msg in [
+        "Network and VPN logs, device records and traces (2 B; 1 files/streams)? (y/N/?)",
+        "Network settings, VPN profiles and scanner files (may contain secrets) (5 B; 2 files/streams)? (y/N/?)",
+        "Pending print jobs (may include document contents) (24 B; 2 files/streams)? (y/N/?)",
+        "Apple MobileSync backups (large and private) (32 B; 1 files/streams)? (y/N/?)",
+        "Includes connection logs",
+        "embedded keys",
+        "SPL files can contain the printed pages",
+        "private messages, photos and application data",
+        "Estimated transfer: 1 B (1 files/streams)",
+    ] {
+        assert!(text.contains(msg), "missing {msg} in {text}");
+    }
+    assert!(normal.iter().any(|id| id == "windows.network"));
+    let (selected, text) = run(&"y\n".repeat(5));
+    for id in [
+        "windows.network-logs.openvpn",
+        "windows.network-profiles.openvpn",
+        "windows.print-jobs.spool",
+        "windows.mobile-backups.apple",
+    ] {
+        assert!(selected.iter().any(|item| item == id));
+    }
+    assert!(
+        text.contains("Estimated transfer: 63 B (6 files/streams)"),
+        "{text}"
+    );
+}
+
+#[test]
 fn security_choices_show_estimates_and_count_default_matches_once() {
     let root = tempfile::tempdir().unwrap();
     for (relative, bytes) in [

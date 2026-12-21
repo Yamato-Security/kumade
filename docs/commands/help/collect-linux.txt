@@ -50,6 +50,10 @@ Artifact Selection:
       --vss-store-files    Add existing VSS catalog and difference store files without creating or mounting snapshots (default: off)
       --security-logs      Add security product logs, scan records and application control policies (default: off)
       --security-content   Add security product quarantine, suspect files and selected settings (may contain malware) (default: off)
+      --network-logs       Add network and VPN logs, device records and transfer traces (default: off)
+      --network-profiles   Add selected network settings, VPN profiles and netscan.xml files (may contain secrets) (default: off)
+      --print-jobs         Add print queue metadata and spool files (may contain complete documents) (default: off)
+      --mobile-backups     Add Apple MobileSync backups (potentially large and private) (default: off)
   -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
       --swapfile           Include swapfile.sys in disk collection (default: on)
       --no-swapfile        Exclude swapfile.sys from disk collection

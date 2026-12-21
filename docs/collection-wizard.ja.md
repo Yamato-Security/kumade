@@ -81,6 +81,10 @@ $LASTEXITCODE
 | [VSS の保存ファイル](collection/storage.md)（`windows.vss-store-files`） | 無効。`--vss-store-files` は既存の VSS ファイルをコピーします。スナップショットは作成しません。 |
 | [セキュリティ製品の追加ログ、スキャン記録、アプリケーション制御ポリシー](collection/security.md)（`windows.security-logs`） | 無効。`--security-logs` でログ、レポート、セキュリティ製品のデータベース、ポリシーを追加します。 |
 | [追加の隔離ファイル、調査対象のファイル、セキュリティ設定](collection/security.md)（`windows.security-content`） | 無効。`--security-content` にはマルウェアや個人情報が含まれることがあります。Defender の隔離データは既定の収集対象です。 |
+| [ネットワークと VPN のログ、デバイス記録、トレース](collection/network.md)（`windows.network-logs`） | 無効。`--network-logs` で診断ログやデバイスの利用履歴を追加します。 |
+| [ネットワーク設定、VPN プロファイル、スキャナーのファイル](collection/network.md)（`windows.network-profiles`） | 無効。`--network-profiles` には埋め込まれた機密情報が含まれることがあります。標準のネットワーク項目とは別に選択します。 |
+| [印刷待ちのジョブ](collection/network.md)（`windows.print-jobs`） | 無効。`--print-jobs` には文書全体が含まれることがあります。 |
+| [Apple MobileSync バックアップ](collection/network.md)（`windows.mobile-backups`） | 無効。`--mobile-backups` では個人情報を含む大容量の端末バックアップをコピーする場合があります。 |
 | Thunderbird のプロファイル全体（`windows.thunderbird`） | 無効。保存済みログイン情報を含みます。専用の質問に Yes と答えて選択します。ディスクの収集対象をこの定義だけに絞るには `-a windows.thunderbird` を指定します。 |
 | DPAPI の鍵と保存済みの資格情報（`windows.dpapi`） | 無効。`-k` または `--dpapi` で有効にします。 |
 | ドライブ全体の PE エントロピー検出 | 無効。`-e` または `--high-entropy` で有効にします。 |
