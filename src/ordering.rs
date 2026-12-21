@@ -95,6 +95,7 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
         || software_database(path, has)
         || security_database(path, name, has)
         || remote_database(path, name, artifacts)
+        || file_activity_database(name, artifacts)
         // Preserve Signal's companion settings in the same stage as its database.
         || (path.ends_with("/signal/config.json") && has("windows.comms.signal"))
         // Keep each client's IndexedDB files together, including new Outlook's
@@ -156,12 +157,32 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
                 || id.starts_with("windows.startup-binaries.")
                 || id.starts_with("windows.driver-files.")
                 || id.starts_with("windows.wmi-backups.")
+                || id.starts_with("windows.sync-content.")
+                || (id.starts_with("windows.file-content.") && id != "windows.file-content.staging")
         }))
     {
         8
     } else {
         7
     }
+}
+
+// A database-looking filename in synced content or a transfer payload is
+// still bulk data. Only the clients' own indexes and journals go first.
+fn file_activity_database(name: &str, artifacts: &[String]) -> bool {
+    let base = database_name(name);
+    artifacts.iter().any(|id| match id.as_str() {
+        "windows.file-activity.file-history" => !name.ends_with(".xml"),
+        id if id.starts_with("windows.file-activity.")
+            || id.starts_with("windows.transfer-history.") =>
+        {
+            base == "metadata_sqlite_db"
+                || [".db", ".db3", ".dbx", ".sqlite", ".sqlite3"]
+                    .iter()
+                    .any(|ext| base.ends_with(ext))
+        }
+        _ => false,
+    })
 }
 
 // Keep session databases and their recovery files together. A received

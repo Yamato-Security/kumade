@@ -70,6 +70,10 @@ Artifact Selection:
       --startup-binaries   Add selected program and library locations for persistence review (default: off)
       --driver-files       Add installed Windows driver files from System32 drivers (default: off)
       --wmi-backups        Add numbered WMI repository backup files (default: off)
+      --file-activity      Add file history, recent items and sync client metadata (default: off)
+      --transfer-history   Add transfer histories, queues, logs and selected client state (default: off)
+      --file-content       Add Office recovery, screenshots and selected transfer files (default: off)
+      --sync-content       Add local sync folders and Google Drive cached content (default: off)
   -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
       --swapfile           Include swapfile.sys in disk collection (default: on)
       --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition

@@ -138,6 +138,7 @@ plugins:
             Windows diagnostic logs: Windows の診断ログ
             Windows account activity: Windows のアカウント活動
             Windows persistence evidence: Windows の永続化の証拠
+            Windows file activity and transfers: Windows のファイル操作と転送
             Locked files and NTFS: ロック中のファイルと NTFS
             Offline directories and disk images: オフラインのディレクトリとディスクイメージ
             Live-system inventory: 稼働中のシステム情報
@@ -240,6 +241,7 @@ nav:
       - Windows diagnostic logs: collection/logs.md
       - Windows account activity: collection/accounts.md
       - Windows persistence evidence: collection/persistence.md
+      - Windows file activity and transfers: collection/files.md
       - Locked files and NTFS: collection/locked-files.md
       - Offline directories and disk images: collection/offline.md
       - Live-system inventory: live-info.md

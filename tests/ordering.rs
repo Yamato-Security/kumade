@@ -1030,3 +1030,70 @@ fn startup_scripts_precede_optional_programs_drivers_and_old_repositories() {
         ],
     );
 }
+
+#[test]
+fn prioritize_real_file_indexes_and_leave_synced_documents_for_bulk() {
+    check_optional_priorities(
+        &[
+            "file-activity",
+            "transfer-history",
+            "file-content",
+            "sync-content",
+        ],
+        &[
+            (
+                "Users/Alice/AppData/Local/Microsoft/Windows/FileHistory/Configuration/Catalog1.edb",
+                5,
+            ),
+            (
+                "Users/Alice/AppData/Local/Dropbox/instance1/sync/nucleus.sqlite3-wal",
+                5,
+            ),
+            (
+                "Users/Alice/AppData/Local/Dropbox/instance1/config.dbx-shm",
+                5,
+            ),
+            ("Users/Alice/AppData/Local/pCloud/cloud.db-journal", 5),
+            ("Users/Alice/Nextcloud/.sync_ABC.db-shm", 5),
+            (
+                "Users/Alice/AppData/Local/Google/DriveFS/123/metadata_sqlite_db-wal",
+                5,
+            ),
+            (
+                "Users/Alice/AppData/Local/Newsbin/Downloaded.db3-journal",
+                5,
+            ),
+            ("Users/Alice/AppData/Local/qBittorrent/torrents.db-shm", 5),
+            (
+                "Users/Alice/AppData/Local/qBittorrent/logs/qbittorrent.log",
+                7,
+            ),
+            ("Users/Alice/AppData/Local/Freenet/downloads/cache.db", 8),
+            (
+                "Users/Alice/AppData/Local/Google/DriveFS/123/content_cache/ab/file.db",
+                8,
+            ),
+            ("Users/Alice/OneDrive/Work/example.sqlite", 8),
+            ("Users/Alice/Pictures/Screenshots/sample.png", 8),
+            ("Windows/Temp/wdiag2.exe", 7),
+            (
+                "Users/Alice/OneDrive - Example/Documents/PowerShell/profile.ps1",
+                8,
+            ),
+        ],
+    );
+}
+
+#[test]
+fn a_synced_profile_keeps_the_startup_file_priority() {
+    check_optional_priorities(
+        &["sync-content", "startup-files"],
+        &[
+            (
+                "Users/Alice/OneDrive - Example/Documents/PowerShell/profile.ps1",
+                7,
+            ),
+            ("Users/Alice/OneDrive - Example/Documents/private.db", 8),
+        ],
+    );
+}

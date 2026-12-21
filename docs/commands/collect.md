@@ -59,6 +59,8 @@ Use [account activity](../collection/accounts.md) options to add logs (`--accoun
 
 Keep [additional persistence evidence](../collection/persistence.md) with `--startup-files`, `--startup-binaries`, `--driver-files` or `--wmi-backups`. These selections work independently of the hunt threshold.
 
+Use [file and transfer history](../collection/files.md) options `--file-activity` and `--transfer-history` for client records. Select `--file-content` or `--sync-content` separately when authorized to copy content.
+
 Use `-Z` or `--zip-recipient` with `--zip` to [encrypt the entire ZIP](../output/zip.md#post-quantum-encryption) with a post-quantum age public key. For example, `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` writes a `.zip.age` file. Use [`create-encryption-keys`](create-encryption-keys.md) and [`decrypt`](decrypt.md) on the analyst workstation. Keep the private key there.
 
 With `--vhdx` or `--e01`, add `--zip` for a plain [image ZIP](../output/zip.md#packaging-images) or `-Z encryption-key.pub` to encrypt it. For example, `.\kumade.exe collect -w --e01 E:\Evidence\case.E01 -Z .\encryption-key.pub` writes `case.E01.zip.age`. Plain `--vhdx` and `--e01` output also works on an exFAT USB drive, but an image ZIP needs an NTFS drive. A VHDX ZIP needs free space of at least twice the collection size.
@@ -192,6 +194,10 @@ Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a differen
           --startup-binaries   Add selected program and library locations for persistence review (default: off)
           --driver-files       Add installed Windows driver files from System32 drivers (default: off)
           --wmi-backups        Add numbered WMI repository backup files (default: off)
+          --file-activity      Add file history, recent items and sync client metadata (default: off)
+          --transfer-history   Add transfer histories, queues, logs and selected client state (default: off)
+          --file-content       Add Office recovery, screenshots and selected transfer files (default: off)
+          --sync-content       Add local sync folders and Google Drive cached content (default: off)
       -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition

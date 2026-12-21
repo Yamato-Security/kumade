@@ -132,3 +132,8 @@ Examples separate diagnostic records, client settings and histories, including S
 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 Examples cover startup scripts, named library locations, driver files and numbered WMI backups. For scope and limitations, see
 [persistence evidence](../../docs/collection/persistence.md). All example paths are synthetic.
+
+`windows-files.tsv` adapts Michael Abbassat’s [Windows Files reference](https://artefacts.sh/#windows?section=files)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Examples separate file indexes and transfer queues from documents, screen captures and local sync content. For scope and limitations, see
+[file activity and transfers](../../docs/collection/files.md). All example paths are synthetic.

@@ -259,6 +259,10 @@ fn optional_product_definitions_match_their_examples_and_stay_opt_in() {
         "windows.startup-binaries",
         "windows.driver-files",
         "windows.wmi-backups",
+        "windows.file-activity",
+        "windows.transfer-history",
+        "windows.file-content",
+        "windows.sync-content",
     ];
     let in_scope = |id: &str| {
         id == "windows.ntfs.mirror"
@@ -282,9 +286,13 @@ fn optional_product_definitions_match_their_examples_and_stay_opt_in() {
         .chain(include_str!("fixtures/windows-logs.tsv").lines())
         .chain(include_str!("fixtures/windows-accounts.tsv").lines())
         .chain(include_str!("fixtures/windows-persistence.tsv").lines())
+        .chain(include_str!("fixtures/windows-files.tsv").lines())
     {
         let (ids, path) = line.split_once('\t').unwrap();
-        let profile = path.strip_prefix("Users/Alice/");
+        let profile = path
+            .strip_prefix("Users/")
+            .and_then(|relative| relative.split_once('/'))
+            .map(|(_, tail)| tail);
         let actual = catalog
             .matching(path, profile)
             .into_iter()

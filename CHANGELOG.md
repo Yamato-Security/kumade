@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add 35 optional [file and transfer definitions](docs/collection/files.md). Select file history (`--file-activity`), transfer client history (`--transfer-history`), documents and screen clips (`--file-content`) and local sync content (`--sync-content`) independently.
+
 - Add 15 optional [persistence evidence definitions](docs/collection/persistence.md). Persistence Hunter also inventories classic Outlook VBA projects, reviews the Safe Mode alternate shell and recognizes 32-bit PowerShell profiles under `Program Files (x86)`.
 
 - Add 18 optional [Windows account activity definitions](docs/collection/accounts.md). Choose diagnostic logs (`--account-logs`), profile settings (`--account-profiles`) and command history (`--account-history`) independently. DPAPI stays separate.

@@ -1582,6 +1582,10 @@ fn app_bundles_are_independent_additive_and_never_duplicate_legacy_files() {
         "--startup-binaries",
         "--driver-files",
         "--wmi-backups",
+        "--file-activity",
+        "--transfer-history",
+        "--file-content",
+        "--sync-content",
     ] {
         let out = run(&[
             "collect-test",
@@ -3718,6 +3722,75 @@ fn startup_collection_is_bounded_and_independent_of_hunting() {
             "Users/Alice/AppData/Local/lxss/root/.bash_history",
             "Users/Alice/Documents/profile.ps1",
             "Users/Alice/Documents/PowerShell/backup-profile.ps1",
+        ],
+    );
+}
+
+#[test]
+fn file_history_transfers_and_synced_content_have_independent_scopes() {
+    check_optional_groups(
+        &[
+            (
+                "file-activity",
+                &[
+                    "Users/Alice/AppData/Local/Microsoft/Windows/FileHistory/Configuration/Catalog2.edb",
+                    "Users/花子/AppData/Local/Google/DriveFS/123/mirror_sqlite.db-shm",
+                    "Users/Alice/AppData/Local/Dropbox/instance1/sync/nucleus.sqlite3-wal",
+                    "Users/Alice/Nextcloud - Example/.sync_A.db-journal",
+                    "Users/Chris/AppData/Roaming/Microsoft/Office/Recent/index.dat",
+                ],
+            ),
+            (
+                "transfer-history",
+                &[
+                    "Users/Alice/AppData/Local/qBittorrent/BT_backup/example.FASTRESUME",
+                    "Users/Alice/AppData/Local/qBittorrent/torrents.db-journal",
+                    "Users/Alice/AppData/Roaming/nicotine/uploads.json.old",
+                    "ProgramData/NZBGet/nzbget.log",
+                ],
+            ),
+            (
+                "file-content",
+                &[
+                    "Users/Alice/AppData/Roaming/Microsoft/Word/example.asd",
+                    "Users/Alice/Pictures/Screenshots/example.png",
+                    "Users/花子/AppData/Local/Microsoft/Office/UnsavedFiles/example.xlsb",
+                    "Windows/Temp/wdiag2.exe",
+                ],
+            ),
+            (
+                "sync-content",
+                &[
+                    "Users/Alice/OneDrive - Example/Documents/Report.pdf",
+                    "Users/Alice/Dropbox (Team)/Docs/record.csv",
+                    "Users/Alice/AppData/Local/Google/DriveFS/lost_and_found/123/record.sqlite",
+                    "Users/Alice/Box Sync/Work/record.docx",
+                ],
+            ),
+        ],
+        &[
+            "Users/Alice/DropboxBackup/private.txt",
+            "Users/Alice/OneDriveBackup/private.docx",
+            "Users/Alice/Google Drive Copy/Example.txt",
+            "Users/Alice/My Box/Secret.pdf",
+            "Users/Alice/Nextcloud/notes.txt",
+            "Users/Alice/Documents/Other.docx",
+            "Temp/Other.tmp",
+            "ProgramData/Other/Other.exe",
+            "Windows/Temp/Other.tmp",
+            "RECYCLER/Example/INFO2",
+            "Users/Alice/AppData/Local/Temp/random.tmp",
+            "Users/Alice/AppData/Local/Temp/app/config/bank.xml",
+            "Users/Alice/AppData/Local/Google/DriveFS/123/tokens.dat",
+            "Users/Alice/AppData/Local/Microsoft/OneDrive/update/setup.exe",
+            "Users/Alice/AppData/Local/Microsoft/Windows/FileHistory/Configuration/Catalog9.edb",
+            "Users/Alice/AppData/Local/qBittorrent/BT_backup/movie.mkv",
+            "Users/Alice/AppData/Local/qBittorrent/GeoDB/Unrelated.mmdb",
+            "Users/Alice/AppData/Local/Packages/Unrelated/TempState/ScreenClip/file.png",
+            "Users/Alice/AppData/Roaming/Microsoft/Word/STARTUP/Example.dotm",
+            "Users/Alice/AppData/Roaming/nicotine/downloads/example.docx",
+            "Users/Alice/AppData/Roaming/Dropbox/anything.txt",
+            "Users/Alice/Pictures/Private.png",
         ],
     );
 }

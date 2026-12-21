@@ -360,7 +360,27 @@ impl Bundle {
         flag: "--wmi-backups",
         description: "WMI backup",
     };
-    pub const ALL: [Self; 37] = [
+    pub const FILE_ACTIVITY: Self = Self {
+        id: "windows.file-activity",
+        flag: "--file-activity",
+        description: "file activity",
+    };
+    pub const TRANSFER_HISTORY: Self = Self {
+        id: "windows.transfer-history",
+        flag: "--transfer-history",
+        description: "transfer history",
+    };
+    pub const FILE_CONTENT: Self = Self {
+        id: "windows.file-content",
+        flag: "--file-content",
+        description: "file content",
+    };
+    pub const SYNC_CONTENT: Self = Self {
+        id: "windows.sync-content",
+        flag: "--sync-content",
+        description: "sync content",
+    };
+    pub const ALL: [Self; 41] = [
         Self::AI,
         Self::APPS,
         Self::CONTENT,
@@ -398,6 +418,10 @@ impl Bundle {
         Self::STARTUP_BINARIES,
         Self::DRIVER_FILES,
         Self::WMI_BACKUPS,
+        Self::FILE_ACTIVITY,
+        Self::TRANSFER_HISTORY,
+        Self::FILE_CONTENT,
+        Self::SYNC_CONTENT,
     ];
 }
 
@@ -509,6 +533,18 @@ impl Definition {
             }
             "WMI backups" if self.id.starts_with("windows.wmi-backups.") => {
                 Some(Bundle::WMI_BACKUPS)
+            }
+            "File activity" if self.id.starts_with("windows.file-activity.") => {
+                Some(Bundle::FILE_ACTIVITY)
+            }
+            "Transfer history" if self.id.starts_with("windows.transfer-history.") => {
+                Some(Bundle::TRANSFER_HISTORY)
+            }
+            "File content" if self.id.starts_with("windows.file-content.") => {
+                Some(Bundle::FILE_CONTENT)
+            }
+            "Sync content" if self.id.starts_with("windows.sync-content.") => {
+                Some(Bundle::SYNC_CONTENT)
             }
             _ if AI_FAMILIES.contains(&self.id.as_str()) => Some(Bundle::AI),
             _ => None,
