@@ -2882,7 +2882,8 @@ Artifacts:
     ProfilePatterns:
       - 'AppData/Local/Packages/*/LocalState/rootfs/**'
       - 'AppData/Local/wsl/*/rootfs/**'
-      - 'AppData/Local/lxss/rootfs/**'
+      # The Windows 10 WSL beta stored /home and /root alongside rootfs.
+      - 'AppData/Local/lxss/{rootfs,home,root}/**'
 
   # These are existing backing files, independent of VSS snapshot creation
   # and historical collection. Match the exact identifier and literal braces.

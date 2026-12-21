@@ -39,6 +39,8 @@ windows.appx-packages.user windows.wsl.rootfs	Users/Alice/AppData/Local/Packages
 windows.appx-packages.user windows.wsl.rootfs	Users/Alice/AppData/Local/Packages/Example.Linux_0123456789abc/LocalState/rootfs/etc/os-release
 windows.appx-packages.user windows.wsl.rootfs	Users/Alice/AppData/Local/Packages/KaliLinux.54290C8133FEE__0123456789abc/LocalState/rootfs/etc/os-release
 windows.appx-packages.user windows.wsl.rootfs	Users/Alice/AppData/Local/Packages/TheDebianProject.DebianGNULinux__0123456789abc/LocalState/rootfs/etc/os-release
+windows.wsl.rootfs	Users/Alice/AppData/Local/lxss/home/linux-user/.bash_history
+windows.wsl.rootfs	Users/Alice/AppData/Local/lxss/root/.bash_history
 windows.wsl.rootfs	Users/Alice/AppData/Local/lxss/rootfs/etc/hostname
 windows.wsl.rootfs	Users/Alice/AppData/Local/wsl/{ddef9831-f8ae-4361-8cf3-ed41a88bfe80}/rootfs/var/log/syslog
 windows.wsl.rootfs	WSL/Ubuntu/rootfs/etc/passwd

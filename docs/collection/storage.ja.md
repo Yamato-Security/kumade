@@ -55,6 +55,8 @@ Windows での通常の収集にメタデータを追加します。
 | `windows.wsl.disks`、`windows.wsl.rootfs` | 既知の保存場所にある WSL 2 の仮想ディスクと WSL 1 のディレクトリツリーです。仮想ディスク内の Linux ファイルシステムを開かずに対象データをコピーします。 |
 | `windows.vss-store-files.catalog`、`windows.vss-store-files.stores` | `System Volume Information` 内の VSS 識別子が付いたカタログと差分ファイルです。同じディレクトリ内の他のファイルには、別の収集定義が必要です。 |
 
+**初期の Windows 10 におけるシェル履歴**　[WSL の初期ベータ版](https://learn.microsoft.com/en-us/archive/blogs/wsl/wsl-file-system-support) では、`%LOCALAPPDATA%\lxss` の直下に `rootfs`、`home`、`root` が並んでいます。Windows のボリュームまたはイメージを対象に `--wsl` を指定すると、これら 3 つのディレクトリを収集できます。`home\<user>\.bash_history` と `root\.bash_history` でコマンド履歴を確認してください。ホームディレクトリはディストリビューションの削除後も残る場合があるため、これだけでは WSL が現在もインストールされているとは判断できません。
+
 ## 制限事項と確認方法 { #limits-and-verification }
 
 - **目的に合った VSS の操作を選びます。** Windows で新しいスナップショットを作成する場合は `--create-vss-snapshot`、選択したファイルの過去のバージョンを収集する場合は `--vss-snapshots` を使います。保存ファイルの収集だけではスナップショットの作成もマウントも行いません。特定の時点の復元には元のボリュームや他の差分ファイルが必要な場合があります。稼働中は収集中に内容が変わることがあります。

@@ -1042,7 +1042,7 @@ fn category_help(rules: &Rules, ids: &[String]) -> String {
         text.push_str("\nCopies existing LiveKernelReports dumps and CatRoot catalogs. They can be large and contain private data. WSL and VSS backing files have separate choices.");
     }
     if ids.iter().any(|id| id.starts_with("windows.wsl.")) {
-        text.push_str("\nCopies WSL 1 rootfs trees and WSL 2 ext4.vhdx files from known locations. A disk can contain an entire private Linux system. Full AppX collection can independently include packaged distributions.");
+        text.push_str("\nCopies WSL 1 filesystems, including separate home directories used by the WSL beta on Windows 10, and WSL 2 ext4.vhdx files from known locations. A disk can contain an entire private Linux system. Full AppX collection can independently include packaged distributions.");
     }
     if ids
         .iter()

@@ -655,6 +655,9 @@ fn storage_switches_are_independent_and_never_sweep_all_volume_information() {
     let helium = "Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/User.dat.LOG2";
     let wsl = "Users/Alice/AppData/Local/Packages/Demo/LocalState/ext4.vhdx";
     let rootfs = "Users/Alice/AppData/Local/wsl/Example/rootfs/etc/os-release";
+    // The original Windows 10 WSL release mounted both homes outside rootfs.
+    let user_history = "Users/Alice/AppData/Local/Lxss/home/linux-user/.bash_history";
+    let root_history = "Users/Alice/AppData/Local/Lxss/root/.bash_history";
     let catalog = "System Volume Information/{3808876b-c176-4e48-b7ae-04046e6cc752}";
     let store = "System Volume Information/{12345678-9abc-def0-1234-56789abcdef0}{3808876b-c176-4e48-b7ae-04046e6cc752}";
     let dump = "Windows/LiveKernelReports/WATCHDOG/test.dmp";
@@ -668,6 +671,9 @@ fn storage_switches_are_independent_and_never_sweep_all_volume_information() {
         "Windows/LiveKernelReports/readme.txt",
         "Windows/System32/CatRoot/payload.exe",
         "WSL/Example/other.vhdx",
+        "Users/Alice/AppData/Local/Lxss/home-backup/user/.bash_history",
+        "Users/Alice/AppData/Local/Lxss/root.old/.bash_history",
+        "Users/Alice/AppData/Local/Lxss/other.txt",
         "Users/Alice/Downloads/ext4.vhdx",
         "Users/Alice/AppData/Local/MEGAcmd/.megaCmd/session",
         "Users/Alice/AppData/Roaming/Microsoft/Crypto/RSA/Example/key",
@@ -677,6 +683,7 @@ fn storage_switches_are_independent_and_never_sweep_all_volume_information() {
         normal, helium, wsl, rootfs, catalog, store, dump, "$MFTMirr",
     ]
     .into_iter()
+    .chain([user_history, root_history])
     .chain(controls)
     {
         let p = volume.join(file);
@@ -690,7 +697,11 @@ fn storage_switches_are_independent_and_never_sweep_all_volume_information() {
     for (flag, group, expected) in [
         ("--storage", "windows.storage", &[helium, "$MFTMirr"][..]),
         ("--storage-content", "windows.storage-content", &[dump][..]),
-        ("--wsl", "windows.wsl", &[wsl, rootfs][..]),
+        (
+            "--wsl",
+            "windows.wsl",
+            &[wsl, rootfs, user_history, root_history][..],
+        ),
         (
             "--vss-store-files",
             "windows.vss-store-files",
@@ -714,7 +725,10 @@ fn storage_switches_are_independent_and_never_sweep_all_volume_information() {
         "--software",
         "--appx-packages",
     ]);
-    assert_eq!(all.len(), 8);
+    assert_eq!(all.len(), 10);
+    for file in [user_history, root_history] {
+        assert_eq!(all[Path::new(file)], ["windows.wsl.rootfs"]);
+    }
     assert_eq!(
         all[Path::new(helium)],
         [

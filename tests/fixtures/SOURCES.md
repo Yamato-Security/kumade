@@ -92,6 +92,7 @@ package IDs. See [Windows software](../../docs/collection/software.md) for scope
 `windows-storage.tsv` adapts Michael Abbassat’s [Windows Storage reference](https://artefacts.sh/#windows?section=storage)
 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Examples use
 synthetic profiles, distribution names and filenames. They omit pre-Vista
-restore points and include additional WSL paths. The application and software
-examples also cover overlapping boot and package stores. See the
-[storage guide](../../docs/collection/storage.md).
+restore points and include additional WSL paths. The two shell history examples
+follow Microsoft's [original WSL filesystem layout](https://learn.microsoft.com/en-us/archive/blogs/wsl/wsl-file-system-support).
+The application and software examples also cover overlapping boot and package
+stores. See the [storage guide](../../docs/collection/storage.md).

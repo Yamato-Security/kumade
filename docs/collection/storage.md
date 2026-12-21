@@ -55,6 +55,8 @@ For a custom WSL import, point `-d` at the directory containing `ext4.vhdx` or `
 | `windows.wsl.disks`, `windows.wsl.rootfs` | WSL 2 virtual disks and WSL 1 trees at known distribution locations. Kumade copies the selected data without opening the Linux filesystem inside a disk. |
 | `windows.vss-store-files.catalog`, `windows.vss-store-files.stores` | The VSS catalog and store files with the VSS identifier under `System Volume Information`. Other files in that directory require separate definitions. |
 
+**Shell history on early Windows 10 installations.** The [original WSL beta](https://learn.microsoft.com/en-us/archive/blogs/wsl/wsl-file-system-support) stored `home` and `root` alongside `rootfs` under `%LOCALAPPDATA%\lxss`. Use `--wsl` on the Windows volume or image to collect all three. Look for `home\<user>\.bash_history` and `root\.bash_history`. These directories can outlive the distribution, so their presence alone does not confirm that WSL is still installed.
+
 ## Limits and verification
 
 - **Choose the right VSS operation.** Use `--create-vss-snapshot` for a new snapshot or `--vss-snapshots` for earlier versions of selected files on Windows. The backing-file option alone creates and mounts nothing. Restoring a point in time can require the original volume and other stores. A live store can change during collection.
