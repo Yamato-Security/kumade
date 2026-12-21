@@ -24,6 +24,8 @@ Prefetch、Amcache、PCA、SRUM、Windows イベントログ、最近使った�
 .\kumade.exe collect -w --execution-traces --command-history -o E:\Evidence
 ```
 
+ユーザー、サービス、システムの各プロファイルでは、.NET Framework は `AppData\Local\Microsoft\CLR_*\UsageLogs` にプロセスごとのログを記録します。`UsageLogs\Tool.exe.log` などを確認します。CLR のバージョン別ディレクトリ直下のログも収集します。例えば `ngen.log` はネイティブイメージの生成に関する記録です。これだけでは、特定のプログラムが実行されたとは判断できません。
+
 ## ジョブ定義と実行結果の比較 { #compare-a-job-with-its-results }
 
 1 行目は PowerShell のジョブ定義だけを取得します。実行結果も保全するには 2 行目を使用します。ここではライブ情報（`-L`）と永続化の調査（`-P`）を省き、ディスク上の対象を指定した定義に限定します。
@@ -34,6 +36,8 @@ Prefetch、Amcache、PCA、SRUM、Windows イベントログ、最近使った�
 ```
 
 同じプロファイル、同じジョブの `ScheduledJobDefinition.xml` と `Output` ディレクトリを対応付け、実行ごとに状態と結果のファイルを確認します。古い結果はすでに削除されている場合があります。トランスクリプトは記録されていない場合や、独自の保存先に出力されている場合があります。Windows 診断用の `EventTranscript.db` は PowerShell のトランスクリプトとは別のものです。
+
+`--command-output` を選ぶと、`Windows\Temp\__output`、`Windows\Temp\execute.bat`、`AppData\Local\Temp\execute.bat` など、短時間で消える可能性のあるファイルを優先してコピーします。これらのファイル名は正規の処理でも使われます。内容と時刻をプロセスやログオンのイベントと照合してください。
 
 ## 機密情報の収集範囲 { #limit-sensitive-data }
 

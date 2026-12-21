@@ -4986,14 +4986,17 @@ Artifacts:
     Category: Sync content
     ProfilePatterns: ['{Box,Box Sync}/**']
 
-# Optional Windows execution evidence. See docs/collection/execution.md.
+  # Windows Execution, adapted from Michael Abbassat, artefacts.sh (CC BY 4.0).
+  # https://artefacts.sh/#windows?section=execution
+  # https://creativecommons.org/licenses/by/4.0/
+  # Optional groups and scope described in docs/collection/execution.md.
   - Id: windows.execution-traces.clr
-    Name: User, system and service .NET CLR usage logs
+    Name: User, system and service .NET CLR usage and diagnostic logs
     Category: Execution traces
-    Patterns:
-      - 'Windows/{System32,SysWOW64}/config/systemprofile/AppData/Local/Microsoft/CLR_*/*.log'
-      - 'Windows/ServiceProfiles/*/AppData/Local/Microsoft/CLR_*/*.log'
-    ProfilePatterns: ['AppData/Local/Microsoft/CLR_*/*.log']
+    # UsageLogs holds per-process records. Direct logs include ngen.log.
+    ProfilePatterns:
+      - 'AppData/Local/Microsoft/CLR_*/UsageLogs/*.log'
+      - 'AppData/Local/Microsoft/CLR_*/*.log'
   - Id: windows.execution-traces.pcw
     Name: Compatibility troubleshooter reports
     Category: Execution traces
@@ -5043,7 +5046,6 @@ Artifacts:
     Category: Execution traces
     Patterns:
       - 'ProgramData/Microsoft/Windows/Start Menu/Programs/**/*.lnk'
-      - 'Users/Public/Desktop/*.lnk'
     ProfilePatterns:
       - 'Desktop/*.lnk'
       - 'OneDrive*/Desktop/*.lnk'
@@ -5051,8 +5053,6 @@ Artifacts:
   - Id: windows.execution-traces.scheduled-jobs
     Name: User and system PowerShell scheduled job definitions
     Category: Execution traces
-    Patterns:
-      - 'Windows/{System32,SysWOW64}/config/systemprofile/AppData/Local/Microsoft/Windows/PowerShell/ScheduledJobs/*/ScheduledJobDefinition.xml'
     ProfilePatterns: ['AppData/Local/Microsoft/Windows/PowerShell/ScheduledJobs/*/ScheduledJobDefinition.xml']
   - Id: windows.execution-traces.onenote
     Name: OneNote recently seen notebook addresses
@@ -5102,11 +5102,6 @@ Artifacts:
   - Id: windows.command-history.psreadline
     Name: PowerShell user, system and service console histories
     Category: Command history
-    Patterns:
-      - 'Windows/{System32,SysWOW64}/config/systemprofile/AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/*_history.txt'
-      - 'Windows/{System32,SysWOW64}/config/systemprofile/AppData/Roaming/Microsoft/PowerShell/PSReadLine/*_history.txt'
-      - 'Windows/ServiceProfiles/*/AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/*_history.txt'
-      - 'Windows/ServiceProfiles/*/AppData/Roaming/Microsoft/PowerShell/PSReadLine/*_history.txt'
     ProfilePatterns:
       - 'AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/*_history.txt'
       - 'AppData/Roaming/Microsoft/PowerShell/PSReadLine/*_history.txt'
@@ -5127,8 +5122,6 @@ Artifacts:
   - Id: windows.command-output.scheduled-jobs
     Name: PowerShell scheduled job output and status files
     Category: Command output
-    Patterns:
-      - 'Windows/{System32,SysWOW64}/config/systemprofile/AppData/Local/Microsoft/Windows/PowerShell/ScheduledJobs/*/Output/**'
     ProfilePatterns: ['AppData/Local/Microsoft/Windows/PowerShell/ScheduledJobs/*/Output/**']
   - Id: windows.command-output.transcripts
     Name: PowerShell transcripts in standard and known deployment locations
@@ -5138,8 +5131,6 @@ Artifacts:
       - 'PSTranscript/20*/PowerShell_transcript.*.txt'
       - 'Windows/{System32,SysWOW64}/*/PowerShell_transcript.*.txt'
       - '{Program Files,Program Files (x86)}/Amazon/Ec2ConfigService/Scripts/*/PowerShell_transcript.*.txt'
-      - 'Windows/{System32,SysWOW64}/config/systemprofile/Documents/PowerShell_transcript.*.txt'
-      - 'Windows/{System32,SysWOW64}/config/systemprofile/Documents/20*/PowerShell_transcript.*.txt'
     ProfilePatterns:
       - 'Documents/PowerShell_transcript.*.txt'
       - 'Documents/20*/PowerShell_transcript.*.txt'
@@ -5152,6 +5143,8 @@ Artifacts:
       - 'Windows/__[0-9]*'
       - '__output_*'
       - 'Windows/PSEXEC-*'
+      - 'Windows/Temp/{__output,execute.bat}'
+    ProfilePatterns: ['AppData/Local/Temp/execute.bat']
   - Id: windows.clipboard.windows
     Name: Saved Windows clipboard history
     Category: Clipboard

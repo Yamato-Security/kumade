@@ -1847,7 +1847,7 @@ fn file_selection_previews_charge_only_the_chosen_groups() {
 fn execution_previews_separate_commands_output_and_clipboard() {
     check_optional_preview(&[
         (
-            "Users/Alice/AppData/Local/Microsoft/CLR_v4.0_32/Client.exe.log",
+            "Users/Alice/AppData/Local/Microsoft/CLR_v4.0_32/UsageLogs/Client.exe.log",
             "windows.execution-traces.clr",
             "Additional execution and application traces",
         ),

@@ -12,6 +12,7 @@ windows.command-history.git	Users/Alice/source/repos/Project/.git/logs/HEAD
 windows.command-history.git	src/review/.git/logs/HEAD
 windows.command-history.psreadline	Users/Alice/AppData/Roaming/Microsoft/PowerShell/PSReadLine/Visual Studio Code Host_history.txt
 windows.command-history.psreadline	Users/Alice/AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/ConsoleHost_history.txt
+windows.command-history.psreadline	Windows/ServiceProfiles/LocalService/AppData/Roaming/Microsoft/PowerShell/PSReadLine/ConsoleHost_history.txt
 windows.command-history.psreadline	Windows/SysWOW64/config/systemprofile/AppData/Roaming/Microsoft/PowerShell/PSReadLine/ConsoleHost_history.txt
 windows.command-history.psreadline	Windows/System32/config/systemprofile/AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/ConsoleHost_history.txt
 windows.command-history.shells	Users/Alice/.bash_history
@@ -22,20 +23,27 @@ windows.command-history.shells	Users/Alice/.zsh_history
 windows.command-output.scheduled-jobs	Users/Alice/AppData/Local/Microsoft/Windows/PowerShell/ScheduledJobs/Report/Output/20261221/Results.xml
 windows.command-output.scheduled-jobs	Windows/SysWOW64/config/systemprofile/AppData/Local/Microsoft/Windows/PowerShell/ScheduledJobs/Example/Output/20261221/Results.xml
 windows.command-output.scheduled-jobs	Windows/System32/config/systemprofile/AppData/Local/Microsoft/Windows/PowerShell/ScheduledJobs/Daily/Output/20261221/Status.xml
+windows.command-output.temporary	Users/Alice/AppData/Local/Temp/execute.bat
 windows.command-output.temporary	Windows/PSEXEC-Sample
+windows.command-output.temporary	Windows/Temp/__output
+windows.command-output.temporary	Windows/Temp/execute.bat
 windows.command-output.temporary	Windows/__1760000123.35
 windows.command-output.temporary	__output_Example
 windows.command-output.transcripts	PSTranscript/20261221/PowerShell_transcript.Session.txt
 windows.command-output.transcripts	Program Files/Amazon/Ec2ConfigService/Scripts/Example/PowerShell_transcript.Sample.txt
 windows.command-output.transcripts	Users/Alice/Documents/20261221/PowerShell_transcript.HOST.Example.txt
 windows.command-output.transcripts	Users/Alice/Documents/PowerShell_transcript.Sample.txt
+windows.command-output.transcripts	Windows/ServiceProfiles/LocalService/Documents/PowerShell_transcript.Example.txt
+windows.command-output.transcripts	Windows/SysWOW64/config/systemprofile/Documents/20261221/PowerShell_transcript.Example.txt
 windows.command-output.transcripts	Windows/System32/Logs/PowerShell_transcript.Host.txt
+windows.command-output.transcripts	Windows/System32/config/systemprofile/Documents/PowerShell_transcript.Example.txt
 windows.execution-traces.capability	ProgramData/Microsoft/Windows/CapabilityAccessManager/CapabilityAccessManager.db
 windows.execution-traces.capability	ProgramData/Microsoft/Windows/CapabilityAccessManager/CapabilityAccessManager.db-wal
-windows.execution-traces.clr	Users/Alice/AppData/Local/Microsoft/CLR_v4.0_32/Client.exe.log
-windows.execution-traces.clr	Windows/ServiceProfiles/LocalService/AppData/Local/Microsoft/CLR_v4.0/Helper.exe.log
-windows.execution-traces.clr	Windows/SysWOW64/config/systemprofile/AppData/Local/Microsoft/CLR_v2.0/Legacy.log
-windows.execution-traces.clr	Windows/System32/config/systemprofile/AppData/Local/Microsoft/CLR_v4.0/Tool.exe.log
+windows.execution-traces.clr	Users/Alice/AppData/Local/Microsoft/CLR_v4.0/ngen.log
+windows.execution-traces.clr	Users/Alice/AppData/Local/Microsoft/CLR_v4.0_32/UsageLogs/Client.exe.log
+windows.execution-traces.clr	Windows/ServiceProfiles/LocalService/AppData/Local/Microsoft/CLR_v4.0/UsageLogs/Helper.exe.log
+windows.execution-traces.clr	Windows/SysWOW64/config/systemprofile/AppData/Local/Microsoft/CLR_v2.0/UsageLogs/Legacy.log
+windows.execution-traces.clr	Windows/System32/config/systemprofile/AppData/Local/Microsoft/CLR_v4.0/UsageLogs/Tool.exe.log
 windows.execution-traces.event-transcript	ProgramData/Microsoft/Diagnosis/EventTranscript/EventTranscript.db
 windows.execution-traces.event-transcript	ProgramData/Microsoft/Diagnosis/EventTranscript/EventTranscript.db-shm
 windows.execution-traces.everything	Users/Alice/AppData/Local/Everything/Everything.db

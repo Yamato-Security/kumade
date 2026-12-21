@@ -1130,7 +1130,7 @@ fn collect_active_indexes_before_command_records_and_clipboard_images() {
                 6,
             ),
             (
-                "Users/Alice/AppData/Local/Microsoft/CLR_v4.0/Tool.exe.log",
+                "Users/Alice/AppData/Local/Microsoft/CLR_v4.0/UsageLogs/Tool.exe.log",
                 6,
             ),
             ("Users/Alice/Desktop/Example.lnk", 6),
@@ -1146,6 +1146,9 @@ fn collect_active_indexes_before_command_records_and_clipboard_images() {
             ("Users/Alice/AppData/Local/lxss/home/alice/.bash_history", 6),
             ("Users/Alice/source/repos/Project/.git/logs/HEAD", 6),
             ("__output_Sample", 5),
+            ("Windows/Temp/__output", 5),
+            ("Windows/Temp/execute.bat", 5),
+            ("Users/Alice/AppData/Local/Temp/execute.bat", 5),
             (
                 "Users/Alice/AppData/Local/Microsoft/Windows/Clipboard/Storage/data.bin",
                 6,

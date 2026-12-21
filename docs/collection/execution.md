@@ -24,6 +24,8 @@ Standard `windows.powershell` and `windows.developer` coverage includes user PSR
 .\kumade.exe collect -w --execution-traces --command-history -o E:\Evidence
 ```
 
+In user, service and system profiles, .NET Framework writes per-process logs under `AppData\Local\Microsoft\CLR_*\UsageLogs`. Look for records such as `UsageLogs\Tool.exe.log`. The same selection also includes logs directly under the CLR version directory. For example, `ngen.log` describes native image generation and by itself does not establish that a particular program ran.
+
 ## Compare a job with its results
 
 Use the first command for PowerShell job definitions. Add the second selection to preserve the output too. These examples skip live inventory (`-L`) and Persistence Hunter (`-P`) and restrict disk collection to the selected definitions.
@@ -34,6 +36,8 @@ Use the first command for PowerShell job definitions. Add the second selection t
 ```
 
 Match `ScheduledJobDefinition.xml` to the `Output` directory under the same profile and job. Check the status and result files for each run. Older results may have expired. Transcripts may be absent or written to a custom destination. Windows diagnostic `EventTranscript.db` is separate from PowerShell transcripts.
+
+Select `--command-output` to copy short-lived files such as `Windows\Temp\__output`, `Windows\Temp\execute.bat` and `AppData\Local\Temp\execute.bat` early. These filenames can have legitimate uses. Compare their contents and times with process and logon events.
 
 ## Limit sensitive data
 
