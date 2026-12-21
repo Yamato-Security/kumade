@@ -90,6 +90,7 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
         }) && browser_database(path, name))
         || server_database(path, has)
         || software_database(path, has)
+        || security_database(path, name, has)
         // Preserve Signal's companion settings in the same stage as its database.
         || (path.ends_with("/signal/config.json") && has("windows.comms.signal"))
         // Keep each client's IndexedDB files together, including new Outlook's
@@ -143,12 +144,27 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
                 || id.starts_with("windows.storage-content.")
                 || id.starts_with("windows.wsl.")
                 || id.starts_with("windows.vss-store-files.")
+                || id.starts_with("windows.security-content.")
         }))
     {
         8
     } else {
         7
     }
+}
+
+// Keep live product databases and their journals together. A quarantined
+// file can have the same name as a database, so check the product and directory.
+fn security_database(path: &str, name: &str, has: impl Fn(&str) -> bool) -> bool {
+    (has("windows.security-logs.avg") && path.starts_with("programdata/avg/antivirus/fileinfo2.db"))
+        || (has("windows.security-logs.hitmanpro")
+            && path.starts_with("programdata/hitmanpro.alert/excalibur.db"))
+        || (has("windows.security-logs.bitdefender") && path.starts_with("program files"))
+        || (has("windows.security-logs.carbon-black")
+            && path.starts_with("programdata/bit9/parity agent/cache."))
+        || (has("windows.security-content.symantec")
+            && path.contains("/data/cmnclnt/ccsubsdk/")
+            && !name.ends_with(".vbn"))
 }
 
 // A recursive package selection can be the only definition for a hive.

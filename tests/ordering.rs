@@ -623,6 +623,58 @@ fn application_databases_and_journals_precede_bulk_content() {
 }
 
 #[test]
+fn security_journals_stay_with_databases_without_delaying_existing_files() {
+    let root = tempfile::tempdir().unwrap();
+    let cases = [
+        (
+            "Windows/System32/winevt/Logs/Microsoft-Windows-Sysmon%4Operational.evtx",
+            3,
+        ),
+        ("ProgramData/AVG/Antivirus/FileInfo2.db", 5),
+        ("ProgramData/AVG/Antivirus/FileInfo2.db-shm", 5),
+        ("Program Files (x86)/Bitdefender Security/events.db-wal", 5),
+        ("ProgramData/HitmanPro.Alert/excalibur.db-journal", 5),
+        ("ProgramData/Bit9/Parity Agent/cache.db", 5),
+        (
+            "ProgramData/Symantec/Symantec Endpoint Protection/14.3/Data/CmnClnt/ccSubSDK/state.db",
+            5,
+        ),
+        ("ProgramData/HitmanPro/Logs/scan.log", 7),
+        ("ProgramData/Cyvera/Temp/excalibur.db", 8),
+        (
+            "ProgramData/Symantec/Symantec Endpoint Protection/14.3/Data/CmnClnt/ccSubSDK/item.vbn",
+            8,
+        ),
+        (
+            "ProgramData/Microsoft/Windows Defender/Quarantine/Entries/item",
+            7,
+        ),
+    ];
+    for (relative, _) in cases {
+        let path = root.path().join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"test").unwrap();
+    }
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    let selected = rules.expand_selection(&[
+        "windows.defender".into(),
+        "windows.security-logs".into(),
+        "windows.security-content".into(),
+    ]);
+    let plan = discovery::build_plan(vec![source], &rules, &selected, false).unwrap();
+    assert_eq!(plan.files.len(), cases.len());
+    for (relative, stage) in cases {
+        let file = plan
+            .files
+            .iter()
+            .find(|f| f.relative_path == Path::new(relative))
+            .unwrap();
+        assert_eq!(ordering::disk_priority(file), stage, "{relative}");
+    }
+}
+
+#[test]
 fn storage_prioritizes_ntfs_and_hives_before_large_payloads() {
     let root = tempfile::tempdir().unwrap();
     let cases = [

@@ -106,6 +106,8 @@ See [acquisition order](acquisition-order.md) for every step.
 | [Signature catalogs and kernel live dumps](collection/storage.md) (`windows.storage-content`) | Off. `--storage-content` can include sensitive memory contents. |
 | [WSL filesystems and disks](collection/storage.md) (`windows.wsl`) | Off. `--wsl` can copy an entire Linux distribution. |
 | [VSS backing files](collection/storage.md) (`windows.vss-store-files`) | Off. `--vss-store-files` copies existing VSS files. It does not create a snapshot. |
+| [Additional security logs, scan records and application control policies](collection/security.md) (`windows.security-logs`) | Off. Use `--security-logs` to add logs, reports, security databases and policies. |
+| [Additional quarantine, suspect files and security settings](collection/security.md) (`windows.security-content`) | Off. `--security-content` may include malware or private data. The default Defender selection already includes its quarantine. |
 | Full Thunderbird profiles (`windows.thunderbird`) | Off. Includes saved logins. Choose Yes separately or use `-a windows.thunderbird` to collect only this family from disk. |
 | DPAPI keys and saved credentials (`windows.dpapi`) | Off. Enable with `-k` or `--dpapi`. |
 | Full-drive PE entropy discovery | Off. Enable with `-e` or `--high-entropy`. |

@@ -50,6 +50,8 @@ Artifact Selection:
       --storage-content    Add signature catalogs and kernel live dumps (default: off)
       --wsl                Add Windows Subsystem for Linux root filesystems and ext4.vhdx disks (default: off)
       --vss-store-files    Add existing VSS catalog and difference store files without creating or mounting snapshots (default: off)
+      --security-logs      Add security product logs, scan records and application control policies (default: off)
+      --security-content   Add security product quarantine, suspect files and selected settings (may contain malware) (default: off)
   -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
       --swapfile           Include swapfile.sys in disk collection (default: on)
       --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition

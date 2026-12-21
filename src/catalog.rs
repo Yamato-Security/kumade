@@ -260,7 +260,17 @@ impl Bundle {
         flag: "--vss-store-files",
         description: "VSS store file",
     };
-    pub const ALL: [Self; 17] = [
+    pub const SECURITY_LOGS: Self = Self {
+        id: "windows.security-logs",
+        flag: "--security-logs",
+        description: "security log",
+    };
+    pub const SECURITY_CONTENT: Self = Self {
+        id: "windows.security-content",
+        flag: "--security-content",
+        description: "security content",
+    };
+    pub const ALL: [Self; 19] = [
         Self::AI,
         Self::APPS,
         Self::CONTENT,
@@ -278,6 +288,8 @@ impl Bundle {
         Self::STORAGE_CONTENT,
         Self::WSL,
         Self::VSS_STORE_FILES,
+        Self::SECURITY_LOGS,
+        Self::SECURITY_CONTENT,
     ];
 }
 
@@ -331,6 +343,12 @@ impl Definition {
             "WSL" if self.id.starts_with("windows.wsl.") => Some(Bundle::WSL),
             "VSS store files" if self.id.starts_with("windows.vss-store-files.") => {
                 Some(Bundle::VSS_STORE_FILES)
+            }
+            "Security logs" if self.id.starts_with("windows.security-logs.") => {
+                Some(Bundle::SECURITY_LOGS)
+            }
+            "Security content" if self.id.starts_with("windows.security-content.") => {
+                Some(Bundle::SECURITY_CONTENT)
             }
             _ if AI_FAMILIES.contains(&self.id.as_str()) => Some(Bundle::AI),
             _ => None,

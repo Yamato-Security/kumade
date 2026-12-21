@@ -1076,6 +1076,8 @@ mod tests {
             ("windows.storage-content", "--storage-content"),
             ("windows.wsl", "--wsl"),
             ("windows.vss-store-files", "--vss-store-files"),
+            ("windows.security-logs", "--security-logs"),
+            ("windows.security-content", "--security-content"),
         ] {
             s.choices
                 .artifacts
@@ -1085,6 +1087,9 @@ mod tests {
             assert!(!args.iter().any(|arg| arg == "--artifact"));
             if group == "windows.apps" {
                 assert!(!args.iter().any(|arg| arg == "--app-content"));
+            }
+            if group == "windows.security-logs" {
+                assert!(!args.iter().any(|arg| arg == "--security-content"));
             }
             if group == "windows.server-logs" {
                 assert!(!args.iter().any(|arg| arg == "--server-content"));

@@ -18,6 +18,8 @@ Preview [software and package evidence](../collection/software.md) with `--softw
 
 Preview [storage evidence](../collection/storage.md) with `--storage`, `--storage-content`, `--wsl` or `--vss-store-files`. Check the size of virtual disks and VSS backing files before collecting them.
 
+Preview [security logs](../collection/security.md) with `--security-logs` and additional quarantine files and settings with `--security-content`. Use `-a windows.security-logs` to focus the disk plan on logs without the default Defender quarantine.
+
 Write the discovery plan to a local directory with `-o DIR`. Preview selected files and streams without copying their contents. The default format is JSON. Use `--plan-format csv` for spreadsheet output.
 Each source line gives its ID, computer, root, acquisition mode, and planned file/stream counts and sizes.
 Each artifact line gives its name, ID, and matches. Both lists show size first, followed by the file/stream count.
@@ -120,6 +122,8 @@ Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a differen
           --storage-content    Add signature catalogs and kernel live dumps (default: off)
           --wsl                Add Windows Subsystem for Linux root filesystems and ext4.vhdx disks (default: off)
           --vss-store-files    Add existing VSS catalog and difference store files without creating or mounting snapshots (default: off)
+          --security-logs      Add security product logs, scan records and application control policies (default: off)
+          --security-content   Add security product quarantine, suspect files and selected settings (may contain malware) (default: off)
       -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition

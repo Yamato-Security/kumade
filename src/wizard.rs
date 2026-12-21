@@ -517,6 +517,12 @@ fn display_category(s: &str) -> &str {
         "ProcessExecution" => "Process execution artifacts",
         "FileAndFolderOpening" => "File and folder opening artifacts",
         "SecurityProducts" => "Security product artifacts",
+        "Security logs" => {
+            "Additional security logs, scan records and application control policies"
+        }
+        "Security content" => {
+            "Additional quarantine, suspect files and security settings (may contain malware)"
+        }
         "Credentials" => "DPAPI keys and saved credentials",
         "Thunderbird profiles" => "Full Thunderbird profiles including saved logins",
         "AI assistants" => "Additional AI assistant data",
@@ -1049,6 +1055,18 @@ fn category_help(rules: &Rules, ids: &[String]) -> String {
         .any(|id| id.starts_with("windows.vss-store-files."))
     {
         text.push_str("\nCopies existing VSS backing files when accessible. These may be very large and require the original volume for analysis. For earlier versions of selected files on Windows, use Historical VSS snapshots.");
+    }
+    if ids
+        .iter()
+        .any(|id| id.starts_with("windows.security-logs."))
+    {
+        text.push_str("\nIncludes endpoint protection logs, scan databases, reports and active application control policies. Existing antivirus, Defender and event log choices stay independent.");
+    }
+    if ids
+        .iter()
+        .any(|id| id.starts_with("windows.security-content."))
+    {
+        text.push_str("\nCopies additional quarantine stores, analysis queues, Careto filename matches and selected settings as opaque files. Handle as potentially malicious and private. The existing Defender selection also includes its quarantine.");
     }
     if ids.iter().any(|id| id == "windows.swapfile") {
         text.push_str("\nThis choice affects disk collection only. RAM capture also copies the active swapfile by default.");

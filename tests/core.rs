@@ -239,6 +239,8 @@ fn optional_product_definitions_match_their_examples_and_stay_opt_in() {
         "windows.storage-content",
         "windows.wsl",
         "windows.vss-store-files",
+        "windows.security-logs",
+        "windows.security-content",
     ];
     let in_scope = |id: &str| {
         id == "windows.ntfs.mirror"
@@ -256,6 +258,7 @@ fn optional_product_definitions_match_their_examples_and_stay_opt_in() {
         .chain(include_str!("fixtures/windows-servers.tsv").lines())
         .chain(include_str!("fixtures/windows-software.tsv").lines())
         .chain(include_str!("fixtures/windows-storage.tsv").lines())
+        .chain(include_str!("fixtures/windows-security.tsv").lines())
     {
         let (ids, path) = line.split_once('\t').unwrap();
         let profile = path.strip_prefix("Users/Alice/");

@@ -23,6 +23,8 @@ Use `--comms` for [communication activity](comms.md) and `--comms-content` for m
 
 [Windows storage](storage.md) adds NTFS metadata, boot and package hives and sync records with `--storage`. Choose `--storage-content`, `--wsl` and `--vss-store-files` separately for larger files. The built-in catalog targets evidence layouts from Windows Vista and Windows Server 2008 onward.
 
+[Windows security](security.md) adds endpoint logs, scan records and application control policies with `--security-logs`. Add `--security-content` separately for additional quarantine stores, suspect files and selected settings. Defender quarantine remains part of the default selection.
+
 The default scope does not mean every file on the computer. A catalogue match
 is a collection candidate, not a conclusion about malicious activity.
 

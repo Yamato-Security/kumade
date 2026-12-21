@@ -748,6 +748,101 @@ fn storage_switches_are_independent_and_never_sweep_all_volume_information() {
 }
 
 #[test]
+fn security_logs_and_quarantine_can_be_added_or_selected_separately() {
+    let temp = tempfile::tempdir().unwrap();
+    let volume = temp.path().join("volume");
+    let dest = temp.path().join("plan");
+    let antivirus = "ProgramData/Avast Software/Avast/Log/scan.log";
+    let defender = "ProgramData/Microsoft/Windows Defender/Quarantine/Entries/item";
+    let logs = [
+        "ProgramData/Avast Software/Avast/Chest/index.xml",
+        "Program Files (x86)/ossec-agent/ossec.log",
+        "Windows/ServiceProfiles/LocalService/AppData/Local/Temp/MpCmdRun.log",
+        "ProgramData/Tenable/Nessus/nessus/logs/nessusd.messages",
+        "Windows/System32/CodeIntegrity/CiPolicies/Active/{policy}.CIP",
+    ];
+    let content = [
+        "Program Files (x86)/ossec-agent/ossec.conf",
+        "ProgramData/Tenable/Nessus/nessus/conf/nessusd.rules",
+        "Windows/System32/config/systemprofile/AppData/Local/ESET/ESET Security/Quarantine/data.NDF",
+        "Users/Alice/AppData/Local/ESET/ESET Security/Quarantine/data.NQF",
+        ".equarantine/00/item",
+        "ProgramData/Cyvera/Temp/queued",
+        "Windows/System32/FCache.bin",
+    ];
+    let excluded = [
+        "Program Files (x86)/ossec-agent/client.keys",
+        "Program Files (x86)/ossec-agent/authd.pass",
+        "Program Files (x86)/ossec-agent/wazuh-agent.exe",
+        "ProgramData/Tenable/Nessus/nessus/conf/server.key",
+        "ProgramData/Tenable/Nessus/conf/other.conf",
+        "ProgramData/Avast Software/Avast/Chest/unrelated.bin",
+        "ProgramData/Trend Micro/definitions/update.dat",
+        "ProgramData/Cyvera/other/file.bin",
+        "Program Files/Confer/sensor.exe",
+        "ProgramData/Kaspersky Lab/KES/Bases/update.avc",
+        "Windows/System32/CodeIntegrity/CiPolicies/Active/other.txt",
+        "Windows/System32/FCache.bin.bak",
+        "Windows/System32/c_1252.nls",
+        "Documents and Settings/Alice/Application Data/SUPERAntiSpyware/Logs/scan.log",
+    ];
+    for file in [antivirus, defender]
+        .into_iter()
+        .chain(logs)
+        .chain(content)
+        .chain(excluded)
+    {
+        let path = volume.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"x").unwrap();
+    }
+    let preview = |args: &[&str]| preview_one_byte_files(&volume, &dest, args);
+    let baseline = preview(&[]);
+    assert_eq!(baseline[Path::new(antivirus)], ["windows.antivirus"]);
+    assert_eq!(baseline[Path::new(defender)], ["windows.defender"]);
+    assert!(
+        content
+            .iter()
+            .chain(&excluded)
+            .all(|p| !baseline.contains_key(Path::new(p)))
+    );
+    let only_logs = preview(&["-a", "windows.security-logs"]);
+    let only_content = preview(&["-a", "windows.security-content"]);
+    for (actual, shared, paths) in [
+        (&only_logs, antivirus, &logs[..]),
+        (&only_content, defender, &content[..]),
+    ] {
+        assert_eq!(actual.len(), paths.len() + 1);
+        assert!(actual.contains_key(Path::new(shared)));
+        for path in paths {
+            assert!(actual.contains_key(Path::new(path)), "{path}");
+        }
+    }
+    let combined = preview(&["--security-logs", "--security-content"]);
+    assert_eq!(combined.len(), only_logs.len() + only_content.len());
+    assert_eq!(
+        combined[Path::new(antivirus)],
+        ["windows.antivirus", "windows.security-logs.avast"]
+    );
+    assert_eq!(
+        combined[Path::new(defender)],
+        ["windows.defender", "windows.security-content.defender"]
+    );
+    assert!(
+        excluded
+            .iter()
+            .all(|p| !combined.contains_key(Path::new(p)))
+    );
+    assert_eq!(
+        preview(&["-a", "windows.security-logs", "--security-content"]),
+        preview(&["-a", "windows.security-content", "--security-logs"])
+    );
+    let wazuh = preview(&["-a", "windows.security-logs.wazuh"]);
+    assert_eq!(wazuh.len(), 1);
+    assert!(wazuh.contains_key(Path::new(logs[1])));
+}
+
+#[test]
 fn built_in_choices_skip_pre_vista_locations_but_keep_supported_layouts() {
     let temp = tempfile::tempdir().unwrap();
     let volume = temp.path().join("volume");
@@ -1224,6 +1319,8 @@ fn app_bundles_are_independent_additive_and_never_duplicate_legacy_files() {
         "--storage-content",
         "--wsl",
         "--vss-store-files",
+        "--security-logs",
+        "--security-content",
     ] {
         let out = run(&[
             "collect-test",
