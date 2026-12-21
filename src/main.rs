@@ -310,6 +310,18 @@ struct ActivitySelection {
     /// Add local sync folders and Google Drive cached content (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     sync_content: bool,
+    /// Add CLR, compatibility, job, shortcut and application traces (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    execution_traces: bool,
+    /// Add shell histories and selected Git settings and reflogs (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    command_history: bool,
+    /// Add PowerShell transcripts, job results and temporary output (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    command_output: bool,
+    /// Add Windows and Clipboard Master history including images (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    clipboard: bool,
     /// Include DPAPI master keys, saved credentials and vaults (default: off)
     #[arg(help_heading = "Artifact Selection", short = 'k', long)]
     dpapi: bool,
@@ -1538,6 +1550,10 @@ fn run_collection(
         (options.activity.transfer_history, Bundle::TRANSFER_HISTORY),
         (options.activity.file_content, Bundle::FILE_CONTENT),
         (options.activity.sync_content, Bundle::SYNC_CONTENT),
+        (options.activity.execution_traces, Bundle::EXECUTION_TRACES),
+        (options.activity.command_history, Bundle::COMMAND_HISTORY),
+        (options.activity.command_output, Bundle::COMMAND_OUTPUT),
+        (options.activity.clipboard, Bundle::CLIPBOARD),
     ];
     for (enabled, group) in bundles {
         if enabled {

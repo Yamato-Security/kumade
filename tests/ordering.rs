@@ -1097,3 +1097,63 @@ fn a_synced_profile_keeps_the_startup_file_priority() {
         ],
     );
 }
+
+#[test]
+fn collect_active_indexes_before_command_records_and_clipboard_images() {
+    check_optional_priorities(
+        &[
+            "execution-traces",
+            "command-history",
+            "command-output",
+            "clipboard",
+        ],
+        &[
+            (
+                "ProgramData/Microsoft/Diagnosis/EventTranscript/EventTranscript.db-shm",
+                5,
+            ),
+            (
+                "ProgramData/Microsoft/Windows/CapabilityAccessManager/CapabilityAccessManager.db-journal",
+                5,
+            ),
+            (
+                "Users/Alice/AppData/Roaming/Microsoft/Search/Data/Applications/S-1-5-21-123/Windows.db-wal",
+                5,
+            ),
+            (
+                "Users/Alice/AppData/Local/Microsoft/OneDrive/ListSync/Business1/ListCache/Microsoft.FileUsageSync.db",
+                5,
+            ),
+            ("Users/Alice/AppData/Local/Everything/Everything.db", 5),
+            (
+                "Users/Alice/AppData/Roaming/Everything/Search History.csv",
+                6,
+            ),
+            (
+                "Users/Alice/AppData/Local/Microsoft/CLR_v4.0/Tool.exe.log",
+                6,
+            ),
+            ("Users/Alice/Desktop/Example.lnk", 6),
+            (
+                "Users/Alice/AppData/Local/Microsoft/Windows/PowerShell/ScheduledJobs/Report/ScheduledJobDefinition.xml",
+                6,
+            ),
+            (
+                "Users/Alice/AppData/Local/Microsoft/Windows/PowerShell/ScheduledJobs/Report/Output/time/Results.xml",
+                6,
+            ),
+            ("Users/Alice/Documents/PowerShell_transcript.Example.txt", 6),
+            ("Users/Alice/AppData/Local/lxss/home/alice/.bash_history", 6),
+            ("Users/Alice/source/repos/Project/.git/logs/HEAD", 6),
+            ("__output_Sample", 5),
+            (
+                "Users/Alice/AppData/Local/Microsoft/Windows/Clipboard/Storage/data.bin",
+                6,
+            ),
+            (
+                "Users/Alice/AppData/Roaming/Jumping Bytes/ClipboardMaster/pics/screen.png",
+                8,
+            ),
+        ],
+    );
+}

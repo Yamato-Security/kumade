@@ -517,6 +517,10 @@ fn display_category(s: &str) -> &str {
         "ProcessExecution" => "Process execution artifacts",
         "FileAndFolderOpening" => "File and folder opening artifacts",
         "SecurityProducts" => "Security product artifacts",
+        "Execution traces" => "Additional execution and application traces",
+        "Command history" => "Shell histories and Git activity (sensitive)",
+        "Command output" => "Command output, transcripts and job results (sensitive)",
+        "Clipboard" => "Saved clipboard history and images (sensitive)",
         "File activity" => "File history and sync client metadata",
         "Transfer history" => "Transfer client history and queues",
         "File content" => {
@@ -1197,6 +1201,27 @@ fn category_help(rules: &Rules, ids: &[String]) -> String {
     }
     if ids.iter().any(|id| id.starts_with("windows.sync-content.")) {
         text.push_str("\nAdds selected local sync folders and Google Drive content caches. This may include entire documents. Cloud-only content cannot be recovered from an offline image. Review size and authorization first.");
+    }
+    if ids
+        .iter()
+        .any(|id| id.starts_with("windows.execution-traces."))
+    {
+        text.push_str("\nAdds .NET usage logs, compatibility reports, selected app databases, shortcuts, scheduled job definitions and specific program locations. Command output and clipboard records can be selected separately. A shortcut or a file path alone cannot prove execution.");
+    }
+    if ids
+        .iter()
+        .any(|id| id.starts_with("windows.command-history."))
+    {
+        text.push_str("\nAdds Windows and WSL shell histories and Git metadata in selected development folders. Histories and repository URLs can contain secrets. This leaves the usual PowerShell and developer selections unchanged.");
+    }
+    if ids
+        .iter()
+        .any(|id| id.starts_with("windows.command-output."))
+    {
+        text.push_str("\nAdds selected local transcripts, scheduled PowerShell job output and specific temporary files used by remote commands. Output and arguments may contain confidential data.");
+    }
+    if ids.iter().any(|id| id.starts_with("windows.clipboard.")) {
+        text.push_str("\nAdds saved Windows clipboard records and Clipboard Master data, backups and pictures. These may contain private information. Does not read the current clipboard from memory.");
     }
     if ids.iter().any(|id| id == "windows.swapfile") {
         text.push_str("\nThis choice affects disk collection only. RAM capture also copies the active swapfile by default.");

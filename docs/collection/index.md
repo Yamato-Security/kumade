@@ -37,6 +37,8 @@ Use `--comms` for [communication activity](comms.md) and `--comms-content` for m
 
 [Windows file activity and transfers](files.md) separates indexes and transfer histories from recovered documents, screenshots and local sync folders.
 
+[Windows execution and command history](execution.md) separates application traces, shell histories, job output and saved clipboard data.
+
 The default scope does not mean every file on the computer. A catalogue match
 is a collection candidate, not a conclusion about malicious activity.
 

@@ -1586,6 +1586,10 @@ fn app_bundles_are_independent_additive_and_never_duplicate_legacy_files() {
         "--transfer-history",
         "--file-content",
         "--sync-content",
+        "--execution-traces",
+        "--command-history",
+        "--command-output",
+        "--clipboard",
     ] {
         let out = run(&[
             "collect-test",
@@ -3791,6 +3795,77 @@ fn file_history_transfers_and_synced_content_have_independent_scopes() {
             "Users/Alice/AppData/Roaming/nicotine/downloads/example.docx",
             "Users/Alice/AppData/Roaming/Dropbox/anything.txt",
             "Users/Alice/Pictures/Private.png",
+        ],
+    );
+}
+
+#[test]
+fn execution_traces_histories_job_results_and_clipboard_are_independent() {
+    check_optional_groups(
+        &[
+            (
+                "execution-traces",
+                &[
+                    "Users/Alice/AppData/Local/Microsoft/CLR_v4.0_32/Client.exe.log",
+                    "Users/花子/AppData/Roaming/Microsoft/Search/Data/Applications/S-1-5-21-1002/Windows-gather.db-wal",
+                    "ProgramData/Microsoft/Diagnosis/EventTranscript/EventTranscript.db-shm",
+                    "Users/Alice/AppData/Local/Microsoft/Windows/PowerShell/ScheduledJobs/Report/ScheduledJobDefinition.xml",
+                    "Users/Chris/Desktop/Example.LNK",
+                    "Windows/SysWOW64/Wbem/WinAppXRT.dll",
+                ],
+            ),
+            (
+                "command-history",
+                &[
+                    "Users/Alice/.zsh_history",
+                    "Users/Alice/AppData/Local/lxss/root/.bash_history",
+                    "Users/Alice/source/repos/Example/.git/logs/refs/heads/main",
+                    "Users/Alice/AppData/Roaming/Microsoft/PowerShell/PSReadLine/Visual Studio Code Host_history.txt",
+                ],
+            ),
+            (
+                "command-output",
+                &[
+                    "Users/Alice/Documents/PowerShell_transcript.Sample.txt",
+                    "Users/Alice/AppData/Local/Microsoft/Windows/PowerShell/ScheduledJobs/Report/Output/20261221/Results.xml",
+                    "Windows/__1760000123.35",
+                    "Windows/PSEXEC-Sample",
+                ],
+            ),
+            (
+                "clipboard",
+                &[
+                    "Users/Alice/AppData/Local/Microsoft/Windows/Clipboard/Storage/example.dat",
+                    "Users/Alice/AppData/Roaming/Jumping Bytes/ClipboardMaster/Clipboard.clm4.bak",
+                    "Users/花子/AppData/Roaming/Jumping Bytes/ClipboardMaster/pics/example.png",
+                ],
+            ),
+        ],
+        &[
+            "Windows/__private.txt",
+            "Windows/PSEXEC.EXE",
+            "etc/WinAppXRT.dll",
+            "Windows/System32/Wbem/WinAppXRT.dll.bak",
+            "Users/Alice/AppData/Local/Diagnostics/Other.xml",
+            "Users/Alice/AppData/Local/Microsoft/CLR_v4.0/Copy.tmp",
+            "Users/Alice/AppData/Local/Python/.sh_history",
+            "Users/Alice/AppData/Local/lxss/home/alice/.bashrc",
+            "Users/Alice/Desktop/report.pdf",
+            "Users/Alice/Other.txt",
+            "Users/Alice/Documents/Other.txt",
+            "Users/Alice/Documents/20261221/Other.log",
+            "Users/Alice/Documents/Personal/.git/config",
+            "Users/Alice/source/repos/Project/.git/objects/00/000",
+            "Users/Alice/source/repos/Project/.env",
+            "Users/Alice/source/repos/Project/README.md",
+            "Users/Alice/AppData/Local/Microsoft/Windows/PowerShell/ScheduledJobs/Report/Other.xml",
+            "Users/Alice/AppData/Local/Microsoft/OneDrive/ListSync/personal/unrelated.db",
+            "Users/Alice/AppData/Local/Microsoft/Windows/Clipboard.old/data.bin",
+            "Users/Alice/AppData/Roaming/Jumping Bytes/ClipboardMaster/settings.ini",
+            "Users/Alice/AppData/Roaming/Jumping Bytes/ClipboardMaster/Clipboard.clm4.txt",
+            "Users/Alice/AppData/Roaming/Jumping Bytes/ClipboardMaster/extra/private.png",
+            "Users/Alice/AppData/Local/Packages/Sample/LocalState/appcompatdb.json",
+            "Windows/System32/config/Other.evt",
         ],
     );
 }

@@ -84,6 +84,8 @@ Keep [additional persistence evidence](../collection/persistence.md) with `--sta
 
 Use [file and transfer history](../collection/files.md) options `--file-activity` and `--transfer-history` for client records. Select `--file-content` or `--sync-content` separately when authorized to copy content.
 
+Select [execution evidence](../collection/execution.md) with `--execution-traces`, `--command-history`, `--command-output` and `--clipboard`. Check the scope of sensitive histories before collecting.
+
 Use `-Z` or `--zip-recipient` with `--zip` to [encrypt the entire ZIP](../output/zip.md#post-quantum-encryption) with a post-quantum age public key. For example, `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` writes a `.zip.age` file. Use [`create-encryption-keys`](create-encryption-keys.md) and [`decrypt`](decrypt.md) on the analyst workstation. Keep the private key there.
 
 With `--vhdx` or `--e01`, add `--zip` for a plain [image ZIP](../output/zip.md#packaging-images) or `-Z encryption-key.pub` to encrypt it. For example, `.\kumade.exe collect -w --e01 E:\Evidence\case.E01 -Z .\encryption-key.pub` writes `case.E01.zip.age`. Plain `--vhdx` and `--e01` output also works on an exFAT USB drive, but an image ZIP needs an NTFS drive. A VHDX ZIP needs free space of at least twice the collection size.
@@ -333,6 +335,8 @@ Preview [account activity](../collection/accounts.md) groups with `--account-log
 Estimate [startup files, program locations, drivers or WMI backups](../collection/persistence.md) before collection. Files added by the hunt are outside this estimate.
 
 Estimate [file and transfer history](../collection/files.md) separately from `--file-content` and `--sync-content`. Local sync folders can be large.
+
+Preview [execution evidence](../collection/execution.md) and saved `--clipboard` data separately. The usual selection already includes some shell histories.
 
 Write the discovery plan to a local directory with `-o DIR`. Preview selected files and streams without copying their contents. The default format is JSON. Use `--plan-format csv` for spreadsheet output.
 Each source line gives its ID, computer, root, acquisition mode, and planned file/stream counts and sizes.

@@ -4978,3 +4978,182 @@ Artifacts:
     Name: Box Drive and Box Sync local folders
     Category: Sync content
     ProfilePatterns: ['{Box,Box Sync}/**']
+
+# Optional Windows execution evidence. See docs/collection/execution.md.
+  - Id: windows.execution-traces.clr
+    Name: User, system and service .NET CLR usage logs
+    Category: Execution traces
+    Patterns:
+      - 'Windows/{System32,SysWOW64}/config/systemprofile/AppData/Local/Microsoft/CLR_*/*.log'
+      - 'Windows/ServiceProfiles/*/AppData/Local/Microsoft/CLR_*/*.log'
+    ProfilePatterns: ['AppData/Local/Microsoft/CLR_*/*.log']
+  - Id: windows.execution-traces.pcw
+    Name: Compatibility troubleshooter reports
+    Category: Execution traces
+    ProfilePatterns: ['AppData/Local/{Diagnostics,ElevatedDiagnostics}/PCW.debugreport.xml']
+  - Id: windows.execution-traces.capability
+    Name: Capability Access Manager database
+    Category: Execution traces
+    Patterns:
+      - 'ProgramData/Microsoft/Windows/CapabilityAccessManager/CapabilityAccessManager.db'
+      - 'ProgramData/Microsoft/Windows/CapabilityAccessManager/CapabilityAccessManager.db-{wal,shm,journal}'
+  - Id: windows.execution-traces.event-transcript
+    Name: Windows diagnostic EventTranscript database
+    Category: Execution traces
+    Patterns:
+      - 'ProgramData/Microsoft/Diagnosis/EventTranscript/EventTranscript.db'
+      - 'ProgramData/Microsoft/Diagnosis/EventTranscript/EventTranscript.db-{wal,shm,journal}'
+  - Id: windows.execution-traces.app-compat
+    Name: Windows Subsystem for Android compatibility metadata
+    Category: Execution traces
+    ProfilePatterns: ['AppData/Local/Packages/MicrosoftCorporationII.WindowsSubsystemForAndroid_*/LocalState/appcompatdb.json']
+  - Id: windows.execution-traces.app-history
+    Name: Packaged app Internet history records
+    Category: Execution traces
+    ProfilePatterns: ['AppData/Local/Packages/*/AC/INetHistory/**']
+  - Id: windows.execution-traces.winappxrt
+    Name: Selected WinAppXRT library placements
+    Category: Execution traces
+    Patterns:
+      - 'Windows/WinAppXRT.dll'
+      - 'Windows/{System32,SysWOW64}/WinAppXRT.dll'
+      - 'Windows/{System32,SysWOW64}/Wbem/WinAppXRT.dll'
+      - 'Windows/{System32,SysWOW64}/WindowsPowerShell/v1.0/WinAppXRT.dll'
+  - Id: windows.execution-traces.search
+    Name: Per-user Windows Search databases, catalogs and recovery files
+    Category: Execution traces
+    ProfilePatterns:
+      - 'AppData/Roaming/Microsoft/Search/Data/Applications/S-1-*/**/*.{db,db-shm,db-wal,db-journal,edb,jfm,log,chk,jrs,jtx}'
+  - Id: windows.execution-traces.everything
+    Name: Everything index and run and search history
+    Category: Execution traces
+    ProfilePatterns:
+      - 'AppData/Local/Everything/Everything.db'
+      - 'AppData/Local/Everything/Everything.db-{wal,shm,journal}'
+      - 'AppData/Roaming/Everything/{Run History,Search History}.csv'
+  - Id: windows.execution-traces.shortcuts
+    Name: Desktop and Start Menu shortcuts
+    Category: Execution traces
+    Patterns:
+      - 'ProgramData/Microsoft/Windows/Start Menu/Programs/**/*.lnk'
+      - 'Users/Public/Desktop/*.lnk'
+    ProfilePatterns:
+      - 'Desktop/*.lnk'
+      - 'OneDrive*/Desktop/*.lnk'
+      - 'AppData/Roaming/Microsoft/Windows/Start Menu/Programs/**/*.lnk'
+  - Id: windows.execution-traces.scheduled-jobs
+    Name: User and system PowerShell scheduled job definitions
+    Category: Execution traces
+    Patterns:
+      - 'Windows/{System32,SysWOW64}/config/systemprofile/AppData/Local/Microsoft/Windows/PowerShell/ScheduledJobs/*/ScheduledJobDefinition.xml'
+    ProfilePatterns: ['AppData/Local/Microsoft/Windows/PowerShell/ScheduledJobs/*/ScheduledJobDefinition.xml']
+  - Id: windows.execution-traces.onenote
+    Name: OneNote recently seen notebook addresses
+    Category: Execution traces
+    ProfilePatterns:
+      - 'AppData/Local/Packages/Microsoft.Office.OneNote_*/LocalState/AppData/Local/OneNote/Notifications/RecentNotebooks_SeenURLs'
+  - Id: windows.execution-traces.onedrive
+    Name: OneDrive ListSync usage and sharing databases
+    Category: Execution traces
+    ProfilePatterns:
+      - 'AppData/Local/Microsoft/OneDrive/ListSync/**/Microsoft.{FileUsageSync,ListSync,FilesOnDemand,ListSync.Thumbnails}.{db,db-wal,db-shm,db-journal}'
+  - Id: windows.command-history.shells
+    Name: Shell history and interactive command records
+    Category: Command history
+    ProfilePatterns:
+      - '{.bash_history,.sh_history,.zsh_history,.zhistory,.python_history,.node_repl_history}'
+      - '.local/share/fish/fish_history'
+  - Id: windows.command-history.wsl
+    Name: WSL 1 shell histories in unpacked distributions
+    Category: Command history
+    Patterns:
+      - 'rootfs/home/*/{.bash_history,.sh_history,.zsh_history,.zhistory,.python_history}'
+      - 'rootfs/home/*/.local/share/fish/fish_history'
+      - 'rootfs/root/{.bash_history,.sh_history,.zsh_history,.zhistory,.python_history}'
+      - 'rootfs/root/.local/share/fish/fish_history'
+      - 'WSL/*/rootfs/home/*/{.bash_history,.sh_history,.zsh_history,.zhistory,.python_history}'
+      - 'WSL/*/rootfs/home/*/.local/share/fish/fish_history'
+      - 'WSL/*/rootfs/root/{.bash_history,.sh_history,.zsh_history,.zhistory,.python_history}'
+      - 'WSL/*/rootfs/root/.local/share/fish/fish_history'
+    ProfilePatterns:
+      - 'AppData/Local/Packages/*/LocalState/rootfs/home/*/{.bash_history,.sh_history,.zsh_history,.zhistory,.python_history}'
+      - 'AppData/Local/Packages/*/LocalState/rootfs/home/*/.local/share/fish/fish_history'
+      - 'AppData/Local/Packages/*/LocalState/rootfs/root/{.bash_history,.sh_history,.zsh_history,.zhistory,.python_history}'
+      - 'AppData/Local/Packages/*/LocalState/rootfs/root/.local/share/fish/fish_history'
+      - 'AppData/Local/wsl/*/rootfs/home/*/{.bash_history,.sh_history,.zsh_history,.zhistory,.python_history}'
+      - 'AppData/Local/wsl/*/rootfs/home/*/.local/share/fish/fish_history'
+      - 'AppData/Local/wsl/*/rootfs/root/{.bash_history,.sh_history,.zsh_history,.zhistory,.python_history}'
+      - 'AppData/Local/wsl/*/rootfs/root/.local/share/fish/fish_history'
+      - 'AppData/Local/lxss/home/*/{.bash_history,.sh_history,.zsh_history,.zhistory,.python_history}'
+      - 'AppData/Local/lxss/home/*/.local/share/fish/fish_history'
+      - 'AppData/Local/lxss/root/{.bash_history,.sh_history,.zsh_history,.zhistory,.python_history}'
+      - 'AppData/Local/lxss/root/.local/share/fish/fish_history'
+      - 'AppData/Local/lxss/rootfs/home/*/{.bash_history,.sh_history,.zsh_history,.zhistory,.python_history}'
+      - 'AppData/Local/lxss/rootfs/home/*/.local/share/fish/fish_history'
+      - 'AppData/Local/lxss/rootfs/root/{.bash_history,.sh_history,.zsh_history,.zhistory,.python_history}'
+      - 'AppData/Local/lxss/rootfs/root/.local/share/fish/fish_history'
+  - Id: windows.command-history.psreadline
+    Name: PowerShell user, system and service console histories
+    Category: Command history
+    Patterns:
+      - 'Windows/{System32,SysWOW64}/config/systemprofile/AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/*_history.txt'
+      - 'Windows/{System32,SysWOW64}/config/systemprofile/AppData/Roaming/Microsoft/PowerShell/PSReadLine/*_history.txt'
+      - 'Windows/ServiceProfiles/*/AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/*_history.txt'
+      - 'Windows/ServiceProfiles/*/AppData/Roaming/Microsoft/PowerShell/PSReadLine/*_history.txt'
+    ProfilePatterns:
+      - 'AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/*_history.txt'
+      - 'AppData/Roaming/Microsoft/PowerShell/PSReadLine/*_history.txt'
+  - Id: windows.command-history.git
+    Name: Git repository configuration and reflogs in selected workspaces
+    Category: Command history
+    Patterns:
+      - '{src,repos,projects,dev}/**/.git/config'
+      - '{src,repos,projects,dev}/**/.git/logs/HEAD'
+      - '{src,repos,projects,dev}/**/.git/logs/refs/**'
+    ProfilePatterns:
+      - '{source,src,repos,projects,dev,code}/**/.git/config'
+      - '{source,src,repos,projects,dev,code}/**/.git/logs/HEAD'
+      - '{source,src,repos,projects,dev,code}/**/.git/logs/refs/**'
+      - 'Documents/GitHub/**/.git/config'
+      - 'Documents/GitHub/**/.git/logs/HEAD'
+      - 'Documents/GitHub/**/.git/logs/refs/**'
+  - Id: windows.command-output.scheduled-jobs
+    Name: PowerShell scheduled job output and status files
+    Category: Command output
+    Patterns:
+      - 'Windows/{System32,SysWOW64}/config/systemprofile/AppData/Local/Microsoft/Windows/PowerShell/ScheduledJobs/*/Output/**'
+    ProfilePatterns: ['AppData/Local/Microsoft/Windows/PowerShell/ScheduledJobs/*/Output/**']
+  - Id: windows.command-output.transcripts
+    Name: PowerShell transcripts in standard and known deployment locations
+    Category: Command output
+    Patterns:
+      - 'PSTranscript/PowerShell_transcript.*.txt'
+      - 'PSTranscript/20*/PowerShell_transcript.*.txt'
+      - 'Windows/{System32,SysWOW64}/*/PowerShell_transcript.*.txt'
+      - '{Program Files,Program Files (x86)}/Amazon/Ec2ConfigService/Scripts/*/PowerShell_transcript.*.txt'
+      - 'Windows/{System32,SysWOW64}/config/systemprofile/Documents/PowerShell_transcript.*.txt'
+      - 'Windows/{System32,SysWOW64}/config/systemprofile/Documents/20*/PowerShell_transcript.*.txt'
+    ProfilePatterns:
+      - 'Documents/PowerShell_transcript.*.txt'
+      - 'Documents/20*/PowerShell_transcript.*.txt'
+      - 'OneDrive*/Documents/PowerShell_transcript.*.txt'
+      - 'OneDrive*/Documents/20*/PowerShell_transcript.*.txt'
+  - Id: windows.command-output.temporary
+    Name: Selected temporary remote execution files
+    Category: Command output
+    Patterns:
+      - 'Windows/__[0-9]*'
+      - '__output_*'
+      - 'Windows/PSEXEC-*'
+  - Id: windows.clipboard.windows
+    Name: Saved Windows clipboard history
+    Category: Clipboard
+    ProfilePatterns: ['AppData/Local/Microsoft/Windows/Clipboard/**']
+  - Id: windows.clipboard.master
+    Name: Clipboard Master history and backups
+    Category: Clipboard
+    ProfilePatterns: ['AppData/Roaming/Jumping Bytes/ClipboardMaster/Clipboard.{clm4,clm4.ba*}']
+  - Id: windows.clipboard.images
+    Name: Clipboard Master pictures
+    Category: Clipboard
+    ProfilePatterns: ['AppData/Roaming/Jumping Bytes/ClipboardMaster/pics/**']
