@@ -1,0 +1,34 @@
+windows.account-history.aws	Users/Alice/.aws/cli/history/history.db
+windows.account-history.aws	Users/Alice/.aws/cli/history/history.db-wal
+windows.account-history.azure	Users/Alice/.azure/commands/20261220_profile.log
+windows.account-history.remote-execution	Users/Alice/AppData/Local/Temp/execute.bat
+windows.account-history.remote-execution	Windows/Temp/__output
+windows.account-history.remote-execution	Windows/Temp/execute.bat
+windows.account-history.snowflake	Users/Alice/.snowsql/history
+windows.account-logs.azure	Users/Alice/.azure/az.log
+windows.account-logs.azure	Users/Alice/.azure/logs/azure.log
+windows.account-logs.events	Windows/System32/winevt/Logs/Directory Service.evtx
+windows.account-logs.events	Windows/System32/winevt/Logs/Microsoft-Windows-AAD%4Operational.evtx
+windows.account-logs.events	Windows/System32/winevt/Logs/Microsoft-Windows-NTLM%4Operational.evtx
+windows.account-logs.events	Windows/System32/winevt/Logs/Security.evtx
+windows.account-logs.gcloud	Users/Alice/AppData/Roaming/gcloud/logs/2026.12.20/12.34.56.000.log
+windows.account-logs.onepassword	Users/Alice/AppData/Local/1Password/logs/2026-12-20.log
+windows.account-logs.salesforce	Users/Alice/.sf/sf-2026-12-20.log
+windows.account-logs.salesforce	Users/Alice/.sfdx/sfdx.log
+windows.account-logs.snowflake	Users/Alice/.snowsql/log
+windows.account-profiles.aws	Users/Alice/.aws/config
+windows.account-profiles.azure	Users/Alice/.azure/azureProfile.json
+windows.account-profiles.gcloud	Users/Alice/AppData/Roaming/gcloud/active_config
+windows.account-profiles.gcloud	Users/Alice/AppData/Roaming/gcloud/configurations/config_default
+windows.account-profiles.github	Users/Alice/AppData/Roaming/GitHub CLI/config.yml
+windows.account-profiles.keepass	Program Files (x86)/KeePass Password Safe 2/KeePass.config.enforced.xml
+windows.account-profiles.keepass	Program Files/KeePass Password Safe 2/KeePass.exe.config
+windows.account-profiles.keepass	Users/Alice/AppData/Local/KeePassXC/keepassxc.ini
+windows.account-profiles.keepass	Users/Alice/AppData/Roaming/KeePass/KeePass.config.xml
+windows.account-profiles.keepass	Users/Alice/AppData/Roaming/KeePassXC/keepassxc.ini
+windows.account-profiles.oci	Users/Alice/.oci/oci_cli_rc
+windows.account-profiles.oracle	Oracle/product/21c/dbhome_1/network/admin/tnsnames.ora
+windows.account-profiles.oracle	Users/Alice/AppData/Roaming/SQL Developer/system23.1/o.sqldeveloper.23.1/product-preferences.xml
+windows.account-profiles.oracle	app/Alice/product/19.0.0/client_1/network/admin/tnsnames.ora
+windows.account-profiles.salesforce	Users/Alice/.sf/alias.json
+windows.account-profiles.salesforce	Users/Alice/.sfdx/alias.json

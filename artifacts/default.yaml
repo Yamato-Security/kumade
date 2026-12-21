@@ -4508,3 +4508,98 @@ Artifacts:
       - 'ProgramData/Microsoft/Windows/WER/{ReportArchive,ReportQueue,Temp}/**/*.{dmp,hdmp,cab,etl,werhdmp,werdump,tmp}'
     ProfilePatterns:
       - 'AppData/Local/Microsoft/Windows/WER/{ReportArchive,ReportQueue,Temp}/**/*.{dmp,hdmp,cab,etl,werhdmp,werdump,tmp}'
+
+# Optional Windows accounts evidence. See docs/collection/accounts.md.
+  - Id: windows.account-logs.events
+    Name: Security, directory and identity event channels
+    Category: Account logs
+    Patterns:
+      - 'Windows/System32/winevt/Logs/{Security,Directory Service,Microsoft-Windows-NTLM%4Operational,Microsoft-Windows-AAD%4Operational,Microsoft-Windows-User Device Registration%4Admin,Microsoft-Windows-User Profile Service%4Operational}.evtx'
+  - Id: windows.account-logs.onepassword
+    Name: 1Password diagnostic logs
+    Category: Account logs
+    ProfilePatterns: ['AppData/Local/1Password/logs/*.log']
+  - Id: windows.account-logs.snowflake
+    Name: SnowSQL logs
+    Category: Account logs
+    ProfilePatterns:
+      - '.snowsql/log'
+      - '.snowsql/log.[0-9]'
+  - Id: windows.account-logs.salesforce
+    Name: Salesforce CLI logs
+    Category: Account logs
+    ProfilePatterns:
+      - '.sf/sf-*.log'
+      - '.sfdx/sfdx.log'
+  - Id: windows.account-logs.gcloud
+    Name: Google Cloud CLI logs
+    Category: Account logs
+    ProfilePatterns: ['AppData/Roaming/gcloud/logs/**/*.log']
+  - Id: windows.account-logs.azure
+    Name: Azure CLI diagnostic logs
+    Category: Account logs
+    ProfilePatterns:
+      - '.azure/logs/**/*.log'
+      - '.azure/az.log'
+  - Id: windows.account-profiles.keepass
+    Name: KeePass and KeePassXC preferences
+    Category: Account profiles
+    Patterns: ['{Program Files,Program Files (x86)}/KeePass Password Safe*/*.{config,xml}']
+    ProfilePatterns:
+      - 'AppData/Roaming/KeePass/*.xml'
+      - 'AppData/{Local,Roaming}/KeePassXC/*.ini'
+  - Id: windows.account-profiles.oracle
+    Name: SQL Developer preferences and Oracle Net service names
+    Category: Account profiles
+    Patterns:
+      - 'Oracle/**/network/admin/tnsnames.ora'
+      - 'app/*/product/*/*/network/admin/tnsnames.ora'
+      - '{Program Files,Program Files (x86)}/Oracle/**/network/admin/tnsnames.ora'
+    ProfilePatterns: ['AppData/Roaming/SQL Developer/system*/o.sqldeveloper*/product-preferences.xml']
+  - Id: windows.account-profiles.github
+    Name: GitHub CLI preferences
+    Category: Account profiles
+    ProfilePatterns: ['AppData/Roaming/GitHub CLI/config.yml']
+  - Id: windows.account-profiles.salesforce
+    Name: Salesforce CLI aliases
+    Category: Account profiles
+    ProfilePatterns:
+      - '.sfdx/alias.json'
+      - '.sf/alias.json'
+  - Id: windows.account-profiles.azure
+    Name: Azure CLI subscription and profile metadata
+    Category: Account profiles
+    ProfilePatterns: ['.azure/azureProfile.json']
+  - Id: windows.account-profiles.gcloud
+    Name: Google Cloud CLI named configurations
+    Category: Account profiles
+    ProfilePatterns:
+      - 'AppData/Roaming/gcloud/active_config'
+      - 'AppData/Roaming/gcloud/configurations/config_*'
+  - Id: windows.account-profiles.aws
+    Name: AWS CLI profile settings
+    Category: Account profiles
+    ProfilePatterns: ['.aws/config']
+  - Id: windows.account-profiles.oci
+    Name: Oracle Cloud CLI defaults and aliases
+    Category: Account profiles
+    ProfilePatterns: ['.oci/oci_cli_rc']
+  - Id: windows.account-history.snowflake
+    Name: SnowSQL command history
+    Category: Account history
+    ProfilePatterns: ['.snowsql/history']
+  - Id: windows.account-history.azure
+    Name: Azure CLI command logs
+    Category: Account history
+    ProfilePatterns: ['.azure/commands/*.log']
+  - Id: windows.account-history.aws
+    Name: AWS CLI command history and SQLite journals
+    Category: Account history
+    ProfilePatterns:
+      - '.aws/cli/history/history.db'
+      - '.aws/cli/history/history.db-{wal,shm,journal}'
+  - Id: windows.account-history.remote-execution
+    Name: Named temporary command and output files
+    Category: Account history
+    Patterns: ['Windows/Temp/{__output,execute.bat}']
+    ProfilePatterns: ['AppData/Local/Temp/execute.bat']

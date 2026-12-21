@@ -517,6 +517,9 @@ fn display_category(s: &str) -> &str {
         "ProcessExecution" => "Process execution artifacts",
         "FileAndFolderOpening" => "File and folder opening artifacts",
         "SecurityProducts" => "Security product artifacts",
+        "Account logs" => "Account events and client diagnostic logs",
+        "Account profiles" => "Account preferences and aliases (private)",
+        "Account history" => "Account command history and output (sensitive)",
         "System logs" => "Additional Windows, management and Office logs",
         "System traces" => "Windows diagnostic traces and performance logs",
         "WER content" => "Windows Error Reporting attachments (large and private)",
@@ -1133,6 +1136,21 @@ fn category_help(rules: &Rules, ids: &[String]) -> String {
     }
     if ids.iter().any(|id| id.starts_with("windows.wer-content.")) {
         text.push_str("\nIncludes selected dump and attachment formats from Windows Error Reporting. Dumps may contain private memory. Default WER summaries and minidump selections remain independent.");
+    }
+    if ids.iter().any(|id| id.starts_with("windows.account-logs.")) {
+        text.push_str("\nAdds focused account event channels, cloud client diagnostics and password manager logs. These can identify users, servers and activity. The event files also belong to standard event collection.");
+    }
+    if ids
+        .iter()
+        .any(|id| id.starts_with("windows.account-profiles."))
+    {
+        text.push_str("\nIncludes selected account settings, aliases, server names and client preferences. These settings can contain private data. This choice does not enable the DPAPI group.");
+    }
+    if ids
+        .iter()
+        .any(|id| id.starts_with("windows.account-history."))
+    {
+        text.push_str("\nCommand histories and output may expose query text, private arguments and results. Select only when authorized. The collector never runs the scripts it finds.");
     }
     if ids.iter().any(|id| id == "windows.swapfile") {
         text.push_str("\nThis choice affects disk collection only. RAM capture also copies the active swapfile by default.");

@@ -63,6 +63,9 @@ Artifact Selection:
       --system-logs        Add Windows diagnostic, management agent and Office logs (default: off)
       --system-traces      Add Windows ETW, power, performance and diagnostic traces (default: off)
       --wer-content        Add Windows Error Reporting attachments and dumps (may contain memory) (default: off)
+      --account-logs       Add authentication channels and account client diagnostics (default: off)
+      --account-profiles   Add client preferences, profile names and aliases (sensitive) (default: off)
+      --account-history    Add selected account command histories and output (sensitive) (default: off)
   -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
       --swapfile           Include swapfile.sys in disk collection (default: on)
       --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition

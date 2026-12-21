@@ -40,6 +40,8 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
 
 [Windows の診断ログ](../collection/logs.md)は `--system-logs` と `--system-traces` で追加します。`--wer-content` はメモリの内容を含む可能性のあるクラッシュ時の添付ファイルが必要な場合に使います。
 
+[アカウント活動](../collection/accounts.md)のログは `--account-logs`、設定は `--account-profiles` で追加します。コマンド履歴の収集が許可されている場合は、別途 `--account-history` を指定します。
+
 取得のワーカー数は、既定で利用可能な論理 CPU の数（最大 4）です。`-T` には 1～128 を指定できますが、作業項目の数を超えることはありません。`--reserve-mib` の既定値は 2048 です。ディスクやネットワークの速度に制約がある場合、ワーカーを増やしても速くなるとは限りません。
 
 `--zip` と一緒に `-Z` または `--zip-recipient` を指定すると、耐量子暗号に対応した age の公開鍵で [ZIP 全体を暗号化](../output/zip.md#post-quantum-encryption)できます。例えば `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` を実行すると `.zip.age` ファイルが出力されます。分析用の端末で [`create-encryption-keys`](create-encryption-keys.md) と [`decrypt`](decrypt.md) を実行し、秘密鍵はその端末で保管してください。
@@ -164,6 +166,9 @@ Kumade は署名の整合性をオフラインで検証します。ファイル�
           --system-logs        Add Windows diagnostic, management agent and Office logs (default: off)
           --system-traces      Add Windows ETW, power, performance and diagnostic traces (default: off)
           --wer-content        Add Windows Error Reporting attachments and dumps (may contain memory) (default: off)
+          --account-logs       Add authentication channels and account client diagnostics (default: off)
+          --account-profiles   Add client preferences, profile names and aliases (sensitive) (default: off)
+          --account-history    Add selected account command histories and output (sensitive) (default: off)
       -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition

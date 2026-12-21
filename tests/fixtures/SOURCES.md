@@ -122,3 +122,8 @@ No real remote sessions, programs or secrets are included.
 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 Examples include rotated ETL and client logs and separate WER attachments. For scope and limitations, see
 [Windows diagnostic logs](../../docs/collection/logs.md). All example paths are synthetic.
+
+`windows-accounts.tsv` adapts Michael Abbassat’s [Windows Accounts reference](https://artefacts.sh/#windows?section=accounts)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Examples separate diagnostic records, client settings and histories, including SQLite companions. For scope and limitations, see
+[account activity](../../docs/collection/accounts.md). All example paths are synthetic.

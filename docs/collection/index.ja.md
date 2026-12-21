@@ -36,6 +36,8 @@ Kumade は内蔵の[アーティファクトカタログ](catalogue.md)を使い
 
 [Windows の診断ログ](logs.md)では、管理エージェントや Office のログ（`--system-logs`）、ETW とパフォーマンスのトレース（`--system-traces`）、WER の添付ファイル（`--wer-content`）を個別に追加できます。
 
+[Windows のアカウント活動](accounts.md)ではイベントとクライアントログ（`--account-logs`）、設定とエイリアス（`--account-profiles`）、コマンド履歴（`--account-history`）を分けて選択できます。いずれも既定では無効です。
+
 ## 収集範囲を絞って計画する { #plan-a-narrower-collection }
 
 ```powershell

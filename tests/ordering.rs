@@ -988,3 +988,20 @@ fn event_logs_precede_diagnostics_and_wer_attachments() {
         ],
     );
 }
+
+#[test]
+fn account_events_and_sqlite_journals_precede_preferences() {
+    check_optional_priorities(
+        &["account-logs", "account-profiles", "account-history"],
+        &[
+            ("Windows/System32/winevt/Logs/Security.evtx", 3),
+            ("Windows/System32/config/SOFTWARE.LOG1", 4),
+            ("Users/Alice/.aws/cli/history/history.db", 5),
+            ("Users/Alice/.aws/cli/history/history.db-wal", 5),
+            ("Users/Alice/.aws/cli/history/history.db-shm", 5),
+            ("Users/Alice/.aws/cli/history/history.db-journal", 5),
+            ("Users/Alice/.snowsql/history", 7),
+            ("Users/Alice/.azure/azureProfile.json", 7),
+        ],
+    );
+}
