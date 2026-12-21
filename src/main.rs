@@ -158,8 +158,10 @@ const IMAGE_CONFLICTS: [&str; 18] = [
     "e01_options",
 ];
 
-// Splitting the flattened groups keeps clap's generated builder frames small.
-// custom-collector validates a second command on the same Windows thread.
+// Keep these groups as siblings on CollectionArgs. In debug builds clap's
+// generated argument builders can exhaust the 1 MiB Windows main stack if
+// every switch is in one struct. custom-collector also builds the CLI again
+// while validating the selected collection options.
 #[derive(Args, Clone)]
 struct ArtifactSelection {
     /// Explicit acquisition catalog; executable-directory configs are never auto-loaded
@@ -216,6 +218,10 @@ struct ArtifactSelection {
     /// Add full AppX data trees, SystemApps and WindowsApps deletion folders, including private files (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     appx_packages: bool,
+}
+
+#[derive(Args, Clone)]
+struct DeviceAndNetworkSelection {
     /// Add the MFT mirror, exported NTFS metadata, package hives, settings and sync records (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     storage: bool,
@@ -258,6 +264,10 @@ struct ArtifactSelection {
     /// Add selected remote tool programs, installers and deployed scripts (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     remote_binaries: bool,
+}
+
+#[derive(Args, Clone)]
+struct ActivitySelection {
     /// Add Windows diagnostic, management agent and Office logs (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     system_logs: bool,
@@ -417,6 +427,10 @@ struct CollectionArgs {
 
     #[command(flatten)]
     selection: ArtifactSelection,
+    #[command(flatten)]
+    devices: DeviceAndNetworkSelection,
+    #[command(flatten)]
+    activity: ActivitySelection,
 
     /// Output parent directory (required unless --zip, --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
     #[cfg_attr(
@@ -1463,23 +1477,23 @@ fn run_collection(
         (options.selection.software, Bundle::SOFTWARE),
         (options.selection.software_content, Bundle::SOFTWARE_CONTENT),
         (options.selection.appx_packages, Bundle::APPX_PACKAGES),
-        (options.selection.storage, Bundle::STORAGE),
-        (options.selection.storage_content, Bundle::STORAGE_CONTENT),
-        (options.selection.wsl, Bundle::WSL),
-        (options.selection.vss_store_files, Bundle::VSS_STORE_FILES),
-        (options.selection.security_logs, Bundle::SECURITY_LOGS),
-        (options.selection.security_content, Bundle::SECURITY_CONTENT),
-        (options.selection.network_logs, Bundle::NETWORK_LOGS),
-        (options.selection.network_profiles, Bundle::NETWORK_PROFILES),
-        (options.selection.print_jobs, Bundle::PRINT_JOBS),
-        (options.selection.mobile_backups, Bundle::MOBILE_BACKUPS),
-        (options.selection.remote_logs, Bundle::REMOTE_LOGS),
-        (options.selection.remote_profiles, Bundle::REMOTE_PROFILES),
-        (options.selection.remote_content, Bundle::REMOTE_CONTENT),
-        (options.selection.remote_binaries, Bundle::REMOTE_BINARIES),
-        (options.selection.system_logs, Bundle::SYSTEM_LOGS),
-        (options.selection.system_traces, Bundle::SYSTEM_TRACES),
-        (options.selection.wer_content, Bundle::WER_CONTENT),
+        (options.devices.storage, Bundle::STORAGE),
+        (options.devices.storage_content, Bundle::STORAGE_CONTENT),
+        (options.devices.wsl, Bundle::WSL),
+        (options.devices.vss_store_files, Bundle::VSS_STORE_FILES),
+        (options.devices.security_logs, Bundle::SECURITY_LOGS),
+        (options.devices.security_content, Bundle::SECURITY_CONTENT),
+        (options.devices.network_logs, Bundle::NETWORK_LOGS),
+        (options.devices.network_profiles, Bundle::NETWORK_PROFILES),
+        (options.devices.print_jobs, Bundle::PRINT_JOBS),
+        (options.devices.mobile_backups, Bundle::MOBILE_BACKUPS),
+        (options.devices.remote_logs, Bundle::REMOTE_LOGS),
+        (options.devices.remote_profiles, Bundle::REMOTE_PROFILES),
+        (options.devices.remote_content, Bundle::REMOTE_CONTENT),
+        (options.devices.remote_binaries, Bundle::REMOTE_BINARIES),
+        (options.activity.system_logs, Bundle::SYSTEM_LOGS),
+        (options.activity.system_traces, Bundle::SYSTEM_TRACES),
+        (options.activity.wer_content, Bundle::WER_CONTENT),
     ];
     for (enabled, group) in bundles {
         if enabled {
@@ -1495,7 +1509,7 @@ fn run_collection(
     if bundles.iter().any(|(enabled, _)| *enabled) {
         defaults = rules.expand_selection(&defaults);
     }
-    if options.selection.dpapi {
+    if options.activity.dpapi {
         let id = kumade::wizard::DPAPI;
         ensure!(
             rules.has_family(id),
