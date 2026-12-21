@@ -103,3 +103,10 @@ artefacts.sh (https://artefacts.sh/#windows?section=files, 2026-12-20),
 licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
 Kumade narrows broad paths and adds synthetic examples and variants.
 See docs/collection/files.md.
+
+Windows execution locations in artifacts/default.yaml and examples in
+tests/fixtures/windows-execution.tsv were adapted from Michael Abbassat,
+artefacts.sh (https://artefacts.sh/#windows?section=execution, 2026-12-20),
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Kumade narrows broad paths and adds synthetic examples and variants.
+See docs/collection/execution.md.

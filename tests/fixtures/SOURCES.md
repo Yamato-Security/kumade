@@ -137,3 +137,8 @@ Examples cover startup scripts, named library locations, driver files and number
 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 Examples separate file indexes and transfer queues from documents, screen captures and local sync content. For scope and limitations, see
 [file activity and transfers](../../docs/collection/files.md). All example paths are synthetic.
+
+`windows-execution.tsv` adapts Michael Abbassat’s [Windows Execution reference](https://artefacts.sh/#windows?section=execution)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Examples separate PowerShell job definitions from output, saved histories from startup files and clipboard records from pictures. For scope and limitations, see
+[execution and command history](../../docs/collection/execution.md). All example paths are synthetic.

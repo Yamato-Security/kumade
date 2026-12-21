@@ -380,7 +380,27 @@ impl Bundle {
         flag: "--sync-content",
         description: "sync content",
     };
-    pub const ALL: [Self; 41] = [
+    pub const EXECUTION_TRACES: Self = Self {
+        id: "windows.execution-traces",
+        flag: "--execution-traces",
+        description: "execution traces",
+    };
+    pub const COMMAND_HISTORY: Self = Self {
+        id: "windows.command-history",
+        flag: "--command-history",
+        description: "command history",
+    };
+    pub const COMMAND_OUTPUT: Self = Self {
+        id: "windows.command-output",
+        flag: "--command-output",
+        description: "command output",
+    };
+    pub const CLIPBOARD: Self = Self {
+        id: "windows.clipboard",
+        flag: "--clipboard",
+        description: "clipboard",
+    };
+    pub const ALL: [Self; 45] = [
         Self::AI,
         Self::APPS,
         Self::CONTENT,
@@ -422,6 +442,10 @@ impl Bundle {
         Self::TRANSFER_HISTORY,
         Self::FILE_CONTENT,
         Self::SYNC_CONTENT,
+        Self::EXECUTION_TRACES,
+        Self::COMMAND_HISTORY,
+        Self::COMMAND_OUTPUT,
+        Self::CLIPBOARD,
     ];
 }
 
@@ -546,6 +570,16 @@ impl Definition {
             "Sync content" if self.id.starts_with("windows.sync-content.") => {
                 Some(Bundle::SYNC_CONTENT)
             }
+            "Execution traces" if self.id.starts_with("windows.execution-traces.") => {
+                Some(Bundle::EXECUTION_TRACES)
+            }
+            "Command history" if self.id.starts_with("windows.command-history.") => {
+                Some(Bundle::COMMAND_HISTORY)
+            }
+            "Command output" if self.id.starts_with("windows.command-output.") => {
+                Some(Bundle::COMMAND_OUTPUT)
+            }
+            "Clipboard" if self.id.starts_with("windows.clipboard.") => Some(Bundle::CLIPBOARD),
             _ if AI_FAMILIES.contains(&self.id.as_str()) => Some(Bundle::AI),
             _ => None,
         }

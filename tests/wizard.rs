@@ -1842,3 +1842,29 @@ fn file_selection_previews_charge_only_the_chosen_groups() {
         ),
     ]);
 }
+
+#[test]
+fn execution_previews_separate_commands_output_and_clipboard() {
+    check_optional_preview(&[
+        (
+            "Users/Alice/AppData/Local/Microsoft/CLR_v4.0_32/UsageLogs/Client.exe.log",
+            "windows.execution-traces.clr",
+            "Additional execution and application traces",
+        ),
+        (
+            "Users/Alice/.zsh_history",
+            "windows.command-history.shells",
+            "Shell histories and Git activity (sensitive)",
+        ),
+        (
+            "Users/Alice/Documents/PowerShell_transcript.Sample.txt",
+            "windows.command-output.transcripts",
+            "Command output, transcripts and job results (sensitive)",
+        ),
+        (
+            "Users/Alice/AppData/Local/Microsoft/Windows/Clipboard/Storage/example.dat",
+            "windows.clipboard.windows",
+            "Saved clipboard history and images (sensitive)",
+        ),
+    ]);
+}

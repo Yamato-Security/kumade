@@ -52,6 +52,7 @@ After scope confirmation:
    [Account events](collection/accounts.md) keep the event-log priority. The AWS CLI history database and its SQLite recovery files use the active database stage.
    [Startup files](collection/persistence.md) normally precede bulk copies of program files, drivers and numbered WMI backups. The hunt reuses verified files.
    [Sync and transfer indexes](collection/files.md) and their journals precede bulk documents, even those with database extensions.
+   Selected [execution indexes and temporary command files](collection/execution.md) accompany active databases. Shell histories and job results follow with execution traces. Clipboard Master pictures stay in bulk.
 7. **[Persistence hunt](commands/hunt-persistence.md), optional entropy, [EXE signature checks](commands/collect.md#collect-unsigned-exe-files) and [YARA file scans](commands/scan-files.md), then additional files.**
    Core payloads are already preserved. The persistence hunt runs first, unless
    `--no-persistence-files` is given, and adds the files that persistence entries start. When a local copy is available, the scans

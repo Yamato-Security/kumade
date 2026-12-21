@@ -263,6 +263,10 @@ fn optional_product_definitions_match_their_examples_and_stay_opt_in() {
         "windows.transfer-history",
         "windows.file-content",
         "windows.sync-content",
+        "windows.execution-traces",
+        "windows.command-history",
+        "windows.command-output",
+        "windows.clipboard",
     ];
     let in_scope = |id: &str| {
         id == "windows.ntfs.mirror"
@@ -287,12 +291,18 @@ fn optional_product_definitions_match_their_examples_and_stay_opt_in() {
         .chain(include_str!("fixtures/windows-accounts.tsv").lines())
         .chain(include_str!("fixtures/windows-persistence.tsv").lines())
         .chain(include_str!("fixtures/windows-files.tsv").lines())
+        .chain(include_str!("fixtures/windows-execution.tsv").lines())
     {
         let (ids, path) = line.split_once('\t').unwrap();
+        // Include the service and system profiles used by both directory
+        // discovery and the disk-image reader.
         let profile = path
             .strip_prefix("Users/")
+            .or_else(|| path.strip_prefix("Windows/ServiceProfiles/"))
             .and_then(|relative| relative.split_once('/'))
-            .map(|(_, tail)| tail);
+            .map(|(_, tail)| tail)
+            .or_else(|| path.strip_prefix("Windows/System32/config/systemprofile/"))
+            .or_else(|| path.strip_prefix("Windows/SysWOW64/config/systemprofile/"));
         let actual = catalog
             .matching(path, profile)
             .into_iter()

@@ -1,0 +1,79 @@
+windows.appx-packages.user windows.execution-traces.app-compat	Users/Alice/AppData/Local/Packages/MicrosoftCorporationII.WindowsSubsystemForAndroid_Example/LocalState/appcompatdb.json
+windows.appx-packages.user windows.execution-traces.app-history	Users/Alice/AppData/Local/Packages/Example_123/AC/INetHistory/index.dat
+windows.appx-packages.user windows.execution-traces.onenote	Users/Alice/AppData/Local/Packages/Microsoft.Office.OneNote_Example/LocalState/AppData/Local/OneNote/Notifications/RecentNotebooks_SeenURLs
+windows.appx-packages.user windows.wsl.rootfs windows.command-history.wsl	Users/Alice/AppData/Local/Packages/Ubuntu/LocalState/rootfs/home/alice/.bash_history
+windows.clipboard.images	Users/Alice/AppData/Roaming/Jumping Bytes/ClipboardMaster/pics/image.png
+windows.clipboard.master	Users/Alice/AppData/Roaming/Jumping Bytes/ClipboardMaster/Clipboard.clm4
+windows.clipboard.master	Users/Alice/AppData/Roaming/Jumping Bytes/ClipboardMaster/Clipboard.clm4.bak
+windows.clipboard.windows	Users/Alice/AppData/Local/Microsoft/Windows/Clipboard/Storage/example.dat
+windows.command-history.git	Users/Alice/Documents/GitHub/sample/.git/logs/refs/heads/main
+windows.command-history.git	Users/Alice/source/repos/Project/.git/config
+windows.command-history.git	Users/Alice/source/repos/Project/.git/logs/HEAD
+windows.command-history.git	src/review/.git/logs/HEAD
+windows.command-history.psreadline	Users/Alice/AppData/Roaming/Microsoft/PowerShell/PSReadLine/Visual Studio Code Host_history.txt
+windows.command-history.psreadline	Users/Alice/AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/ConsoleHost_history.txt
+windows.command-history.psreadline	Windows/ServiceProfiles/LocalService/AppData/Roaming/Microsoft/PowerShell/PSReadLine/ConsoleHost_history.txt
+windows.command-history.psreadline	Windows/SysWOW64/config/systemprofile/AppData/Roaming/Microsoft/PowerShell/PSReadLine/ConsoleHost_history.txt
+windows.command-history.psreadline	Windows/System32/config/systemprofile/AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/ConsoleHost_history.txt
+windows.command-history.shells	Users/Alice/.bash_history
+windows.command-history.shells	Users/Alice/.local/share/fish/fish_history
+windows.command-history.shells	Users/Alice/.node_repl_history
+windows.command-history.shells	Users/Alice/.sh_history
+windows.command-history.shells	Users/Alice/.zsh_history
+windows.command-output.scheduled-jobs	Users/Alice/AppData/Local/Microsoft/Windows/PowerShell/ScheduledJobs/Report/Output/20261221/Results.xml
+windows.command-output.scheduled-jobs	Windows/SysWOW64/config/systemprofile/AppData/Local/Microsoft/Windows/PowerShell/ScheduledJobs/Example/Output/20261221/Results.xml
+windows.command-output.scheduled-jobs	Windows/System32/config/systemprofile/AppData/Local/Microsoft/Windows/PowerShell/ScheduledJobs/Daily/Output/20261221/Status.xml
+windows.command-output.temporary	Users/Alice/AppData/Local/Temp/execute.bat
+windows.command-output.temporary	Windows/PSEXEC-Sample
+windows.command-output.temporary	Windows/Temp/__output
+windows.command-output.temporary	Windows/Temp/execute.bat
+windows.command-output.temporary	Windows/__1760000123.35
+windows.command-output.temporary	__output_Example
+windows.command-output.transcripts	PSTranscript/20261221/PowerShell_transcript.Session.txt
+windows.command-output.transcripts	Program Files/Amazon/Ec2ConfigService/Scripts/Example/PowerShell_transcript.Sample.txt
+windows.command-output.transcripts	Users/Alice/Documents/20261221/PowerShell_transcript.HOST.Example.txt
+windows.command-output.transcripts	Users/Alice/Documents/PowerShell_transcript.Sample.txt
+windows.command-output.transcripts	Windows/ServiceProfiles/LocalService/Documents/PowerShell_transcript.Example.txt
+windows.command-output.transcripts	Windows/SysWOW64/config/systemprofile/Documents/20261221/PowerShell_transcript.Example.txt
+windows.command-output.transcripts	Windows/System32/Logs/PowerShell_transcript.Host.txt
+windows.command-output.transcripts	Windows/System32/config/systemprofile/Documents/PowerShell_transcript.Example.txt
+windows.execution-traces.capability	ProgramData/Microsoft/Windows/CapabilityAccessManager/CapabilityAccessManager.db
+windows.execution-traces.capability	ProgramData/Microsoft/Windows/CapabilityAccessManager/CapabilityAccessManager.db-wal
+windows.execution-traces.clr	Users/Alice/AppData/Local/Microsoft/CLR_v4.0/ngen.log
+windows.execution-traces.clr	Users/Alice/AppData/Local/Microsoft/CLR_v4.0_32/UsageLogs/Client.exe.log
+windows.execution-traces.clr	Windows/ServiceProfiles/LocalService/AppData/Local/Microsoft/CLR_v4.0/UsageLogs/Helper.exe.log
+windows.execution-traces.clr	Windows/SysWOW64/config/systemprofile/AppData/Local/Microsoft/CLR_v2.0/UsageLogs/Legacy.log
+windows.execution-traces.clr	Windows/System32/config/systemprofile/AppData/Local/Microsoft/CLR_v4.0/UsageLogs/Tool.exe.log
+windows.execution-traces.event-transcript	ProgramData/Microsoft/Diagnosis/EventTranscript/EventTranscript.db
+windows.execution-traces.event-transcript	ProgramData/Microsoft/Diagnosis/EventTranscript/EventTranscript.db-shm
+windows.execution-traces.everything	Users/Alice/AppData/Local/Everything/Everything.db
+windows.execution-traces.everything	Users/Alice/AppData/Roaming/Everything/Run History.csv
+windows.execution-traces.everything	Users/Alice/AppData/Roaming/Everything/Search History.csv
+windows.execution-traces.onedrive	Users/Alice/AppData/Local/Microsoft/OneDrive/ListSync/Business1/ListCache/Microsoft.FileUsageSync.db-wal
+windows.execution-traces.onedrive	Users/Alice/AppData/Local/Microsoft/OneDrive/ListSync/Business2/Microsoft.FilesOnDemand.db-shm
+windows.execution-traces.onedrive	Users/Alice/AppData/Local/Microsoft/OneDrive/ListSync/Business2/Microsoft.ListSync.Thumbnails.db-journal
+windows.execution-traces.onedrive	Users/Alice/AppData/Local/Microsoft/OneDrive/ListSync/Personal/Microsoft.ListSync.db
+windows.execution-traces.pcw	Users/Alice/AppData/Local/Diagnostics/PCW.debugreport.xml
+windows.execution-traces.pcw	Users/Alice/AppData/Local/ElevatedDiagnostics/PCW.debugreport.xml
+windows.execution-traces.scheduled-jobs	Users/Alice/AppData/Local/Microsoft/Windows/PowerShell/ScheduledJobs/Report/ScheduledJobDefinition.xml
+windows.execution-traces.scheduled-jobs	Windows/SysWOW64/config/systemprofile/AppData/Local/Microsoft/Windows/PowerShell/ScheduledJobs/Example/ScheduledJobDefinition.xml
+windows.execution-traces.scheduled-jobs	Windows/System32/config/systemprofile/AppData/Local/Microsoft/Windows/PowerShell/ScheduledJobs/Daily/ScheduledJobDefinition.xml
+windows.execution-traces.search	Users/Alice/AppData/Roaming/Microsoft/Search/Data/Applications/S-1-5-21-1001/Windows-gather.db-wal
+windows.execution-traces.search	Users/Alice/AppData/Roaming/Microsoft/Search/Data/Applications/S-1-5-21-1001/Windows.db
+windows.execution-traces.search	Users/Alice/AppData/Roaming/Microsoft/Search/Data/Applications/S-1-5-21-1001/Windows/edb.log
+windows.execution-traces.shortcuts	ProgramData/Microsoft/Windows/Start Menu/Programs/Acme/Test.lnk
+windows.execution-traces.shortcuts	Users/Alice/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Editor.LNK
+windows.execution-traces.shortcuts	Users/Alice/Desktop/Example.lnk
+windows.execution-traces.shortcuts	Users/Public/Desktop/Example.lnk
+windows.execution-traces.winappxrt	Windows/SysWOW64/WindowsPowerShell/v1.0/WinAppXRT.dll
+windows.execution-traces.winappxrt	Windows/System32/Wbem/WinAppXRT.dll
+windows.execution-traces.winappxrt	Windows/System32/WinAppXRT.dll
+windows.execution-traces.winappxrt	Windows/WinAppXRT.dll
+windows.sync-content.onedrive windows.command-output.transcripts	Users/Alice/OneDrive - Example/Documents/PowerShell_transcript.Log.txt
+windows.sync-content.onedrive windows.execution-traces.shortcuts	Users/Alice/OneDrive - Example/Desktop/App.LNK
+windows.wsl.rootfs windows.command-history.wsl	Users/Alice/AppData/Local/lxss/home/alice/.sh_history
+windows.wsl.rootfs windows.command-history.wsl	Users/Alice/AppData/Local/lxss/root/.zsh_history
+windows.wsl.rootfs windows.command-history.wsl	Users/Alice/AppData/Local/lxss/rootfs/home/alice/.local/share/fish/fish_history
+windows.wsl.rootfs windows.command-history.wsl	Users/Alice/AppData/Local/wsl/Example/rootfs/home/alice/.zhistory
+windows.wsl.rootfs windows.command-history.wsl	WSL/Debian/rootfs/home/alice/.zsh_history
+windows.wsl.rootfs windows.command-history.wsl	rootfs/root/.bash_history

@@ -74,6 +74,10 @@ Artifact Selection:
       --transfer-history   Add transfer histories, queues, logs and selected client state (default: off)
       --file-content       Add Office recovery, screenshots and selected transfer files (default: off)
       --sync-content       Add local synced files and caches (live Windows skips placeholder folders) (default: off)
+      --execution-traces   Add CLR, compatibility, job, shortcut and application traces (default: off)
+      --command-history    Add shell histories and selected Git settings and reflogs (default: off)
+      --command-output     Add PowerShell transcripts, job results and temporary output (default: off)
+      --clipboard          Add Windows and Clipboard Master history including images (default: off)
   -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
       --swapfile           Include swapfile.sys in disk collection (default: on)
       --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition

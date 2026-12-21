@@ -1100,6 +1100,10 @@ mod tests {
             ("windows.transfer-history", "--transfer-history"),
             ("windows.file-content", "--file-content"),
             ("windows.sync-content", "--sync-content"),
+            ("windows.execution-traces", "--execution-traces"),
+            ("windows.command-history", "--command-history"),
+            ("windows.command-output", "--command-output"),
+            ("windows.clipboard", "--clipboard"),
         ] {
             s.choices
                 .artifacts

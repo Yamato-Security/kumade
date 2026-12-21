@@ -80,6 +80,11 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
         "windows.activities",
         "windows.notifications",
         "windows.account-history.aws",
+        "windows.execution-traces.capability",
+        "windows.execution-traces.event-transcript",
+        "windows.execution-traces.search",
+        "windows.execution-traces.onedrive",
+        "windows.command-output.temporary",
         "windows.print-jobs.shadow",
         "windows.print-jobs.spool",
     ]
@@ -96,6 +101,7 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
         || security_database(path, name, has)
         || remote_database(path, name, artifacts)
         || file_activity_database(name, artifacts)
+        || (has("windows.execution-traces.everything") && database_name(name) == "everything.db")
         // Preserve Signal's companion settings in the same stage as its database.
         || (path.ends_with("/signal/config.json") && has("windows.comms.signal"))
         // Keep each client's IndexedDB files together, including new Outlook's
@@ -114,6 +120,15 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
     } else if ["windows.prefetch", "windows.pca", "windows.powershell"]
         .iter()
         .any(|id| has(id))
+        || artifacts.iter().any(|id| {
+            id.starts_with("windows.execution-traces.")
+                || id.starts_with("windows.command-history.")
+                || id.starts_with("windows.command-output.")
+                || matches!(
+                    id.as_str(),
+                    "windows.clipboard.windows" | "windows.clipboard.master"
+                )
+        })
     {
         6
     } else if has("windows.paging")
@@ -158,6 +173,7 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
                 || id.starts_with("windows.driver-files.")
                 || id.starts_with("windows.wmi-backups.")
                 || id.starts_with("windows.sync-content.")
+                || id == "windows.clipboard.images"
                 || (id.starts_with("windows.file-content.") && id != "windows.file-content.staging")
         }))
     {

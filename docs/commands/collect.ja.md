@@ -46,6 +46,8 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
 
 クライアント側の[ファイル操作や転送履歴](../collection/files.md)には `--file-activity` と `--transfer-history` を使います。内容の収集が許可されている場合は `--file-content` や `--sync-content` を別途選択します。
 
+[実行履歴の証拠](../collection/execution.md)には `--execution-traces`、`--command-history`、`--command-output`、`--clipboard` を指定します。機密情報を含む履歴の収集範囲を事前に確認してください。
+
 取得のワーカー数は、既定で利用可能な論理 CPU の数（最大 4）です。`-T` には 1～128 を指定できますが、作業項目の数を超えることはありません。`--reserve-mib` の既定値は 2048 です。ディスクやネットワークの速度に制約がある場合、ワーカーを増やしても速くなるとは限りません。
 
 `--zip` と一緒に `-Z` または `--zip-recipient` を指定すると、耐量子暗号に対応した age の公開鍵で [ZIP 全体を暗号化](../output/zip.md#post-quantum-encryption)できます。例えば `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` を実行すると `.zip.age` ファイルが出力されます。分析用の端末で [`create-encryption-keys`](create-encryption-keys.md) と [`decrypt`](decrypt.md) を実行し、秘密鍵はその端末で保管してください。
@@ -181,6 +183,10 @@ Kumade は署名の整合性をオフラインで検証します。ファイル�
           --transfer-history   Add transfer histories, queues, logs and selected client state (default: off)
           --file-content       Add Office recovery, screenshots and selected transfer files (default: off)
           --sync-content       Add local synced files and caches (live Windows skips placeholder folders) (default: off)
+          --execution-traces   Add CLR, compatibility, job, shortcut and application traces (default: off)
+          --command-history    Add shell histories and selected Git settings and reflogs (default: off)
+          --command-output     Add PowerShell transcripts, job results and temporary output (default: off)
+          --clipboard          Add Windows and Clipboard Master history including images (default: off)
       -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition

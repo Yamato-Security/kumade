@@ -130,6 +130,10 @@ See [acquisition order](acquisition-order.md) for every step.
 | [Transfer history](collection/files.md) (`windows.transfer-history`) | Off. `--transfer-history` adds transfer client records and queues. |
 | [File content](collection/files.md) (`windows.file-content`) | Off. `--file-content` can include Office drafts and screenshots. |
 | [Sync content](collection/files.md) (`windows.sync-content`) | Off. `--sync-content` adds local sync folders and caches. Live Windows discovery skips placeholder folders, so the estimate can be zero. |
+| [Execution traces](collection/execution.md) (`windows.execution-traces`) | Off. `--execution-traces` adds usage logs, indexes, shortcuts and scheduled job definitions. |
+| [Command history](collection/execution.md) (`windows.command-history`) | Off. `--command-history` adds shell histories and Git records in selected workspaces. |
+| [Command output](collection/execution.md) (`windows.command-output`) | Off. `--command-output` adds transcripts, job results and selected temporary files. |
+| [Clipboard](collection/execution.md) (`windows.clipboard`) | Off. `--clipboard` adds saved records and pictures without reading the live clipboard. |
 | Full Thunderbird profiles (`windows.thunderbird`) | Off. Includes saved logins. Choose Yes separately or use `-a windows.thunderbird` to collect only this family from disk. |
 | DPAPI keys and saved credentials (`windows.dpapi`) | Off. Enable with `-k` or `--dpapi`. |
 | Full-drive PE entropy discovery | Off. Enable with `-e` or `--high-entropy`. |
