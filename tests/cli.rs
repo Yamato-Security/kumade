@@ -2947,6 +2947,36 @@ fn link_arguments(link: &[u8]) -> String {
     strings.pop().unwrap()
 }
 
+// Clap builds a second command to validate a generated shortcut. Exercise
+// the actual debug binary with the Windows main-thread stack budget. Only
+// the child gets the limit, and no paths or arguments enter the shell code.
+#[cfg(target_os = "linux")]
+#[test]
+fn custom_collector_validates_a_shortcut_on_a_one_mib_main_stack() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("Kit.lnk");
+    let answers = temp.path().join("answers.txt");
+    fs::write(&answers, "\n".repeat(128)).unwrap();
+    let output = Command::new("/bin/sh")
+        .args(["-c", r#"ulimit -s 1024 && exec "$@""#, "stack-check"])
+        .arg(env!("CARGO_BIN_EXE_kumade"))
+        .args(["custom-collector", "-o"])
+        .arg(&path)
+        .stdin(fs::File::open(answers).unwrap())
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "shortcut validation failed ({}): {}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        link_arguments(&fs::read(path).unwrap()),
+        "collect --no-wizard --pause-on-exit --zip"
+    );
+}
+
 #[test]
 fn custom_collector_saves_an_unattended_collection_and_never_overwrites_silently() {
     let temp = tempfile::tempdir().unwrap();

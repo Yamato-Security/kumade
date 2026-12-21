@@ -24,7 +24,7 @@ Preview the standard selection with the additional logs and traces. Check `Plan.
 ```
 
 1. Compare the shutdown and startup events with `PFRO.log` and Configuration Manager records such as `AppEnforce.log`. The previous client log may have a `.lo_` extension.
-2. Check the Windows Update ETL files and `UpdateSessionOrchestration.etl`. Also check the WMI and WDI trace directories for rotated logs such as `.etl.001`. Collecting an ETL file does not start a tracing session or decode its events.
+2. Check the Windows Update ETL files under `Windows\Logs\WindowsUpdate`. Standard collection already includes `Windows\Logs` and `Windows\Panther`. For those files, `--system-traces` adds a matching ID without making a second copy. It also selects files outside those folders, including `UpdateSessionOrchestration.etl` under `ProgramData\USOShared\Logs` and rotated WMI and WDI traces such as `.etl.001`. Collecting an ETL file does not start a tracing session or decode its events.
 3. Correlate any WER report with the application, report identifier and time of failure. An attachment alone does not identify the cause of a crash.
 
 ## Limit a second collection
