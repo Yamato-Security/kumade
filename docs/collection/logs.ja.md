@@ -24,7 +24,7 @@
 ```
 
 1. シャットダウンや起動のイベントを、`PFRO.log` や Configuration Manager の `AppEnforce.log` などと照合します。前世代のログは拡張子が `.lo_` の場合があります。
-2. Windows Update の ETL ファイルと `UpdateSessionOrchestration.etl` を調べます。WMI と WDI のトレースフォルダーでは `.etl.001` などの世代ファイルも確認します。ETL の収集時にトレースを新たに開始したり、イベントをデコードしたりすることはありません。
+2. `Windows\Logs\WindowsUpdate` の Windows Update ETL ファイルを確認します。`Windows\Logs` と `Windows\Panther` は通常の収集対象です。これらのフォルダーで `--system-traces` にも一致したファイルには ID が追加され、コピーは 1 回だけ行われます。このオプションでは、`ProgramData\USOShared\Logs` にある `UpdateSessionOrchestration.etl` や `.etl.001` などのローテーション済みの WMI・WDI トレースも収集します。ETL の収集時にトレースを新たに開始したり、イベントをデコードしたりすることはありません。
 3. WER レポートのアプリケーション、レポート ID、障害時刻を照合します。添付ファイルだけではクラッシュの原因を断定できません。
 
 ## 追加収集の範囲を絞る { #limit-a-second-collection }

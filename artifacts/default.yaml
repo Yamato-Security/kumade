@@ -4424,7 +4424,10 @@ Artifacts:
     Category: Remote binaries
     Patterns: ['{Program Files,Program Files (x86)}/ZOC8/*.exe']
 
-# Optional Windows logs evidence. See docs/collection/logs.md.
+  # Windows Logs, adapted from Michael Abbassat, artefacts.sh (CC BY 4.0).
+  # https://artefacts.sh/#windows?section=logs
+  # https://creativecommons.org/licenses/by/4.0/
+  # Optional groups and scope described in docs/collection/logs.md.
   - Id: windows.system-logs.operations
     Name: Pending file rename operations
     Category: System logs
