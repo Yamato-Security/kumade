@@ -4424,7 +4424,10 @@ Artifacts:
     Category: Remote binaries
     Patterns: ['{Program Files,Program Files (x86)}/ZOC8/*.exe']
 
-# Optional Windows logs evidence. See docs/collection/logs.md.
+  # Windows Logs, adapted from Michael Abbassat, artefacts.sh (CC BY 4.0).
+  # https://artefacts.sh/#windows?section=logs
+  # https://creativecommons.org/licenses/by/4.0/
+  # Optional groups and scope described in docs/collection/logs.md.
   - Id: windows.system-logs.operations
     Name: Pending file rename operations
     Category: System logs
@@ -4509,7 +4512,10 @@ Artifacts:
     ProfilePatterns:
       - 'AppData/Local/Microsoft/Windows/WER/{ReportArchive,ReportQueue,Temp}/**/*.{dmp,hdmp,cab,etl,werhdmp,werdump,tmp}'
 
-# Optional Windows accounts evidence. See docs/collection/accounts.md.
+  # Windows Accounts, adapted from Michael Abbassat, artefacts.sh (CC BY 4.0).
+  # https://artefacts.sh/#windows?section=accounts
+  # https://creativecommons.org/licenses/by/4.0/
+  # Optional groups and scope described in docs/collection/accounts.md.
   - Id: windows.account-logs.events
     Name: Security, directory and identity event channels
     Category: Account logs
@@ -4598,11 +4604,6 @@ Artifacts:
     ProfilePatterns:
       - '.aws/cli/history/history.db'
       - '.aws/cli/history/history.db-{wal,shm,journal}'
-  - Id: windows.account-history.remote-execution
-    Name: Named temporary command and output files
-    Category: Account history
-    Patterns: ['Windows/Temp/{__output,execute.bat}']
-    ProfilePatterns: ['AppData/Local/Temp/execute.bat']
 
 # Optional Windows persistence evidence. See docs/collection/persistence.md.
   - Id: windows.startup-files.powershell

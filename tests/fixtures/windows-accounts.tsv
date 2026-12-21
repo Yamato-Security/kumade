@@ -1,9 +1,6 @@
 windows.account-history.aws	Users/Alice/.aws/cli/history/history.db
 windows.account-history.aws	Users/Alice/.aws/cli/history/history.db-wal
 windows.account-history.azure	Users/Alice/.azure/commands/20261220_profile.log
-windows.account-history.remote-execution	Users/Alice/AppData/Local/Temp/execute.bat
-windows.account-history.remote-execution	Windows/Temp/__output
-windows.account-history.remote-execution	Windows/Temp/execute.bat
 windows.account-history.snowflake	Users/Alice/.snowsql/history
 windows.account-logs.azure	Users/Alice/.azure/az.log
 windows.account-logs.azure	Users/Alice/.azure/logs/azure.log
