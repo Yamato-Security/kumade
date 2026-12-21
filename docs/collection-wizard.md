@@ -122,6 +122,10 @@ See [acquisition order](acquisition-order.md) for every step.
 | [Account logs](collection/accounts.md) (`windows.account-logs`) | Off. `--account-logs` adds account event channels and diagnostic logs. |
 | [Account profiles](collection/accounts.md) (`windows.account-profiles`) | Off. `--account-profiles` adds selected settings, profile names and aliases. |
 | [Account history](collection/accounts.md) (`windows.account-history`) | Off. `--account-history` may include queries, arguments and their output. |
+| [Startup files](collection/persistence.md) (`windows.startup-files`) | Off. `--startup-files` keeps startup scripts, settings and Office projects. |
+| [Startup binaries](collection/persistence.md) (`windows.startup-binaries`) | Off. `--startup-binaries` adds selected program and library paths. |
+| [Driver files](collection/persistence.md) (`windows.driver-files`) | Off. `--driver-files` adds driver files from the system drivers directory. |
+| [WMI backups](collection/persistence.md) (`windows.wmi-backups`) | Off. `--wmi-backups` adds numbered WMI repository backups. |
 | Full Thunderbird profiles (`windows.thunderbird`) | Off. Includes saved logins. Choose Yes separately or use `-a windows.thunderbird` to collect only this family from disk. |
 | DPAPI keys and saved credentials (`windows.dpapi`) | Off. Enable with `-k` or `--dpapi`. |
 | Full-drive PE entropy discovery | Off. Enable with `-e` or `--high-entropy`. |

@@ -1790,3 +1790,29 @@ fn account_preferences_logs_and_command_history_have_separate_estimates() {
         ),
     ]);
 }
+
+#[test]
+fn startup_collection_choices_show_separate_costs() {
+    check_optional_preview(&[
+        (
+            "Windows/System32/WDI/LogFiles/StartupInfo/Sample.xml",
+            "windows.startup-files.startup-info",
+            "Startup scripts, Office projects and configuration",
+        ),
+        (
+            "Windows/System32/Magnify.exe",
+            "windows.startup-binaries.accessibility",
+            "Startup program and library locations",
+        ),
+        (
+            "Windows/System32/drivers/driver.sys",
+            "windows.driver-files.system",
+            "Windows driver binaries (can be large)",
+        ),
+        (
+            "Windows/System32/wbem/Repository.001/OBJECTS.DATA",
+            "windows.wmi-backups.repository",
+            "Numbered WMI repository backups (can be large)",
+        ),
+    ]);
+}

@@ -1,0 +1,50 @@
+windows.appx-packages.user windows.wsl.rootfs windows.startup-files.wsl	Users/Alice/AppData/Local/Packages/Ubuntu/LocalState/rootfs/home/alice/.profile
+windows.driver-files.system	Windows/System32/drivers/driver.sys
+windows.software.terminal windows.appx-packages.user windows.startup-files.terminal	Users/Alice/AppData/Local/Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState/settings.json
+windows.software.terminal windows.startup-files.terminal	Users/Alice/AppData/Local/Microsoft/Windows Terminal/settings.json
+windows.startup-binaries.accessibility	Windows/System32/Magnify.exe
+windows.startup-binaries.accessibility	Windows/System32/Utilman.exe
+windows.startup-binaries.accessibility	Windows/System32/cmd.exe
+windows.startup-binaries.accessibility	Windows/System32/sethc.exe
+windows.startup-binaries.libraries	Windows/7-zip.dll
+windows.startup-binaries.libraries	Windows/LINKINFO.dll
+windows.startup-binaries.libraries	Windows/ntshrui.dll
+windows.startup-binaries.libraries	Windows/timedate.cpl
+windows.startup-binaries.libraries	Windows/wdmaud.drv
+windows.startup-binaries.libraries	Windows/zipfldr.dll
+windows.startup-binaries.placement	Program Files/Internet Explorer/sxs.dll
+windows.startup-binaries.placement	Users/Alice/AppData/Roaming/agent.exe
+windows.startup-binaries.placement	Windows/SysWOW64/sysprep/cryptbase.dll
+windows.startup-binaries.placement	Windows/System32/oci.dll
+windows.startup-binaries.placement	explorer.exe
+windows.startup-binaries.placement	program.exe
+windows.startup-files.autorun	autorun.inf
+windows.startup-files.error-handler	Windows/System32/ErrorHandler.cmd
+windows.startup-files.office	Program Files (x86)/Microsoft Office/Office16/XLSTART/Book.xlsb
+windows.startup-files.office	Program Files/Microsoft Office/root/Office16/STARTUP/Addin.dotm
+windows.startup-files.office	Users/Alice/AppData/Roaming/Microsoft/Excel/XLSTART/Startup.xlam
+windows.startup-files.office	Users/Alice/AppData/Roaming/Microsoft/Outlook/VbaProject.otm
+windows.startup-files.office	Users/Alice/AppData/Roaming/Microsoft/Templates/Normal.dotm
+windows.startup-files.office	Users/Alice/AppData/Roaming/Microsoft/Templates/NormalEmail.dotm
+windows.startup-files.office	Users/Alice/AppData/Roaming/Microsoft/Word/STARTUP/Startup.dotm
+windows.startup-files.powershell	Program Files (x86)/PowerShell/7/profile.ps1
+windows.startup-files.powershell	Program Files/PowerShell/7/profile.ps1
+windows.startup-files.powershell	Users/Alice/Documents/WindowsPowerShell/profile.ps1
+windows.startup-files.powershell	Users/Alice/OneDrive - Example/Documents/PowerShell/Microsoft.PowerShell_profile.ps1
+windows.startup-files.powershell	Windows/SysWOW64/WindowsPowerShell/v1.0/Microsoft.PowerShell_profile.ps1
+windows.startup-files.powershell	Windows/System32/WindowsPowerShell/v1.0/profile.ps1
+windows.startup-files.ps-config	Program Files/PowerShell/7/powershell.config.json
+windows.startup-files.ps-config	Users/Alice/Documents/PowerShell/powershell.config.json
+windows.startup-files.runner	Users/Alice/actions-runner/_diag/Worker_Example.log
+windows.startup-files.runner	actions-runner/.runner
+windows.startup-files.runner	actions-runner/_diag/Runner_Example.log
+windows.startup-files.startup-info	Windows/System32/WDI/LogFiles/StartupInfo/Sample.xml
+windows.startup-files.tasks	Users/Alice/AppData/Local/Temp/cs_task_sample.xml
+windows.startup-files.tasks	Windows/SysWOW64/Tasks/ExampleTask
+windows.wmi-backups.repository	Windows/System32/wbem/Repository.001/OBJECTS.DATA
+windows.wmi-backups.repository	Windows/System32/wbem/Repository.009/MAPPING1.MAP
+windows.wsl.rootfs windows.startup-files.wsl	Users/Alice/AppData/Local/lxss/home/alice/.bashrc
+windows.wsl.rootfs windows.startup-files.wsl	Users/Alice/AppData/Local/lxss/root/.bash_profile
+windows.wsl.rootfs windows.startup-files.wsl	Users/Alice/AppData/Local/wsl/Example/rootfs/root/.zshrc
+windows.wsl.rootfs windows.startup-files.wsl	WSL/Debian/rootfs/home/alice/.zlogin
+windows.wsl.rootfs windows.startup-files.wsl	rootfs/root/.tcshrc

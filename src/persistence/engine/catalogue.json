@@ -1800,6 +1800,21 @@
     ]
   },
   {
+    "id": "outlook_vba",
+    "technique": "Classic Outlook VBA project",
+    "mitre_id": "T1137",
+    "description": "Classic Outlook stores user VBA macros in VbaProject.OTM. Review the project for startup handlers. Its presence alone does not prove that a macro exists, ran or is malicious.",
+    "references": [
+      "https://learn.microsoft.com/en-us/troubleshoot/outlook/deployment/manage-distribute-outlook-vba-project",
+      "https://attack.mitre.org/techniques/T1137/"
+    ],
+    "implementation": "custom",
+    "targets": [],
+    "builtin_allow": [],
+    "builtin_block": [],
+    "hives": []
+  },
+  {
     "id": "platform_execute",
     "technique": "Platform Execute",
     "mitre_id": "T1547.001",
@@ -2300,6 +2315,32 @@
       {
         "path": "SYSTEM\\{controlset}\\Control\\Session Manager",
         "values": "S0InitialCommand",
+        "scope": "HKLM",
+        "recurse": false,
+        "include_wow64": false
+      }
+    ],
+    "builtin_allow": [],
+    "builtin_block": [],
+    "hives": [
+      "SYSTEM"
+    ]
+  },
+  {
+    "id": "safe_mode_alternate_shell",
+    "technique": "Safe Mode Alternate Shell",
+    "mitre_id": "T1547",
+    "description": "The active control set specifies the shell for Safe Mode with Command Prompt. Verify any custom command against the system baseline. This setting alone does not establish a Safe Mode boot or execution.",
+    "references": [
+      "https://learn.microsoft.com/windows-hardware/drivers/devtest/bcdedit--set",
+      "https://www.microsoftpressstore.com/articles/article.aspx?p=2201310&seqNum=2",
+      "https://attack.mitre.org/techniques/T1547/"
+    ],
+    "implementation": "declarative",
+    "targets": [
+      {
+        "path": "SYSTEM\\{controlset}\\Control\\SafeBoot",
+        "values": "AlternateShell",
         "scope": "HKLM",
         "recurse": false,
         "include_wow64": false

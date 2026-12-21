@@ -38,6 +38,8 @@ Kumade は内蔵の[アーティファクトカタログ](catalogue.md)を使い
 
 [Windows のアカウント活動](accounts.md)ではイベントとクライアントログ（`--account-logs`）、設定とエイリアス（`--account-profiles`）、コマンド履歴（`--account-history`）を分けて選択できます。いずれも既定では無効です。
 
+[Windows の永続化の証拠](persistence.md)として起動ファイル、バイナリ、ドライバー、WMI バックアップを追加できます。Persistence Hunter はセーフモードのシェルと従来版 Outlook の VBA プロジェクトも確認します。
+
 ## 収集範囲を絞って計画する { #plan-a-narrower-collection }
 
 ```powershell

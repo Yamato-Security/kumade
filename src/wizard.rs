@@ -517,6 +517,10 @@ fn display_category(s: &str) -> &str {
         "ProcessExecution" => "Process execution artifacts",
         "FileAndFolderOpening" => "File and folder opening artifacts",
         "SecurityProducts" => "Security product artifacts",
+        "Startup files" => "Startup scripts, Office projects and configuration",
+        "Startup binaries" => "Startup program and library locations",
+        "Driver files" => "Windows driver binaries (can be large)",
+        "WMI backups" => "Numbered WMI repository backups (can be large)",
         "Account logs" => "Account events and client diagnostic logs",
         "Account profiles" => "Account preferences and aliases (private)",
         "Account history" => "Account command history and output (sensitive)",
@@ -1151,6 +1155,24 @@ fn category_help(rules: &Rules, ids: &[String]) -> String {
         .any(|id| id.starts_with("windows.account-history."))
     {
         text.push_str("\nCommand histories and output may expose query text, private arguments and results. Select only when authorized. The collector never runs the scripts it finds.");
+    }
+    if ids
+        .iter()
+        .any(|id| id.starts_with("windows.startup-files."))
+    {
+        text.push_str("\nKeeps selected scripts and settings even without a finding. Includes PowerShell profiles, Outlook VBA projects, WSL shell files and runner diagnostics. Existing startup folders, tasks, GPO, WMI, BITS and registry hives remain separate.");
+    }
+    if ids
+        .iter()
+        .any(|id| id.starts_with("windows.startup-binaries."))
+    {
+        text.push_str("\nAdds accessibility programs and specific executable and library locations. A filename alone does not prove that a file ran or was loaded. Treat these files as untrusted.");
+    }
+    if ids.iter().any(|id| id.starts_with("windows.driver-files.")) {
+        text.push_str("\nAdds driver files in the system drivers directory. Correlate with service registrations and load events. Files on disk can be inactive. The Driver Store is outside this group.");
+    }
+    if ids.iter().any(|id| id.starts_with("windows.wmi-backups.")) {
+        text.push_str("\nKeeps numbered WMI repository copies for offline review. The current repository is already in the default selection. Older copies do not describe current subscriptions.");
     }
     if ids.iter().any(|id| id == "windows.swapfile") {
         text.push_str("\nThis choice affects disk collection only. RAM capture also copies the active swapfile by default.");

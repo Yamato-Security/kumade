@@ -53,6 +53,17 @@ pub fn run(ctx: &Context, definitions: &[CheckDefinition]) -> Scan {
             "startup_folder" | "shell_folders_startup" => startup(&mut check),
             "powershell_profiles" => powershell(&mut check),
             "office_templates" => office(&mut check),
+            "outlook_vba" => {
+                // The default project has an exact name. A backup beside it is
+                // not the file that classic Outlook would use.
+                for file in check
+                    .files(|p| p.ends_with("/appdata/roaming/microsoft/outlook/vbaproject.otm"))
+                {
+                    check.sources += 1;
+                    let finding = check.file_finding(&file, &file.logical, "USER");
+                    check.scan.findings.push(finding);
+                }
+            }
             "power_automate" => power_automate(&mut check),
             "error_handler_cmd" => {
                 for file in check.files(|p| p == "windows/system32/errorhandler.cmd") {
@@ -502,7 +513,7 @@ fn powershell(check: &mut Check<'_>) {
         }
     }
     let mut seen = BTreeSet::new();
-    for file in check.files(|p| p.ends_with("profile.ps1")) {
+    for file in check.files(|p| p.ends_with("/profile.ps1") || p.ends_with("_profile.ps1")) {
         let lower = file.logical.to_lowercase();
         let parent = lower.rsplit_once('/').map(|p| p.0).unwrap_or("");
         let core = [
@@ -692,6 +703,7 @@ mod tests {
         );
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(&p, b"# inert test").unwrap();
+        std::fs::write(p.with_file_name("backup-profile.ps1"), b"# unrelated").unwrap();
         let ctx = Context::open(dir.path(), true).unwrap();
         let defs = super::super::checks::catalogue();
         let mut scan = Scan::default();

@@ -80,6 +80,8 @@ Add [Windows diagnostics](../collection/logs.md) with `--system-logs` and `--sys
 
 Use [account activity](../collection/accounts.md) options to add logs (`--account-logs`) or settings (`--account-profiles`). Add `--account-history` separately if authorized to collect command data.
 
+Keep [additional persistence evidence](../collection/persistence.md) with `--startup-files`, `--startup-binaries`, `--driver-files` or `--wmi-backups`. These selections work independently of the hunt threshold.
+
 Use `-Z` or `--zip-recipient` with `--zip` to [encrypt the entire ZIP](../output/zip.md#post-quantum-encryption) with a post-quantum age public key. For example, `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` writes a `.zip.age` file. Use [`create-encryption-keys`](create-encryption-keys.md) and [`decrypt`](decrypt.md) on the analyst workstation. Keep the private key there.
 
 With `--vhdx` or `--e01`, add `--zip` for a plain [image ZIP](../output/zip.md#packaging-images) or `-Z encryption-key.pub` to encrypt it. For example, `.\kumade.exe collect -w --e01 E:\Evidence\case.E01 -Z .\encryption-key.pub` writes `case.E01.zip.age`. Plain `--vhdx` and `--e01` output also works on an exFAT USB drive, but an image ZIP needs an NTFS drive. A VHDX ZIP needs free space of at least twice the collection size.
@@ -208,7 +210,7 @@ For a read-only source, add `--verify-sha256` to compare the acquired stream's S
 with an independent readback of the saved image. A live volume can change
 during either mode. See [partition imaging](../forensic-copy.md).
 '''),
-    'hunt-persistence': ('Find persistence entries, rate how suspicious they are and save them as CSV', r'''`hunt-persistence` checks the places where Windows starts programs automatically: Run keys, services, scheduled tasks, startup folders, WMI event subscriptions, COM hijacks, Winlogon, Image File Execution Options, LSA packages, Office add-ins and more, 131 checks in all. Its checks and default severity profile build on Juntei's `persistence-hunter` and Hexastrike's PyrsistenceSniper. [`collect`](collect.md) runs the same hunt by default and also collects the files that define or are launched by these entries.
+    'hunt-persistence': ('Find persistence entries, rate how suspicious they are and save them as CSV', r'''`hunt-persistence` checks the places where Windows starts programs automatically: Run keys, services, scheduled tasks, startup folders, WMI event subscriptions, COM hijacks, Winlogon, Image File Execution Options, LSA packages, Office add-ins and more, 133 checks in all. Its checks and default severity profile build on Juntei's `persistence-hunter` and Hexastrike's PyrsistenceSniper. [`collect`](collect.md) runs the same hunt by default and also collects the files that define or are launched by these entries.
 
 ## Choose the input
 
@@ -229,7 +231,7 @@ To repeat a check against saved evidence, use `-d` for a mounted Windows volume 
 ## How entries are rated
 
 - `MEDIUM` and `HIGH` are alerts. An entry is `MEDIUM` when no allow rule covers it. `HIGH` comes from block rules in your own profile. The built-in profile has none.
-- `LOW` means that an allow rule matched the entry but its required signer was not found. `INFO` means that the entry and its signer match an allow rule, for example a Microsoft-signed built-in service.
+- `LOW` means that an allow rule matched the entry but its required signer was not found. `INFO` means an allow rule matched all its conditions. Some require a specific signer. Others record inventory, such as the presence of a classic Outlook VBA project.
 - Kumade hashes each program or script that an entry starts where it is, and reads the signer from its embedded signature. For built-in programs without one, the Windows catalogs supply the signer. Signer metadata does not validate a certificate chain. Kumade never executes the target. When a target cannot be opened directly and its size is unknown or above 512 MiB, Kumade streams the hash without staging a copy. `SignerStatus` then reads `streamed_hash_only`.
 - `--profile` replaces the built-in allow/block profile with your own YAML profile. `--min-severity` leaves lower entries out of the findings table, and the summary still counts them.
 - Change times come from the System, Security, Task Scheduler and Sysmon event logs. Logs larger than 512 MiB are skipped, and `--no-timeline` skips this step. Windows x86 reads event logs with `hayabusa-evtx` at microsecond precision. The 64-bit builds retain the seventh fractional digit when present. For a live hunt, match the build to Windows (x86, x64 or ARM64) to avoid file-system redirection.
@@ -246,6 +248,8 @@ To repeat a check against saved evidence, use `-d` for a mounted Windows volume 
 Exit code `0` means the hunt completed within its scope. Code `3` means the hunt was incomplete. Check coverage for unreadable or malformed input, no usable inputs, an interrupted WMI query or other failed checks. A missing optional artifact can appear as `not_collected` without making the run partial. Code `2` indicates a setup or command error. Alerts alone do not change the exit code. Confirm execution and intent with independent evidence.
 
 ## Collect the files
+
+To preserve specific [startup files and settings](../collection/persistence.md#how-collection-and-hunting-work-together) regardless of severity, use `collect --startup-files`. For example, the built-in profile records `VbaProject.OTM` as `INFO` and leaves its macros for manual review.
 
 `collect` hunts persistence after the selected artifacts are saved, reading their verified copies where it can. It then collects every file at `LOW` or above that an entry is or starts, such as programs, scripts, task definitions, startup items and PowerShell profiles. A file that is already part of the collection is not copied twice. The collection's `ScanResults` folder also holds `Persistence.csv`, `PersistenceCoverage.csv`, `PersistenceSummary.json` and, when WMI persistence is found, `WmiSubscriptions.txt`. All of them are sealed with the collection.
 
@@ -323,6 +327,8 @@ Preview [remote access evidence](../collection/remote.md) with `--remote-logs`, 
 Estimate [Windows logs and traces](../collection/logs.md) with `--system-logs` and `--system-traces`. Check `--wer-content` separately for large crash attachments.
 
 Preview [account activity](../collection/accounts.md) groups with `--account-logs`, `--account-profiles` or `--account-history`. Check which user profiles match before collection.
+
+Estimate [startup files, program locations, drivers or WMI backups](../collection/persistence.md) before collection. Files added by the hunt are outside this estimate.
 
 Write the discovery plan to a local directory with `-o DIR`. Preview selected files and streams without copying their contents. The default format is JSON. Use `--plan-format csv` for spreadsheet output.
 Each source line gives its ID, computer, root, acquisition mode, and planned file/stream counts and sizes.

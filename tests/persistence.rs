@@ -174,8 +174,9 @@ fn list_checks_and_rejected_inputs() {
     let t = fixture();
     let (code, text) = run(&t, &["hunt-persistence", "--list-checks"]);
     assert_eq!(code, 0);
-    assert_eq!(text.lines().count(), 131);
+    assert_eq!(text.lines().count(), 133);
     assert!(text.contains("wmi_event_subscription\tT1546.003"));
+    assert!(text.contains("outlook_vba\tT1137"));
     for args in [
         vec!["hunt-persistence", "-d", "C", "-o", "C/out"],
         vec![
@@ -614,4 +615,117 @@ fn command_correlates_a_real_task_registration_on_every_architecture() {
     assert!(task["LastChange"].starts_with("2021-04-21T13:30:00.589460"));
     #[cfg(not(target_arch = "x86"))]
     assert_eq!(task["LastChange"], "2021-04-21T13:30:00.589460900Z");
+}
+
+#[test]
+fn static_selections_track_the_same_inputs_as_the_hunt() {
+    use kumade::catalog::{Catalog, DEFAULT_CATALOG};
+    let catalog: Catalog = serde_yaml_ng::from_str(DEFAULT_CATALOG).unwrap();
+    let inputs: Catalog =
+        serde_yaml_ng::from_str(include_str!("../artifacts/persistence.yaml")).unwrap();
+    for (check, group) in [
+        ("powershell", "startup-files"),
+        ("office", "startup-files"),
+        ("terminal", "startup-files"),
+        ("error_handler", "startup-files"),
+        ("accessibility", "startup-binaries"),
+    ] {
+        let source = inputs
+            .artifacts
+            .iter()
+            .find(|d| d.id == format!("persistence.{check}"))
+            .unwrap();
+        let id = format!("windows.{group}.{}", check.replace('_', "-"));
+        let saved = catalog.artifacts.iter().find(|d| d.id == id).unwrap();
+        assert_eq!(source.patterns, saved.patterns, "{id}");
+        assert_eq!(source.profile_patterns, saved.profile_patterns, "{id}");
+        assert_eq!(source.profile_roots, saved.profile_roots, "{id}");
+        assert_eq!(source.exclude_patterns, saved.exclude_patterns, "{id}");
+    }
+}
+
+#[test]
+fn outlook_vba_is_inventory_and_shared_hunt_inputs_are_copied_once() {
+    let project = "Users/alice/AppData/Roaming/Microsoft/Outlook/VbaProject.OTM";
+    let profile = "Program Files (x86)/PowerShell/7/Microsoft.PowerShell_profile.ps1";
+    let unrelated = "Program Files (x86)/PowerShell/7/backup-profile.ps1";
+    let sibling = "Users/alice/AppData/Roaming/Microsoft/Outlook/saved.otm";
+    for (extra, keep_project, hunt, both) in [
+        (&[][..], false, true, false),
+        (&["--startup-files"][..], true, true, false),
+        (
+            &["--startup-files", "--persistence-min-severity", "info"][..],
+            true,
+            true,
+            true,
+        ),
+        (&["--startup-files", "-P"][..], true, false, false),
+    ] {
+        let t = fixture();
+        for path in [project, profile, unrelated, sibling] {
+            let path = t.path().join("C").join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, b"test input").unwrap();
+        }
+        let (code, text) = collect(&t, extra);
+        assert_eq!(code, 0, "{text}");
+        let root = case(&t, "out");
+        // The acquisition journal records the original selector at copy time.
+        // The final plan also includes any later matches from the hunt.
+        let plan: kumade::model::Plan =
+            serde_json::from_slice(&fs::read(root.join("Kumade/Plan.json")).unwrap()).unwrap();
+        let tags = |path: &str| {
+            plan.files
+                .iter()
+                .find(|f| f.relative_path == Path::new(path))
+                .map(|f| &f.artifacts)
+        };
+        let selected =
+            |file: &str, id: &str| tags(file).is_some_and(|keys| keys.iter().any(|k| k == id));
+        assert_eq!(tags(project).is_some(), keep_project);
+        assert!(tags(unrelated).is_none());
+        assert!(tags(sibling).is_none());
+        assert_eq!(
+            selected(project, "windows.startup-files.office"),
+            keep_project
+        );
+        assert_eq!(
+            selected(profile, "windows.startup-files.powershell"),
+            keep_project
+        );
+        assert_eq!(selected(project, "windows.persistence.files"), both);
+        assert_eq!(selected(profile, "windows.persistence.files"), hunt);
+        let manifest_json = fs::read_to_string(root.join("Kumade/Manifest.jsonl")).unwrap();
+        for (name, n) in [
+            ("VbaProject.OTM", usize::from(keep_project)),
+            ("Microsoft.PowerShell_profile.ps1", 1),
+        ] {
+            assert_eq!(
+                manifest_json
+                    .lines()
+                    .filter(|line| line.contains(name))
+                    .count(),
+                n
+            );
+        }
+        let path = root.join("ScanResults/Persistence.csv");
+        assert_eq!(path.exists(), hunt);
+        if hunt {
+            let rows: Vec<HashMap<String, String>> = csv::Reader::from_path(path)
+                .unwrap()
+                .deserialize()
+                .map(Result::unwrap)
+                .collect();
+            let vba: Vec<_> = rows
+                .iter()
+                .filter(|r| r["CheckID"] == "outlook_vba")
+                .collect();
+            assert_eq!(vba.len(), 1);
+            assert_eq!(vba[0]["Severity"], "INFO");
+            assert_eq!(vba[0]["SHA256"], kumade::model::sha256(b"test input"));
+            assert!(rows.iter().any(|r| r["CheckID"] == "powershell_profiles"
+                && r["Value"].contains("Program Files (x86)")));
+        }
+        assert!(verify::verify(&root).unwrap().1);
+    }
 }

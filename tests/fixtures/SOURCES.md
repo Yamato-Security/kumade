@@ -127,3 +127,8 @@ Examples include rotated ETL and client logs and separate WER attachments. For s
 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 Examples separate diagnostic records, client settings and histories, including SQLite companions. For scope and limitations, see
 [account activity](../../docs/collection/accounts.md). All example paths are synthetic.
+
+`windows-persistence.tsv` adapts Michael Abbassat’s [Windows Persistence reference](https://artefacts.sh/#windows?section=persistence)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Examples cover startup scripts, named library locations, driver files and numbered WMI backups. For scope and limitations, see
+[persistence evidence](../../docs/collection/persistence.md). All example paths are synthetic.

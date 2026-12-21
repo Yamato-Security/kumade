@@ -1092,6 +1092,10 @@ mod tests {
             ("windows.account-logs", "--account-logs"),
             ("windows.account-profiles", "--account-profiles"),
             ("windows.account-history", "--account-history"),
+            ("windows.startup-files", "--startup-files"),
+            ("windows.startup-binaries", "--startup-binaries"),
+            ("windows.driver-files", "--driver-files"),
+            ("windows.wmi-backups", "--wmi-backups"),
         ] {
             s.choices
                 .artifacts

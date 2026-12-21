@@ -93,7 +93,7 @@ windows.remote-binaries.rg	Program Files (x86)/RG-Supervision/RG_Supervision.exe
 windows.remote-binaries.rg	Program Files/RG-Supervision/RG_Supervision.exe
 windows.remote-binaries.rg	Users/Alice/AppData/Local/Temp/rgsupv/cache/prepared
 windows.remote-binaries.rmmcrat	ProgramData/RMMAgent/packages/Notepad++.exe
-windows.remote-binaries.rmmcrat	Users/Alice/AppData/Roaming/rmm.exe
+windows.remote-binaries.rmmcrat windows.startup-binaries.placement	Users/Alice/AppData/Roaming/rmm.exe
 windows.remote-binaries.rmmmax	Windows/Temp/rmmmax_1234.ps1
 windows.remote-binaries.rodex	Program Files/Rodex/RodexAgent.exe
 windows.remote-binaries.smartty	Program Files (x86)/Sysprogs/SmarTTY/SmarTTY.exe

@@ -83,6 +83,7 @@ pub(crate) const FILE_CHECKS: &[&str] = &[
     "startup_folder",
     "shell_folders_startup",
     "office_templates",
+    "outlook_vba",
 ];
 
 /// Execute registry checks once per host. Missing evidence remains visible in coverage.
@@ -522,8 +523,8 @@ mod tests {
     #[test]
     fn complete_catalogue() {
         let c = catalogue();
-        assert_eq!(c.len(), 131);
-        assert_eq!(c.iter().map(|c| &c.id).collect::<BTreeSet<_>>().len(), 131);
+        assert_eq!(c.len(), 133);
+        assert_eq!(c.iter().map(|c| &c.id).collect::<BTreeSet<_>>().len(), 133);
         assert_eq!(c.iter().map(|c| c.builtin_allow.len()).sum::<usize>(), 119);
         assert!(
             c.iter()
