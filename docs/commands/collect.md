@@ -190,7 +190,7 @@ Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a differen
           --account-history    Add selected account command histories and output (sensitive) (default: off)
           --startup-files      Add startup settings, scripts and Office startup files (default: off)
           --startup-binaries   Add selected program and library locations for persistence review (default: off)
-          --driver-files       Add installed Windows driver files from System32 drivers (default: off)
+          --driver-files       Add *.sys files directly in System32\drivers (default: off)
           --wmi-backups        Add numbered WMI repository backup files (default: off)
       -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)

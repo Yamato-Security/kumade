@@ -1160,16 +1160,16 @@ fn category_help(rules: &Rules, ids: &[String]) -> String {
         .iter()
         .any(|id| id.starts_with("windows.startup-files."))
     {
-        text.push_str("\nKeeps selected scripts and settings even without a finding. Includes PowerShell profiles, Outlook VBA projects, WSL shell files and runner diagnostics. Existing startup folders, tasks, GPO, WMI, BITS and registry hives remain separate.");
+        text.push_str("\nKeeps selected scripts and settings even without a finding. Includes PowerShell profiles, Outlook VBA projects, WSL shell startup and logout files and runner diagnostics. Existing startup folders, tasks, GPO, WMI, BITS and registry hives remain separate.");
     }
     if ids
         .iter()
         .any(|id| id.starts_with("windows.startup-binaries."))
     {
-        text.push_str("\nAdds accessibility programs and specific executable and library locations. A filename alone does not prove that a file ran or was loaded. Treat these files as untrusted.");
+        text.push_str("\nAdds accessibility programs, selected libraries and executables, and every .exe directly in AppData\\Roaming. A filename alone does not prove that a file ran or was loaded. Treat these files as untrusted.");
     }
     if ids.iter().any(|id| id.starts_with("windows.driver-files.")) {
-        text.push_str("\nAdds driver files in the system drivers directory. Correlate with service registrations and load events. Files on disk can be inactive. The Driver Store is outside this group.");
+        text.push_str("\nAdds *.sys files directly in System32\\drivers. Correlate with service registrations and load events. Files on disk can be inactive. The Driver Store is outside this group.");
     }
     if ids.iter().any(|id| id.starts_with("windows.wmi-backups.")) {
         text.push_str("\nKeeps numbered WMI repository copies for offline review. The current repository is already in the default selection. Older copies do not describe current subscriptions.");
