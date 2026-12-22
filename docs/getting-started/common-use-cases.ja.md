@@ -153,12 +153,13 @@ $rules = Read-Host 'Path to the downloaded rules ZIP on this host'
 | 永続化の調査と関連ファイルの収集を省略 | `-P`, `--no-persistence-files` | `collect`, `collect-test` |
 | 同一ボリュームへの出力を許可 | `-X`, `--allow-same-volume-output` | `collect`, `collect-test`, `scan-files`, `hunt-persistence` |
 | 計画の出力形式 | `-t`, `--plan-format` | `collect-test` |
+| [HTML サマリーを保存する](../output/html-summary.md) | `-H`, `--html-summary` | `collect` |
 | ZIP 出力 | `-z`, `--zip` | `collect` |
 | age の公開鍵で ZIP を暗号化 | `-Z`, `--zip-recipient` | `collect --zip` |
 | VHDX または E01 出力 | `-x`, `--vhdx`<br>`-E`, `--e01` | `collect`, `verify-delivery` |
 | RAM の圧縮（`-m` が必要） | `-M`, `--memory-compress` | `collect`, `collect-test` |
 | 新規スナップショットから読み取る | `-S`, `--create-vss-snapshot` | `collect`, `forensic-copy` |
-| 過去のスナップショットも対象にする | `-H`, `--vss-snapshots` | `collect`, `collect-test` |
+| 過去のスナップショットも対象にする | `-s`, `--vss-snapshots` | `collect`, `collect-test` |
 | YARA でファイルをスキャン | `-f`, `--scan-files` | `collect`, `collect-test` |
 | ローカルの YARA ルールまたは Forge パッケージの選択 | `-r`, `--yara-rules`<br>`-R`, `--yara-ruleset` | `collect`, `collect-test` |
 | ローカルルールの指定 | `-r`, `--rules` | `scan-files`, `scan-processes`, `sigma-scan` |

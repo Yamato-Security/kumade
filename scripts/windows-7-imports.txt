@@ -8,6 +8,7 @@
 
 advapi32.dll!AdjustTokenPrivileges
 advapi32.dll!ConvertSecurityDescriptorToStringSecurityDescriptorW
+advapi32.dll!ConvertSidToStringSidA
 advapi32.dll!ConvertStringSecurityDescriptorToSecurityDescriptorW
 advapi32.dll!DuplicateTokenEx
 advapi32.dll!GetSecurityDescriptorLength

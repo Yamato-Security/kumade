@@ -1228,6 +1228,7 @@ fn failed_embedded_process_scan_remains_sealed_and_partial() {
         persistence: None,
         entropy: None,
         unsigned_pe: None,
+        html_summary: None,
         process_scan: Some(kumade::yara_scan::Options {
             output: PathBuf::new(),
             ruleset: kumade::yara_scan::RuleSet::Core,
@@ -1311,6 +1312,7 @@ fn successful_embedded_process_scan_is_sealed_and_verified() {
         persistence: None,
         entropy: None,
         unsigned_pe: None,
+        html_summary: None,
         process_scan: Some(kumade::yara_scan::Options {
             output: PathBuf::new(),
             ruleset: kumade::yara_scan::RuleSet::Core,

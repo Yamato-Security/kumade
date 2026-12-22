@@ -356,6 +356,7 @@ fn live_output_siblings_stay_visible_in_both_preview_and_collection() {
         ntfs_metadata: false,
         host_reserve: None,
         live_info: None,
+        html_summary: None,
         process_scan: None,
         persistence: None,
         file_scan: Some(settings.clone()),

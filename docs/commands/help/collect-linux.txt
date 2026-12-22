@@ -88,6 +88,7 @@ Artifact Selection:
 
 Local Output:
   -o, --output <DIR>                 Output directory for a local collection or discovery plan; collect also supports --zip, --sftp or --s3
+  -H, --html-summary <FILENAME>      Write a separate, unencrypted interactive report with paths and live data (new .html file)
   -X, --allow-same-volume-output     Permit collection output or staging on a selected source volume (may overwrite recoverable evidence)
       --reserve-mib <RESERVE_MIB>    Keep this much destination space free (MiB) [default: 2048]
   -z, --zip [<FILE_OR_DIR>]          Save a verified ZIP archive (directory or filename; default: Kumade-Results beside the executable)

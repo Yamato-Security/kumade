@@ -17,6 +17,8 @@ On live Windows, the wizard starts with RAM capture. To image an entire partitio
 .\kumade.exe collect -w --volume C: --hibernation -o E:\Evidence
 ```
 
+Add `-H E:\Reports\HOST01.html` or `--html-summary E:\Reports\HOST01.html` to write a [standalone HTML summary](../output/html-summary.md) alongside the collection. The report is a separate local file. It contains paths and any captured live inventory in plaintext, even with encrypted ZIP output. For historical VSS snapshots use `-s` or `--vss-snapshots`.
+
 Write to a separate volume whenever possible. `-X` (`--allow-same-volume-output`) permits writing to a source volume, which can overwrite recoverable evidence. Even with space left on the drive, Windows can [delete older snapshots](../benchmarks/windows-11.md#snapshot-history) when the shadow storage quota fills. Live S3 recovery still requires a separate volume.
 
 `-w` (`--no-wizard`) skips the questions and uses your explicit flags alongside the defaults.
@@ -216,6 +218,7 @@ Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a differen
 
     Local Output:
       -o, --output <DIR>                 Output parent directory (required unless --zip, --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
+      -H, --html-summary <FILENAME>      Write a separate, unencrypted interactive report with paths and live data (new .html file)
       -X, --allow-same-volume-output     Permit collection output or staging on a selected source volume (may overwrite recoverable evidence)
           --reserve-mib <RESERVE_MIB>    Keep this much destination space free (MiB) [default: 2048]
       -z, --zip [<FILE_OR_DIR>]          Save a verified ZIP (default: Kumade-Results beside the executable). With --vhdx or --e01, wrap the image and give the destination once
@@ -243,7 +246,7 @@ Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a differen
 
     Volume Shadow Copies:
       -S, --create-vss-snapshot          Create a temporary VSS snapshot and collect from it
-      -H, --vss-snapshots [<SELECTION>]  Also collect from existing VSS snapshots. Omit SELECTION for all, or specify newest, a count per volume, or a GUID
+      -s, --vss-snapshots [<SELECTION>]  Also collect from existing VSS snapshots. Omit SELECTION for all, or specify newest, a count per volume, or a GUID
           --vss-timeout <SECONDS>        VSS snapshot creation deadline in seconds
 
     YARA Process Scanning:

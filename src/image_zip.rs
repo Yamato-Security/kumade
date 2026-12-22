@@ -405,7 +405,7 @@ impl Local {
                     path.display()
                 )
             })?;
-            super::report_saved(&published, options.quiet, plan.source_volume_used_bytes)?;
+            super::report_saved(&published, options, plan.source_volume_used_bytes)?;
             Ok(summary)
         }
     }

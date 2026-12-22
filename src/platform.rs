@@ -295,84 +295,29 @@ pub fn protect_output_root(root: &Path) -> Result<&'static str> {
     }
     #[cfg(windows)]
     {
-        use std::{os::windows::ffi::OsStrExt, ptr};
-        use windows_sys::Win32::{
-            Foundation::LocalFree,
-            Security::{Authorization::ConvertStringSecurityDescriptorToSecurityDescriptorW, *},
-            Storage::FileSystem::{GetVolumeInformationW, GetVolumePathNameW},
-        };
-        let path: Vec<u16> = root.as_os_str().encode_wide().chain(Some(0)).collect();
-        let mut volume = vec![0u16; 32768];
-        let mut flags = 0;
-        // SAFETY: path is NUL-terminated and volume is a sized writable buffer.
-        if unsafe { GetVolumePathNameW(path.as_ptr(), volume.as_mut_ptr(), volume.len() as u32) }
-            == 0
-        {
-            bail!(
-                "Cannot inspect destination volume: {}",
-                std::io::Error::last_os_error()
-            );
+        // Only the owner, Administrators and SYSTEM inherit access to the evidence.
+        if windows::set_output_acl(root, "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;OW)")? {
+            Ok("OwnerAdministratorsSystem")
+        } else {
+            Ok("FilesystemHasNoPersistentACLs")
         }
-        // SAFETY: volume is an API-supplied terminated path; optional outputs are null.
-        if unsafe {
-            GetVolumeInformationW(
-                volume.as_ptr(),
-                ptr::null_mut(),
-                0,
-                ptr::null_mut(),
-                ptr::null_mut(),
-                &mut flags,
-                ptr::null_mut(),
-                0,
-            )
-        } == 0
-        {
-            bail!("Cannot inspect destination ACL capability");
-        }
-        if flags & 0x8 == 0 {
-            return Ok("FilesystemHasNoPersistentACLs");
-        }
-        // OW is Owner Rights. Children inherit only owner, Administrators and SYSTEM access.
-        let sddl: Vec<u16> = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;OW)"
-            .encode_utf16()
-            .chain(Some(0))
-            .collect();
-        let mut descriptor = ptr::null_mut();
-        // SAFETY: descriptor is initialized by the conversion API; SDDL is terminated.
-        if unsafe {
-            ConvertStringSecurityDescriptorToSecurityDescriptorW(
-                sddl.as_ptr(),
-                1,
-                &mut descriptor,
-                ptr::null_mut(),
-            )
-        } == 0
-        {
-            bail!("Cannot build evidence-directory ACL");
-        }
-        // SAFETY: descriptor is live and the path names the new owned output directory.
-        let result = unsafe {
-            SetFileSecurityW(
-                path.as_ptr(),
-                DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
-                descriptor,
-            )
-        };
-        let error = std::io::Error::last_os_error();
-        // SAFETY: the SDDL API allocated this buffer with LocalAlloc; it is no longer used.
-        unsafe {
-            LocalFree(descriptor);
-        }
-        if result == 0 {
-            return Err(error.into());
-        }
-        Ok("OwnerAdministratorsSystem")
     }
     #[cfg(not(any(unix, windows)))]
     {
         let _ = root;
         bail!("Output permission hardening is unsupported on this platform")
     }
+}
+
+/// An elevated collector can create a file owned by Administrators. The
+/// owner's ACE then does not let the same user's ordinary browser read it.
+/// Give only the collector account an additional, non-inheriting read ACE.
+#[cfg(windows)]
+pub(crate) fn protect_html_report(report: &Path) -> Result<()> {
+    let sid = windows::process_user_sid()?;
+    let acl = format!("D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;OW)(A;;FR;;;{sid})");
+    windows::set_output_acl(report, &acl)?;
+    Ok(())
 }
 
 pub fn enable_sparse_output(file: &File) -> bool {
@@ -707,6 +652,118 @@ mod windows {
         }
         // SAFETY: a successful OpenProcessToken returns an owned handle.
         Ok(unsafe { OwnedHandle::from_raw_handle(token) })
+    }
+
+    pub(super) fn process_user_sid() -> Result<String> {
+        use std::ffi::CStr;
+        use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidA;
+
+        // TokenUser contains a pointer into the same buffer. Keep the
+        // TOKEN_USER header aligned and the SID storage alive during conversion.
+        #[repr(C)]
+        struct UserInfo {
+            user: TOKEN_USER,
+            sid: [u8; SECURITY_MAX_SID_SIZE as usize],
+        }
+        let token = process_token(TOKEN_QUERY)?;
+        let mut info = UserInfo {
+            user: TOKEN_USER::default(),
+            sid: [0; SECURITY_MAX_SID_SIZE as usize],
+        };
+        let mut returned = 0;
+        // SAFETY: the handle allows queries and info is writable for the passed size.
+        if unsafe {
+            GetTokenInformation(
+                token.as_raw_handle(),
+                TokenUser,
+                (&raw mut info).cast(),
+                size_of::<UserInfo>() as u32,
+                &mut returned,
+            )
+        } == 0
+        {
+            return Err(std::io::Error::last_os_error())
+                .context("Cannot identify the collector account");
+        }
+        let mut raw = ptr::null_mut();
+        // SAFETY: TokenUser supplied this SID and the output pointer is writable.
+        if unsafe { ConvertSidToStringSidA(info.user.User.Sid, &mut raw) } == 0 {
+            return Err(std::io::Error::last_os_error())
+                .context("Cannot convert the collector SID");
+        }
+        // SAFETY: the API returns a NUL-terminated ASCII SID allocated by LocalAlloc.
+        let sid = unsafe { CStr::from_ptr(raw.cast()) }.to_owned();
+        // SAFETY: sid owns a separate copy; release the API allocation once.
+        unsafe { LocalFree(raw.cast()) };
+        Ok(sid.into_string()?)
+    }
+
+    /// False means the destination file system has no persistent ACLs.
+    pub(super) fn set_output_acl(root: &Path, acl: &str) -> Result<bool> {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Security::Authorization::ConvertStringSecurityDescriptorToSecurityDescriptorW;
+        let path: Vec<u16> = root.as_os_str().encode_wide().chain(Some(0)).collect();
+        let mut volume = vec![0u16; 32768];
+        let mut flags = 0;
+        // SAFETY: path is NUL-terminated and volume is a sized writable buffer.
+        if unsafe { GetVolumePathNameW(path.as_ptr(), volume.as_mut_ptr(), volume.len() as u32) }
+            == 0
+        {
+            bail!(
+                "Cannot inspect destination volume: {}",
+                std::io::Error::last_os_error()
+            );
+        }
+        // SAFETY: volume is an API-supplied terminated path; optional outputs are null.
+        if unsafe {
+            GetVolumeInformationW(
+                volume.as_ptr(),
+                ptr::null_mut(),
+                0,
+                ptr::null_mut(),
+                ptr::null_mut(),
+                &mut flags,
+                ptr::null_mut(),
+                0,
+            )
+        } == 0
+        {
+            bail!("Cannot inspect destination ACL capability");
+        }
+        if flags & 0x8 == 0 {
+            return Ok(false);
+        }
+        let sddl = wide(acl);
+        let mut descriptor = ptr::null_mut();
+        // SAFETY: descriptor is initialized by the conversion API; SDDL is terminated.
+        if unsafe {
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                sddl.as_ptr(),
+                1,
+                &mut descriptor,
+                ptr::null_mut(),
+            )
+        } == 0
+        {
+            bail!("Cannot build output ACL");
+        }
+        // SAFETY: descriptor is live and the path names the newly created output file or directory.
+        let result = unsafe {
+            SetFileSecurityW(
+                path.as_ptr(),
+                DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+                descriptor,
+            )
+        };
+        let error = std::io::Error::last_os_error();
+        // SAFETY: the SDDL API allocated this buffer with LocalAlloc; it is no longer used.
+        unsafe {
+            LocalFree(descriptor);
+        }
+        if result == 0 {
+            return Err(error.into());
+        }
+        Ok(true)
     }
 
     fn is_elevated(token: &OwnedHandle) -> Result<bool> {

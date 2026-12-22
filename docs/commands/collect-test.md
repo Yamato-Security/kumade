@@ -196,7 +196,7 @@ Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a differen
           --live-info-timeout <LIVE_INFO_TIMEOUT>  Per-provider live-response deadline in seconds [default: 90]
 
     Volume Shadow Copies:
-      -H, --vss-snapshots [<SELECTION>]  Also collect from existing VSS snapshots. Omit SELECTION for all, or specify newest, a count per volume, or a GUID
+      -s, --vss-snapshots [<SELECTION>]  Also collect from existing VSS snapshots. Omit SELECTION for all, or specify newest, a count per volume, or a GUID
 
     YARA Process Scanning:
       -p, --scan-processes  Scan live process memory after hot disk artifacts (default: off)

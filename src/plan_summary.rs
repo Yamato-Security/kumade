@@ -70,6 +70,7 @@ fn print_rows(heading: &str, mut rows: Vec<(RowGroup, String)>) {
     }
 }
 
+#[derive(Clone, Copy, serde::Serialize)]
 enum Setting {
     Enabled,
     Disabled,
@@ -95,18 +96,16 @@ impl Setting {
     }
 }
 
-/// Describe the effective selection after discovery, before disk acquisition.
-pub fn print_collection_settings(
+type Settings = Vec<(String, Setting)>;
+
+// Both views describe the final wizard choices. Only the console includes
+// planned category sizes, the HTML report uses actual manifest records.
+fn settings(
     plan: &Plan,
-    rules: &kumade::catalog::Rules,
-    selected: &[String],
     options: &crate::CollectionArgs,
     history_empty: bool,
-) {
-    use kumade::wizard::{Sizes, incomplete_artifacts, ordered_categories};
-
-    ui::blank_line();
-    ui::heading("Collection settings:");
+) -> (Settings, Settings) {
+    let mut before = Vec::new();
     if let Some(live) = &plan.live_acquisition {
         let mut ram = "RAM capture".to_owned();
         if live.live_source
@@ -129,17 +128,73 @@ pub fn print_collection_settings(
             } else {
                 Setting::selected(enabled)
             };
-            setting.print(label);
+            before.push((label.to_owned(), setting));
         }
     }
-    Setting::selected(options.create_vss_snapshot).print("Copy from new VSS snapshot");
+    before.push((
+        "Copy from new VSS snapshot".into(),
+        Setting::selected(options.create_vss_snapshot),
+    ));
     let historical = if options.vss_snapshots.is_some() && history_empty {
         Setting::Skipped
     } else {
         Setting::selected(options.vss_snapshots.is_some())
     };
-    historical.print("Historical VSS snapshots");
+    before.push(("Historical VSS snapshots".into(), historical));
 
+    let after = [
+        ("Process-memory YARA scan", options.scan_processes),
+        (
+            "Scan files with YARA and collect matches",
+            options.scan_files,
+        ),
+        (
+            "Hunt persistence and collect the files it starts",
+            !options.no_persistence_files,
+        ),
+        ("High-entropy PE scan", options.entropy.high_entropy),
+        ("Unsigned EXE collection", options.unsigned_pe),
+        (
+            "Directory output",
+            options.archive_extension().is_none() && !options.remote(),
+        ),
+        ("VHDX output", options.vhdx.is_some()),
+        ("E01 output", options.e01.is_some()),
+        ("ZIP output", options.zip.is_some()),
+        ("SFTP delivery", options.sftp.sftp.is_some()),
+        ("S3 delivery", options.s3.s3.is_some()),
+    ]
+    .map(|(label, enabled)| (label.to_owned(), Setting::selected(enabled)))
+    .to_vec();
+    (before, after)
+}
+
+pub fn report_settings(
+    plan: &Plan,
+    options: &crate::CollectionArgs,
+    history_empty: bool,
+) -> serde_json::Value {
+    let (mut before, after) = settings(plan, options, history_empty);
+    before.extend(after);
+    serde_json::json!(before)
+}
+
+/// Describe the effective selection after discovery, before disk acquisition.
+pub fn print_collection_settings(
+    plan: &Plan,
+    rules: &kumade::catalog::Rules,
+    selected: &[String],
+    options: &crate::CollectionArgs,
+    history_empty: bool,
+) {
+    use kumade::wizard::{Sizes, incomplete_artifacts, ordered_categories};
+
+    ui::blank_line();
+    ui::heading("Collection settings:");
+    let (before, after) = settings(plan, options, history_empty);
+    for (label, setting) in before {
+        setting.print(&label);
+    }
     let selected: HashSet<_> = selected.iter().map(String::as_str).collect();
     let incomplete = incomplete_artifacts(plan);
     let sizes = Sizes::discover(plan);
@@ -167,29 +222,8 @@ pub fn print_collection_settings(
         };
         setting.print(&label);
     }
-    for (label, enabled) in [
-        ("Process-memory YARA scan", options.scan_processes),
-        (
-            "Scan files with YARA and collect matches",
-            options.scan_files,
-        ),
-        (
-            "Hunt persistence and collect the files it starts",
-            !options.no_persistence_files,
-        ),
-        ("High-entropy PE scan", options.entropy.high_entropy),
-        ("Unsigned EXE collection", options.unsigned_pe),
-        (
-            "Directory output",
-            options.archive_extension().is_none() && !options.remote(),
-        ),
-        ("VHDX output", options.vhdx.is_some()),
-        ("E01 output", options.e01.is_some()),
-        ("ZIP output", options.zip.is_some()),
-        ("SFTP delivery", options.sftp.sftp.is_some()),
-        ("S3 delivery", options.s3.s3.is_some()),
-    ] {
-        Setting::selected(enabled).print(label);
+    for (label, setting) in after {
+        setting.print(&label);
     }
     ui::blank_line();
 }
