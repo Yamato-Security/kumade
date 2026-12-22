@@ -41,6 +41,8 @@ pub struct HostReserve {
 
 #[derive(Clone)]
 pub struct Options {
+    /// Optional report for this acquisition only, shared with nested container writers.
+    pub html_summary: Option<Arc<crate::html_summary::Report>>,
     pub remote: Option<Arc<crate::sftp::Target>>,
     pub threads: usize,
     pub reserve_bytes: u64,
@@ -1668,6 +1670,14 @@ fn collect_inner(
     );
     let membership: HashMap<_, _> = plan.files.iter().map(|f| (&f.id, &f.artifacts)).collect();
     let mut coverage = csv::Writer::from_writer(new_record("Coverage.csv")?);
+    let mut report_coverage = Vec::new();
+    let mut emit_coverage = |family: FamilyCoverage| -> Result<()> {
+        coverage.serialize(&family)?;
+        if options.html_summary.is_some() {
+            report_coverage.push(family);
+        }
+        Ok(())
+    };
     for planned in &plan.coverage {
         let mut family = FamilyCoverage {
             source_id: planned.source_id.clone(),
@@ -1710,10 +1720,10 @@ fn collect_inner(
                 family.reason = "Raw candidates were not present".into();
             }
         }
-        coverage.serialize(family)?;
+        emit_coverage(family)?;
     }
     if plan.memory_requested {
-        coverage.serialize(FamilyCoverage {
+        emit_coverage(FamilyCoverage {
             source_id: "Memory".into(),
             artifact_id: "windows.memory".into(),
             planned: 1,
@@ -1740,7 +1750,7 @@ fn collect_inner(
         })?;
     }
     for row in &pagefile_records {
-        coverage.serialize(FamilyCoverage {
+        emit_coverage(FamilyCoverage {
             source_id: row.source_id.clone(),
             artifact_id: row.artifact_ids.clone(),
             planned: 1,
@@ -1889,22 +1899,37 @@ fn collect_inner(
         &root.join(paths::record("Seal.json")),
         &serde_json::json!({"SchemaVersion":1,"RunId":summary.run_id,"ManifestSHA256":manifest_hash,"MetadataSHA256":metadata,"SealedUTC":utc_now(),"Signature":"NotConfigured"}),
     )?;
-    if !options.quiet {
-        let mut file_count = 0u64;
-        let mut output_bytes = 0u64;
-        let report_directory =
-            !options.ntfs_metadata && options.remote.is_none() && phases.is_none() && zip.is_none();
-        if report_directory {
-            for entry in walkdir::WalkDir::new(&root).follow_links(false) {
-                let entry = entry?;
-                if entry.file_type().is_file() {
-                    file_count += 1;
-                    output_bytes = output_bytes
-                        .checked_add(entry.metadata()?.len())
-                        .context("Output size overflow")?;
-                }
+    if let Some(report) = &options.html_summary {
+        // The final plan includes late scan matches. Capture the sealed inventory
+        // before the ZIP workspace or mounted evidence disk goes away.
+        report.capture(
+            &root,
+            plan,
+            &records,
+            &report_coverage,
+            live_info.as_ref(),
+            &metadata,
+        );
+    }
+    let report_directory =
+        !options.ntfs_metadata && options.remote.is_none() && phases.is_none() && zip.is_none();
+    let mut file_count = 0u64;
+    let mut output_bytes = 0u64;
+    if report_directory && (!options.quiet || options.html_summary.is_some()) {
+        for entry in walkdir::WalkDir::new(&root).follow_links(false) {
+            let entry = entry?;
+            if entry.file_type().is_file() {
+                file_count += 1;
+                output_bytes = output_bytes
+                    .checked_add(entry.metadata()?.len())
+                    .context("Output size overflow")?;
             }
         }
+    }
+    if report_directory && let Some(report) = &options.html_summary {
+        report.saved(&root.to_string_lossy(), Some(file_count), output_bytes);
+    }
+    if !options.quiet {
         ui::blank_line();
         ui::heading("Results Summary:");
         ui::field("Collected", ui::count(summary.collected));

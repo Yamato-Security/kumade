@@ -366,6 +366,7 @@ try {
         ntfs_metadata: false,
         host_reserve: None,
         live_info: None,
+        html_summary: None,
         process_scan: None,
         early: None,
         file_scan: None,

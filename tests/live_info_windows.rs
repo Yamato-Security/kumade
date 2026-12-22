@@ -285,6 +285,7 @@ fn live_inventory_is_inside_a_normal_collection_seal() {
         verbose: false,
         ntfs_metadata: false,
         host_reserve: None,
+        html_summary: Some(Default::default()),
         process_scan: None,
         early: None,
         file_scan: None,
@@ -292,7 +293,12 @@ fn live_inventory_is_inside_a_normal_collection_seal() {
         entropy: None,
         unsigned_pe: None,
         live_info: Some(Options {
-            selected: vec!["HostInfo".into()],
+            selected: vec![
+                "HostInfo".into(),
+                "OperatingSystem".into(),
+                "Processes".into(),
+                "TcpConnections".into(),
+            ],
             reserve_bytes: 0,
             quiet: true,
             ..Default::default()
@@ -301,6 +307,27 @@ fn live_inventory_is_inside_a_normal_collection_seal() {
     let (root, summary) =
         kumade::collect::collect(&plan, &temp.path().join("results"), &options).unwrap();
     assert_eq!(summary.live_info_failed_providers, 0);
+    let output = kumade::html_summary::output_path(&temp.path().join("live.html")).unwrap();
+    options
+        .html_summary
+        .as_ref()
+        .unwrap()
+        .publish(
+            &output,
+            0,
+            &summary,
+            &catalog,
+            &["windows.prefetch".into()],
+            &serde_json::json!([["Live system inventory", "Enabled"]]),
+        )
+        .unwrap();
+    let html = fs::read_to_string(output).unwrap();
+    assert_eq!(
+        html.matches(r#"type="application/octet-stream" id="live-"#)
+            .count(),
+        4
+    );
+
     let (_, complete) = kumade::verify::verify(&root).unwrap();
     assert!(complete);
     let seal: Value =

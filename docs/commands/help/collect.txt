@@ -90,6 +90,7 @@ Artifact Selection:
 
 Local Output:
   -o, --output <DIR>                 Output parent directory (required unless --zip, --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
+  -H, --html-summary <FILENAME>      Write a separate, unencrypted interactive report with paths and live data (new .html file)
   -X, --allow-same-volume-output     Permit collection output or staging on a selected source volume (may overwrite recoverable evidence)
       --reserve-mib <RESERVE_MIB>    Keep this much destination space free (MiB) [default: 2048]
   -z, --zip [<FILE_OR_DIR>]          Save a verified ZIP (default: Kumade-Results beside the executable). With --vhdx or --e01, wrap the image and give the destination once
@@ -117,7 +118,7 @@ Live Response:
 
 Volume Shadow Copies:
   -S, --create-vss-snapshot          Create a temporary VSS snapshot and collect from it
-  -H, --vss-snapshots [<SELECTION>]  Also collect from existing VSS snapshots. Omit SELECTION for all, or specify newest, a count per volume, or a GUID
+  -s, --vss-snapshots [<SELECTION>]  Also collect from existing VSS snapshots. Omit SELECTION for all, or specify newest, a count per volume, or a GUID
       --vss-timeout <SECONDS>        VSS snapshot creation deadline in seconds
 
 YARA Process Scanning:

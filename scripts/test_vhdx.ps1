@@ -164,9 +164,11 @@ $hashes = @{}
 foreach ($path in @($file,$other,$sparse,($file+':Zone.Identifier'),($file+':extra.evidence'))) { $hashes[$path]=[KumadeNativeTest]::Hash($path) }
 $image = Join-Path $WorkDirectory "Evidence 'quoted'.vhdx"
 $arguments = @('collect','--allow-same-volume-output','--no-wizard','-d',$source,'--computer','SYNTHETIC','--artifact','windows.prefetch','--vhdx',$image,'--vhdx-size-gib','1','--reserve-mib','0','-T','2')
-$code = Invoke-Collector $arguments 'collect.txt'
+$summary = Join-Path $WorkDirectory 'VHDX summary.html'
+$code = Invoke-Collector ($arguments + @('-H',$summary)) 'collect.txt'
 if ($code -ne 0) { throw ('Collection failed ('+$code+'): '+(Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $WorkDirectory 'collect.txt'))) }
 if ((Get-DiskImage -ImagePath $image).Attached) { throw 'Image remained attached after collection' }
+if (!(Test-Path -LiteralPath $summary -PathType Leaf)) { throw 'Missing final VHDX HTML report' }
 $imageBeforeReadOnly = (Get-FileHash -LiteralPath $image -Algorithm SHA256).Hash
 $mounted = $false
 try {
@@ -241,9 +243,11 @@ if ((Invoke-Collector @('create-encryption-keys','-o',$keys) 'keys.txt') -ne 0) 
 $wrapped = Join-Path $WorkDirectory 'Wrapped evidence.vhdx'
 $packageArgs = $arguments.Clone()
 $packageArgs[[Array]::IndexOf($packageArgs,$image)] = $wrapped
-$packageArgs += @('--zip','-Z',(Join-Path $keys 'encryption-key.pub'))
+$packageReport = Join-Path $WorkDirectory 'Encrypted package summary.html'
+$packageArgs += @('--zip','-Z',(Join-Path $keys 'encryption-key.pub'),'--html-summary',$packageReport)
 $code = Invoke-Collector $packageArgs 'package.txt'
 if ($code -ne 0) { throw (Get-Content -Raw -LiteralPath (Join-Path $WorkDirectory 'package.txt')) }
+if (!(Test-Path -LiteralPath $packageReport -PathType Leaf)) { throw 'Missing packaged VHDX HTML report' }
 if ((Test-Path -LiteralPath $wrapped) -or (Test-Path -LiteralPath ($wrapped+'.zip'))) { throw 'Plaintext image or ZIP was published' }
 if (Get-ChildItem -LiteralPath $WorkDirectory -Force -Filter '.kumade-private-*') { throw 'Unencrypted staging was left behind' }
 $zip = Join-Path $WorkDirectory 'Decrypted.zip'

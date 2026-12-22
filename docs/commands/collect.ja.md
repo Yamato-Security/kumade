@@ -14,6 +14,8 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
 .\kumade.exe collect -w --volume C: --hibernation -o E:\Evidence
 ```
 
+`-H E:\Reports\HOST01.html` または `--html-summary E:\Reports\HOST01.html` を追加すると、収集結果とは別に[単体で開ける HTML サマリー](../output/html-summary.md)を保存できます。ZIP を暗号化しても、ファイルパスやライブ情報を含むレポートはローカルに平文で保存されます。過去の VSS スナップショットを収集する場合は `-s` または `--vss-snapshots` を使ってください。
+
 可能な限り、収集元とは別のボリュームに保存してください。`-X`（`--allow-same-volume-output`）を指定すると収集元のボリュームに書き込めますが、復元可能な証拠を上書きするおそれがあります。ドライブに空きがあっても、シャドウコピーの保存領域が上限に達すると、[以前のスナップショットが削除される](../benchmarks/windows-11.md#snapshot-history)ことがあります。ライブ収集時の S3 復旧用ワークスペースには、引き続き別のボリュームが必要です。
 
 `-w`（`--no-wizard`）を指定すると、質問を省略し、既定の設定に明示したオプションを加えて収集します。`-b`（`--background`）も質問を省略し、標準出力には何も書き込みません。[スクリプト](../collection-wizard.md#running-from-a-script)から実行する場合に使います。`--pause-on-exit` を指定すると、終了前に Enter キーの入力を待つため、[ショートカット](custom-collector.md)から開いたウィンドウが閉じずに残ります。ディスクからの既定の収集には、スワップファイル、休止状態ファイル、既存のクラッシュダンプとミニダンプが含まれます。個別に切り替えられる項目は、[ウィザードの既定値](../collection-wizard.md#defaults)に一覧があります。DPAPI のマスターキー、保存済みの資格情報、資格情報コンテナーは既定では収集しません。収集するには `-k`（`--dpapi`）を追加します。`-m` を指定すると、稼働中の RAM、使用中のページファイル、システムのスワップファイルをまとめて取得します。RAM に付随するこの 2 つのファイルは、`--no-memory-pagefile` と `--no-memory-swapfile` で個別に除外できます。`--memory-compress` を追加すると、RAM をサイズの小さい[圧縮ダンプ](../memory-acquisition.md#compressed-ram-dumps)（`Memory.zdmp`）として保存します。新しいスナップショットには `--create-vss-snapshot`、既存のスナップショットには `--vss-snapshots`、プロセスメモリの YARA スキャンには `-p` または `--scan-processes`、PE のエントロピースキャンには `-e` または `--high-entropy` を使います。ディレクトリ（`-o`）、[ZIP](../output/zip.md)、VHDX、E01、SFTP、S3 から出力先を選んでください。出力先を指定すると、`--no-wizard` または `--background` を付けない限り、`collect` はウィザードを起動します。[ウィザード](../collection-wizard.md)、[収集ガイド](../collection/index.md)、[RAM の取得](../memory-acquisition.md)、[休止状態ファイル](../hibernation-acquisition.md)、[S3 への転送と復旧](../S3.md)、[出力ガイド](../output/index.md)を参照してください。
@@ -199,6 +201,7 @@ Kumade は署名の整合性をオフラインで検証します。ファイル�
 
     Local Output:
       -o, --output <DIR>                 Output parent directory (required unless --zip, --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
+      -H, --html-summary <FILENAME>      Write a separate, unencrypted interactive report with paths and live data (new .html file)
       -X, --allow-same-volume-output     Permit collection output or staging on a selected source volume (may overwrite recoverable evidence)
           --reserve-mib <RESERVE_MIB>    Keep this much destination space free (MiB) [default: 2048]
       -z, --zip [<FILE_OR_DIR>]          Save a verified ZIP (default: Kumade-Results beside the executable). With --vhdx or --e01, wrap the image and give the destination once
@@ -226,7 +229,7 @@ Kumade は署名の整合性をオフラインで検証します。ファイル�
 
     Volume Shadow Copies:
       -S, --create-vss-snapshot          Create a temporary VSS snapshot and collect from it
-      -H, --vss-snapshots [<SELECTION>]  Also collect from existing VSS snapshots. Omit SELECTION for all, or specify newest, a count per volume, or a GUID
+      -s, --vss-snapshots [<SELECTION>]  Also collect from existing VSS snapshots. Omit SELECTION for all, or specify newest, a count per volume, or a GUID
           --vss-timeout <SECONDS>        VSS snapshot creation deadline in seconds
 
     YARA Process Scanning:

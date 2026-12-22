@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+# Copyright (C) 2026 Shirofune Security Co., Ltd.
+# SPDX-License-Identifier: RPL-1.5
+
+"""Open a real standalone collection report with the runner's ChromeDriver."""
+
+import argparse
+import base64
+import gzip
+import json
+from pathlib import Path
+import re
+import subprocess
+from tempfile import TemporaryDirectory
+import urllib.error
+import urllib.request
+
+
+def omitted_tables(report):
+    """Model missing system and process tables without changing any executable JS."""
+    html = report.read_text(encoding="utf-8")
+    match = re.search(r'id="context">([^<]+)</script>', html)
+    context = json.loads(gzip.decompress(base64.b64decode(match[1])))
+    assert context["omissions"] == []
+    for name in ("HostInfo", "Processes", "Services"):
+        path = f"LiveInfo/{name}.json"
+        context["providers"].append(dict(
+            Provider=name, Status="Success", OutputFile=path, Rows=1, Bytes=60,
+            StartedUtc="2026-12-01T00:00:00Z",
+        ))
+        if name != "Services":
+            context["omissions"].append(dict(file=path, unverified=True, reason="SHA-256 mismatch"))
+
+    def encoded(data):
+        return base64.b64encode(gzip.compress(json.dumps(data).encode())).decode()
+
+    table = [["Computer", "CollectedUtc", "Provider", "Name"],
+             [["HOST01", "2026-12-01T00:00:00Z", "Services", "VerifiedService"]]]
+    html = html[:match.start(1)] + encoded(context) + html[match.end(1):]
+    block = f'<script type="application/octet-stream" id="live-2">{encoded(table)}</script>'
+    output = report.with_name("incomplete.html")
+    output.write_text(html.replace("<script>", block + "<script>", 1), encoding="utf-8")
+    return output
+
+
+def exercise(report, directory):
+    # Use the WebDriver HTTP API directly. No browser packages or downloaded drivers.
+    with subprocess.Popen(
+        ["chromedriver", "--port=0"], stdout=subprocess.PIPE, text=True
+    ) as driver:
+        session = ""
+        try:
+            for line in driver.stdout:
+                match = re.search(r"successfully on port (\d+)", line)
+                if match:
+                    port = int(match[1])
+                    break
+            else:
+                raise RuntimeError("ChromeDriver did not start")
+
+            client = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+            def send(path, data=None):
+                url = f"http://127.0.0.1:{port}/session{session}{path}"
+                request = urllib.request.Request(
+                    url, headers={"Content-Type": "application/json"},
+                    data=json.dumps(data).encode() if data is not None else None,
+                    method="POST" if data is not None else "DELETE",
+                )
+                try:
+                    with client.open(request, timeout=35) as response:
+                        return json.load(response)["value"]
+                except urllib.error.HTTPError as e:
+                    raise RuntimeError(e.read().decode()) from e
+
+            options = {"args": [
+                "--headless", "--disable-background-networking", "--disable-dev-shm-usage",
+                "--no-first-run", f"--user-data-dir={directory / 'profile'}",
+            ]}
+            session = "/" + send("", {"capabilities": {"alwaysMatch": {
+                "browserName": "chrome", "goog:chromeOptions": options,
+            }}})["sessionId"]
+            send("/url", {"url": report.as_uri()})
+            # Test the file as written, including CSP and asynchronous decompression.
+            result = send("/execute/async", {"args": [], "script": r"""
+                const done = arguments[0], get = s => document.querySelector(s);
+                const all = s => Array.from(document.querySelectorAll(s));
+                const check = (ok, why) => {if (!ok) throw new Error(why);};
+                (async () => {
+                    const deadline = performance.now() + 15000;
+                    while (get('main').hidden) {
+                        check(performance.now() < deadline, get('#notice').textContent);
+                        await new Promise(r => setTimeout(r, 30));
+                    }
+                    check(!window.injected && !get('img'), 'unsafe catalog text');
+                    check(get('#hostname').textContent === 'HOST01', 'host');
+                    check(get('#report-warning').hidden, 'unexpected integrity warning');
+                    check(get('#totals strong').textContent === '2', 'duplicate count');
+                    const bars = all('#bars .bar');
+                    check(bars.length === 2, 'chart membership');
+                    const title = bars[0].title;
+                    check(title.includes('23 bytes read'), 'byte count');
+                    bars[0].click();
+                    check(all('#chips button').length === 1, 'chart selection');
+                    check(all('#art-table tbody tr').length === 1, 'family filter');
+                    get('#bars .bar').click();
+                    check(all('#chips button').length === 0, 'chart deselection');
+                    check(all('#art-table tbody tr').length === 3, 'overlapping matches');
+                    get('#mode [data-key="files"]').click();
+                    check(all('#art-table tbody tr').length === 2, 'unique records');
+                    get('#art-table .linktext').click();
+                    check(get('#drawer').open && get('#drawer-body').textContent.includes('東京'), 'file details');
+                    get('#close-drawer').click();
+                    get('#show-settings').click();
+                    check(get('#drawer .red') && get('#drawer .green'), 'setting colors');
+                    check(get('#providers').textContent.includes('No live inventory'), 'offline source');
+                    check(!performance.getEntriesByType('resource').some(e => /^https?:/.test(e.name)), 'network request');
+                })().then(() => done('ok'), e => done(String(e)));
+            """})
+            assert result == "ok", result
+            send("/url", {"url": omitted_tables(report).as_uri()})
+            result = send("/execute/async", {"args": [], "script": r"""
+                const done = arguments[0], get = s => document.querySelector(s);
+                async function waitFor(predicate) {
+                    const end = performance.now()+10000;
+                    while (!predicate()) {
+                        if (performance.now()>end) throw new Error(get('#notice').textContent);
+                        await new Promise(r => setTimeout(r, 25));
+                    }
+                }
+                (async () => {
+                    await waitFor(() => !get("main").hidden);
+                    const warning = get("#report-warning");
+                    if (warning.hidden || !warning.textContent.includes("LiveInfo/Processes.json") ||
+                        !warning.textContent.includes("SHA-256 mismatch") ||
+                        !get("#result-state").classList.contains("integrity")) throw new Error("no integrity alert");
+                    if (get("#hostname").textContent !== "HOST01" ||
+                        !get(".dataset").textContent.includes("Unavailable") ||
+                        !get("#provider-count").textContent.includes("1 of 3")) throw new Error("wrong table status");
+                    get('[title="Services · Success"]').click();
+                    await waitFor(() => get(".dataset").textContent.includes("VerifiedService"));
+                })().then(() => done("ok"), e => done(String(e)));
+            """})
+            assert result == "ok", result
+        finally:
+            try:
+                if session:
+                    send("")
+            finally:
+                driver.terminate()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", type=Path, required=True)
+    args = parser.parse_args()
+    with TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
+        source = root / "source"
+        (source / "Windows").mkdir(parents=True)
+        (source / "Windows" / "東京.pf").write_bytes(b"x" * 23)
+        (source / "Windows" / "another.txt").write_bytes(b"123")
+        catalog = root / "catalog.yml"
+        catalog.write_text("""SchemaVersion: 1
+Artifacts:
+ - Id: one
+   Name: '</script><img src=x onerror="window.injected=1">'
+   Category: First
+   Patterns: ['Windows/*.pf']
+ - Id: two
+   Name: Other
+   Category: Second
+   Patterns: ['Windows/*.txt']
+ - Id: three
+   Name: Also matches
+   Category: Third
+   Patterns: ['Windows/*.pf']
+""", encoding="utf-8")
+        report = root / "summary.html"
+        subprocess.run(
+            [args.binary.resolve(), "collect", "-b", "-X", "-P", "-c", "HOST01",
+             "-d", source, "-C", catalog, "-o", root / "case", "-H", report, "--reserve-mib", "0"],
+            check=True,
+        )
+        exercise(report, root)
+    print("Standalone HTML summary opened and filtered successfully")
+
+
+if __name__ == "__main__":
+    main()

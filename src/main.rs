@@ -19,7 +19,7 @@ use clap::{Args, CommandFactory, Parser, Subcommand};
 use kumade::{
     catalog::{Bundle, DEFAULT_CATALOG, Rules},
     collect::{self, Options},
-    discovery, e01,
+    discovery, e01, html_summary,
     model::{Source, SourceDiscovery},
     paths, platform, ui, verify, vhdx,
     yara_scan::files as file_yara,
@@ -486,6 +486,14 @@ struct CollectionArgs {
     )]
     #[arg(help_heading = "Local Output", short, long, value_name = "DIR", required_unless_present_any = ["zip", "vhdx", "e01", "sftp", "s3"])]
     output: Option<PathBuf>,
+    /// Write a separate, unencrypted interactive report with paths and live data (new .html file)
+    #[arg(
+        help_heading = "Local Output",
+        short = 'H',
+        long,
+        value_name = "FILENAME"
+    )]
+    html_summary: Option<PathBuf>,
     /// Permit collection output or staging on a selected source volume (may overwrite recoverable evidence)
     #[arg(help_heading = "Local Output", short = 'X', long)]
     allow_same_volume_output: bool,
@@ -592,7 +600,7 @@ struct CollectionArgs {
     create_vss_snapshot: bool,
     /// Also collect from existing VSS snapshots. Omit SELECTION for all, or specify newest, a count per volume, or a GUID
     #[cfg_attr(target_os = "linux", arg(hide = true))]
-    #[arg(help_heading = "Volume Shadow Copies", short = 'H', long, num_args = 0..=1, default_missing_value = "all", value_name = "SELECTION", conflicts_with = "sources")]
+    #[arg(help_heading = "Volume Shadow Copies", short = 's', long, num_args = 0..=1, default_missing_value = "all", value_name = "SELECTION", conflicts_with = "sources")]
     vss_snapshots: Option<kumade::vss_history::Selection>,
     /// VSS snapshot creation deadline in seconds
     #[cfg_attr(target_os = "linux", arg(hide = true))]
@@ -1124,7 +1132,8 @@ fn plan_help_arg(arg: clap::Arg) -> clap::Arg {
             .required(true)
             .help("Directory for the discovery plan"),
         Some(
-            "zip"
+            "html-summary"
+            | "zip"
             | "zip-recipient"
             | "zip-split-mib"
             | "vhdx"
@@ -1395,6 +1404,15 @@ fn run_collection(
     options.quiet |= options.background;
     options.no_wizard |= options.background;
     let plan_only = plan_format.is_some();
+    ensure!(
+        !plan_only || options.html_summary.is_none(),
+        "--html-summary needs completed results. Use collect instead of collect-test"
+    );
+    let html_path = options
+        .html_summary
+        .as_deref()
+        .map(html_summary::output_path)
+        .transpose()?;
     // Check explicit inputs before any wizard, source discovery or acquisition.
     // Network access and rule compilation stay in their respective scan stages.
     if let Some(path) = &options.yara_rules {
@@ -1486,6 +1504,16 @@ fn run_collection(
             .transpose()?
     };
     let mut discovered = collection_scope(&options, &destination, staging_path.as_deref())?;
+    if let Some(path) = &html_path {
+        options.check_output_volume(path, &discovered.sources, None)?;
+        ensure!(
+            discovered
+                .sources
+                .iter()
+                .all(|source| source.permits_output(path)),
+            "The HTML summary must be outside the evidence source"
+        );
+    }
     let mut source_volume_used_bytes = if defer_staging {
         None
     } else {
@@ -1871,6 +1899,7 @@ fn run_collection(
     {
         ui::field("ZIP volumes", format!("{mib} MiB each (.001, .002, …)"));
     }
+    let encrypted_zip = zip_recipient.is_some();
     let image_zip = if options.zip.is_some() && (options.vhdx.is_some() || options.e01.is_some()) {
         Some(kumade::zip_output::image::Package::new(
             image_output.as_deref().context("Missing image path")?,
@@ -1905,6 +1934,30 @@ fn run_collection(
             .and_then(Path::parent)
             .unwrap_or(&destination);
         collect::check_destination_space(parent, preview_bytes, reserve_bytes)?;
+    }
+    if let Some(path) = &html_path {
+        // Never add an unsealed file to a run, overwrite a container or create
+        // a directory where the caller requested a report file.
+        let target = image_output.as_ref().unwrap_or(&destination);
+        ensure!(
+            !target.starts_with(path)
+                && !path.starts_with(destination.join(paths::run_name(computer, &started_utc)?))
+                && !image_output
+                    .as_ref()
+                    .is_some_and(|image| path.starts_with(image)),
+            "Choose a separate HTML summary path outside the collection"
+        );
+        collect::check_destination_space(
+            path.parent().context("Missing report directory")?,
+            0,
+            reserve_bytes,
+        )?;
+        if !options.quiet && (encrypted_zip || options.remote()) {
+            ui::diagnostic_field(
+                "Notice",
+                "The separate HTML summary is local and unencrypted. It can contain sensitive live response data.",
+            );
+        }
     }
     // Authenticate and verify the upload-only policy before collecting evidence.
     let mut phases = if options.s3.phased() {
@@ -2190,7 +2243,11 @@ fn run_collection(
             },
         );
     }
+    let report = html_path
+        .as_ref()
+        .map(|_| std::sync::Arc::new(html_summary::Report::default()));
     let collect_options = Options {
+        html_summary: report.clone(),
         remote: remote.clone(),
         threads: options.threads,
         reserve_bytes,
@@ -2287,6 +2344,20 @@ fn run_collection(
     if options.create_vss_snapshot && !options.quiet {
         ui::field("VSS cleanup", "Owned snapshot set released");
     }
+    let finish_collection = || -> Result<u8> {
+        let status = if summary.completeness == "Partial" {
+            3
+        } else {
+            0
+        };
+        if let (Some(report), Some(path)) = (&report, &html_path) {
+            let settings = plan_summary::report_settings(&plan, &options, history_empty);
+            let written =
+                report.publish(path, reserve_bytes, &summary, &rules, &selected, &settings);
+            report_result(path, written, report.omissions(), options.quiet)?;
+        }
+        Ok(status)
+    };
     if let Some(phases) = phases.take() {
         let (uri, bytes) = phases.complete_with_size(
             remote_root
@@ -2297,12 +2368,11 @@ fn run_collection(
         if !options.quiet {
             kumade::reduction::report_delivery(&uri, bytes, source_volume_used_bytes);
         }
+        if let Some(report) = &report {
+            report.saved(&uri, None, bytes);
+        }
         // Volatile capture and disk evidence remain available until trusted readback.
-        return Ok(if summary.completeness == "Partial" {
-            3
-        } else {
-            0
-        });
+        return finish_collection();
     }
     let mut receipt = Ok(());
     if let Some(target) = &remote {
@@ -2312,6 +2382,9 @@ fn run_collection(
         )?;
         // Print the receipt even in quiet mode: it is the operator's trust anchor.
         let destination = s3_delivery.as_deref().unwrap_or(&name);
+        if let Some(report) = &report {
+            report.saved(destination, None, bytes);
+        }
         receipt = (|| {
             ui::receipt_field("Remote delivery", destination)?;
             ui::receipt_field("Delivery SHA256", &digest)?;
@@ -2338,11 +2411,46 @@ fn run_collection(
     }
     receipt
         .context("Delivery completed, but its receipt could not be written to stdout or stderr")?;
-    Ok(if summary.completeness == "Partial" {
-        3
-    } else {
-        0
-    })
+    finish_collection()
+}
+
+// Called only after local storage or remote publication succeeds. A sidecar
+// write error must not trigger a second acquisition of volatile evidence.
+fn report_result(
+    path: &Path,
+    written: Result<()>,
+    omissions: &[html_summary::Omission],
+    quiet: bool,
+) -> Result<()> {
+    match written {
+        Ok(()) if !quiet => ui::field("HTML summary", path.display()),
+        Ok(()) => {}
+        Err(error) => ui::diagnostic_field(
+            "Warning",
+            &format!(
+                "Evidence saved, but could not write the HTML summary to '{}': {error:#}",
+                path.display()
+            ),
+        ),
+    }
+    for item in omissions {
+        ui::diagnostic_field(
+            if item.unverified {
+                "Integrity warning"
+            } else {
+                "Warning"
+            },
+            &format!(
+                "Omitted {} from the HTML summary. {}",
+                item.file, item.reason
+            ),
+        );
+    }
+    ensure!(
+        !omissions.iter().any(|item| item.unverified),
+        "Evidence saved, but one or more report inputs failed verification. Verify the collection before relying on it."
+    );
+    Ok(())
 }
 
 /// Parse a shortcut's collect arguments the way the shortcut will pass them.
@@ -2400,6 +2508,25 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn evidence_integrity_error_survives_a_report_write_failure() {
+        let path = Path::new("report.html");
+        let failure = || Err(anyhow::anyhow!("report volume full"));
+        let mut omitted = html_summary::Omission {
+            file: "LiveInfo/Processes.json".into(),
+            reason: "SHA-256 mismatch".into(),
+            unverified: true,
+        };
+        for written in [Ok(()), failure()] {
+            let error =
+                report_result(path, written, std::slice::from_ref(&omitted), true).unwrap_err();
+            assert!(error.to_string().contains("failed verification"));
+        }
+        omitted.unverified = false;
+        omitted.reason = "Unsupported table format".into();
+        report_result(path, failure(), &[omitted], true).unwrap();
+    }
 
     /// Parse a command line, adding the output directory that every collection requires unless
     /// the line already names a destination, so each case still tests its own condition.
@@ -2572,7 +2699,7 @@ mod tests {
         assert!(!bare.create_vss_snapshot);
 
         let cli =
-            parse_args(["kumade", "collect", "-S", "-H", "3", "--vss-timeout", "30"]).unwrap();
+            parse_args(["kumade", "collect", "-S", "-s", "3", "--vss-timeout", "30"]).unwrap();
         let Some(Command::Collect(options)) = cli.command else {
             panic!("expected collect")
         };
@@ -2926,7 +3053,8 @@ mod tests {
                     "sftp" => 'F',
                     "s3" => 'B',
                     "create-vss-snapshot" => 'S',
-                    "vss-snapshots" => 'H',
+                    "vss-snapshots" => 's',
+                    "html-summary" => 'H',
                     "memory-compress" => 'M',
                     "scan-files" => 'f',
                     "rules" | "yara-rules" => 'r',

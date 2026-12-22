@@ -736,6 +736,7 @@ mod memory_tests {
             ntfs_metadata: false,
             host_reserve: None,
             live_info: None,
+            html_summary: None,
             process_scan: None,
             early: Some(early),
             file_scan: None,
