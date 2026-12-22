@@ -3397,6 +3397,9 @@ Artifacts:
     Patterns:
       - '{Program Files,Program Files (x86)}/ATERA Networks/AteraAgent/Agent/logs/**/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.txt}'
       - '{Program Files,Program Files (x86)}/ATERA Networks/AteraAgent/{*.log,*.log.old,*.log.[0-9],*.log.[0-9][0-9],*.log.gz,*.log.bak,*.txt}'
+      # Each agent package's log. The console terminal's package logs every command and its output.
+      - '{Program Files,Program Files (x86)}/ATERA Networks/AteraAgent/Packages/AgentPackage*/log.txt'
+      - '{Program Files,Program Files (x86)}/ATERA Networks/AteraAgent/Agent/Packages/AgentPackage*/log.txt'
   - Id: windows.remote-logs.beacon
     Name: Beacon agent log
     Category: Remote logs
@@ -4016,6 +4019,8 @@ Artifacts:
     Patterns:
       - '{Program Files,Program Files (x86),ProgramData}/{ScreenConnect Client,ScreenConnect Client (*)}/user.config'
       - '{Program Files,Program Files (x86)}/ScreenConnect/App_Data/User.xml'
+    # The client service runs as SYSTEM and can keep its settings in the system profile.
+    ProfilePatterns: ['AppData/Local/{ScreenConnect Client,ScreenConnect Client (*)}/user.config']
   - Id: windows.remote-profiles.securecrt
     Name: SecureCRT saved sessions
     Category: Remote profiles

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `--remote-logs` also collects Atera's agent package logs (`Packages\AgentPackage*\log.txt`), where the console terminal records every command and its output. `--remote-profiles` also collects a ScreenConnect client's `user.config` from user and system profiles.
+
 - Add 23 optional [execution and command history definitions](docs/collection/execution.md). Choose application traces (`--execution-traces`), shell histories (`--command-history`), transcripts and job results (`--command-output`) or saved clipboard files (`--clipboard`) independently.
 
 - Add 35 optional [file and transfer definitions](docs/collection/files.md). Select file history (`--file-activity`), transfer client history (`--transfer-history`), documents and screen clips (`--file-content`) and local sync content (`--sync-content`) independently.

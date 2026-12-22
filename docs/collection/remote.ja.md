@@ -49,7 +49,7 @@ Windows で管理者権限の PowerShell を起動します。まず既定の収
 | 製品 | ID の例 | 確認事項 |
 |---|---|---|
 | AnyDesk | `windows.remote-logs.anydesk` | `connection_trace.txt` で接続が承認されたか拒否されたかを確認し、クライアントとサービスの記録を `file_transfer_trace.txt` と照合します。 |
-| ScreenConnect | `windows.remote-logs.screenconnect` | サーバーでは `Session.db` とジャーナルを確認します。クライアントではローカルログを調べ、`user.config` が必要なら `windows.remote-profiles.screenconnect` を追加します。 |
+| ScreenConnect | `windows.remote-logs.screenconnect` | サーバーでは `Session.db` とジャーナルを確認します。クライアントではローカルログを調べ、`user.config` が必要なら `windows.remote-profiles.screenconnect` を追加します。`user.config` はユーザーとシステムのプロファイルにもあります。 |
 | TeamViewer | `windows.remote-logs.teamviewer` | 現在のログとローテーション済みのログを `Connections_incoming.txt` と照合します。チャットのデータベースは `windows.remote-content.teamviewer` で収集します。 |
 | RustDesk | `windows.remote-logs.rustdesk` | ユーザーのプロファイルに加え、`LocalService` などのサービスプロファイルも確認します。 |
 | Splashtop | `windows.remote-logs.splashtop` | エージェントの `SRAgent.sqlite3` を、セッションイベントやクライアントとゲートウェイのログと照合します。 |
@@ -57,7 +57,7 @@ Windows で管理者権限の PowerShell を起動します。まず既定の収
 | Remote Desktop | `windows.remote-profiles.rdp` | 保存された `.rdp` ファイルやストアアプリの `.model` ファイルを `windows.remote-logs.rdp` の記録と照合します。 |
 | リモート デスクトップのバイナリ | `windows.remote-binaries.rdp` | クライアントの `mstsc.exe` は `System32` と `SysWOW64` にあります。サービスの DLL `System32\termsrv.dll` は、同じ Windows ビルドの正常なファイルと照合します。ファイルが存在するだけでは RDP 接続があったとは判断できません。 |
 | Chrome Remote Desktop | `windows.remote-logs.chrome` | インストール先とバージョン別フォルダーでホストのログを探します。実行ファイルの存在だけで接続の有無は判断できません。 |
-| Atera | `windows.remote-logs.atera` | `Agent/logs` でサービスの動作を確認します。インストールログだけでは接続の成立を確認できません。 |
+| Atera | `windows.remote-logs.atera` | `Agent/logs` でサービスの動作を確認します。各エージェントパッケージは `Packages` の下に `log.txt` を書き込み、コンソールのターミナルのパッケージは実行されたコマンドとその出力をすべて記録します。インストールログだけでは接続の成立を確認できません。 |
 | NinjaOne | `windows.remote-logs.ninjaone` | エージェントの動作を承認済みの保守時間やサポート記録と照合します。 |
 | OpenSSH | `windows.remote-logs.ssh` | OpenSSH のイベントと、ファイル出力が有効ならログファイルも確認します。`windows.remote-profiles.ssh` は設定、ホストの履歴、公開鍵を対象とします。 |
 | Supremo | `windows.remote-content.supremo` | 受信ファイルは実行せず、`windows.remote-logs.supremo` のログで転送の痕跡を確認します。 |
