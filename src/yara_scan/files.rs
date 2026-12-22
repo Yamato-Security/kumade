@@ -176,6 +176,33 @@ pub struct Report {
     issues: Vec<Issue>,
 }
 
+pub(crate) struct MatchedTarget<'a> {
+    pub computer: &'a str,
+    pub source_id: &'a str,
+    pub path: &'a str,
+    pub sha256: &'a str,
+    pub level: &'static str,
+    pub rule: &'a str,
+}
+
+impl Report {
+    pub(crate) fn matched_targets(&self) -> impl Iterator<Item = MatchedTarget<'_>> {
+        self.matches
+            .iter()
+            .filter(|r| r.file.status == "Scanned")
+            .flat_map(|row| {
+                row.hits.iter().map(|hit| MatchedTarget {
+                    computer: &row.file.computer,
+                    source_id: &row.file.source_id,
+                    path: &row.file.file_path,
+                    sha256: &row.file.sha256,
+                    level: hit.rating.level,
+                    rule: &hit.rule,
+                })
+            })
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "PascalCase")]
 struct FileRow {

@@ -180,11 +180,12 @@ impl Snapshot {
             root,
             seals,
             plan.file_scan.as_ref().map(|f| f.detections),
-            plan.persistence.as_ref().map(|p| p.alerts),
+            plan.persistence.as_ref().map(|p| p.findings),
         );
         let scans = json!({
             "persistence": plan.persistence.as_ref().map(|p| json!({
-                "status":p.status, "alerts":p.alerts, "findings":p.findings,
+                "status":p.status, "alerts":p.alerts, "needsReview":p.needs_review,
+                "inventory":p.inventory, "findings":p.findings,
                 "added":p.selected_new, "error":p.error, "severity":p.by_severity,
             })),
             "unsigned":plan.unsigned_pe.as_ref().map(|u| json!({

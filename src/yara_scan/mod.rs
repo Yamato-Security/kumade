@@ -297,7 +297,7 @@ pub fn check_host() -> Result<()> {
 }
 
 pub fn run(options: &Options) -> Result<u8> {
-    run_for_collection(options).map(|(code, _)| code)
+    run_for_collection(options).map(|(code, _, _)| code)
 }
 
 // The two hunts in a collection must use the exact same rules, even if the
@@ -309,7 +309,7 @@ pub(crate) struct Prepared {
     local_paths: Vec<PathBuf>,
 }
 
-pub(crate) fn run_for_collection(options: &Options) -> Result<(u8, Prepared)> {
+pub(crate) fn run_for_collection(options: &Options) -> Result<(u8, Prepared, Vec<Detection>)> {
     #[cfg(not(windows))]
     let _ = options;
     #[cfg(not(windows))]
@@ -340,7 +340,7 @@ fn run_with(
     enumerate: impl FnOnce() -> Result<Vec<(u32, String)>>,
     scan: impl Fn(&Scanner, u32, String, &Options) -> (ProcessResult, Vec<Detection>) + Sync,
     metrics: impl Fn() -> Metrics,
-) -> Result<(u8, Prepared)> {
+) -> Result<(u8, Prepared, Vec<Detection>)> {
     ensure!(
         (1..=16).contains(&options.threads)
             && (1..=256).contains(&options.chunk_mib)
@@ -548,6 +548,7 @@ fn run_with(
             provenance,
             local_paths: loaded.local_paths,
         },
+        detection_rows,
     ))
 }
 

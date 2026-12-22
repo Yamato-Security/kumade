@@ -86,6 +86,26 @@
 #alert-chips button { overflow-wrap:anywhere }
 #alert-summary { color:var(--muted); font-size:13px; margin-top:15px }
 .alert-print { display:none }
+#hunter-queues {
+  display:flex; align-items:center; flex-wrap:wrap; gap:5px; padding:7px 12px;
+  border-radius:10px; margin-top:14px; background:var(--shade); font-size:13px;
+}
+#hunter-queues :is(strong,label,button) { display:inline-flex; align-items:center; gap:6px }
+#hunter-queues strong { margin-right:8px; font-weight:650 }
+#hunter-queues strong svg { color:var(--blue) }
+#hunter-queues label { margin-left:auto; cursor:pointer; color:var(--muted) }
+#hunter-queues input { accent-color:var(--blue); margin:0; cursor:pointer }
+#hunter-queues button { padding:6px 9px; font-weight:550; border-radius:6px }
+#hunter-queues button span { font-variant-numeric:tabular-nums; color:var(--muted); font-size:12px }
+#hunter-queues button:is(:hover:not(:disabled),[aria-pressed=true]) {
+  background:var(--paper); color:var(--blue); box-shadow:0 1px 3px #1023391c;
+}
+#hunter-queues button[aria-pressed=true] span { color:var(--blue) }
+@media(max-width:890px) {
+  #hunter-queues { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); padding:9px }
+  #hunter-queues strong,#hunter-queues label { grid-column:1/-1; margin:2px 6px }
+  #hunter-queues button { justify-content:space-between; text-align:left; padding:6px }
+}
 @media(min-width:1150px) {
   .scan-state { position:absolute; bottom:16px; right:16px }
   .metric-line { padding-right:70px }

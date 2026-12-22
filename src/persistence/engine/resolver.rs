@@ -93,6 +93,7 @@ pub fn enrich(ctx: &Context, finding: &mut Finding) {
                     finding.resolution_status = format!("unreadable: {e}");
                 }
             }
+            finding.original_filename = metadata.original_filename;
             finding.signer = metadata.signer;
             finding.signer_status = metadata.signer_status;
         }

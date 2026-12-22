@@ -17,44 +17,47 @@ async function alertExplorer(run, context, manifest, artifacts) {
     const totals = items => levels.map(l => items.filter(r => r.level === l).length);
     const settingFor = source => run.settings.find(([k]) => k.startsWith(source.option))?.[1];
     const files = new Map(context.sources.map(s => [s.id,s]));
-    const liveHosts = new Set(context.sources.filter(s => s.live && !s.snapshot).map(s => s.computer));
-
-    // Only join exact, case-insensitive drive paths on the same live host.
-    // Never infer that two bare names, offline roots or snapshots are identical.
-    function target(source, r) {
-        if (source.key === "process") return normal(r.ImagePath || r.ProcessName || "");
-        if (source.key === "files") {
-            const volume = files.get(r.SourceId);
-            const root = normal(volume?.root || "");
-            if (volume?.live && !volume.snapshot && absolute(root)) {
-                return root.replace(/\\?$/,"\\")+normal(r.FilePath);
+    // A live drive path can join different scans. An offline path is
+    // meaningful only within the same source. Never join by basename.
+    function target(source, r, computer) {
+        const memory = source.key === "process";
+        const hunter = source.key === "persistence";
+        const id = hunter ? r.TargetSourceId : r.SourceId;
+        const volume = files.get(id);
+        const root = normal(volume?.root || "");
+        const relative = normal((hunter ? r.ResolvedPath : r.FilePath) || "");
+        let location, key;
+        if (memory) {
+            location = normal(r.ImagePath || r.ProcessName || "");
+            if (computer && absolute(location)) key = ["live",computer,location.toLowerCase()];
+        } else if (computer && id && volume?.computer === computer && relative) {
+            if (volume.live && !volume.snapshot && /^[a-z]:\\$/i.test(root)) {
+                location = root+relative;
+                key = ["live",computer,location.toLowerCase()];
+            } else {
+                location = id+" / "+relative;
+                key = ["source",computer,id,relative.toLowerCase()];
             }
-            return r.SourceId+" / "+r.FilePath;
         }
-        const value = normal(r.Value || "").replace(/^"([^"]+)"$/,"$1");
-        const resolved = normal(r.ResolvedPath || "");
-        return absolute(value) && resolved && value.slice(3).toLowerCase() === resolved.toLowerCase()
-            ? value : resolved || r.Path || r.Value || "";
+        if (!key) {
+            location = location || relative || r.Path || r.Value || "";
+            key = [source.key,computer,id,location,r.PID,r.Path,r.Value];
+        }
+        const address = JSON.stringify(key);
+        if (!paths.has(address)) paths.set(address,{location,computer,sources:new Set()});
+        return paths.get(address);
     }
 
     function add(source,r) {
         const hunter = source.key === "persistence";
         const rank = String(hunter ? r.Severity : r.Level).toLowerCase();
-        const level = levels.find(l => l.toLowerCase() === rank) || "Unrated";
+        const level = rank === "info" ? "Informational" : levels.find(l => l.toLowerCase() === rank) || "Unrated";
         const name = hunter ? r.Technique || r.CheckID : r.Rule;
         const rule = JSON.stringify(hunter ? ["check",r.CheckID] : ["yara",r.Namespace,r.Rule]);
-        const computer = hunter ? r.Comp : r.Computer;
-        const location = target(source,r);
-        const shared = computer && absolute(location) &&
-            (source.key === "process" || (source.key === "files" && files.get(r.SourceId)?.live) ||
-                (hunter && liveHosts.has(computer)));
-        const key = JSON.stringify([shared ? "" : source.key,computer,location.toLowerCase(),
-            !shared && source.key === "process" ? r.PID : null]);
-        if (!paths.has(key)) paths.set(key,{location,computer,sources:new Set(),hits:0});
-        const path = paths.get(key);
-        path.hits++;
-        path.sources.add(source);
-        all.push({source,r,level,rule,name,path});
+        const path = target(source,r,hunter ? r.Comp : r.Computer);
+        const disposition = hunter ? r.Disposition : "Alert";
+        if (disposition === "Alert") path.sources.add(source);
+        all.push({source,r,level,rule,name,path,disposition});
     }
 
     for (const s of sources) {
@@ -65,9 +68,11 @@ async function alertExplorer(run, context, manifest, artifacts) {
         const missing = !table && (scan || status || (s.key === "process" && context.omissions.some(o => o.file.endsWith("/YaraScan/Summary.json"))));
         s.state = status === "Failed" ? "Failed" : missing ? "Unavailable" : status ||
             (settingFor(s) === "Disabled" ? "Disabled" : "Not run");
-        s.hits = status === "Failed" && !table?.length ? null : table?.length;
+        const hunter = s.key === "persistence";
+        s.hits = status === "Failed" && !table?.length ? null :
+            hunter ? table?.filter(r => r.Disposition === "Alert").length : table?.length;
         if (table) for (const r of table) add(s,r);
-        s.note = s.hits == null ? "" : s.key === "persistence" ? "of "+count(scan.findings)+" findings" :
+        s.note = s.hits == null ? "" : hunter ? "of "+count(scan.findings)+" entries" :
             count(scan.matches)+(s.key === "files" ? (scan.matches === 1 ? " file" : " files") :
                 (scan.matches === 1 ? " process" : " processes"));
     }
@@ -79,22 +84,38 @@ async function alertExplorer(run, context, manifest, artifacts) {
         facts([["Critical","90–100"],["High","80–89"],["Medium","60–79"],["Low","40–59"],
             ["Informational","0–39"],["Unrated","No recognized level or usable score"]]),
         el("h3","","Persistence Hunter"),
-        el("p","note","Each Medium or High persistence finding is an alert. The full Persistence.csv also contains lower-priority findings. A startup entry can be legitimate and does not prove execution."),
+        el("p","note","Suspicious entries have a specific indicator, a profile block or corroborating evidence. Needs review contains unfamiliar entries without a specific warning. Inventory contains expected or lower-priority registrations. Only suspicious entries count towards alerts. Open a row to see the reason."),
+        el("p","note","A registration alone does not prove execution. Expected settings do not establish that a file is trusted. A memory match by path alone cannot turn routine service registrations into alerts."),
+        el("p","note","Group by target combines persistence entries only when computer, source, resolved path, SHA-256 and disposition agree. Open a group to inspect each registration. Counts and charts always use individual records."),
         el("h3","","Paths to review"),
-        el("p","note","Paths seen by multiple scans come first, followed by the most frequent targets. Only matching absolute paths on the same live host connect different scans. A shared path does not establish identical file contents. Check hashes and times."),
+        el("p","note","Paths seen by multiple scans come first, followed by the most frequent targets. Paths connect different scans on the same live host or within one offline source. A shared path does not establish identical file contents. Check hashes and times."),
         el("h3","","Scan coverage"),
         el("p","note","Partial scans can miss evidence. Failed, unavailable or disabled scans cannot establish an absence of matches. See Run details for coverage and errors."));
     const available = sources.some(s => s.hits != null && s.state !== "Failed");
+    const alerts = all.filter(a => a.disposition === "Alert");
+    const hunter = sources.find(s => s.key === "persistence");
+    const entries = all.filter(a => a.source === hunter);
+    const review = entries.filter(a => a.disposition === "Review");
+    const inventory = entries.filter(a => a.disposition === "Inventory");
     const nav = $("alert-count");
-    nav.hidden = !all.length;
-    nav.textContent = count(all.length);
+    nav.hidden = !alerts.length;
+    nav.textContent = count(alerts.length);
     const summary = $("alert-summary");
     const none = available ? "No alerts in the available results." : "No alert results available.";
-    const counts = totals(all);
-    summary.textContent = all.length ? levels.map((l,i) => l+" "+count(counts[i])).join("  ·  ") : none;
+    const counts = totals(alerts);
+    summary.textContent = alerts.length ? levels.map((l,i) => l+" "+count(counts[i])).join("  ·  ") : none;
+    if (entries.length) summary.append(el("div","","Persistence Hunter · "+count(hunter.hits)+
+        " suspicious · "+count(review.length)+" to review · "+count(inventory.length)+" inventory"));
+    let view = alerts.length ? alerts : review.length ? review : inventory;
+    const isAlerts = () => view === alerts;
+    const noun = () => isAlerts() ? "alerts" : "entries";
     const sourceBox = $("alert-sources");
     const metric = (item, title, symbol, hits, subtitle, state) => {
-        const tile = button("alert-source",() => toggle("source",item),
+        const tile = button("alert-source",() => {
+            if (isAlerts()) return toggle("source",item);
+            view = alerts;
+            reset(null,item);
+        },
             el("span","metric-label",icon(symbol),title),
             el("span","metric-line",el("strong","",hits == null ? "—" : count(hits)),el("small","",subtitle)),
             state && el("span","scan-state "+color(state),state));
@@ -102,16 +123,38 @@ async function alertExplorer(run, context, manifest, artifacts) {
         sourceBox.append(tile);
         return tile;
     };
-    const total = metric(null,"All alerts","layers",available || all.length ? all.length : null,
-        all.length ? count(new Set(all.map(a => a.rule)).size)+" rules & checks" : "Available results");
-    for (const s of sources) s.tile = metric(s,s.label,s.icon,s.hits,s.note,s.state);
+    const total = metric(null,"All alerts","layers",available || alerts.length ? alerts.length : null,
+        alerts.length ? count(new Set(alerts.map(a => a.rule)).size)+" rules & checks" : "Available results");
+    for (const s of sources) s.tile = metric(s,s === hunter ? "Suspicious persistence" : s.label,s.icon,s.hits,s.note,s.state);
     if (!all.length) return;
     $("alert-content").hidden = false;
     summary.className = "alert-print";
     const search = searchField("Search rules, paths, PIDs, hashes or metadata",v => {needle = v; render();});
-    function reset(path = null) {
+    const controls = $("hunter-queues");
+    const grouping = el("input");
+    grouping.type = "checkbox";
+    grouping.checked = true;
+    grouping.onchange = () => render();
+    const queues = [];
+    if (entries.length) {
+        controls.hidden = false;
+        controls.append(el("strong","",icon("shield"),"Persistence Hunter"));
+        for (const [name,rows] of [["Suspicious",alerts],["Needs review",review],
+            ["Inventory",inventory],["All entries",entries]]) {
+            const n = rows === alerts ? hunter.hits : rows.length;
+            const b = button("",() => {
+                view = rows;
+                reset(null,isAlerts() ? hunter : null);
+            },name,el("span","",count(n)));
+            b.disabled = !n;
+            queues.push([b,rows]);
+            controls.append(b);
+        }
+        controls.append(el("label","",grouping,"Group by target"));
+    }
+    function reset(path = null, source = null) {
         needle = search.querySelector("input").value = "";
-        Object.assign(filter,{source:null,level:null,rule:null,path});
+        Object.assign(filter,{source,level:null,rule:null,path});
         render();
     }
     function toggle(key, value) {
@@ -124,7 +167,7 @@ async function alertExplorer(run, context, manifest, artifacts) {
 
     function distribution(rows) {
         const legend = el("div","alert-key");
-        const ring = el("div","alert-ring",el("div","",el("strong","",count(rows.length)),el("span","","alerts")));
+        const ring = el("div","alert-ring",el("div","",el("strong","",count(rows.length)),el("span","",noun())));
         const parts = [], arcs = [];
         let start = 0;
         totals(rows).forEach((n,i) => {
@@ -196,17 +239,19 @@ async function alertExplorer(run, context, manifest, artifacts) {
             b.setAttribute("aria-pressed",filter.path === path);
             box.append(b);
         }
-        if (!rows.length) for (const panel of [list,box]) panel.append(el("p","note","No matching alerts"));
+        if (!rows.length) for (const panel of [list,box]) panel.append(el("p","note","No matching "+noun()));
     }
 
-    function inspect({r,source,name,path,level}) {
+    function inspect({r,source,name,path,level}, back = null) {
         const hunter = source.key === "persistence";
         const process = source.key === "process";
         const pairs = [["Level",badge(level)],["Source",source.label],["Computer",path.computer],
             ["Target",path.location]];
         const parts = [];
         if (hunter) {
-            pairs.push(["Check",r.CheckID],["MITRE ATT&CK",r.MitreID],["Location",r.Path],
+            pairs.push(["Triage",triageLabel(r.Disposition)],["Reason",r.TriageReason],
+                ["Profile severity",r.ProfileSeverity],["Target source",r.TargetSourceId],
+                ["Check",r.CheckID],["MITRE ATT&CK",r.MitreID],["Location",r.Path],
                 ["Value",r.Value],["Source file",r.SourceFile],["Record status",r.RecordStatus],
                 ["SHA-256",r.SHA256],["Signer status",r.SignerStatus]);
             parts.push(el("p","note text",r.Description));
@@ -215,6 +260,9 @@ async function alertExplorer(run, context, manifest, artifacts) {
             pairs.push(["Score",r.Score],["Quality",r.Quality],["Namespace",r.Namespace],
                 ["Tags",r.Tags],["Scan status",r.ScanStatus]);
             if (process) {
+                if (/^svchost\.exe$/i.test(r.ProcessName)) {
+                    parts.push(el("p","note","Windows can host several services in this process. Identify the services for this PID before attributing the match. Security software may hold detection signatures in memory."));
+                }
                 pairs.push(["Process",r.ProcessName],["PID",r.PID],["Created",r.ProcessCreatedUtc],
                     ["Scanned",r.CollectedUtc]);
             } else {
@@ -251,33 +299,84 @@ async function alertExplorer(run, context, manifest, artifacts) {
                 }
             } catch { /* raw value is available in the full record */ }
         }
-        const pivot = path.hits > 1 ? jump("Show all "+count(path.hits)+" alerts for this target",() => {
+        const hits = view.filter(a => a.path === path).length;
+        const pivot = hits > 1 ? jump("Show all "+count(hits)+" "+noun()+" for this target",() => {
             $("drawer").close();
             reset(path);
             $("alerts").scrollIntoView();
         }) : null;
-        show(name,pivot,facts(pairs),...parts,fold("Full record",fields(r)));
+        show(name,back && button("jump",back,"Back to registrations"),pivot,facts(pairs),...parts,fold("Full record",fields(r)));
     }
 
-    const order = {index:0,sign:1};
+    const triageLabel = d => d === "Review" ? "Needs review" : d === "Alert" ? "Suspicious" : "Inventory";
+    // Group *after* filtering so each count and drill-down describes the
+    // selected evidence. Do not group missing files or unmatched hashes.
+    function groupRows(rows) {
+        if (!grouping.checked) return rows;
+        const groups = new Map(), result = [];
+        for (const a of rows) {
+            const r = a.r;
+            if (a.source !== hunter || !r.Comp || !r.TargetSourceId || !r.ResolvedPath ||
+                r.ResolutionStatus !== "collected" || !/^[a-f0-9]{64}$/i.test(r.SHA256)) {
+                result.push(a);
+                continue;
+            }
+            const key = JSON.stringify([r.Comp,r.TargetSourceId,normal(r.ResolvedPath).toLowerCase(),
+                r.SHA256.toLowerCase(),a.disposition]);
+            if (!groups.has(key)) {
+                const item = {...a,members:[]};
+                groups.set(key,item);
+                result.push(item);
+            }
+            const item = groups.get(key);
+            item.members.push(a);
+            if (levels.indexOf(a.level) < levels.indexOf(item.level)) item.level = a.level;
+        }
+        return result;
+    }
+
+    function openRow(a) {
+        if (!(a.members?.length > 1)) return inspect(a);
+        const box = el("div");
+        const back = () => show(count(a.members.length)+" persistence entries",
+            facts([["Target",a.path.location],["Computer",a.r.Comp],["Source ID",a.r.TargetSourceId],
+                ["SHA-256",a.r.SHA256],["Triage",triageLabel(a.disposition)]]),
+            el("p","note","Open a registration to inspect the original evidence and triage reason."),box);
+        grid(box,a.members,[
+            ["Level",x => levels.indexOf(x.level),(_,x) => badge(x.level)],
+            ["Check",x => x.name],
+            ["Registration",x => x.r.Path, v => el("div","wrap-text",v)],
+            ["Value",x => x.r.Value, v => el("div","wrap-text",v)]
+        ],{open:x => inspect(x,back),title:"Persistence registrations"});
+        back();
+    }
+
+    const order = {index:0,sign:1}, hunterOrder = {index:0,sign:1};
     const columns = [
         ["Level",a => levels.indexOf(a.level),(_,a) => badge(a.level)],
-        ["Rule or check",a => a.name,(name,a) => el("div","wrap-text",name,
-            a.r.MitreID && el("small","",a.r.MitreID))],
+        ["Rule or check",a => a.members?.length > 1 ? count(a.members.length)+" entries" : a.name,
+            (name,a) => el("div","wrap-text",name,a.members?.length > 1 ?
+                el("small","",[...new Set(a.members.map(x => x.name))].join(", ")) :
+                a.r.MitreID && el("small","",a.r.MitreID))],
         ["Source",a => a.source.label,(v,a) => el("span","source-label",icon(a.source.icon),v)],
         ["Target",a => a.path.location,(v,a) => el("div","wrap-text",
             (a.r.ProcessName || basename(v))+(a.r.PID ? " · PID "+a.r.PID : ""),
             el("small","path",v))],
         ...["Score","Quality"].map(k => [k,a => a.r[k] ? Number(a.r[k]) : null,null,"num"])
     ];
-    all.sort((a,b) => b.path.sources.size-a.path.sources.size ||
+    const hunterColumns = [columns[0],columns[1],columns[3],
+        ["Triage",a => triageLabel(a.disposition)],
+        ["Reason",a => a.members?.length > 1 ? [...new Set(a.members.map(x => x.r.TriageReason))].join(" ") :
+            a.r.TriageReason,v => el("div","wrap-text",v)]];
+    alerts.sort((a,b) => b.path.sources.size-a.path.sources.size ||
         sources.indexOf(a.source)-sources.indexOf(b.source) || by(a.name,b.name));
     function render() {
-        total.setAttribute("aria-pressed",!filter.source);
-        for (const source of sources) source.tile.setAttribute("aria-pressed",filter.source === source);
+        total.setAttribute("aria-pressed",isAlerts() && !filter.source);
+        for (const source of sources) source.tile.setAttribute("aria-pressed",isAlerts() && filter.source === source);
+        for (const [b,rows] of queues) b.setAttribute("aria-pressed",rows === view && (!isAlerts() || filter.source === hunter));
         const focus = document.activeElement;
         const group = focus.closest(".alert-chart");
-        const rows = all.filter(a => (!filter.source || filter.source === a.source) &&
+        const rows = view.filter(a => (!filter.source || filter.source === a.source) &&
             (!filter.level || filter.level === a.level) && (!filter.rule || filter.rule === a.rule) &&
             (!filter.path || filter.path === a.path) &&
             (!needle || matchesAny([a.source.label,a.path.location,a.level,...Object.values(a.r)],needle)));
@@ -287,7 +386,9 @@ async function alertExplorer(run, context, manifest, artifacts) {
             ["rule",filter.rule && all.find(a => a.rule === filter.rule).name],["path",filter.path?.location]]) {
             if (label) chips.append(button("chip",() => toggle(key,null),label,icon("close")));
         }
-        result.textContent = count(rows.length)+" of "+count(all.length)+" alerts";
+        const display = groupRows(rows);
+        result.textContent = count(rows.length)+" of "+count(view.length)+" "+noun()+
+            (display.length < rows.length ? " · "+count(display.length)+" rows" : "");
         distribution(rows);
         rankings(rows);
         if (group) {
@@ -295,7 +396,9 @@ async function alertExplorer(run, context, manifest, artifacts) {
             const same = items.find(b => b.title ? b.title === focus.title : b.className === focus.className);
             (same || items[0] || search.querySelector("input")).focus({preventScroll:true});
         }
-        grid($("alert-rows"),rows,columns,{open:inspect,order,title:"Alerts"});
+        const hunterOnly = !isAlerts() || filter.source === hunter;
+        grid($("alert-rows"),display,hunterOnly ? hunterColumns : columns,
+            {open:openRow,order:hunterOnly ? hunterOrder : order,title:hunterOnly ? "Persistence Hunter" : "Alerts"});
     }
     render();
 }

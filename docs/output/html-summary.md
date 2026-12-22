@@ -57,12 +57,14 @@ To include both YARA scans, run the following on a live Windows host. Persistenc
 
 ![Illustrative alerts with severity, top rules and paths shared by scans](html-alerts.png)
 
-1. Open **Alerts** and check the status of each scan. Select **File YARA**, **Process YARA** or **Persistence Hunter** to focus on one source. A partial scan may have missed evidence.
+1. Open **Alerts** and check the status of each scan. Select **File YARA**, **Process YARA** or **Suspicious persistence** to focus on one source. A partial scan may have missed evidence.
 2. Select a severity, rule, check or path to narrow the results. Select it again to undo that filter. Search for a PID, path, hash, technique or rule metadata. **Reset filters** restores the full list.
 3. Open a row. YARA details include the rule metadata and sample locations. Use **View file in manifest** when available to compare the scanned and collected file hashes. For a process, check its PID and creation time against **Live info**. Antivirus processes can contain signatures or copies of suspicious content.
-4. **Paths to review** ranks targets seen by multiple scans first. A disk match, a process match and a startup entry at the same path deserve a closer look. Check times and hashes because the file at a path can change. Only absolute Windows drive paths on the same live host link different scans.
+4. **Paths to review** ranks targets seen by multiple scans first. A disk match, a process match and a startup entry at the same path deserve a closer look. Check times and hashes because the file at a path can change. Paths can link across scans on the same live computer or within a single offline source.
 
-Each YARA rule match on a file or process counts once, regardless of how many strings matched. Each Medium or High Persistence Hunter finding counts once. The original `ScanResults/Persistence.csv` also keeps lower-priority entries. An alert is a lead and a startup entry alone does not prove execution.
+Each YARA rule match on a file or process counts once, regardless of how many strings matched. Only [Persistence Hunter](../commands/hunt-persistence.md#how-entries-are-rated) rows with `Disposition` set to `Alert` add to the alert count. For example, an unfamiliar program can have Medium severity and still belong in **Needs review**.
+
+Select **Suspicious**, **Needs review**, **Inventory** or **All entries** under Persistence Hunter. **Group by target** combines registrations with the same computer, source, resolved path, SHA-256 and disposition. The group displays the highest severity. Open it to inspect each registration, or uncheck the box to see every row. Charts and counts use the underlying entries. The original `ScanResults/Persistence.csv` keeps them all. A startup entry alone does not prove execution.
 
 ### YARA levels
 

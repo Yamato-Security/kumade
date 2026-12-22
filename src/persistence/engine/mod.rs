@@ -29,6 +29,16 @@ pub mod timeline;
 
 use serde::{Deserialize, Serialize};
 
+/// Triage is distinct from the underlying profile match. Unrecognized entries
+/// remain visible even when they do not carry an independent warning sign.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Disposition {
+    Alert,
+    #[default]
+    Review,
+    Inventory,
+}
+
 /// A candidate persistence entry. This is evidence of configuration, not a
 /// verdict that the configured program is malicious or has executed.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -67,6 +77,18 @@ pub struct Finding {
     pub is_in_os_directory: Option<bool>,
     pub launcher: String,
     pub references: String,
+    #[serde(default, rename = "TargetSourceId")]
+    pub target_source_id: String,
+    #[serde(default)]
+    pub profile_severity: String,
+    #[serde(default)]
+    pub disposition: Disposition,
+    #[serde(default)]
+    pub triage_reason: String,
+    #[serde(skip)]
+    pub(crate) legacy_task_tree: bool,
+    #[serde(skip)]
+    pub(crate) original_filename: Option<String>,
     #[serde(skip)]
     pub resolve_target: String,
     /// Kumade: the expanded Windows path the resolver looked up, with its drive when it

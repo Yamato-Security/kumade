@@ -36,7 +36,7 @@ fn read_table(root: &Path, name: &str, digest: &str, limit: u64) -> Result<Optio
     Ok(Some(checked_bytes(file, digest, length)?))
 }
 
-/// All three integrated scans write CSV. Stream the selected records into the
+/// All three integrated scans write CSV. Stream the original records into the
 /// compressed block so we don't hold another copy of every field in memory.
 fn encode(data: &[u8], id: &str, expected: u64) -> Result<Block> {
     let mut reader = csv::Reader::from_reader(data);
@@ -44,7 +44,7 @@ fn encode(data: &[u8], id: &str, expected: u64) -> Result<Block> {
     let required: &[&str] = match id {
         FILES => &["FilePath", "SourceId", "Rule", "Level", "Score", "Quality"],
         PROCESSES => &["ProcessName", "PID", "Rule", "Level", "Score", "Quality"],
-        PERSISTENCE => &["CheckID", "Severity", "Path", "Value"],
+        PERSISTENCE => &["CheckID", "Severity", "Disposition", "Path", "Value"],
         _ => anyhow::bail!("Unknown alert source"),
     };
     ensure!(
@@ -56,6 +56,7 @@ fn encode(data: &[u8], id: &str, expected: u64) -> Result<Block> {
         "Invalid scan fields"
     );
     let severity = headers.iter().position(|name| name == "Severity");
+    let disposition = headers.iter().position(|name| name == "Disposition");
     let mut output = GzEncoder::new(Vec::new(), Compression::fast());
     let mut count = 0;
     output.write_all(b"[")?;
@@ -67,9 +68,21 @@ fn encode(data: &[u8], id: &str, expected: u64) -> Result<Block> {
                 .context("Missing value")?;
             let severity = persistence::Severity::of(label);
             ensure!(label == severity.label(), "Unknown persistence severity");
-            if severity < persistence::Severity::Medium {
-                continue;
-            }
+            let disposition = row.get(disposition.context("Missing disposition")?);
+            ensure!(
+                matches!(
+                    (disposition, severity),
+                    (
+                        Some("Alert"),
+                        persistence::Severity::Medium | persistence::Severity::High
+                    ) | (Some("Review"), persistence::Severity::Medium)
+                        | (
+                            Some("Inventory"),
+                            persistence::Severity::Low | persistence::Severity::Info
+                        )
+                ),
+                "Invalid persistence triage"
+            );
         }
         if count > 0 {
             output.write_all(b",")?;
@@ -136,18 +149,28 @@ mod tests {
     }
 
     #[test]
-    fn hunter_retains_only_alerts_and_rejects_inconsistent_tables() {
-        let csv = b"CheckID,Technique,Severity,Path,Value\n\
-            info,Inventory,INFO,P,A\nlow,Startup,LOW,P,B\n\
-            first,Task,MEDIUM,P,\"a,b\"\nsecond,Service,HIGH,P,\"a\nb\"\n";
-        let rows = unpack(&encode(csv, PERSISTENCE, 2).unwrap());
-        assert_eq!(rows.as_array().unwrap().len(), 2);
-        assert_eq!(rows[0]["Value"], "a,b");
-        assert_eq!(rows[1]["Value"], "a\nb");
-        assert!(encode(csv, PERSISTENCE, 4).is_err());
+    fn hunter_keeps_all_three_queues_and_rejects_inconsistent_tables() {
+        let csv = b"CheckID,Technique,Severity,Disposition,Path,Value\n\
+            info,Inventory,INFO,Inventory,P,A\nlow,Startup,LOW,Inventory,P,B\n\
+            first,Task,MEDIUM,Review,P,\"a,b\"\nsecond,Service,HIGH,Alert,P,\"a\nb\"\n";
+        let rows = unpack(&encode(csv, PERSISTENCE, 4).unwrap());
+        assert_eq!(rows.as_array().unwrap().len(), 4);
+        assert_eq!(rows[2]["Value"], "a,b");
+        assert_eq!(rows[3]["Value"], "a\nb");
+        assert!(encode(csv, PERSISTENCE, 2).is_err());
         assert!(encode(csv, FILES, 4).is_err());
-        assert!(encode(b"CheckID,Severity,Path,Value\na,?,p,v", PERSISTENCE, 1).is_err());
-        assert!(encode(b"CheckID,Severity,Path,Value,Value\n", PERSISTENCE, 0).is_err());
+        for pair in ["?,Review", "MEDIUM,Other", "INFO,Alert", "HIGH,Inventory"] {
+            let csv = format!("CheckID,Severity,Disposition,Path,Value\na,{pair},p,v");
+            assert!(encode(csv.as_bytes(), PERSISTENCE, 1).is_err());
+        }
+        assert!(
+            encode(
+                b"CheckID,Severity,Disposition,Path,Value,Value\n",
+                PERSISTENCE,
+                0
+            )
+            .is_err()
+        );
     }
 
     #[test]

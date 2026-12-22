@@ -741,14 +741,26 @@ pub(crate) fn hunt(
                 payload.sha256 = sha256.to_string();
             }
         };
-    for finding in &findings {
-        if finding.resolution_status == "collected"
+    let mut targets = Vec::with_capacity(findings.len());
+    for finding in &mut findings {
+        let target = if finding.resolution_status == "collected"
             && let super::engine::context::Resolution::Found(file) =
                 ctx.resolve(&finding.resolved_target)
             && let Some(found) = externals
                 .get(&file.physical)
                 .or_else(|| inputs.get(&file.physical))
         {
+            finding.target_source_id.clone_from(&found.0);
+            Some(found)
+        } else {
+            None
+        };
+        super::triage::assess(finding, settings.profile.is_none());
+        targets.push(target);
+    }
+    super::triage::corroborate_mechanisms(&mut findings);
+    for (finding, target) in findings.iter().zip(targets) {
+        if let Some(found) = target {
             add(found, &finding.sha256, finding);
         }
         if PAYLOAD_FILE_CHECKS.contains(&finding.check_id.as_str())

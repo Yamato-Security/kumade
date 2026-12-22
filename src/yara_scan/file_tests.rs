@@ -96,7 +96,7 @@ fn reuses_the_exact_compiled_process_rules_but_restores_file_semantics() {
         chunk_mib: 1,
         quiet: true,
     };
-    let (_, compiled) = yara_scan::run_with(
+    let (_, compiled, _) = yara_scan::run_with(
         &config,
         || Ok(vec![(222, "example".into())]),
         |scanner, pid, name, _| {
