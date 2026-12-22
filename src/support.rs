@@ -124,7 +124,9 @@ pub fn print() {
         format!("{} / {}", std::env::consts::OS, std::env::consts::ARCH),
     );
     #[cfg(all(windows, target_arch = "x86"))]
-    crate::platform::warn_if_redirected();
+    if let Some(message) = crate::platform::live_coverage_warning() {
+        ui::error_field("Coverage warning", &message);
+    }
     let checks = Checks::current();
     checks.live.show("Live acquisition", "Available");
     checks.live.show(

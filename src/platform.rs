@@ -272,13 +272,9 @@ fn redirected_sources_warning(process: u16, native: u16, legacy: bool) -> Option
 }
 
 #[cfg(all(windows, target_arch = "x86"))]
-pub(crate) fn warn_if_redirected() {
-    if let Ok((process, native)) = process_machines()
-        && let Some(message) =
-            redirected_sources_warning(process, native, cfg!(target_vendor = "win7"))
-    {
-        crate::ui::diagnostic_field("Coverage warning", &message);
-    }
+pub(crate) fn live_coverage_warning() -> Option<String> {
+    let (process, native) = process_machines().ok()?;
+    redirected_sources_warning(process, native, cfg!(target_vendor = "win7"))
 }
 
 /// Refuse WOW64 and ARM64 x64 emulation for features that must run as a native process:
@@ -575,7 +571,9 @@ pub fn discover_live_sources(
 #[cfg(windows)]
 pub fn discover_live_sources(outputs: &[&Path], include_recovery: bool) -> Result<SourceDiscovery> {
     #[cfg(target_arch = "x86")]
-    warn_if_redirected();
+    if let Some(message) = live_coverage_warning() {
+        crate::ui::diagnostic_field("Coverage warning", &message);
+    }
     windows::live_sources(outputs, include_recovery)
 }
 

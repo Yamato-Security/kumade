@@ -309,6 +309,11 @@ fn check_support_runs_directly_and_help_is_explicit() {
     assert!(report.status.success());
     assert!(report.stderr.is_empty());
     assert!(String::from_utf8_lossy(&report.stdout).contains("Raw NTFS acquisition:"));
+    #[cfg(all(windows, target_arch = "x86"))]
+    if std::env::var_os("PROCESSOR_ARCHITEW6432").is_some() {
+        let text = String::from_utf8_lossy(&report.stdout);
+        assert!(text.contains("Coverage warning:") && text.contains("WOW64"));
+    }
     let terminated = run(&["check-support", "--"]);
     assert!(terminated.status.success());
     assert_eq!(terminated.stdout, report.stdout);
