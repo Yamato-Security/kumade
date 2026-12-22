@@ -3,7 +3,7 @@
 
 //! Normalize the provider's three output formats to the same table. Only
 //! explicitly registered, sealed outputs are eligible. Never walk the target.
-use super::Block;
+use super::{Block, Omission};
 use crate::{live_info, model::sha256, paths, platform};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
@@ -15,31 +15,23 @@ pub(super) fn read_checked(root: &Path, name: &str, digest: &str, limit: u64) ->
     let meta = file.metadata()?;
     ensure!(
         meta.is_file() && meta.len() <= limit,
-        "Invalid report input size for {name}"
+        "File type or size changed, cannot verify SHA-256"
     );
     let mut data = Vec::new();
-    file.take(limit + 1).read_to_end(&mut data)?;
+    file.take(limit.saturating_add(1)).read_to_end(&mut data)?;
     ensure!(
         data.len() as u64 <= limit && sha256(&data) == digest,
-        "Report input changed: {name}"
+        "SHA-256 mismatch"
     );
     Ok(data)
 }
 
-pub(super) fn process_summary(
-    root: &Path,
-    seals: &BTreeMap<String, String>,
-) -> Result<Option<Value>> {
-    let name = paths::scan_result("YaraScan/Summary.json");
-    let Some(hash) = seals.get(&name) else {
-        return Ok(None);
-    };
-    let summary: Value =
-        serde_json::from_slice(&read_checked(root, &name, hash, 16 * 1024 * 1024)?)?;
-    Ok(Some(
+fn process_summary(data: &[u8]) -> Result<Value> {
+    let summary: Value = serde_json::from_slice(data)?;
+    Ok(
         json!({"scanned":summary["Scanned"], "incomplete":summary["Incomplete"],
         "detections":summary["Detections"],"matches":summary["MatchedProcesses"]}),
-    ))
+    )
 }
 
 fn cells(row: &Value, fields: &[String]) -> Result<Vec<String>> {
@@ -89,33 +81,89 @@ fn table(entry: &live_info::Entry, spec: &live_info::Dataset, data: &[u8]) -> Re
     Block::encode(&(fields, rows))
 }
 
-pub(super) fn blocks(
-    root: &Path,
-    entries: &[live_info::Entry],
-    seals: &BTreeMap<String, String>,
-) -> Result<Vec<Block>> {
-    if entries.is_empty() {
-        return Ok(vec![]);
+#[derive(Default)]
+pub(super) struct Inventory {
+    // Keep the original indices so a rejected table cannot shift later tables
+    // into the wrong provider's slot.
+    pub tables: Vec<(usize, Block)>,
+    pub process: Option<Value>,
+    pub omissions: Vec<Omission>,
+}
+
+impl Inventory {
+    fn include<T>(
+        &mut self,
+        file: &str,
+        bytes: Result<Vec<u8>>,
+        decode: impl FnOnce(&[u8]) -> Result<T>,
+    ) -> Option<T> {
+        // Never parse unverified bytes. A format error on verified data is a
+        // report limitation, distinct from a failure to verify the evidence.
+        let (unverified, reason) = match bytes {
+            Err(error) => (true, error.to_string()),
+            Ok(data) => match decode(&data) {
+                Ok(value) => return Some(value),
+                Err(_) => (false, "Verified file could not be displayed".to_owned()),
+            },
+        };
+        self.omissions.push(Omission {
+            file: file.to_owned(),
+            unverified,
+            reason,
+        });
+        None
     }
-    let specs = live_info::datasets();
-    entries
-        .iter()
-        .map(|e| {
-            let spec = specs
-                .iter()
-                .find(|d| d.name == e.provider)
-                .context("Unknown LiveInfo dataset")?;
-            ensure!(
-                e.output_file
-                    .starts_with(&format!("LiveInfo/{}.", e.provider))
-                    && seals.get(&e.output_file) == Some(&e.sha256),
-                "Unsealed LiveInfo dataset"
-            );
-            let data = read_checked(root, &e.output_file, &e.sha256, e.bytes)?;
-            ensure!(data.len() as u64 == e.bytes, "LiveInfo size mismatch");
-            table(e, spec, &data).with_context(|| format!("Reading LiveInfo {}", e.provider))
-        })
-        .collect()
+
+    pub fn capture(
+        root: &Path,
+        entries: &[live_info::Entry],
+        seals: &BTreeMap<String, String>,
+    ) -> Self {
+        let mut result = Self::default();
+        let summary = paths::scan_result("YaraScan/Summary.json");
+        if let Some(hash) = seals.get(&summary) {
+            let bytes = read_checked(root, &summary, hash, 16 * 1024 * 1024);
+            result.process = result.include(&summary, bytes, process_summary);
+        }
+        if entries.is_empty() {
+            return result;
+        }
+        let specs = live_info::datasets();
+        for (i, entry) in entries.iter().enumerate() {
+            let Some(spec) = specs.iter().find(|d| d.name == entry.provider) else {
+                result.omissions.push(Omission {
+                    file: entry.output_file.clone(),
+                    unverified: true,
+                    reason: "Unknown LiveInfo dataset".into(),
+                });
+                continue;
+            };
+            let bytes = read_dataset(root, entry, seals);
+            let block = result.include(&entry.output_file, bytes, |data| table(entry, spec, data));
+            if let Some(block) = block {
+                result.tables.push((i, block));
+            }
+        }
+        result
+    }
+}
+
+fn read_dataset(
+    root: &Path,
+    entry: &live_info::Entry,
+    seals: &BTreeMap<String, String>,
+) -> Result<Vec<u8>> {
+    let file = &entry.output_file;
+    ensure!(
+        matches!(
+            file.strip_prefix(&format!("LiveInfo/{}.", entry.provider)),
+            Some("csv" | "json" | "jsonl")
+        ) && seals.get(file) == Some(&entry.sha256),
+        "Dataset missing from the collection seal or SHA-256 mismatch"
+    );
+    let data = read_checked(root, file, &entry.sha256, entry.bytes)?;
+    ensure!(data.len() as u64 == entry.bytes, "File size mismatch");
+    Ok(data)
 }
 
 #[cfg(test)]
@@ -123,6 +171,48 @@ mod tests {
     use super::*;
     use flate2::read::GzDecoder;
     use std::fs;
+
+    #[test]
+    fn changed_files_are_excluded_without_reassigning_later_tables() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = platform::canonicalize(temp.path()).unwrap();
+        fs::create_dir(root.join("LiveInfo")).unwrap();
+        let mut entries = Vec::new();
+        let mut seals = BTreeMap::new();
+        for name in ["HostInfo", "Processes", "OperatingSystem"] {
+            let file = format!("LiveInfo/{name}.json");
+            fs::write(root.join(&file), b"[]").unwrap();
+            let digest = sha256(b"[]");
+            seals.insert(file.clone(), digest.clone());
+            entries.push(live_info::Entry {
+                provider: name.into(),
+                status: "Empty".into(),
+                rows: 0,
+                started_utc: String::new(),
+                finished_utc: String::new(),
+                elapsed_seconds: 0.0,
+                output_file: file,
+                bytes: 2,
+                sha256: digest,
+                message: String::new(),
+            });
+        }
+        // Same size, different hash. The missing middle table must never be
+        // replaced with OperatingSystem, even when the process scan also failed.
+        fs::write(root.join(&entries[1].output_file), b"{}").unwrap();
+        let scan = paths::scan_result("YaraScan/Summary.json");
+        let file = root.join(&scan);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, b"{}").unwrap();
+        seals.insert(scan.clone(), sha256(b"[]"));
+        let inventory = Inventory::capture(&root, &entries, &seals);
+        assert!(inventory.process.is_none());
+        assert_eq!(inventory.omissions.len(), 2);
+        assert!(inventory.omissions.iter().all(|item| item.unverified));
+        assert_eq!(inventory.omissions[0].file, scan);
+        assert_eq!(inventory.omissions[1].file, entries[1].output_file);
+        assert!(matches!(inventory.tables.as_slice(), [(0, _), (2, _)]));
+    }
 
     #[test]
     fn all_inventory_formats_round_trip_unicode_nested_data_and_large_integers() {
@@ -174,10 +264,12 @@ mod tests {
                 sha256: digest.clone(),
                 message: String::new(),
             };
-            assert!(blocks(&root, std::slice::from_ref(&entry), &BTreeMap::new()).is_err());
+            assert!(read_dataset(&root, &entry, &BTreeMap::new()).is_err());
             let seals = BTreeMap::from([(output_file, digest)]);
-            let encoded = blocks(&root, std::slice::from_ref(&entry), &seals).unwrap();
-            let table: Value = serde_json::from_reader(GzDecoder::new(&encoded[0].0[..])).unwrap();
+            let inventory = Inventory::capture(&root, std::slice::from_ref(&entry), &seals);
+            assert!(inventory.omissions.is_empty());
+            let (_, encoded) = &inventory.tables[0];
+            let table: Value = serde_json::from_reader(GzDecoder::new(&encoded.0[..])).unwrap();
             assert_eq!(table, json!([fields, [expected]]));
             assert!(
                 table[1][0]
@@ -186,10 +278,15 @@ mod tests {
                     .contains(&json!(u64::MAX.to_string()))
             );
             entry.rows = 2;
-            assert!(blocks(&root, std::slice::from_ref(&entry), &seals).is_err());
+            let malformed = Inventory::capture(&root, std::slice::from_ref(&entry), &seals);
+            assert!(malformed.tables.is_empty());
+            assert!(!malformed.omissions[0].unverified);
             entry.rows = 1;
             fs::write(&file, vec![0; data.len()]).unwrap();
-            assert!(blocks(&root, &[entry], &seals).is_err());
+            let changed = Inventory::capture(&root, &[entry], &seals);
+            assert!(changed.tables.is_empty());
+            assert!(changed.omissions[0].unverified);
+            assert_eq!(changed.omissions[0].reason, "SHA-256 mismatch");
         }
     }
 }

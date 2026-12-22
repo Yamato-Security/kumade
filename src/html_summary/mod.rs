@@ -68,10 +68,18 @@ pub struct Report {
     delivery: OnceLock<Delivery>,
 }
 
+/// A dataset excluded from the HTML report. Never include its row contents.
+#[derive(Serialize)]
+pub struct Omission {
+    pub file: String,
+    pub unverified: bool,
+    pub reason: String,
+}
+
 struct Snapshot {
     context: Block,
     manifest: Vec<Block>,
-    live: Vec<Block>,
+    inventory: inventory::Inventory,
     used: Option<u64>,
 }
 
@@ -112,6 +120,7 @@ struct ContextData<'a> {
     issues: &'a [Issue],
     coverage: &'a [FamilyCoverage],
     providers: &'a [live_info::Entry],
+    omissions: &'a [Omission],
     scans: Value,
     planned: usize,
     known: u64,
@@ -165,7 +174,7 @@ impl Snapshot {
                 })
             })
             .collect();
-        let process = inventory::process_summary(root, seals)?;
+        let inventory = inventory::Inventory::capture(root, providers, seals);
         let scans = json!({
             "persistence": plan.persistence.as_ref().map(|p| json!({
                 "status":p.status, "alerts":p.alerts, "findings":p.findings,
@@ -181,13 +190,14 @@ impl Snapshot {
                 "added":f.selected_new, "scanned":f.scanned, "incomplete":f.incomplete, "error":f.error,
             })),
             "entropy":plan.entropy_scan.as_ref().map(|s|&s.counts),
-            "process":process
+            "process":inventory.process
         });
         let context = Block::encode(&ContextData {
             sources,
             issues: &plan.issues,
             coverage,
             providers,
+            omissions: &inventory.omissions,
             scans,
             planned: plan.files.len(),
             known: plan.known_bytes,
@@ -195,11 +205,10 @@ impl Snapshot {
             used: plan.source_volume_used_bytes,
             memory: &plan.live_acquisition,
         })?;
-        let live = inventory::blocks(root, providers, seals)?;
         Ok(Self {
             context,
             manifest,
-            live,
+            inventory,
             used: plan.source_volume_used_bytes,
         })
     }
@@ -227,6 +236,14 @@ impl Report {
             files,
             bytes,
         });
+    }
+
+    /// Errors remain visible even if publishing the report also failed.
+    pub fn omissions(&self) -> &[Omission] {
+        match self.snapshot.get() {
+            Some(Ok(snapshot)) => &snapshot.inventory.omissions,
+            _ => &[],
+        }
     }
 
     pub fn publish(
@@ -262,7 +279,7 @@ impl Report {
         let parts = std::iter::once(&head)
             .chain([&snapshot.context])
             .chain(&snapshot.manifest)
-            .chain(&snapshot.live);
+            .chain(snapshot.inventory.tables.iter().map(|(_, block)| block));
         let estimate = parts.fold(STATIC_BYTES as u64, |n, part| {
             n.saturating_add(128 + (part.0.len() as u64).div_ceil(3) * 4)
         });
@@ -300,7 +317,7 @@ impl Report {
             for (i, block) in snapshot.manifest.iter().enumerate() {
                 block.write(&mut out, &format!("rows-{i}"))?;
             }
-            for (i, block) in snapshot.live.iter().enumerate() {
+            for (i, block) in &snapshot.inventory.tables {
                 block.write(&mut out, &format!("live-{i}"))?;
             }
             write!(out, "<script>{script}</script></body></html>")?;

@@ -50,7 +50,7 @@ fn check_report_permissions(report: &Path, evidence: &Path) {
         .arg(r#"
 $ErrorActionPreference = 'Stop'
 $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-$acl = Get-Acl -LiteralPath $env:KUMADE_TEST_REPORT
+$acl = [IO.File]::GetAccessControl($env:KUMADE_TEST_REPORT)
 $rules = $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
 $read = [Security.AccessControl.FileSystemRights]::Read -bor [Security.AccessControl.FileSystemRights]::Synchronize
 $allowed = @('S-1-3-4', 'S-1-5-18', 'S-1-5-32-544', $me)
@@ -62,7 +62,7 @@ $mine = @($rules | Where-Object {
     $_.FileSystemRights -eq $read -and !$_.IsInherited
 })
 if ($mine.Count -ne 1) { throw 'The collector account needs an explicit read grant on the report' }
-$evidence = Get-Acl -LiteralPath $env:KUMADE_TEST_EVIDENCE
+$evidence = [IO.Directory]::GetAccessControl($env:KUMADE_TEST_EVIDENCE)
 if (!$evidence.AreAccessRulesProtected -or @($evidence.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) |
     Where-Object { $_.IdentityReference.Value -eq $me -and $_.FileSystemRights -eq $read }).Count) {
     throw 'The report read grant must not apply to the evidence'
@@ -218,6 +218,53 @@ fn background_zip_uses_final_archive_size_and_keeps_the_sidecar_local() {
             .filter_map(Result::ok)
             .any(|s| s.contains("results.htm"))
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn unwritable_report_warns_in_background_and_preserves_the_acquisition_exit_code() {
+    use std::os::unix::fs::PermissionsExt;
+    let case = fixture();
+    let root = case.path();
+    let dir = root.join("reports");
+    fs::create_dir(&dir).unwrap();
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o500)).unwrap();
+    // Root and some mounted filesystems can bypass the permission restriction.
+    if fs::File::create(dir.join("probe")).is_ok() {
+        return;
+    }
+    fs::write(root.join("bad.yar"), "not a rule").unwrap();
+    for (name, status) in [("complete", 0), ("partial", 3)] {
+        let mut cmd = collect(root);
+        cmd.args([
+            "-b",
+            "-a",
+            "windows.prefetch",
+            "-o",
+            name,
+            "-H",
+            "reports/summary.html",
+        ]);
+        if status == 3 {
+            cmd.args(["--scan-files", "--yara-rules", "bad.yar"]);
+        }
+        let output = cmd.output().unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(status), "{stderr}");
+        assert!(output.stdout.is_empty());
+        assert!(
+            stderr.contains("Warning") && stderr.contains("summary.html"),
+            "{stderr}"
+        );
+        assert!(!dir.join("summary.html").exists());
+        let saved = fs::read_dir(root.join(name))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        assert_eq!(verify::verify(&saved).unwrap().1, status == 0);
+    }
 }
 
 #[test]

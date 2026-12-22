@@ -27,6 +27,18 @@ The report works with directory, ZIP, VHDX, E01, SFTP and S3 output. It is optio
 
     On Windows volumes that support access controls, Kumade grants the account running the collection read access to the report. You can open it in a normal browser after running Kumade as administrator. If you used a different administrator account, grant your analyst account read access to the HTML file only.
 
+## Report failures and exit codes
+
+Kumade checks the report path before collection. An invalid filename or an existing file stops the command with exit code `2`. After Kumade saves or delivers the evidence, it handles reporting problems separately.
+
+| What happened | What to expect |
+|---|---|
+| The HTML file could not be written | Kumade warns on stderr, including with `--background`. The collection keeps its exit code of `0` for complete or `3` for partial. Scripts that need the report should also check that the requested file exists. |
+| A live dataset or process scan summary could not be verified | Kumade omits its contents, names the affected file in a red integrity warning and returns `2`. Other verified tables remain available if the report can be saved. [Verify the collection](verification.md) before relying on it. |
+| A verified table could not be displayed | Kumade warns on stderr and marks the table **Unavailable**. Check the original file. The acquisition exit code stays the same. |
+
+An unavailable table is different from an empty one. Only the latter confirms that the provider returned no rows.
+
 ## Review the collection
 
 1. Check the host, collection start in UTC, elapsed time and completeness. Select **Partial**, **Failed** or **Discovery errors** for the affected records. **Run details** includes exact times, retries, error groups, results of enabled scans, output size and coverage by source.

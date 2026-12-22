@@ -86,6 +86,10 @@ main > section { margin-bottom:var(--gap) }
 h1 { font-size:clamp(33px,3.4vw,55px); font-weight:720; letter-spacing:-1.6px; line-height:1.1; overflow-wrap:anywhere }
 #result-state { font-size:13px; display:flex; align-items:center; gap:7px; color:#bdf8dd; background:#173e46; border:1px solid #438773; padding:4px 12px; border-radius:20px; font-weight:650 }
 #result-state.warn { background:#513e32; color:#ffd596; border-color:#aa7648 }
+#result-state.integrity { background:#671d2a; color:white; border-color:#ffa7a7 }
+#report-warning { margin-top:var(--gap); border-left:4px solid; border-radius:8px; padding:14px 20px; color:var(--warn); background:var(--orange-bg); overflow-wrap:anywhere }
+#report-warning.integrity { color:var(--bad); background:var(--red-bg) }
+#report-warning ul { margin:6px 0 0; padding-left:18px }
 #result-state svg { width:15px; height:15px; stroke-width:2.5 }
 .hero-meta { flex-wrap:wrap; gap:8px 0; color:#f1f4f7; margin-top:8px; font-size:14px; max-width:67% }
 .hero-meta span { gap:8px; line-height:1.22 }
@@ -195,8 +199,9 @@ td.num,th.num { text-align:right; white-space:nowrap; width:1% }
 .provider-list button { display:flex; justify-content:space-between; padding:9px; font-size:13px; border-radius:7px; font-weight:500 }
 .provider-list button:is(:hover,[aria-pressed=true]) { background:var(--shade) }
 .provider-list button[aria-pressed=true] { box-shadow:inset 3px 0 var(--red); color:var(--red); font-weight:650 }
-.provider-list button span { color:var(--muted); font-weight:400 }
-.provider-list button i { font-style:normal; flex:1 }
+.provider-list button span:not(.red) { color:var(--muted); font-weight:400 }
+.provider-list button i { font-style:normal; flex:1; min-width:0; overflow-wrap:anywhere }
+.provider-list button:has(.red) { flex-wrap:wrap }
 .dataset h3 { font-size:16px; margin:0; flex-wrap:wrap }
 .dataset .filters { margin-top:14px }
 .dataset .search { max-width:100% }

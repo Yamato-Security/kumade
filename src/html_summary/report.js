@@ -1,11 +1,24 @@
-function overview(run, context, system, artifacts) {
+function overview(run, context, system, artifacts, live) {
     const s = run.summary;
     const complete = s.Completeness === "CompleteWithinSelectedPrototypeScope";
     const result = complete ? "Complete" : s.Completeness === "PendingServerReadbackVerification" ? "Verification pending" : words(s.Completeness);
     document.title = system.name+" · Kumade collection";
     $("hostname").textContent = system.name;
-    $("result-state").append(icon(complete ? "check" : "partial"),result);
-    $("result-state").classList.toggle("warn",!complete);
+    const integrity = context.omissions.some(item => item.unverified);
+    const warning = context.omissions.length > 0;
+    const label = integrity ? "Integrity warning" : warning ? "Report incomplete" : result;
+    $("result-state").append(icon(complete && !warning ? "check" : "partial"),label);
+    $("result-state").classList.toggle("warn",!complete || warning);
+    $("result-state").classList.toggle("integrity",integrity);
+    if (warning) {
+        const notice = $("report-warning");
+        notice.classList.toggle("integrity",integrity);
+        notice.append(el("strong","",integrity ?
+            "Some files could not be verified. Verify the collection before relying on these results." :
+            "Some verified files could not be displayed. Review the original files."),
+            el("ul","",...context.omissions.map(item => el("li","",item.file+" — "+item.reason))));
+        notice.hidden = false;
+    }
     $("hero-meta").append(...[["date",date(s.StartedUtc)],["clock",duration(s.StartedUtc,s.FinishedUtc)],["drive",system.origin]]
         .map(([id,value]) => el("span","",icon(id),value)));
     function issues() {
@@ -19,7 +32,7 @@ function overview(run, context, system, artifacts) {
         ["Partial",count(s.Partial),"partial","orange",() => artifacts.files("Partial")],
         ["Failed",count(s.Failed),"failed","red",() => artifacts.files("Failed")],
         ["Discovery errors",count(s.DiscoveryErrors),"search",s.DiscoveryErrors ? "red" : "",issues],
-        ["Live datasets",count(context.providers.length),"pulse","green",() => $("live").scrollIntoView()]
+        ["Live datasets",count(live.available),"pulse",live.available < context.providers.length ? "red" : "green",() => $("live").scrollIntoView()]
     ]) {
         const tile = button("total",fn,el("span","total-icon "+css,icon(symbol)),
             el("span","",el("small","",label),el("strong","",value)));
@@ -64,6 +77,10 @@ function overview(run, context, system, artifacts) {
     for (const [key,label] of [["persistence","Persistence hunt"],["unsigned","EXE signature scan"],["process","Process YARA scan"],
         ["files","File YARA scan"],["entropy","High-entropy scan"]]) {
         const scan = context.scans[key];
+        if (key === "process" && context.omissions.some(item => item.file.endsWith("/YaraScan/Summary.json"))) {
+            scans.append(el("div","",el("h3","",label),pill("Unavailable")));
+            continue;
+        }
         if (!scan && !(key === "process" && s.ProcessScanStatus)) continue;
         const display = new Map([["status","Status"],["alerts","Alerts"],["findings","Findings"],["severity","By severity"],["added","Files added"],
             ["detections","Detections"],["matches",key === "process" ? "Matched processes" : "Matched files"],["review","Signatures to review"],
@@ -144,7 +161,7 @@ try {
     const live = inventory(context);
     const system = await systemInfo(context,live);
     const artifacts = explorer(run,context,rows);
-    overview(run,context,system,artifacts);
+    overview(run,context,system,artifacts,live);
     $("notice").hidden = true;
     document.querySelector("main").hidden = false;
     controls();

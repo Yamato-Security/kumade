@@ -49,7 +49,7 @@ function button(css, fn, ...children) {
 
 function color(value) {
     if (["Enabled","Complete","Success","Acquired"].includes(value)) return "green";
-    if (["Disabled","Failed","Excluded","Error"].includes(value)) return "red";
+    if (["Disabled","Failed","Excluded","Error","Unavailable"].includes(value)) return "red";
     if (["Skipped","Pending","Unsupported","Unknown","Partial","Incomplete","NotPresent"].includes(value)) return "orange";
     return "blue";
 }

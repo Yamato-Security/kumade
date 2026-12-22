@@ -3,13 +3,15 @@
 function inventory(context) {
     const entries = context.providers;
     const index = new Map(entries.map((e,i) => [e.Provider,i]));
+    const omissions = new Map(context.omissions.map(item => [item.file,item]));
+    const available = entries.filter(e => !omissions.has(e.OutputFile));
     const names = [...index.keys()];
     const container = $("providers");
     const list = el("div"), dataset = el("div","dataset");
     let current = "", request = 0, query = "";
 
     async function read(name) {
-        if (!index.has(name)) return [[],[]];
+        if (!index.has(name) || omissions.has(entries[index.get(name)].OutputFile)) return [[],[]];
         return block("live-"+index.get(name));
     }
 
@@ -24,11 +26,13 @@ function inventory(context) {
         const order = [...priorities.filter(n => index.has(n)),...names.filter(n => !priorities.includes(n))];
         for (const name of order) {
             const entry = entries[index.get(name)];
-            if (!matchesAny([name,words(name),entry.Status],query)) continue;
+            const omitted = omissions.get(entry.OutputFile);
+            const status = omitted ? "Unavailable" : entry.Status;
+            if (!matchesAny([name,words(name),status],query)) continue;
             const title = el("i","",words(name));
-            if (!["Success","Empty"].includes(entry.Status)) title.className = color(entry.Status);
-            const option = button("",() => activate(name),title,el("span","",count(entry.Rows)));
-            option.title = entry.Provider+" · "+entry.Status;
+            if (!["Success","Empty"].includes(status)) title.className = color(status);
+            const option = button("",() => activate(name),title,el("span",omitted ? "red" : "",omitted ? status : count(entry.Rows)));
+            option.title = entry.Provider+" · "+status;
             option.setAttribute("aria-pressed",name === current);
             list.append(option);
         }
@@ -41,7 +45,7 @@ function inventory(context) {
         const pivots = el("div","actions");
         if (pid && /^\d+$/.test(pid)) {
             const targets = name === "Processes" ? ["TcpConnections","UdpEndpoints"] : ["Processes"];
-            for (const target of targets.filter(n => index.has(n))) {
+            for (const target of targets.filter(n => available.some(e => e.Provider === n))) {
                 pivots.append(button("secondary",() => {
                     $("drawer").close();
                     query = menuSearch.querySelector("input").value = "";
@@ -59,6 +63,14 @@ function inventory(context) {
         menu();
         const b = list.querySelector('[aria-pressed="true"]');
         if (b) list.scrollTop = b.getBoundingClientRect().top-list.getBoundingClientRect().top+list.scrollTop-48;
+        const omitted = omissions.get(entry.OutputFile);
+        if (omitted) {
+            dataset.replaceChildren(el("h3","",words(name),pill("Unavailable")),
+                empty(omitted.reason,omitted.file+(omitted.unverified ?
+                    " was excluded. Verify the original collection before using this dataset." :
+                    " was verified. Review the original file for the data.")));
+            return;
+        }
         dataset.replaceChildren(el("p","muted","Opening "+words(name)+"…"));
         try {
             const [keys,rows] = await read(name);
@@ -110,8 +122,10 @@ function inventory(context) {
     }
 
     const menuSearch = searchField("Find a dataset",value => {query = value; menu();});
-    const countRows = entries.reduce((n,e) => n+e.Rows,0);
-    $("provider-count").textContent = count(entries.length)+" datasets · "+count(countRows)+" rows";
+    const countRows = available.reduce((n,e) => n+e.Rows,0);
+    const totals = available.length === entries.length ? count(entries.length)+" datasets" :
+        count(available.length)+" of "+count(entries.length)+" datasets available";
+    $("provider-count").textContent = totals+" · "+count(countRows)+" rows";
     if (!entries.length) {
         container.append(empty("No live inventory recorded",context.sources.some(s => s.live) ?
             "Check the run settings and any collection errors." :
@@ -120,7 +134,7 @@ function inventory(context) {
         container.append(el("div","provider-list",menuSearch,list),dataset);
         activate(index.has("Processes") ? "Processes" : names[0]);
     }
-    return {objects};
+    return {objects,available:available.length};
 }
 
 async function systemInfo(context, live) {

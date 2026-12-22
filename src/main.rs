@@ -2344,22 +2344,19 @@ fn run_collection(
     if options.create_vss_snapshot && !options.quiet {
         ui::field("VSS cleanup", "Owned snapshot set released");
     }
-    let write_report = || -> Result<()> {
+    let finish_collection = || -> Result<u8> {
+        let status = if summary.completeness == "Partial" {
+            3
+        } else {
+            0
+        };
         if let (Some(report), Some(path)) = (&report, &html_path) {
             let settings = plan_summary::report_settings(&plan, &options, history_empty);
-            report
-                .publish(path, reserve_bytes, &summary, &rules, &selected, &settings)
-                .with_context(|| {
-                    format!(
-                        "Evidence saved, but could not write the HTML summary to '{}'",
-                        path.display()
-                    )
-                })?;
-            if !options.quiet {
-                ui::field("HTML summary", path.display());
-            }
+            let written =
+                report.publish(path, reserve_bytes, &summary, &rules, &selected, &settings);
+            report_result(path, written, report.omissions(), options.quiet)?;
         }
-        Ok(())
+        Ok(status)
     };
     if let Some(phases) = phases.take() {
         let (uri, bytes) = phases.complete_with_size(
@@ -2374,13 +2371,8 @@ fn run_collection(
         if let Some(report) = &report {
             report.saved(&uri, None, bytes);
         }
-        write_report()?;
         // Volatile capture and disk evidence remain available until trusted readback.
-        return Ok(if summary.completeness == "Partial" {
-            3
-        } else {
-            0
-        });
+        return finish_collection();
     }
     let mut receipt = Ok(());
     if let Some(target) = &remote {
@@ -2419,12 +2411,46 @@ fn run_collection(
     }
     receipt
         .context("Delivery completed, but its receipt could not be written to stdout or stderr")?;
-    write_report()?;
-    Ok(if summary.completeness == "Partial" {
-        3
-    } else {
-        0
-    })
+    finish_collection()
+}
+
+// Called only after local storage or remote publication succeeds. A sidecar
+// write error must not trigger a second acquisition of volatile evidence.
+fn report_result(
+    path: &Path,
+    written: Result<()>,
+    omissions: &[html_summary::Omission],
+    quiet: bool,
+) -> Result<()> {
+    match written {
+        Ok(()) if !quiet => ui::field("HTML summary", path.display()),
+        Ok(()) => {}
+        Err(error) => ui::diagnostic_field(
+            "Warning",
+            &format!(
+                "Evidence saved, but could not write the HTML summary to '{}': {error:#}",
+                path.display()
+            ),
+        ),
+    }
+    for item in omissions {
+        ui::diagnostic_field(
+            if item.unverified {
+                "Integrity warning"
+            } else {
+                "Warning"
+            },
+            &format!(
+                "Omitted {} from the HTML summary. {}",
+                item.file, item.reason
+            ),
+        );
+    }
+    ensure!(
+        !omissions.iter().any(|item| item.unverified),
+        "Evidence saved, but one or more report inputs failed verification. Verify the collection before relying on it."
+    );
+    Ok(())
 }
 
 /// Parse a shortcut's collect arguments the way the shortcut will pass them.
@@ -2482,6 +2508,25 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn evidence_integrity_error_survives_a_report_write_failure() {
+        let path = Path::new("report.html");
+        let failure = || Err(anyhow::anyhow!("report volume full"));
+        let mut omitted = html_summary::Omission {
+            file: "LiveInfo/Processes.json".into(),
+            reason: "SHA-256 mismatch".into(),
+            unverified: true,
+        };
+        for written in [Ok(()), failure()] {
+            let error =
+                report_result(path, written, std::slice::from_ref(&omitted), true).unwrap_err();
+            assert!(error.to_string().contains("failed verification"));
+        }
+        omitted.unverified = false;
+        omitted.reason = "Unsupported table format".into();
+        report_result(path, failure(), &[omitted], true).unwrap();
+    }
 
     /// Parse a command line, adding the output directory that every collection requires unless
     /// the line already names a destination, so each case still tests its own condition.
