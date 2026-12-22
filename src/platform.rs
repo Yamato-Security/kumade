@@ -875,6 +875,10 @@ mod windows {
     }
 
     fn profile_paths() -> Result<Vec<std::path::PathBuf>> {
+        // RegGetValueW expands REG_EXPAND_SZ to REG_SZ before checking the
+        // requested type. Windows 7 rejects RRF_RT_REG_EXPAND_SZ with automatic
+        // expansion (ERROR_INVALID_PARAMETER), even on the size query.
+        let profile_flags = RRF_RT_REG_SZ;
         let mut key = ptr::null_mut();
         let path = wide("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList");
         // SAFETY: static root, valid path and output key.
@@ -918,7 +922,7 @@ mod windows {
                         key,
                         name.as_ptr(),
                         wide("ProfileImagePath").as_ptr(),
-                        RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ,
+                        profile_flags,
                         ptr::null_mut(),
                         ptr::null_mut(),
                         &mut bytes,
@@ -938,7 +942,7 @@ mod windows {
                         key,
                         name.as_ptr(),
                         wide("ProfileImagePath").as_ptr(),
-                        RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ,
+                        profile_flags,
                         ptr::null_mut(),
                         data.as_mut_ptr() as *mut _,
                         &mut bytes,
@@ -960,6 +964,19 @@ mod windows {
             RegCloseKey(key);
         }
         result
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn live_profile_discovery_expands_windows_profile_paths() {
+        // Read the same built-in profiles as live collection without requiring
+        // elevation or creating keys. A raw %SystemRoot% path is not usable.
+        let paths = profile_paths().expect("read ProfileImagePath for local profiles");
+        assert!(paths.iter().any(|p| p.is_absolute()));
+        for path in paths {
+            let text = path.to_string_lossy().to_ascii_lowercase();
+            assert!(!text.starts_with("%systemroot%") && !text.starts_with("%systemdrive%"));
+        }
     }
 
     /// The type and stored data of each named value of a key under HKEY_LOCAL_MACHINE
