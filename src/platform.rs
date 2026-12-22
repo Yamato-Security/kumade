@@ -397,6 +397,31 @@ pub fn is_reparse_directory(path: &Path) -> bool {
     }
 }
 
+/// A handle's opened name can substitute for a normalized name only when
+/// the entire immutable shadow volume is in scope. Never use a drive path,
+/// a different shadow device or an unnormalized subdirectory as the boundary.
+#[cfg(any(windows, test))]
+fn matches_shadow_device(root: &str, opened_nt: &str, require_root: bool) -> bool {
+    let root = root.trim_end_matches('\\');
+    if crate::vss::snapshot_device_root(Path::new(root)).is_err() {
+        return false;
+    }
+    let device = &root[r"\\?\GLOBALROOT".len()..];
+    let Some(prefix) = opened_nt.get(..device.len()) else {
+        return false;
+    };
+    if !prefix.eq_ignore_ascii_case(device) {
+        return false;
+    }
+    let suffix = &opened_nt[device.len()..];
+    if require_root {
+        return matches!(suffix, "" | "\\");
+    }
+    suffix.strip_prefix('\\').is_some_and(|tail| {
+        !tail.contains('/') && tail.split('\\').all(|c| !matches!(c, "" | "." | ".."))
+    })
+}
+
 /// Check the object actually opened, rather than trusting its earlier pathname.
 pub fn validate_open_file(file: &File, root: &Path) -> Result<()> {
     validate_open_path(file, root)?;
@@ -460,19 +485,15 @@ pub(crate) fn validate_open_path(file: &File, root: &Path) -> Result<()> {
             .ok_or_else(|| anyhow::anyhow!("Unsupported source-root name"))?;
         // Compare paths in the same volume namespace. DOS-name lookup fails
         // for an accessible recovery/EFI volume that has no drive letter.
-        let shadow = windows::is_shadow_path(root);
-        let flags = if shadow {
-            windows_sys::Win32::Storage::FileSystem::VOLUME_NAME_NT
-        } else if root.to_ascii_lowercase().starts_with("\\\\?\\volume{") {
-            windows_sys::Win32::Storage::FileSystem::VOLUME_NAME_GUID
+        let actual = if windows::is_shadow_path(root) {
+            windows::shadow_handle_path(file, root, false)?
         } else {
-            windows_sys::Win32::Storage::FileSystem::VOLUME_NAME_DOS
-        };
-        let actual = windows::final_path(file, flags)?;
-        let actual = if shadow {
-            std::path::PathBuf::from(format!("\\\\?\\GLOBALROOT{}", actual.to_string_lossy()))
-        } else {
-            actual
+            let flags = if root.to_ascii_lowercase().starts_with("\\\\?\\volume{") {
+                windows_sys::Win32::Storage::FileSystem::VOLUME_NAME_GUID
+            } else {
+                windows_sys::Win32::Storage::FileSystem::VOLUME_NAME_DOS
+            };
+            windows::final_path(file, flags)?
         };
         let actual = actual
             .to_str()
@@ -605,6 +626,35 @@ mod windows {
             .starts_with("\\\\?\\globalroot\\device\\harddiskvolumeshadowcopy")
     }
 
+    pub(super) fn shadow_handle_path(
+        file: &File,
+        root: &str,
+        require_root: bool,
+    ) -> std::io::Result<PathBuf> {
+        let actual = match final_path(file, VOLUME_NAME_NT) {
+            // Windows 7 can open a snapshot yet reject normalization with
+            // ERROR_INVALID_PARAMETER. Still query the same handle, never the
+            // caller's path or a live volume. Fail closed on any ambiguity.
+            Err(error)
+                if cfg!(target_vendor = "win7")
+                    && error.raw_os_error() == Some(ERROR_INVALID_PARAMETER as i32) =>
+            {
+                let opened = final_path(file, VOLUME_NAME_NT | FILE_NAME_OPENED)?;
+                if !opened
+                    .to_str()
+                    .is_some_and(|nt| matches_shadow_device(root, nt, require_root))
+                {
+                    return Err(error);
+                }
+                opened
+            }
+            other => other?,
+        };
+        let mut name = std::ffi::OsString::from(r"\\?\GLOBALROOT");
+        name.push(actual);
+        Ok(PathBuf::from(name))
+    }
+
     /// Opening with zero desired access resolves identity without reading payloads.
     /// Follow the explicitly supplied root, just as canonicalize normally does.
     fn identity_handle(path: &Path) -> std::io::Result<File> {
@@ -623,12 +673,8 @@ mod windows {
         // A snapshot root has neither a DOS name nor a volume GUID, so both of
         // those lookups fail. Resolve it in the NT namespace and keep the
         // GLOBALROOT prefix that planned snapshot paths carry.
-        if path.to_str().is_some_and(is_shadow_path) {
-            let file = identity_handle(path)?;
-            let actual = final_path(&file, VOLUME_NAME_NT)?;
-            let mut text = std::ffi::OsString::from("\\\\?\\GLOBALROOT");
-            text.push(actual);
-            return Ok(PathBuf::from(text));
+        if let Some(root) = path.to_str().filter(|s| is_shadow_path(s)) {
+            return shadow_handle_path(&identity_handle(path)?, root, true);
         }
         match normal(path) {
             Ok(path) => Ok(path),
@@ -1590,6 +1636,34 @@ mod tests {
     use super::*;
     #[cfg(windows)]
     use std::path::PathBuf;
+
+    #[test]
+    fn opened_shadow_names_are_confined_to_the_exact_snapshot_device() {
+        let root = r"\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy2\";
+        let device = r"\Device\HarddiskVolumeShadowCopy2";
+        assert!(matches_shadow_device(root, device, true));
+        assert!(matches_shadow_device(root, &format!("{device}\\"), true));
+        let file = r"\Device\HarddiskVolumeShadowCopy2\Windows\System32\winevt\Logs\System.evtx";
+        assert!(matches_shadow_device(root, file, false));
+        assert!(!matches_shadow_device(root, file, true));
+        assert!(!matches_shadow_device(
+            &format!("{root}Windows"),
+            file,
+            false
+        ));
+        for outside in [
+            r"\Device\HarddiskVolume2\Windows\file",
+            r"\Device\HarddiskVolumeShadowCopy20\Windows\file",
+            r"\Device\HarddiskVolumeShadowCopy3\Windows\file",
+            r"\Device\HarddiskVolumeShadowCopy2\..\file",
+            r"\Device\HarddiskVolumeShadowCopy2\Windows\\file",
+            r"\Device\HarddiskVolumeShadowCopy2\Windows/../file",
+            r"\Device\HarddiskVolumeShadowCopy2\",
+            r"\Device\HarddiskVolumeShadowCopy",
+        ] {
+            assert!(!matches_shadow_device(root, outside, false), "{outside}");
+        }
+    }
 
     #[test]
     fn legacy_architecture_answers_use_iswow64process2_machine_codes() {

@@ -6,6 +6,8 @@
 
 - Fix SFTP uploads from legacy Windows builds failing with socket error 10041 on Windows 7 before SP1. SSH host-key verification and the connection timeout still apply.
 
+- Fix Windows 7 rejecting readable VSS snapshots during path validation. Kumade checks the opened handle against the requested snapshot device and never switches to live data.
+
 - Add `collect -H, --html-summary <FILENAME>` for a [standalone HTML report](docs/output/html-summary.md) with interactive size and file counts, artifact and file details, host information, live inventory and collection results. The local report is unencrypted and separate from the evidence. The historical VSS shortcut changes from `-H` to `-s` on `collect` and `collect-test`. The long option `--vss-snapshots` is unchanged.
 
 - `--remote-logs` also collects Atera's agent package logs (`Packages\AgentPackage*\log.txt`), where the console terminal records every command and its output. `--remote-profiles` also collects a ScreenConnect client's `user.config` from user and system profiles.
