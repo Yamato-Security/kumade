@@ -28,14 +28,22 @@ Get-FileHash .\kumade-1.2.0-win-x64.exe -Algorithm SHA256
 
 ### 古いバージョンの Windows { #older-windows-versions }
 
-Rust の標準の Windows 向けターゲットには Windows 10 が必要なため、Kumade は同じソースコードから Rust の Windows 7 向けターゲットで `win-x64-legacy` と `win-x86-legacy` の各パッケージをビルドしています。Windows 7 SP1、Windows 8.1、Windows Server 2008 R2、Windows Server 2012 R2 で動作します。Windows は存在しない関数をインポートするプログラムを起動しないため、Windows 7 での動作を確認していない Windows の関数をどちらかの実行ファイルがインポートしている場合、リリースのビルドは失敗します。
+64 ビット版 Windows 7 では `win-x64-legacy` を使ってください。検証した仮想マシンでは、WOW64 で動かした x86 版はネイティブの Windows イベントログ、レジストリハイブ、スケジュールタスクを見落としました。プロセスメモリのスキャンと VSS にもネイティブ版が必要です。リモートで収集する前に、[Windows 7 での検証結果](../testing.md#windows-7-live-validation)を確認してください。
+
+PowerShell で `Get-FileHash` を使えない場合は、次のコマンドで SHA-256 を計算し、`SHA256SUMS.txt` の該当する値と一致することを確認してから Kumade を実行してください。
+
+```powershell
+certutil.exe -hashfile .\kumade-1.2.0-win-x64-legacy.exe SHA256
+```
+
+Rust の標準の Windows 向けターゲットには Windows 10 が必要なため、Kumade は同じソースコードから Rust の Windows 7 向けターゲットで `win-x64-legacy` と `win-x86-legacy` の各パッケージをビルドしています。対応対象は Windows 7 SP1、Windows 8.1、Windows Server 2008 R2、Windows Server 2012 R2 です。Windows は存在しない関数をインポートするプログラムを起動しないため、Windows 7 での動作を確認していない Windows の関数をどちらかの実行ファイルがインポートしている場合、リリースのビルドは失敗します。
 
 - VHDX と E01 への出力には Windows 8 または Windows Server 2012 が必要です。Windows 7 と Server 2008 R2 でこれらを選ぶと、Kumade は何も収集せずに停止します。代わりにディレクトリ、ZIP、SFTP、S3 への出力を使ってください。
-- 稼働中のシステム情報の取得には Windows PowerShell 3.0 以降が必要です。Windows 8.1 と Server 2012 R2 には 4.0 が含まれています。Windows 7 と Server 2008 R2 で標準の 2.0 を使用している場合は、Windows Management Framework 5.1 をインストールしてください。
+- 稼働中のシステム情報の取得には Windows PowerShell 3.0 以降が必要です。Windows 8.1 と Server 2012 R2 には 4.0 が含まれています。標準の PowerShell 2.0 を使っている場合は、調査対象のソフトウェアを変更せず、`collect` に `-L`（`--no-live-info`）を付けてシステム情報の取得を省略してください。
 - 旧バージョンの Windows 向けの Kumade は、収集ごとに 1 回だけ PowerShell のバージョンを確認します。確認には `collect --live-info-timeout` または `live-info --timeout` で指定した制限時間を適用します。バージョンが古い場合や確認に失敗した場合は、各データセットの取得をスキップし、原因を `LiveInfo/Manifest.csv` に記録します。`collect` はディスクからの収集を続けます。
 - 収集対象のコンピューター上の SMB 共有を出力先にする場合、Kumade は収集元と出力先のボリュームを比較します。デフォルトでは、別のボリュームであることを確認できない場合は書き込み前に停止します。別のドライブをドライブ文字で指定するか、別のコンピューターの共有を選んでください。
 - PowerShell が新しくても、ネットワーク、SMB、スケジュールタスク、ストレージ、ファイアウォール、Defender の各データセットには、Windows 8 と Windows Server 2012 以降のコマンドレットが必要です。コマンドレットがない場合は未対応として報告します。
-- これらのパッケージは Windows Server 2025 で Kumade のテストに合格していますが、稼働中の Windows 7、8.1、Server 2008 R2、2012 R2 ではまだテストしていません。
+- どちらのパッケージも Windows Server 2025 での自動テストに合格しています。32 ビット版 Windows、Windows 8.1、Server 2008 R2、Server 2012 R2 では、稼働中の環境での検証がまだ必要です。
 - Windows Vista 以前には対応していません。
 
 ### Linux 版パッケージ { #linux-packages }

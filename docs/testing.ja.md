@@ -1,9 +1,43 @@
 # ローカルでの検証 { #local-validation }
 
-このページには、2026 年 11 月 18 日から始まる、バージョン `0.1.0` の日付付きの検証履歴を
-残しています。その後の稼働中のシステムでのテストと [Windows 11 でのベンチマーク](benchmarks/index.md)で、
-追加の機能も確認しています。以下の初期の結果は、当時の範囲を示す履歴として扱ってください。
-その後に実装された機能が今もないという意味ではありません。
+以下は、各ビルドを特定の環境で検証した結果です。所要時間と出力サイズは [Windows 11 でのベンチマーク](benchmarks/index.md)を参照してください。`0.1.0` の検証結果は 2026 年 11 月当時の機能を対象にしています。
+
+## 稼働中の Windows 7 での検証 { #windows-7-live-validation }
+
+2026 年 12 月 22 日に、稼働中の Windows 7 Enterprise x64 の仮想マシンで WinRM 経由で Kumade `1.2.0` の開発版を検証しました。環境はビルド 7600（SP1 適用前）、メモリ 1 GiB、Windows PowerShell 2.0 です。Windows 7 のサポート対象は引き続き SP1 以降です。64 ビット版では `win-x64-legacy` を使用してください。WOW64 で `win-x86-legacy` の起動も確認しました。32 ビット版 Windows での実機検証はまだ行っていません。
+
+| 検証項目 | 結果 |
+|---|---|
+| 収集と検証 | ディレクトリ、ZIP、暗号化 ZIP の各形式でテストファイル 2 件を収集し、展開・復号後の SHA-256 ハッシュと単一 HTML レポートの表示を確認しました。続いて Prefetch ファイル 62 件をディレクトリと ZIP の両方に収集し、全件のハッシュを確認しました。 |
+| プロセスとファイルの YARA スキャン | ワーカー 1 つで YARA Forge Core の 5,088 ルールをコンパイルしました。どちらのスキャンでも無害なテスト用の文字列を検出しました。稼働中の端末で 69,440 ファイルをスキャンし、検証時の上限 24 MiB を超える 35 ファイルはスキップしました。一部のシステムプロセスは読み取れませんでした。ウイルス対策サービスのメモリで検出された場合は、ほかの証拠と照合してください。 |
+| 大規模なルールセット | 今回の WinRM セッションのジョブには 150 MiB のメモリ制限がありました。Extended と Full はコンパイル中に停止し、スキャン結果は得られませんでした。まずローカルの Core ZIP と `-T 1` で試してください。検出一覧が空でも、サマリーでスキャンの完了を確認してください。 |
+| 稼働中のシステム情報 | バージョン確認時に PowerShell のプロセスを別のジョブに割り当てられず、`LiveInfo/Manifest.csv` では全 59 データセットが失敗と記録されました。WinRM を使わない場合も Windows PowerShell 3.0 以降が必要です。 |
+| 64 ビット環境での 32 ビット版 | WOW64 上で小規模な ZIP 出力には成功しましたが、`collect-test` は列挙エラーが 0 件でも、x64 版で見つかったイベントログ 62 件、システムレジストリ関連ファイル 54 件、タスクファイル 80 件をすべて見落としました。Windows による [`System32` へのアクセスのリダイレクト](https://learn.microsoft.com/en-us/windows/win32/winprog64/file-system-redirector)が原因です。現在は `check-support` と稼働中のシステムでの収集対象の検出時に警告が出ます。プロセススキャンと VSS はエミュレーション環境での実行を拒否しました。 |
+| 標準設定での SFTP 収集 | Linux 側で転送を検証しました。復元したファイルとストリーム 1,143 件はすべて SHA-256 ハッシュが一致し、うち 51 件は NTFS から直接読み取りました。HTML レポートもオフラインで動作しました。収集結果は `Partial` でした。稼働中のシステム情報の取得と WMI への直接照会に失敗し、`Syscache.hve` とそのトランザクションログ 2 ファイルは代替データストリームの列挙を拒否されました。この 3 ファイルのメインデータストリームは収集できました。 |
+| 永続化 | `hunt-persistence` でレジストリの Run キーの項目とスケジュールタスクを検出しました。WinRM 経由では WMI 照会用の補助プロセスを起動できませんでした。`--no-wmi-query` で再実行すると、ディスク上のリポジトリを使い、同じ 2 件を検出しました。このオプションでは稼働中の WMI への直接照会を省略します。各チェックの対象範囲は `PersistenceCoverage.csv` で確認してください。 |
+| 受信側でのイメージ出力 | 小規模な SFTP 転送の結果から、Linux 上の `verify-delivery` で VHDX と E01 を作成しました。別のツールで読み直し、論理ディスクのハッシュと Prefetch ファイル全 54 件のハッシュが一致することを確認しました。これらのイメージでは、新しく作成したファイルシステムに収集対象のファイルが格納されます。 |
+| SFTP によるディスク上の証拠収集 | 下記の例の 10 種類のアーティファクトを指定した `collect` の終了コードは 0 でした。Linux で復元した全 343 ファイル・ストリームの SHA-256 ハッシュが一致しました。うち 36 件は NTFS から直接読み取りました。イベントログ 62 ファイルすべてを解析できました。 |
+| ファイルの選択 | `--scan-files` で収集対象のパスに含まれない一致ファイルも取得でき、スキャン時と保存後のハッシュが一致しました。別のテストでは `--unsigned-pe` と `--high-entropy` で候補が異なりました。サイズや収集量の制限については `DiscoveryIssues.csv` を確認してください。 |
+| 既存のシャドウコピー | `list-vss -a` で既存のスナップショットを確認し、`collect --vss-snapshots newest` でイベントログと Prefetch を収集しました。現行の 125 ファイルと過去の 107 ファイルの計 232 件すべてでハッシュが一致しました。共通の 107 パスのうち 26 件は現行と過去で内容が異なりました。既存のスナップショットにはこのオプションを使ってください。この環境では `GLOBALROOT` のデバイスパスを `-d` に直接渡すとボリュームの識別に失敗しました。新しいスナップショットの作成は未検証です。 |
+| IIS | `sigma-scan` で公開テストログ 5 ファイルの 122 リクエストを解析しました。検出した 89 件すべてについて、ファイル、行、ルール ID、タイトル、深刻度が Linux での結果と一致しました。端末の実際の記録とは別に、検証用ログを明示的に指定して実行しました。 |
+| ローカルでのイメージ出力 | VHDX と E01 の作成には Windows 8 以降のストレージ API が必要です。Windows 7 ではディレクトリ、ZIP またはリモート転送を利用してください。 |
+
+[Windows 7 ではプロセスが所属できるジョブは 1 つだけです](https://learn.microsoft.com/en-us/windows/win32/api/jobapi2/nf-jobapi2-assignprocesstojobobject)。リモートセッションが既にジョブを使用している場合、管理者権限でも Kumade が補助プロセスを別のジョブで起動できないことがあります。結果が空の場合は、データセットごとの処理状況と調査範囲を確認してください。
+
+PowerShell 2.0 の端末では、管理者権限で `-L` を指定して稼働中のシステム情報の取得をスキップできます。以下の例では別の証拠保存用ドライブ `E:` を使います。実行のたびに新しい保存先を指定してください。ファイルスキャンの例では 24 MiB を超えるファイルを除外しています。環境に余裕があれば上限を引き上げてください。
+
+以下は SFTP で Linux に転送したテストと同じ収集対象をローカルの ZIP に保存する例です。`-L` は稼働中のシステム情報の取得、`-P` は収集時の永続化調査とその結果に基づく追加ファイルの収集を省略します。明示的に指定したプロセスやファイルの YARA スキャンは無効になりません。次の例では永続化を別途調査しますが、`--no-wmi-query` によりディスク上の証拠は調べても、稼働中の WMI のイベントサブスクリプションは直接照会しません。
+
+```powershell
+.\kumade.exe check-support
+.\kumade.exe collect -w -L -P -T 1 --zip E:\Evidence\Triage.zip -H E:\Evidence\Summary.html `
+  -a windows.ntfs.mft -a windows.ntfs.usn -a windows.ntfs.logfile `
+  -a windows.eventlogs -a windows.prefetch -a windows.tasks `
+  -a windows.registry.system -a windows.registry.profiles -a windows.wmi -a windows.staging
+.\kumade.exe hunt-persistence -T 1 --no-wmi-query -o E:\Evidence\Persistence
+.\kumade.exe scan-processes -T 1 -r E:\Rules\core.zip -o E:\Evidence\Processes
+.\kumade.exe scan-files -T 1 -r E:\Rules\core.zip -D C: --max-file-mib 24 -o E:\Evidence\Files
+```
 
 ## S3 転送と復旧 { #s3-delivery-and-recovery }
 
