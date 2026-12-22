@@ -182,6 +182,38 @@ impl client::Handler for HostPin {
 }
 pub(crate) const STREAM_OPEN: &str = "stream-open@kumade";
 
+// On pre-SP1 Windows 7, Tokio's socket creation fails with WSAEPROTOTYPE
+// before the first packet. std retries the unsupported no-inherit flag and
+// clears inheritance on the handle itself. Keep DNS and the blocking connect
+// off the async worker, with one deadline shared by all resolved addresses.
+#[cfg(any(target_vendor = "win7", test))]
+async fn legacy_client_socket(
+    address: (&str, u16),
+    timeout: Duration,
+) -> io::Result<tokio::net::TcpStream> {
+    let started = std::time::Instant::now();
+    let mut last = io::Error::new(io::ErrorKind::InvalidInput, "No SFTP host addresses");
+    for addr in tokio::net::lookup_host(address).await? {
+        let result = tokio::task::spawn_blocking(move || {
+            let remaining = timeout.saturating_sub(started.elapsed());
+            if remaining.is_zero() {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+            std::net::TcpStream::connect_timeout(&addr, remaining)
+        })
+        .await?;
+        match result {
+            Ok(stream) => {
+                stream.set_nonblocking(true)?;
+                stream.set_nodelay(true)?;
+                return tokio::net::TcpStream::from_std(stream);
+            }
+            Err(error) => last = error,
+        }
+    }
+    Err(last)
+}
+
 struct Network {
     runtime: Arc<tokio::runtime::Runtime>,
     raw: Arc<RawSftpSession>,
@@ -210,16 +242,24 @@ impl Network {
                     nodelay: true,
                     ..Default::default()
                 };
-                let mut session = client::connect(
+                let address = (
+                    args.sftp.as_deref().context("Missing SFTP host")?,
+                    args.sftp_port.unwrap_or(22),
+                );
+                let pin = HostPin(args.sftp_host_key.clone().context("Missing host pin")?);
+                #[cfg(not(target_vendor = "win7"))]
+                let connection = client::connect(Arc::new(config), address, pin);
+                #[cfg(target_vendor = "win7")]
+                let connection = client::connect_stream(
                     Arc::new(config),
-                    (
-                        args.sftp.as_deref().context("Missing SFTP host")?,
-                        args.sftp_port.unwrap_or(22),
-                    ),
-                    HostPin(args.sftp_host_key.clone().context("Missing host pin")?),
-                )
-                .await
-                .context("SSH connection/host-key verification failed")?;
+                    legacy_client_socket(address, timeout)
+                        .await
+                        .context("SFTP connection failed")?,
+                    pin,
+                );
+                let mut session = connection
+                    .await
+                    .context("SSH connection/host-key verification failed")?;
                 ensure!(
                     session
                         .authenticate_password(
@@ -1341,6 +1381,34 @@ impl Drop for Staging {
 #[cfg(test)]
 mod resume_tests {
     use super::*;
+
+    #[tokio::test]
+    async fn legacy_client_respects_timeout_and_supports_async_io() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+        let address = ("127.0.0.1", listener.local_addr().unwrap().port());
+        let error = legacy_client_socket(address, Duration::ZERO)
+            .await
+            .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+
+        tokio::time::timeout(Duration::from_secs(10), async {
+            let mut socket = legacy_client_socket(address, Duration::from_secs(5))
+                .await
+                .unwrap();
+            assert!(socket.nodelay().unwrap());
+            let (mut peer, _) = listener.accept().await.unwrap();
+            assert_eq!(socket.local_addr().unwrap(), peer.peer_addr().unwrap());
+            peer.write_all(b"SSH").await.unwrap();
+            let mut greeting = [0; 3];
+            socket.read_exact(&mut greeting).await.unwrap();
+            assert_eq!(&greeting, b"SSH");
+        })
+        .await
+        .unwrap();
+    }
 
     fn window() -> VecDeque<Piece> {
         [(4, b"efgh"), (8, b"ijkl"), (12, b"mnop")]
