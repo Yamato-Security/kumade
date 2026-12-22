@@ -20,6 +20,7 @@ A VHDX/E01 artifact collection contains selected evidence. Use [forensic-copy](.
 ## Read the output correctly
 
 - [Directory layout](directory.md) explains the run and drive folders.
+- [HTML summary](html-summary.md) shows the collected files, their sizes, host details and live inventory in a standalone report.
 - [Verification](verification.md) explains manifests, seals and completeness.
 - [VHDX](../vhdx-output.md) and [E01](../e01-output.md) describe native metadata fidelity.
 - [Amazon S3](../S3.md) covers the three upload modes, temporary credentials, recovery and independent readback.

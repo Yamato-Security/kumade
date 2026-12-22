@@ -12,6 +12,8 @@ If you suspect a Windows machine may be compromised, use Kumade to [review runni
 
 For a deeper investigation, [collect forensic artifacts](docs/commands/collect.md) and analyze them with [Juntei](https://yamato-security.github.io/juntei/) and [Hayabusa](https://yamato-security.github.io/hayabusa/).
 
+Use `collect -H report.html` with your output options to explore the [standalone HTML summary](docs/output/html-summary.md), including file sizes, paths, processes and connections. Keep this unencrypted report with your protected evidence.
+
 Kumade is free and open source. Its name (pronounced **Koo**-mah-day) means “rake” in Japanese. The characters 熊手 literally mean “bear’s paw.” Just as [kumade sold at Shinto shrines](https://www.kanpai-japan.com/japan-lifestyle/kumade) are said to rake in good fortune, Kumade gathers evidence for your investigation.
 
 **[Read the detailed Kumade documentation here!](https://yamato-security.github.io/kumade/)** —

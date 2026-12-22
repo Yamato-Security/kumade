@@ -154,6 +154,7 @@ plugins:
             Output: 出力
             Output guide: 出力ガイド
             Directory layout: ディレクトリ構成
+            HTML summary: HTML サマリー
             ZIP archive: ZIP アーカイブ
             NTFS VHDX: NTFS 形式の VHDX
             Compressed E01: 圧縮 E01
@@ -258,6 +259,7 @@ nav:
   - Output:
       - Output guide: output/index.md
       - Directory layout: output/directory.md
+      - HTML summary: output/html-summary.md
       - ZIP archive: output/zip.md
       - NTFS VHDX: vhdx-output.md
       - Compressed E01: e01-output.md

@@ -12,6 +12,8 @@ Windows 端末への侵害が疑われるときは、Kumade で[実行中のプ�
 
 さらに詳しく調べるには、[アーティファクトを収集](docs/commands/collect.ja.md)し、[Juntei](https://yamato-security.github.io/juntei/) や [Hayabusa](https://yamato-security.github.io/hayabusa/) で解析します。
 
+出力先の指定に `collect -H report.html` を組み合わせると、[単体で開ける HTML サマリー](docs/output/html-summary.ja.md)でファイルサイズ、パス、プロセス、ネットワーク接続を確認できます。レポートは暗号化されないため、証拠と同様に保護してください。
+
 Kumade は無償のオープンソースツールです。[神社などで授与される縁起物の熊手](https://www.kanpai-japan.com/japan-lifestyle/kumade)が福をかき集めるように、Kumade は調査に必要な証拠をかき集めます。
 
 **[Kumade の詳細ドキュメント](https://yamato-security.github.io/kumade/ja/)** では、インストール方法、コマンド、収集手順、出力形式、ベンチマークを解説しています。

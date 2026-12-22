@@ -153,12 +153,13 @@ For example, select Windows event logs and Prefetch, skip live inventory and per
 | Skip persistence hunting and its associated files | `-P`, `--no-persistence-files` | `collect`, `collect-test` |
 | Allow same-volume output | `-X`, `--allow-same-volume-output` | `collect`, `collect-test`, `scan-files`, `hunt-persistence` |
 | Set the plan format | `-t`, `--plan-format` | `collect-test` |
+| [Save an HTML summary](../output/html-summary.md) | `-H`, `--html-summary` | `collect` |
 | Write a ZIP archive | `-z`, `--zip` | `collect` |
 | Encrypt a ZIP for an age public key | `-Z`, `--zip-recipient` | `collect --zip` |
 | Write a VHDX or E01 | `-x`, `--vhdx`<br>`-E`, `--e01` | `collect`, `verify-delivery` |
 | Compress RAM (requires `-m`) | `-M`, `--memory-compress` | `collect`, `collect-test` |
 | Read from a new snapshot | `-S`, `--create-vss-snapshot` | `collect`, `forensic-copy` |
-| Include historical snapshots | `-H`, `--vss-snapshots` | `collect`, `collect-test` |
+| Include historical snapshots | `-s`, `--vss-snapshots` | `collect`, `collect-test` |
 | Scan files with YARA | `-f`, `--scan-files` | `collect`, `collect-test` |
 | Use local YARA rules or a Forge package | `-r`, `--yara-rules`<br>`-R`, `--yara-ruleset` | `collect`, `collect-test` |
 | Use local rules | `-r`, `--rules` | `scan-files`, `scan-processes`, `sigma-scan` |
