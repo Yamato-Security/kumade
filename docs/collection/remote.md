@@ -49,7 +49,7 @@ The [catalogue](catalogue.md#remote-logs) lists all product IDs and file pattern
 | Product | Example ID | Investigation |
 |---|---|---|
 | AnyDesk | `windows.remote-logs.anydesk` | Check `connection_trace.txt` for acceptance or rejection. Compare client and service traces with `file_transfer_trace.txt`. |
-| ScreenConnect | `windows.remote-logs.screenconnect` | The server may hold `Session.db` and its journals. For a client, look for local logs and add `windows.remote-profiles.screenconnect` if you need `user.config`. |
+| ScreenConnect | `windows.remote-logs.screenconnect` | The server may hold `Session.db` and its journals. For a client, look for local logs and add `windows.remote-profiles.screenconnect` if you need `user.config`, which can also be in user and system profiles. |
 | TeamViewer | `windows.remote-logs.teamviewer` | Compare current and rotated client logs with `Connections_incoming.txt`. The chat database belongs to `windows.remote-content.teamviewer`. |
 | RustDesk | `windows.remote-logs.rustdesk` | Check the user profile and service profiles, including `LocalService`. |
 | Splashtop | `windows.remote-logs.splashtop` | Compare the agent database `SRAgent.sqlite3` with session events, client and gateway logs. |
@@ -57,7 +57,7 @@ The [catalogue](catalogue.md#remote-logs) lists all product IDs and file pattern
 | Remote Desktop | `windows.remote-profiles.rdp` | Compare saved `.rdp` files and Store app `.model` records with `windows.remote-logs.rdp`. |
 | Remote Desktop binaries | `windows.remote-binaries.rdp` | Check `mstsc.exe` (client) in `System32` and `SysWOW64`. Compare `System32\termsrv.dll` (service) with a known-good copy from the same Windows build. These files can exist even if no one has used RDP. |
 | Chrome Remote Desktop | `windows.remote-logs.chrome` | Check the installation and version folders for host logs. A host program alone only shows that the file was present. |
-| Atera | `windows.remote-logs.atera` | Look for service activity under `Agent/logs`. An installation log alone cannot establish a session. |
+| Atera | `windows.remote-logs.atera` | Look for service activity under `Agent/logs`. Each agent package writes `log.txt` under `Packages`, and the console terminal's package logs every command and its output. An installation log alone cannot establish a session. |
 | NinjaOne | `windows.remote-logs.ninjaone` | Compare agent activity with approved maintenance windows and the service desk record. |
 | OpenSSH | `windows.remote-logs.ssh` | Check OpenSSH events and any file logs. `windows.remote-profiles.ssh` selects settings, host history and public keys. |
 | Supremo | `windows.remote-content.supremo` | Treat inbox files as untrusted. Check transfer activity with `windows.remote-logs.supremo`. |

@@ -149,6 +149,8 @@ windows.remote-logs.anydesk	Users/Alice/AppData/Roaming/AnyDesk/file_transfer_tr
 windows.remote-logs.aspia	Users/Alice/AppData/Local/Temp/aspia/aspia_client-2026.log
 windows.remote-logs.atera	Program Files (x86)/ATERA Networks/AteraAgent/Agent/logs/Agent.log
 windows.remote-logs.atera	Program Files/ATERA Networks/AteraAgent/Sample.txt
+windows.remote-logs.atera	Program Files/ATERA Networks/AteraAgent/Packages/AgentPackageRunCommandInteractive/log.txt
+windows.remote-logs.atera	Program Files (x86)/ATERA Networks/AteraAgent/Agent/Packages/AgentPackageInternalPoller/log.txt
 windows.remote-logs.beacon	ProgramData/Beacon/agent.log
 windows.remote-logs.bluetrait	Program Files (x86)/Bluetrait Agent/agent.log
 windows.remote-logs.borealis	Borealis/Logs/Agent/agent.log
@@ -385,6 +387,8 @@ windows.remote-profiles.rustdesk	Users/Alice/AppData/Roaming/RustDesk/config/pee
 windows.remote-profiles.screenconnect	Program Files (x86)/ScreenConnect Client (ab12)/user.config
 windows.remote-profiles.screenconnect	Program Files (x86)/ScreenConnect/App_Data/User.xml
 windows.remote-profiles.screenconnect	ProgramData/ScreenConnect Client (0011223344556677)/user.config
+windows.remote-profiles.screenconnect	Users/Alice/AppData/Local/ScreenConnect Client (ab12)/user.config
+windows.remote-profiles.screenconnect	Windows/SysWOW64/config/systemprofile/AppData/Local/ScreenConnect Client (ab12)/user.config
 windows.remote-profiles.securecrt	Users/Alice/AppData/Roaming/VanDyke/SecureCRT/Config/Sessions/example.ini
 windows.remote-profiles.setme	ProgramData/Techinline Ltd/settings.ini.bak
 windows.remote-profiles.ssh	ProgramData/ssh/administrators_authorized_keys
