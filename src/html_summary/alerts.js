@@ -24,19 +24,26 @@ async function alertExplorer(run, context, manifest, artifacts) {
         const hunter = source.key === "persistence";
         const id = hunter ? r.TargetSourceId : r.SourceId;
         const volume = files.get(id);
+        const host = (computer || "").toLowerCase();
+        const label = (volume?.computer || "").toLowerCase();
+        // For offline inputs, the hunter can use the name from SYSTEM
+        // while file scans use the collection's label for the source.
+        const resolved = hunter && volume && !volume.live && !volume.snapshot
+            ? context.scans.persistence?.computer : "";
+        const expected = (resolved || label).toLowerCase();
         const root = normal(volume?.root || "");
         const relative = normal((hunter ? r.ResolvedPath : r.FilePath) || "");
         let location, key;
         if (memory) {
             location = normal(r.ImagePath || r.ProcessName || "");
-            if (computer && absolute(location)) key = ["live",computer,location.toLowerCase()];
-        } else if (computer && id && volume?.computer === computer && relative) {
+            if (computer && absolute(location)) key = ["live",host,location.toLowerCase()];
+        } else if (id && label && expected === host && relative) {
             if (volume.live && !volume.snapshot && /^[a-z]:\\$/i.test(root)) {
                 location = root+relative;
-                key = ["live",computer,location.toLowerCase()];
+                key = ["live",host,location.toLowerCase()];
             } else {
                 location = id+" / "+relative;
-                key = ["source",computer,id,relative.toLowerCase()];
+                key = ["source",label,id,relative.toLowerCase()];
             }
         }
         if (!key) {
@@ -245,10 +252,12 @@ async function alertExplorer(run, context, manifest, artifacts) {
     function inspect({r,source,name,path,level}, back = null) {
         const hunter = source.key === "persistence";
         const process = source.key === "process";
-        const pairs = [["Level",badge(level)],["Source",source.label],["Computer",path.computer],
+        const pairs = [["Level",badge(level)],["Source",source.label],["Computer",hunter ? r.Comp : r.Computer],
             ["Target",path.location]];
         const parts = [];
         if (hunter) {
+            const label = files.get(r.TargetSourceId)?.computer;
+            if (label && label.toLowerCase() !== r.Comp?.toLowerCase()) pairs.push(["Source label",label]);
             pairs.push(["Triage",triageLabel(r.Disposition)],["Reason",r.TriageReason],
                 ["Profile severity",r.ProfileSeverity],["Target source",r.TargetSourceId],
                 ["Check",r.CheckID],["MITRE ATT&CK",r.MitreID],["Location",r.Path],
@@ -321,7 +330,7 @@ async function alertExplorer(run, context, manifest, artifacts) {
                 result.push(a);
                 continue;
             }
-            const key = JSON.stringify([r.Comp,r.TargetSourceId,normal(r.ResolvedPath).toLowerCase(),
+            const key = JSON.stringify([r.Comp.toLowerCase(),r.TargetSourceId,normal(r.ResolvedPath).toLowerCase(),
                 r.SHA256.toLowerCase(),a.disposition]);
             if (!groups.has(key)) {
                 const item = {...a,members:[]};

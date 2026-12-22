@@ -363,6 +363,17 @@ pub(crate) struct YaraEvidence {
     processes: HashMap<(String, String), ProcessMatches>,
 }
 
+// For offline volumes the file scanner records the collection label
+// (--computer or OfflineComputer). Persistence Hunter resolves the name
+// from SYSTEM for this hunt. Never alias live hosts or VSS snapshots.
+fn persistence_host<'a>(source: &'a Source, hunt_computer: &'a str) -> &'a str {
+    if !source.live && source.snapshot.is_none() && !hunt_computer.is_empty() {
+        hunt_computer
+    } else {
+        &source.computer
+    }
+}
+
 impl YaraEvidence {
     pub(crate) fn process_hits(&mut self, detections: Vec<yara_scan::Detection>) {
         for hit in detections {
@@ -399,11 +410,13 @@ impl YaraEvidence {
         rows: &mut [Finding],
         sources: &[Source],
         files: Option<&yara_scan::files::Report>,
+        hunt_computer: &str,
     ) {
         self.apply_hits(
             rows,
             sources,
             files.into_iter().flat_map(|r| r.matched_targets()),
+            hunt_computer,
         );
     }
 
@@ -412,6 +425,7 @@ impl YaraEvidence {
         rows: &mut [Finding],
         sources: &[Source],
         files: impl Iterator<Item = yara_scan::files::MatchedTarget<'a>>,
+        hunt_computer: &str,
     ) {
         if rows.is_empty() {
             return;
@@ -420,6 +434,7 @@ impl YaraEvidence {
         if files.peek().is_none() && self.processes.is_empty() {
             return;
         }
+        let by_id: HashMap<_, _> = sources.iter().map(|s| (s.id.as_str(), s)).collect();
         // Bound the index by persistence targets even for very broad rules.
         let mut matches: HashMap<_, _> = rows
             .iter()
@@ -428,8 +443,11 @@ impl YaraEvidence {
             .collect();
         for hit in files {
             if let Some(rank) = strength(hit.level)
+                && !hit.computer.is_empty()
+                && let Some(source) = by_id.get(hit.source_id)
+                && source.computer.eq_ignore_ascii_case(hit.computer)
                 && let Some(best) = matches.get_mut(&Target::new(
-                    hit.computer,
+                    persistence_host(source, hunt_computer),
                     hit.source_id,
                     hit.path,
                     hit.sha256,
@@ -440,9 +458,10 @@ impl YaraEvidence {
             }
         }
         for f in rows.iter_mut().filter(|f| identified(f)) {
-            let Some(source) = sources.iter().find(|s| {
-                s.id == f.target_source_id && s.computer.eq_ignore_ascii_case(&f.computer)
-            }) else {
+            let Some(source) = by_id
+                .get(f.target_source_id.as_str())
+                .filter(|s| persistence_host(s, hunt_computer).eq_ignore_ascii_case(&f.computer))
+            else {
                 continue;
             };
             let target = Target::of(f);
@@ -698,6 +717,7 @@ mod tests {
             std::slice::from_mut(&mut test),
             std::slice::from_ref(&source),
             None,
+            "HostA",
         );
         assert_eq!(test.severity, "MEDIUM");
         signals.process_hits(vec![mem(live, "Medium", "Scanned")]);
@@ -706,6 +726,7 @@ mod tests {
             std::slice::from_mut(&mut test),
             std::slice::from_ref(&source),
             None,
+            "HostA",
         );
         assert_eq!(test.severity, "MEDIUM");
         source.live = true;
@@ -713,7 +734,7 @@ mod tests {
             f,
             target("windows_service_image_path", "Windows/System32/svchost.exe"),
         ];
-        signals.apply(&mut rows, std::slice::from_ref(&source), None);
+        signals.apply(&mut rows, std::slice::from_ref(&source), None, "HostA");
         assert_eq!(rows[0].severity, "HIGH");
         assert!(rows[0].triage_reason.contains("PID 123"));
         assert_eq!(rows[1].disposition, Disposition::Review);
@@ -740,7 +761,54 @@ mod tests {
                 file("C", path, &hash, "Unrated"),
             ]
             .into_iter(),
+            "HostA",
         );
         assert_eq!(rows[0].severity, "MEDIUM");
+    }
+
+    #[test]
+    fn offline_labels_only_link_the_same_source_and_hunt() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut source = crate::discovery::directory_source(dir.path(), "C", "Case17").unwrap();
+        let mut f = target("run_keys", "Windows/Temp/agent.exe");
+        assess(&mut f, true);
+        let hash = f.sha256.clone();
+        let correlate = |source: &Source, computer, hunt: &str| {
+            let mut row = f.clone();
+            YaraEvidence::default().apply_hits(
+                std::slice::from_mut(&mut row),
+                std::slice::from_ref(source),
+                std::iter::once(MatchedTarget {
+                    source_id: "C",
+                    computer,
+                    path: "windows/temp/agent.exe",
+                    sha256: &hash,
+                    level: "High",
+                    rule: "Test",
+                }),
+                hunt,
+            );
+            row.severity
+        };
+        assert_eq!(correlate(&source, "case17", "HOSTA"), "HIGH");
+        assert_eq!(correlate(&source, "HostA", "HostA"), "MEDIUM");
+        assert_eq!(correlate(&source, "Case17", "HostB"), "MEDIUM");
+        source.live = true;
+        assert_eq!(correlate(&source, "Case17", "HostA"), "MEDIUM");
+        source.live = false;
+        source.snapshot = Some(crate::vss::Snapshot {
+            snapshot_id: "snapshot".into(),
+            snapshot_set_id: String::new(),
+            provider_id: String::new(),
+            original_volume: String::new(),
+            original_root: r"C:\".into(),
+            device_object: "shadow".into(),
+            created_utc: String::new(),
+            attributes: 0,
+            consistency: String::new(),
+            writers_participated: None,
+            owned_by_collector: None,
+        });
+        assert_eq!(correlate(&source, "Case17", "HostA"), "MEDIUM");
     }
 }

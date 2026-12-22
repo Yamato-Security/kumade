@@ -184,7 +184,7 @@ impl Snapshot {
         );
         let scans = json!({
             "persistence": plan.persistence.as_ref().map(|p| json!({
-                "status":p.status, "alerts":p.alerts, "needsReview":p.needs_review,
+                "computer":p.computer, "status":p.status, "alerts":p.alerts, "needsReview":p.needs_review,
                 "inventory":p.inventory, "findings":p.findings,
                 "added":p.selected_new, "error":p.error, "severity":p.by_severity,
             })),

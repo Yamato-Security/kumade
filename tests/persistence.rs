@@ -836,3 +836,50 @@ fn same_collection_yara_matches_raise_persistence_priority_before_sealing() {
     assert_eq!(json(root.join("Kumade/Plan.json"))["Persistence"], summary);
     assert!(verify::verify(&root).unwrap().1);
 }
+
+#[test]
+fn offline_yara_and_persistence_keep_original_labels_when_correlated() {
+    for label in [None, Some("Acquisition17")] {
+        let t = fixture();
+        fs::write(
+            t.path().join("check.yar"),
+            r#"rule FileIndicator { meta: score = 75 strings: $a = "MZ updater payload" condition: $a }"#,
+        )
+        .unwrap();
+        let mut args = vec![
+            "collect",
+            "-b",
+            "-X",
+            "-d",
+            "C",
+            "-a",
+            "windows.prefetch",
+            "--scan-files",
+            "--yara-rules",
+            "check.yar",
+            "-o",
+            "out",
+        ];
+        if let Some(name) = label {
+            args.extend(["--computer", name]);
+        }
+        let (code, text) = run(&t, &args);
+        assert_eq!(code, 0, "{text}");
+        let root = case(&t, "out");
+        let plan = json(root.join("Kumade/Plan.json"));
+        assert_eq!(
+            plan["Sources"][0]["Computer"],
+            label.unwrap_or("OfflineComputer")
+        );
+        let updater = csv::Reader::from_path(root.join("ScanResults/Persistence.csv"))
+            .unwrap()
+            .deserialize::<HashMap<String, String>>()
+            .map(Result::unwrap)
+            .find(|r| r["ResolvedPath"].ends_with("updater.exe"))
+            .unwrap();
+        assert_eq!(updater["Comp"], "HOST01");
+        assert_eq!(updater["Severity"], "HIGH");
+        assert!(updater["TriageReason"].contains("FileIndicator"));
+        assert!(verify::verify(&root).unwrap().1);
+    }
+}

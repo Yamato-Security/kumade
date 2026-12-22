@@ -49,8 +49,8 @@ def omitted_tables(report):
     return output
 
 
-def alert_tables(report, review_only=False):
-    """Model a live scan with three matching sources, and a second host with the same path."""
+def alert_tables(report, review_only=False, offline=False):
+    """Model a scan with three sources and a second host with the same path."""
     html = report.read_text(encoding="utf-8")
 
     def read(key):
@@ -65,6 +65,9 @@ def alert_tables(report, review_only=False):
         process=dict(matches=2, detections=2, incomplete=1),
         persistence=dict(status="Complete", alerts=1, findings=9, needsReview=7, inventory=1),
     )
+    if offline:
+        context["sources"][0].update(live=False, root="evidence/C", computer="Acquisition17")
+        context["scans"]["persistence"]["computer"] = "HOST01"
     if review_only:
         run["summary"]["ProcessScanStatus"] = None
         context["scans"] = dict(persistence=dict(status="Complete", alerts=0, findings=8, needsReview=7, inventory=1))
@@ -78,12 +81,12 @@ def alert_tables(report, review_only=False):
                MatchLocations=json.dumps([dict(Pattern="$a", Address="0xFEED", Length=4, XorKey=0)]))
     tables = {
         "files": [dict(
-            Computer="HOST01", SourceId="C", FilePath="windows/example.exe",
+            Computer="Acquisition17" if offline else "HOST01", SourceId="C", FilePath="windows/example.exe",
             Rule="DiskRule", Level="High", Score="80", Quality="80", SHA256="abc123",
             ObservationId=read("rows-0")[0]["ObservationId"], Metadata="{}", MatchLocations="[]",
         )],
         "process": [
-            dict(hit, Computer="HOST01"),
+            dict(hit, Computer="host01"),
             dict(hit, Computer="HOST02", PID="404", Metadata="{}", Level="Unrated", Score="", Quality=""),
         ],
         "persistence": [dict(
@@ -282,6 +285,23 @@ def exercise(report, directory):
                     get("#drawer-body .view-manifest").click();
                     check(get("#drawer-title").textContent==="File or stream","manifest link");
                     check(!performance.getEntriesByType("resource").some(e => /^https?:/.test(e.name)),"network request");
+                })().then(() => done("ok"), e => done(String(e)));
+            """})
+            assert result == "ok", result
+            send("/url", {"url": alert_tables(report, offline=True).as_uri()})
+            result = send("/execute/async", {"args": [], "script": r"""
+                const done = arguments[0], get = s => document.querySelector(s);
+                (async () => {
+                    for (let i=0; i<300 && get("main").hidden; i++)
+                        await new Promise(resolve => setTimeout(resolve,30));
+                    get("#alert-paths button").click();
+                    const rows = document.querySelectorAll("#alert-rows tbody tr");
+                    if (rows.length !== 2 || get("#alert-rows").textContent.includes("MemoryRule"))
+                        throw new Error("offline label should join file and hunter only");
+                    rows[1].querySelector(".linktext").click();
+                    const details = get("#drawer-body").textContent;
+                    if (!details.includes("HOST01") || !details.includes("Acquisition17"))
+                        throw new Error("missing SYSTEM name or source label");
                 })().then(() => done("ok"), e => done(String(e)));
             """})
             assert result == "ok", result

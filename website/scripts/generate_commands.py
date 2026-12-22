@@ -271,7 +271,7 @@ Exit code `0` means the hunt completed within its scope. Code `3` means the hunt
 
 To preserve specific [startup files and settings](../collection/persistence.md#how-collection-and-hunting-work-together) regardless of severity, use `collect --startup-files`. For example, the built-in profile records `VbaProject.OTM` as `INFO` and leaves its macros for manual review.
 
-During `collect`, an optional [YARA scan](../output/html-summary.md#investigate-alerts) can strengthen a finding. A Medium or stronger file match requires the same computer, source, path and SHA-256. An inventory entry with only a Medium file match moves to review. Other qualifying matches raise the entry to High. Process memory can strengthen an existing alert only at the same absolute image path on the same live host. Shared services can hold unrelated data in memory.
+During `collect`, an optional [YARA scan](../output/html-summary.md#investigate-alerts) can strengthen a finding. A Medium or stronger file match requires the same computer, source, path and SHA-256. On offline sources, Kumade links the collection label to the hostname read from the SYSTEM hive for that hunt. This still requires the same source ID, file path and SHA-256. An inventory entry with only a Medium file match moves to review. Other qualifying matches raise the entry to High. Process memory can strengthen an existing alert only at the same absolute image path on the same live host. Shared services can hold unrelated data in memory.
 
 Kumade selects persistence files before this correlation. A later priority change does not rerun file selection. The file scan has its own collection settings.
 

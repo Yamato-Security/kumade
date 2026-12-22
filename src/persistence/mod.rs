@@ -252,7 +252,7 @@ impl Report {
         sources: &[Source],
         files: Option<&crate::yara_scan::files::Report>,
     ) {
-        evidence.apply(&mut self.findings_rows, sources, files);
+        evidence.apply(&mut self.findings_rows, sources, files, &self.computer);
         self.recount();
     }
 
