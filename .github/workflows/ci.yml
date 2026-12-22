@@ -27,6 +27,7 @@ jobs:
       - run: cargo test --locked --all-targets
       - run: python3 scripts/test_sftp_restore.py
       - run: cargo build --locked
+      - run: python3 scripts/test_html_summary.py --binary target/debug/kumade
       - run: python3 scripts/test_sftp_receiver.py --binary target/debug/kumade
       - run: python3 scripts/test_s3.py --binary target/debug/kumade
       - run: python3 scripts/test_s3_phases.py --binary target/debug/kumade

@@ -121,7 +121,7 @@ fn volume_usage(_: &Source) -> Option<(u64, VolumeSpace)> {
     None
 }
 
-fn description(original: Option<u64>, saved: u64) -> String {
+pub(crate) fn description(original: Option<u64>, saved: u64) -> String {
     let Some(used) = original else {
         return "Unavailable (original source volume usage is unknown)".into();
     };

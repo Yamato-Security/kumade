@@ -1,0 +1,327 @@
+// Copyright (C) 2026 Shirofune Security Co., Ltd.
+// SPDX-License-Identifier: RPL-1.5
+
+use base64::{Engine, engine::general_purpose::STANDARD};
+use flate2::read::GzDecoder;
+use kumade::{paths, verify};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{fs, path::Path, process::Command};
+use tempfile::TempDir;
+
+fn block(html: &str, name: &str) -> Value {
+    let key = format!(r#"<script type="application/octet-stream" id="{name}">"#);
+    let data = html.split_once(&key).unwrap().1.split_once('<').unwrap().0;
+    let decoded = STANDARD.decode(data).unwrap();
+    serde_json::from_reader(GzDecoder::new(&decoded[..])).unwrap()
+}
+
+fn fixture() -> TempDir {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("source/Windows/Prefetch");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("東京.EXE.pf"), b"synthetic file contents").unwrap();
+    tmp
+}
+
+fn collect(case: &Path) -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_kumade"));
+    cmd.current_dir(case).args([
+        "collect",
+        "-w",
+        "-X",
+        "-P",
+        "-d",
+        "source",
+        "-c",
+        "TEST01",
+        "--reserve-mib",
+        "0",
+    ]);
+    cmd
+}
+
+#[test]
+fn separate_report_agrees_with_sealed_records_and_handles_untrusted_catalog_text() {
+    let case = fixture();
+    let root = case.path();
+    fs::write(
+        root.join("catalog.yaml"),
+        r#"
+SchemaVersion: 1
+Artifacts:
+ - Id: first
+   Name: '</script><img src=x onerror="window.injected=1">'
+   Category: Test
+   Patterns: ['Windows/Prefetch/*.pf']
+ - Id: second
+   Name: Second match
+   Category: Other
+   Patterns: ['Windows/Prefetch/**']
+"#,
+    )
+    .unwrap();
+    let output = collect(root)
+        .args([
+            "-C",
+            "catalog.yaml",
+            "-o",
+            "case",
+            "-H",
+            "case/reports/日本語.html",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(String::from_utf8_lossy(&output.stdout).contains("HTML summary"));
+    let report = root.join("case/reports/日本語.html");
+    let html = fs::read_to_string(&report).unwrap();
+    assert!(html.starts_with("<!doctype html>"));
+    assert!(!html.contains("window.injected") && !html.contains("<script src="));
+    let js = html
+        .split_once("<script>")
+        .unwrap()
+        .1
+        .split_once("</script>")
+        .unwrap()
+        .0;
+    assert!(html.contains(&format!(
+        "script-src 'sha256-{}'",
+        STANDARD.encode(Sha256::digest(js))
+    )));
+    assert!(!js.contains("innerHTML") && !js.contains("eval("));
+    let run = block(&html, "run");
+    let context = block(&html, "context");
+    let rows = block(&html, "rows-0");
+    let saved = Path::new(run["delivery"]["destination"].as_str().unwrap());
+    assert!(verify::verify(saved).unwrap().1);
+    let sealed: Value =
+        serde_json::from_slice(&fs::read(saved.join(paths::record("Summary.json"))).unwrap())
+            .unwrap();
+    assert_eq!(run["summary"], sealed);
+    assert_eq!(run["summary"]["Collected"], 1);
+    assert_eq!(run["summary"]["BytesAcquired"], 23);
+    assert_eq!(run["builtin"], false);
+    assert!(
+        run["catalog"][0]["Name"]
+            .as_str()
+            .unwrap()
+            .contains("window.injected")
+    );
+    assert_eq!(context["coverage"][0]["Acquired"], 1);
+    assert_eq!(context["coverage"][1]["Acquired"], 1);
+    assert!(context["sources"][0]["host"].is_null());
+    assert_eq!(context["providers"], json!([]));
+    assert_eq!(rows.as_array().unwrap().len(), 1);
+    assert_eq!(rows[0]["matches"], json!(["first", "second"]));
+    assert_eq!(rows[0]["relative"], "Windows/Prefetch/東京.EXE.pf");
+    let lengths: Vec<_> = walkdir::WalkDir::new(saved)
+        .into_iter()
+        .map(Result::unwrap)
+        .filter(|e| e.file_type().is_file())
+        .map(|e| e.metadata().unwrap().len())
+        .collect();
+    assert_eq!(run["delivery"]["bytes"], lengths.iter().sum::<u64>());
+    assert_eq!(run["delivery"]["files"], lengths.len());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            fs::metadata(&report).unwrap().permissions().mode() & 0o077,
+            0
+        );
+    }
+}
+
+#[test]
+fn background_zip_uses_final_archive_size_and_keeps_the_sidecar_local() {
+    let case = fixture();
+    let root = case.path();
+    let output = collect(root)
+        .args([
+            "-b",
+            "-a",
+            "windows.prefetch",
+            "--zip",
+            "case.zip",
+            "--html-summary",
+            "results.htm",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(output.stdout.is_empty());
+    let zip = root.join("case.zip");
+    let html = fs::read_to_string(root.join("results.htm")).unwrap();
+    let run = block(&html, "run");
+    assert_eq!(run["delivery"]["bytes"], fs::metadata(&zip).unwrap().len());
+    assert_eq!(run["delivery"]["files"], 1);
+    assert_eq!(run["selected"], json!(["windows.prefetch"]));
+    assert!(
+        run["settings"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(["ZIP output", "Enabled"]))
+    );
+    let archive = zip::ZipArchive::new(fs::File::open(zip).unwrap()).unwrap();
+    assert!(
+        !archive
+            .file_names()
+            .filter_map(Result::ok)
+            .any(|s| s.contains("results.htm"))
+    );
+}
+
+#[test]
+fn rejects_existing_files_source_paths_and_old_snapshot_arguments_before_collection() {
+    let case = fixture();
+    let root = case.path();
+    fs::write(root.join("prior.html"), "keep").unwrap();
+    for name in [
+        "prior.html",
+        "source/inside.html",
+        "all",
+        "newest",
+        "3",
+        "report.json",
+        "CON.html",
+    ] {
+        let result = collect(root)
+            .args(["-o", "case", "-H", name])
+            .output()
+            .unwrap();
+        assert!(!result.status.success(), "{name}");
+        assert!(!root.join("case").exists(), "{name}");
+    }
+    assert_eq!(fs::read_to_string(root.join("prior.html")).unwrap(), "keep");
+    assert!(!root.join("source/inside.html").exists());
+    let test = Command::new(env!("CARGO_BIN_EXE_kumade"))
+        .current_dir(root)
+        .args([
+            "collect-test",
+            "-w",
+            "-X",
+            "-d",
+            "source",
+            "-o",
+            "case",
+            "-H",
+            "ignored.html",
+        ])
+        .output()
+        .unwrap();
+    assert!(!test.status.success());
+    assert!(!root.join("ignored.html").exists());
+    assert!(!root.join("case").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn rejects_dangling_links_and_a_parent_that_redirects_into_source() {
+    let case = fixture();
+    let root = case.path();
+    std::os::unix::fs::symlink("missing", root.join("dangling.html")).unwrap();
+    std::os::unix::fs::symlink("source", root.join("alias")).unwrap();
+    for name in ["dangling.html", "alias/inside.html"] {
+        assert!(
+            !collect(root)
+                .args(["-o", "case", "-H", name])
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
+    }
+    assert!(!root.join("missing").exists());
+    assert!(!root.join("source/inside.html").exists());
+}
+
+#[test]
+fn default_and_discovery_help_do_not_offer_or_create_a_report() {
+    let temp = fixture();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_kumade"));
+    let help = cmd.args(["collect-test", "--help"]).output().unwrap();
+    assert!(!String::from_utf8_lossy(&help.stdout).contains("--html-summary"));
+    let output = collect(temp.path())
+        .args(["-a", "windows.prefetch", "-o", "case"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("HTML summary"));
+    assert!(
+        walkdir::WalkDir::new(temp.path()).into_iter().all(|p| p
+            .unwrap()
+            .path()
+            .extension()
+            .is_none_or(|s| s != "html"))
+    );
+}
+
+#[test]
+fn late_scan_matches_share_a_manifest_row_and_failures_keep_the_partial_report() {
+    let case = fixture();
+    let root = case.path();
+    fs::write(root.join("source/extra.txt"), "synthetic extra file").unwrap();
+    for (dest, pattern, status) in [
+        (
+            "good",
+            r#"rule Sample { strings: $a = "synthetic" condition: $a }"#,
+            0,
+        ),
+        ("broken", "broken rule", 3),
+    ] {
+        fs::write(root.join("rules.yar"), pattern).unwrap();
+        let report = format!("{dest}.html");
+        let output = collect(root)
+            .args([
+                "-a",
+                "windows.prefetch",
+                "-o",
+                dest,
+                "-H",
+                &report,
+                "--scan-files",
+                "--yara-rules",
+                "rules.yar",
+            ])
+            .output()
+            .unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(status),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let html = fs::read_to_string(root.join(report)).unwrap();
+        let run = block(&html, "run");
+        let scan = &block(&html, "context")["scans"]["files"];
+        let rows = block(&html, "rows-0");
+        if status == 0 {
+            assert_eq!(scan["added"], 1);
+            assert_eq!(scan["matches"], 2);
+            assert_eq!(run["summary"]["Collected"], 2);
+            let rows = rows.as_array().unwrap();
+            assert_eq!(rows.len(), 2);
+            let pf = rows
+                .iter()
+                .find(|row| row["relative"].as_str().unwrap().ends_with(".pf"))
+                .unwrap();
+            assert_eq!(
+                pf["matches"],
+                json!(["windows.prefetch", "windows.files.yara"])
+            );
+        } else {
+            assert_eq!(scan["status"], "Failed");
+            assert_eq!(run["summary"]["Completeness"], "Partial");
+            assert_eq!(run["summary"]["Collected"], 1);
+        }
+    }
+}

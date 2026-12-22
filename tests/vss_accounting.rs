@@ -55,6 +55,7 @@ fn collect(plan: &Plan, temp: &Path) -> (PathBuf, Summary, Vec<Record>) {
         ntfs_metadata: false,
         host_reserve: None,
         live_info: None,
+        html_summary: None,
         process_scan: None,
         early: None,
         file_scan: None,

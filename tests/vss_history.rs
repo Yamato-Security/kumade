@@ -178,6 +178,7 @@ fn live_and_historical_versions_are_separate_even_when_bytes_match() {
         ntfs_metadata: false,
         host_reserve: None,
         live_info: None,
+        html_summary: None,
         process_scan: None,
         early: None,
         file_scan: None,

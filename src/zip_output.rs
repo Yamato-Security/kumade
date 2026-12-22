@@ -146,15 +146,24 @@ pub(crate) fn publish(staged: &Path, output: &Path, split: Option<u64>) -> Resul
 }
 
 /// Print where the archive went: `case.zip` or `case.zip.001 … case.zip.004`.
-pub(crate) fn report_saved(files: &[PathBuf], quiet: bool, source_used: Option<u64>) -> Result<()> {
+pub(crate) fn report_saved(
+    files: &[PathBuf],
+    options: &Options,
+    source_used: Option<u64>,
+) -> Result<()> {
     let name = parts::describe(files);
-    if quiet {
+    let mut bytes = 0u64;
+    if !options.quiet || options.html_summary.is_some() {
+        for file in files {
+            bytes += fs::metadata(file)?.len();
+        }
+    }
+    if let Some(report) = &options.html_summary {
+        report.saved(&name.to_string_lossy(), Some(files.len() as u64), bytes);
+    }
+    if options.quiet {
         ui::field("ZIP saved", name.to_string_lossy());
         return Ok(());
-    }
-    let mut bytes = 0u64;
-    for file in files {
-        bytes += fs::metadata(file)?.len();
     }
     let count = if files.len() == 1 {
         "1 file".to_owned()
@@ -779,7 +788,7 @@ pub fn collect_split(
         Ok((summary, published)) => {
             work.close()
                 .context("ZIP published; removing temporary workspace failed")?;
-            report_saved(&published, options.quiet, plan.source_volume_used_bytes)?;
+            report_saved(&published, options, plan.source_volume_used_bytes)?;
             Ok(summary)
         }
         Err(error) => Err(error).with_context(|| {

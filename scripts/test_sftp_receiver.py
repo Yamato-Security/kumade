@@ -225,9 +225,12 @@ def execute(binary):
                 port = fields["SFTP receiver"].rsplit(":", 1)[1]
                 staging = root / ("metadata-" + mode)
                 staging.mkdir()
+                report = root / (mode + ".html")
                 arguments = [
                     str(binary),
                     "collect",
+                    "--html-summary",
+                    str(report),
                     "--allow-same-volume-output",
                     "-d",
                     str(source),
@@ -306,6 +309,7 @@ def execute(binary):
                         )
                     )
                 assert fields["Temporary password"] not in (result.stdout or "") + result.stderr
+                assert report.is_file()
                 assert not list(staging.iterdir()), (
                     "Collector left local payload or metadata staging"
                 )

@@ -462,6 +462,7 @@ pub(crate) fn collect_inner(
                 ntfs_metadata: false,
                 host_reserve: None,
                 live_info: options.live_info.clone(),
+                html_summary: options.html_summary.clone(),
                 process_scan: options.process_scan.clone(),
                 file_scan: options.file_scan.clone(),
                 persistence: options.persistence.clone(),
@@ -479,6 +480,13 @@ pub(crate) fn collect_inner(
             })?;
             if !options.quiet {
                 ui::field("Logical media SHA256", &report.media_sha256);
+            }
+            if !staged && let Some(html) = &options.html_summary {
+                html.saved(
+                    &output.to_string_lossy(),
+                    Some(report.segments.len() as u64),
+                    report.segments.iter().map(|s| s.size).sum(),
+                );
             }
             if !options.quiet && !staged {
                 let bytes: u64 = report.segments.iter().map(|s| s.size).sum();
@@ -551,6 +559,7 @@ mod tests {
             ntfs_metadata: false,
             host_reserve: None,
             live_info: None,
+            html_summary: None,
             process_scan: None,
             early: None,
             file_scan: None,
