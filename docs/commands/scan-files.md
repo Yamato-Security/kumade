@@ -36,7 +36,7 @@ With `-d` or `-f`, Kumade uses ordinary file access on Windows, Linux and macOS.
 | `YaraDetections.csv` | One row per matching rule and file. Review tags, metadata and the first byte offset per pattern for up to 16 patterns. The report omits matched bytes. |
 | `Summary.json` | Check the rule source and hash, settings, warnings, scanned files, incomplete files and matches. `RunStarted.json` identifies the input roots. A missing summary means the run did not finish. |
 
-YARA detections include `Level`, `Score` and `Quality`. See [how Kumade rates hits](../output/html-summary.md#yara-levels) and [review alerts in the HTML report](../output/html-summary.md#investigate-alerts).
+YARA detections include `Level`, `Score`, `Quality` and [image metadata](../output/html-summary.md#inspect-a-matched-image) (`Signed`, `OriginalFileName`, `Publisher`, `SHA256` and `ImpHash`). See [how Kumade rates hits](../output/html-summary.md#yara-levels) and [review alerts in the HTML report](../output/html-summary.md#investigate-alerts).
 
 Select `-t jsonl` for JSON Lines tables. Exit code `0` means the selected scope completed, `3` means a partial scan (including no eligible files), and `2` means a setup or command error. A rule match alone does not change the exit code. Investigate the file and its context before treating it as malicious.
 

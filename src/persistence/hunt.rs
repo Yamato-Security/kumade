@@ -43,6 +43,8 @@ const MAX_EVENT_LOG: u64 = 512 * MIB;
 const PAYLOAD_FILE_CHECKS: &[&str] = &[
     "start_menu_com",
     "gp_scripts",
+    "sysvol_scripts",
+    "aspnet_command_page",
     "scheduled_task_files",
     "accessibility_tools",
     "power_automate",
@@ -407,6 +409,11 @@ pub(crate) fn hunt(
     // Stage the inputs.
     let stage = work.join("stage");
     fs::create_dir_all(&stage)?;
+    let oversized_page = |f: &PlannedFile| {
+        f.artifacts.iter().any(|id| id == "persistence.aspnet")
+            && f.before.as_ref().is_none_or(|b| b.size > 2 * MIB)
+    };
+    let skipped_pages = plan.files.iter().filter(|f| oversized_page(f)).count();
     let large_log = |f: &PlannedFile| {
         f.artifacts.iter().all(|a| a == EVENT_LOGS)
             && f.before.as_ref().is_some_and(|b| b.size > MAX_EVENT_LOG)
@@ -425,7 +432,7 @@ pub(crate) fn hunt(
     let staged: Vec<_> = plan
         .files
         .par_iter()
-        .filter(|f| f.stream.is_none() && !f.app_exec_link && !large_log(f))
+        .filter(|f| f.stream.is_none() && !f.app_exec_link && !large_log(f) && !oversized_page(f))
         .map_init(HashMap::new, |cache, item| {
             let index = sources
                 .iter()
@@ -532,6 +539,18 @@ pub(crate) fn hunt(
         findings: mut raw,
         coverage: mut host_coverage,
     } = run_checks(&ctx, &enabled);
+    if skipped_pages > 0
+        && let Some(row) = host_coverage
+            .iter_mut()
+            .find(|row| row.check_id == "aspnet_command_page")
+    {
+        if row.status != "failed" {
+            row.status = "partial".into();
+        }
+        row.detail.push_str(&format!(
+            ". Skipped {skipped_pages} ASP.NET inputs of unknown size or larger than 2 MiB"
+        ));
+    }
     for definition in definitions.iter().filter(|d| !profile.enabled(&d.id)) {
         host_coverage.push(Coverage::new(
             &definition.id,

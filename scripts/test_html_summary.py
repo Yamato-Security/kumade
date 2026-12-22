@@ -75,18 +75,21 @@ def alert_tables(report, review_only=False, offline=False):
         html = re.sub(rf'(id="{name}">)[^<]+', lambda m: m[1] + encoded(data), html)
     unsafe = '</script><img src=x onerror="window.injected=1">'
     target = r"C:\Windows\Example.exe"
+    reference = "https://github.com/example/rules//blob/efe10/main.yar#L8-L21"
     hit = dict(Rule="MemoryRule", PID="202", ImagePath=target, ProcessName="Example.exe",
                Level="Critical", Score="75", Quality="-9", ScanStatus="Scanned",
-               Metadata=json.dumps(dict(description=unsafe, severity="critical")),
+               Metadata=json.dumps(dict(description=unsafe, severity="critical", reference=reference,
+                   unsafe="javascript:alert(1) file:///secret https://person:secret@example.com")),
                MatchLocations=json.dumps([dict(Pattern="$a", Address="0xFEED", Length=4, XorKey=0)]))
     tables = {
         "files": [dict(
             Computer="Acquisition17" if offline else "HOST01", SourceId="C", FilePath="windows/example.exe",
+            Signed="Yes", Publisher="Example", SignerGroup="Other",
             Rule="DiskRule", Level="High", Score="80", Quality="80", SHA256="abc123",
             ObservationId=read("rows-0")[0]["ObservationId"], Metadata="{}", MatchLocations="[]",
         )],
         "process": [
-            dict(hit, Computer="host01"),
+            dict(hit, Computer="host01", Signed="Yes", OriginalFileName="Genuine.exe", Publisher="Microsoft Corporation", SHA256="c"*64, ImpHash="1"*32, SignerGroup="Microsoft"),
             dict(hit, Computer="HOST02", PID="404", Metadata="{}", Level="Unrated", Score="", Quality=""),
         ],
         "persistence": [dict(
@@ -229,9 +232,44 @@ def exercise(report, directory):
                     for (let i=0; i<300 && get("main").hidden; i++) await wait(30);
                     check(!get("main").hidden,get("#notice").textContent);
                     check(rows()===4 && get("#alert-count").textContent==="4","alert count");
+                    get("#show-settings").click();
+                    const settings = [...document.querySelectorAll("#drawer-body .setting")];
+                    check(settings.length && settings.every(x=>x.textContent.endsWith(": "+x.querySelector("strong").textContent)),
+                        "compact collection settings");
+                    get("#close-drawer").click();
+                    const headings=[...document.querySelectorAll("#alert-rows th")].map(x=>x.textContent);
+                    check(headings[headings.findIndex(h=>h.includes("Quality"))+1].includes("Signed"),"signature column");
+                    check(["OriginalFileName","Publisher","SHA256","ImpHash"].every((s,i)=>headings[i+7].includes(s)),
+                        "PE columns");
+                    check(get("#alert-rows").textContent.includes("Genuine.exe") &&
+                        get("#alert-rows").textContent.includes("1".repeat(32)),"PE metadata");
+                    const panel = get("#alert-rows .grid");
+                    check(panel.scrollWidth>panel.clientWidth && document.documentElement.scrollWidth<=window.innerWidth,
+                        "scroll in the table only");
+                    for (let i=0; i<100 && get(".columns-nav button:last-child").disabled; i++) await wait(20);
+                    get(".columns-nav button:last-child").click();
+                    check(panel.scrollLeft>0,"scroll to hashes");
+                    get(".columns-nav button:first-child").click();
+                    check(panel.scrollLeft===0,"scroll back to rules");
+                    get("#hide-microsoft-signed").click();
+                    check(rows()===3 && !get("#alert-rows").textContent.includes("PID 202") &&
+                        get(".alert-ring strong").textContent==="3","hide Microsoft");
+                    get("#hide-other-signed").click();
+                    check(rows()===2 && get("#alert-rows").textContent.includes("404") &&
+                        get("#alert-rows").textContent.includes("Startup") && get("#alert-count").textContent==="4" &&
+                        get("#signer-filters small").textContent.includes("2 hidden"),"retain unknown and hunter rows");
+                    get("#hide-microsoft-signed").click();
+                    check(rows()===3 && !get("#alert-rules").textContent.includes("DiskRule"),"hide other publishers only");
+                    get("#alert-tools .reset").click();
+                    check(rows()===4 && !get("#signer-filters input:checked"),"reset signature filters");
                     check(get("#alert-rows td").textContent==="Critical","severity order");
                     get("#alert-rows .linktext").click();
                     const body = get("#drawer-body").textContent;
+                    const link = get("#drawer-body a.web-reference");
+                    check(link && link.href==="https://github.com/example/rules/blob/efe10/main.yar#L8-L21" &&
+                        link.target==="_blank" && link.rel.includes("noreferrer") &&
+                        [...document.querySelectorAll("#drawer-body a.web-reference")].every(n=>n.href===link.href),
+                        "safe rule references");
                     check(body.includes("severity = critical") && body.includes("-9"),"rule rating");
                     check(body.includes("0xFEED") && body.includes("<img") && !get("img") && !window.injected,"safe details");
                     get("#close-drawer").click();

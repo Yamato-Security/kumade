@@ -121,6 +121,44 @@ fn inbox_configuration(f: &Finding) -> bool {
 
 fn warning(f: &Finding) -> Option<&'static str> {
     match f.check_id.as_str() {
+        "transient_service" => {
+            return Some(
+                "Short mixed-case service name and Windows-root executable match a temporary service installation pattern. Historical evidence only.",
+            );
+        }
+        "aspnet_command_page" if f.aspnet_compiled => {
+            return Some(
+                "HTTP input, shell launch and redirected output in an ASP.NET page with a matching compilation marker. Check logs to establish use.",
+            );
+        }
+        "aspnet_command_page" => {
+            return Some(
+                "ASP.NET page combines HTTP input, a shell launch and redirected output. Check access and process logs.",
+            );
+        }
+        "sysvol_scripts"
+            if identified(f)
+                && f.is_builtin == Some(false)
+                && f.resolved_path.to_ascii_lowercase().ends_with(".exe")
+                && f.resolved_path
+                    .to_ascii_lowercase()
+                    .starts_with("windows/sysvol")
+                && f.resolved_path.to_ascii_lowercase().contains("/scripts/")
+                && matches!(
+                    f.signer_status.as_str(),
+                    "no_embedded_signature_no_catalog_match"
+                        | "no_embedded_signature_catalog_not_collected"
+                        | "catalog_unreadable_or_damaged"
+                ) =>
+        {
+            return Some(
+                if f.signer_status == "no_embedded_signature_no_catalog_match" {
+                    "SYSVOL script policy references a staged EXE without an embedded signature or observed catalog match. Verify application on clients."
+                } else {
+                    "SYSVOL script policy references a staged EXE without an embedded signature. Catalog evidence is incomplete. Check the publisher and verify application on clients."
+                },
+            );
+        }
         "hidden_scheduled_task" if !f.legacy_task_tree => {
             return Some("Task registration has a missing or empty security descriptor.");
         }
@@ -216,6 +254,9 @@ pub(super) fn assess(f: &mut Finding, builtin: bool) {
             ),
         },
     };
+    if builtin && f.aspnet_compiled && disposition == Disposition::Alert {
+        f.severity = "HIGH".into();
+    }
     f.disposition = disposition;
     f.triage_reason = reason.into();
 }
@@ -703,6 +744,13 @@ mod tests {
             match_locations: String::new(),
             score: None,
             quality: None,
+            signed: "Unknown",
+            publisher: String::new(),
+            original_file_name: String::new(),
+            sha256: String::new(),
+            imp_hash: String::new(),
+            signer_group: "Unknown",
+            signature_evidence: "Image unavailable",
         };
         let live = r"C:\WINDOWS\Temp\agent.exe";
         signals.process_hits(vec![

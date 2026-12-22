@@ -1147,6 +1147,48 @@
     ]
   },
   {
+    "id": "sysvol_scripts",
+    "technique": "Domain Group Policy scripts",
+    "mitre_id": "T1484.001",
+    "description": "Startup, shutdown, logon and logoff commands in a domain policy’s SYSVOL scripts.ini or psscripts.ini. Verify policy scope, version, extensions and client logs before attributing execution.",
+    "references": [
+      "https://attack.mitre.org/techniques/T1484/001/"
+    ],
+    "implementation": "custom",
+    "targets": [],
+    "builtin_allow": [],
+    "builtin_block": [],
+    "hives": []
+  },
+  {
+    "id": "aspnet_command_page",
+    "technique": "ASP.NET command page",
+    "mitre_id": "T1505.003",
+    "description": "A page in the default IIS web root combines HTTP input, command execution and redirected output. A matching ASP.NET cache marker supports compilation. Check IIS and process logs for use.",
+    "references": [
+      "https://attack.mitre.org/techniques/T1505/003/"
+    ],
+    "implementation": "custom",
+    "targets": [],
+    "builtin_allow": [],
+    "builtin_block": [],
+    "hives": []
+  },
+  {
+    "id": "transient_service",
+    "technique": "Suspicious service installation history",
+    "mitre_id": "T1543.003",
+    "description": "Historical installation or deleted service evidence with a short service name and an executable directly under the Windows directory. Investigate remote execution and check the live service separately.",
+    "references": [
+      "https://attack.mitre.org/techniques/T1543/003/"
+    ],
+    "implementation": "custom",
+    "targets": [],
+    "builtin_allow": [],
+    "builtin_block": [],
+    "hives": []
+  },
+  {
     "id": "gp_scripts",
     "technique": "Group Policy Scripts",
     "mitre_id": "T1037.001",

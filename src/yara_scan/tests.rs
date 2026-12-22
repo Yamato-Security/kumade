@@ -101,9 +101,9 @@ fn partial_accounting_outputs_and_empty_csv_headers() {
             .unwrap()
             .lines()
             .next()
-            .is_some_and(
-                |line| line.starts_with("Computer,PID,") && line.ends_with(",Level,Score,Quality")
-            )
+            .is_some_and(|line| line.starts_with("Computer,PID,")
+                && line
+                    .ends_with(",Level,Score,Quality,Signed,OriginalFileName,Publisher,SHA256,ImpHash,SignerGroup,SignatureEvidence"))
     );
     assert!(
         run_with(

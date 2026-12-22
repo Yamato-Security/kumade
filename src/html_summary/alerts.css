@@ -49,7 +49,7 @@
 .dot,.severity::before { background:var(--tint); width:9px; height:9px }
 .severity {
   display:inline-flex; align-items:center; gap:6px; padding:3px 9px; border-radius:12px;
-  font-size:12px; font-weight:650; color:var(--ink);
+  font-size:12px; font-weight:650; color:var(--ink); white-space:nowrap;
   background:color-mix(in srgb,var(--tint) 15%,var(--paper));
 }
 .alert-key button:is(:hover:not(:disabled),[aria-pressed=true]),
@@ -81,11 +81,38 @@
 .path-pivot small svg:not(.symbols) { height:13px; width:13px }
 .source-label { white-space:nowrap }
 .source-label svg:not(.symbols) { width:15px; height:15px }
+#alert-rows { min-width:0; max-width:100% }
+#alert-rows .grid { width:100%; overflow-x:auto }
+#alert-rows .digest { max-width:none; white-space:nowrap }
+#alert-rows td.digest { font:12px/1.6 var(--mono); user-select:all }
+.columns-nav { display:flex; align-items:center; gap:5px; color:var(--muted) }
+.columns-nav button {
+  display:inline-grid; place-items:center; width:31px; height:29px; font-size:17px;
+  border-radius:6px; color:var(--blue); background:var(--blue-bg)
+}
+.columns-nav button:disabled { opacity:.45 }
+@media(min-width:900px) {
+  /* Keep the image and PID beside the hashes, even at the far right. */
+  #alert-rows:not(.hunter) :is(th,td):nth-child(4) {
+    position:sticky; left:0; box-shadow:1px 0 var(--line);
+  }
+  #alert-rows:not(.hunter) th:nth-child(4) { z-index:2 }
+  #alert-rows:not(.hunter) td:nth-child(4) { background:var(--paper) }
+  #alert-rows:not(.hunter) tr:is(:hover,:focus-within) td:nth-child(4) { background:var(--shade) }
+}
 #alert-chips { display:flex; flex-wrap:wrap; gap:8px }
 #alert-chips:not(:empty) { padding:1px 0 15px }
 #alert-chips button { overflow-wrap:anywhere }
 #alert-summary { color:var(--muted); font-size:13px; margin-top:15px }
 .alert-print { display:none }
+#signer-filters {
+  display:flex; flex-wrap:wrap; align-items:center; gap:9px 20px; color:var(--ink);
+  padding:10px 13px; margin-top:10px; border-radius:10px; background:var(--shade); font-size:13px;
+}
+#signer-filters label { display:inline-flex; align-items:center; gap:6px; cursor:pointer }
+#signer-filters input { margin:0; accent-color:var(--blue); cursor:pointer }
+#signer-filters small { color:var(--muted); font-size:12px }
+#signer-filters label:has(:checked) { color:var(--blue); font-weight:600 }
 #hunter-queues {
   display:flex; align-items:center; flex-wrap:wrap; gap:5px; padding:7px 12px;
   border-radius:10px; margin-top:14px; background:var(--shade); font-size:13px;

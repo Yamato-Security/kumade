@@ -5,6 +5,8 @@ use crate::yara_scan::{self, Metrics};
 
 fn engine(rule: &str) -> Engine {
     Engine {
+        catalogs: Default::default(),
+        excluded_paths: vec![],
         scanner: compile_rules(rule, ScanParams::default()).unwrap().0,
         excludes: globset::GlobSet::empty(),
         buffers: Buffers {
@@ -40,12 +42,24 @@ fn short_and_growing_reads_cannot_pass_as_complete_and_release_the_budget() {
     use std::io::Cursor;
     let engine = engine("rule Example {condition: true}");
     for n in [0, 2] {
-        assert!(engine.evaluate(&mut Cursor::new(b"a"), n).is_err());
+        assert!(
+            engine
+                .evaluate(
+                    &path_source(PathBuf::new(), String::new()),
+                    &mut Cursor::new(b"a"),
+                    n
+                )
+                .is_err()
+        );
         assert_eq!(*engine.buffers.available.lock().unwrap(), MIB);
     }
     assert!(
         engine
-            .evaluate(&mut Cursor::new(b""), MIB + 1)
+            .evaluate(
+                &path_source(PathBuf::new(), String::new()),
+                &mut Cursor::new(b""),
+                MIB + 1
+            )
             .unwrap()
             .is_none()
     );

@@ -70,6 +70,9 @@ pub fn catalogue() -> &'static [CheckDefinition] {
 pub(crate) const FILE_CHECKS: &[&str] = &[
     "start_menu_com",
     "gp_scripts",
+    "sysvol_scripts",
+    "aspnet_command_page",
+    "transient_service",
     "scheduled_task_files",
     "ghost_task",
     "hidden_scheduled_task",
@@ -523,8 +526,8 @@ mod tests {
     #[test]
     fn complete_catalogue() {
         let c = catalogue();
-        assert_eq!(c.len(), 133);
-        assert_eq!(c.iter().map(|c| &c.id).collect::<BTreeSet<_>>().len(), 133);
+        assert_eq!(c.len(), 136);
+        assert_eq!(c.iter().map(|c| &c.id).collect::<BTreeSet<_>>().len(), 136);
         assert_eq!(c.iter().map(|c| c.builtin_allow.len()).sum::<usize>(), 119);
         assert!(
             c.iter()

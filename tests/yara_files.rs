@@ -155,6 +155,10 @@ fn recursive_csv_reports_whole_file_matches_and_excludes_the_rule_inputs() {
     assert_eq!(sample["Level"], "Medium");
     assert_eq!(sample["Quality"], "-3");
     assert_eq!(sample["Score"], "71");
+    assert_eq!(sample["Signed"], "N/A");
+    for column in ["OriginalFileName", "Publisher", "ImpHash"] {
+        assert!(sample[column].is_empty());
+    }
     let other = hits.iter().find(|r| r["Rule"] == "Other").unwrap();
     assert_eq!(other["Level"], "Unrated");
     assert!(other["Score"].is_empty() && other["Quality"].is_empty());
@@ -204,6 +208,10 @@ fn single_file_and_forge_zip_work_offline_without_extracting_rules_or_samples() 
     assert_eq!(hit["Level"], "Medium");
     assert_eq!(hit["Quality"], -3);
     assert_eq!(hit["Score"], 71);
+    assert_eq!(hit["Signed"], "N/A");
+    for column in ["OriginalFileName", "Publisher", "ImpHash"] {
+        assert_eq!(hit[column], "");
+    }
     assert_eq!(fs::read_dir(output).unwrap().count(), 4);
     assert!(!t.path().join("packages").exists());
     run(&t, &args, 2);

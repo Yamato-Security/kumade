@@ -33,11 +33,19 @@ Artifacts:
     ProfilePatterns:
       - AppData/Roaming/Microsoft/Windows/Start Menu/**
   - Id: persistence.gpo_scripts
-    Name: Local Group Policy script settings
+    Name: Local and domain Group Policy script settings
     Category: Persistence
     Patterns:
       - Windows/System32/GroupPolicy/{Machine,User}/Scripts/{scripts.ini,psscripts.ini}
       - Windows/System32/GroupPolicyUsers/*/User/Scripts/{scripts.ini,psscripts.ini}
+      - Windows/{SYSVOL,SYSVOL_DFSR}/domain/Policies/*/{Machine,User}/Scripts/{scripts.ini,psscripts.ini}
+      - Windows/{SYSVOL,SYSVOL_DFSR}/sysvol/*/Policies/*/{Machine,User}/Scripts/{scripts.ini,psscripts.ini}
+  - Id: persistence.aspnet
+    Name: ASP.NET pages in the default IIS web root and compilation markers
+    Category: Persistence
+    Patterns:
+      - inetpub/wwwroot/**/*.{aspx,ashx,asmx}
+      - Windows/Microsoft.NET/{Framework,Framework64}/v*/Temporary ASP.NET Files/root/**/*.compiled
   - Id: persistence.wmi
     Name: WMI repository objects
     Category: Persistence

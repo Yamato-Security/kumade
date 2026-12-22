@@ -263,6 +263,33 @@ fn issue(file: &PlannedFile, error: impl std::fmt::Display) -> Issue {
     }
 }
 
+/// Load only the source's CatRoot. This is lazy and shared across YARA hits
+/// on this volume, and never consults the examiner's Windows installation.
+pub(crate) fn yara_catalogs(source: &Source, excludes: &[String]) -> Catalogs {
+    let settings = Settings {
+        excludes: excludes.to_vec(),
+        ..Default::default()
+    };
+    let Ok(plan) = settings.rules().and_then(|rules| {
+        discovery::build_plan(vec![source.clone()], &rules, &[CATALOG.to_owned()], false)
+    }) else {
+        return Catalogs::default();
+    };
+    let mut counts = Counts::default();
+    let mut index = index_catalogs(
+        source,
+        &plan.files,
+        &Copies::default(),
+        &mut counts,
+        &mut Vec::new(),
+    );
+    index.checked = counts.catalogs_indexed > 0
+        && counts.catalogs_unverified == 0
+        && plan.issues.is_empty()
+        && excludes.is_empty();
+    index
+}
+
 fn index_catalogs(
     source: &Source,
     files: &[PlannedFile],
@@ -499,8 +526,8 @@ pub(crate) fn augment_with_copies(
                             Ok(Outcome::Candidate(Box::new((file, row))))
                         }
                         Ok((Some(Classification::Dll), _, _)) => Ok(Outcome::Dll),
-                        Ok((Some(Classification::Catalog), _, _)) => Ok(Outcome::Catalog),
-                        Ok((Some(Classification::Embedded), _, _)) => Ok(Outcome::Embedded),
+                        Ok((Some(Classification::Catalog(_)), _, _)) => Ok(Outcome::Catalog),
+                        Ok((Some(Classification::Embedded(_)), _, _)) => Ok(Outcome::Embedded),
                         Ok((None, _, _)) => Ok(Outcome::NonPe),
                         Err(e) => Err(issue(&file, e)),
                     }

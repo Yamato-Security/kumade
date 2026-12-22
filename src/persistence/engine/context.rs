@@ -86,6 +86,7 @@ pub struct Context {
     externals: std::collections::HashSet<PathBuf>,
     /// Kumade: catalog member hashes, indexed once per computer.
     pub(crate) catalogs: OnceLock<super::resolver::CatalogIndex>,
+    pub(super) system_history: OnceLock<super::timeline::SystemHistory>,
 }
 
 #[derive(Default)]
@@ -446,6 +447,7 @@ impl Context {
             metadata_cache: Mutex::new(HashMap::new()),
             externals: Default::default(),
             catalogs: OnceLock::new(),
+            system_history: OnceLock::new(),
         })
     }
 
@@ -763,6 +765,7 @@ fn volume_root_name(name: &str) -> bool {
         "Program Files",
         "Program Files (x86)",
         "ProgramData",
+        "inetpub",
         "$MFT",
         "$Extend",
     ]

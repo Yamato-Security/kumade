@@ -88,6 +88,8 @@ pub struct Finding {
     #[serde(skip)]
     pub(crate) legacy_task_tree: bool,
     #[serde(skip)]
+    pub(crate) aspnet_compiled: bool,
+    #[serde(skip)]
     pub(crate) original_filename: Option<String>,
     #[serde(skip)]
     pub resolve_target: String,

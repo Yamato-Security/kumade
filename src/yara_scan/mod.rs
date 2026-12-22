@@ -23,6 +23,7 @@ use std::{
 mod windows;
 
 pub mod files;
+mod image;
 mod rating;
 use rating::Rating;
 
@@ -162,6 +163,14 @@ pub struct Detection {
     pub level: &'static str,
     pub score: Option<u8>,
     pub quality: Option<i64>,
+    pub signed: &'static str,
+    pub original_file_name: String,
+    pub publisher: String,
+    #[serde(rename = "SHA256")]
+    pub sha256: String,
+    pub imp_hash: String,
+    pub signer_group: &'static str,
+    pub signature_evidence: &'static str,
 }
 
 pub fn compile(source: &str, timeout: u64, chunk_mib: u64) -> Result<Scanner> {
@@ -239,6 +248,13 @@ pub fn detections(
             rule: r.name.into(), namespace: r.namespace.into(),
             tags: r.tags.iter().map(|s| scanner.get_string_symbol(*s)).collect::<Vec<_>>().join(" "),
             metadata, level: rating.level, score: rating.score, quality: rating.quality,
+            signed: "Unknown",
+            original_file_name: String::new(),
+            publisher: String::new(),
+            sha256: String::new(),
+            imp_hash: String::new(),
+            signer_group: "Unknown",
+            signature_evidence: "Image unavailable",
             match_locations: serde_json::to_string(&samples).expect("location serialization"),
         }
     }).collect()
@@ -451,6 +467,12 @@ fn run_with(
             })
             .collect()
     });
+    #[cfg(windows)]
+    let results = {
+        let mut rows = results;
+        windows::image_signatures(&mut rows);
+        rows
+    };
     bar.finish_and_clear();
     let scan_seconds = scan_start.elapsed().as_secs_f64();
     let (process_rows, detection_rows): (Vec<_>, Vec<_>) = results.into_iter().unzip();
@@ -498,6 +520,13 @@ fn run_with(
             "Level",
             "Score",
             "Quality",
+            "Signed",
+            "OriginalFileName",
+            "Publisher",
+            "SHA256",
+            "ImpHash",
+            "SignerGroup",
+            "SignatureEvidence",
         ],
     )?;
     let incomplete = process_rows

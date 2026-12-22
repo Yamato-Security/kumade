@@ -90,6 +90,12 @@ async function alertExplorer(run, context, manifest, artifacts) {
         el("p","note","Kumade uses a recognized severity or level from rule metadata first. Otherwise it groups scores from 0 to 100 into these triage levels. Quality is a separate rule metric and can be negative."),
         facts([["Critical","90–100"],["High","80–89"],["Medium","60–79"],["Low","40–59"],
             ["Informational","0–39"],["Unrated","No recognized level or usable score"]]),
+        el("h3","","Signed binaries"),
+        el("p","note","Yes means the PE image matched a verified embedded signature or an authenticated Windows catalog entry. No means no match was found with the available catalogs. Unknown includes incomplete evidence. N/A means the file was not recognized as a PE image."),
+        el("p","note","OriginalFileName comes from the PE version resource and can be changed by the author. Publisher comes from the signing certificate. SHA256 covers the complete file. ImpHash groups similar imports using YARA’s pe.imphash() convention. A shared ImpHash does not prove files are identical."),
+        el("p","note","For memory hits these fields describe the process executable on disk at inspection time. They cannot authenticate loaded modules, injected code or the matching region of memory."),
+        el("p","note","The Microsoft group requires a recognized Microsoft issuing key. Other signed requires an identified publisher and matching issuer. Unknown publishers stay visible. These checks do not establish trust or check revocation. A signed process can still contain malicious code."),
+        el("p","note","The checkboxes affect only the YARA view. Counts at the top and the underlying evidence stay intact. Clear the checkboxes or use Reset filters to see all matches again."),
         el("h3","","Persistence Hunter"),
         el("p","note","Suspicious entries have a specific indicator, a profile block or corroborating evidence. Needs review contains unfamiliar entries without a specific warning. Inventory contains expected or lower-priority registrations. Only suspicious entries count towards alerts. Open a row to see the reason."),
         el("p","note","A registration alone does not prove execution. Expected settings do not establish that a file is trusted. A memory match by path alone cannot turn routine service registrations into alerts."),
@@ -168,9 +174,33 @@ async function alertExplorer(run, context, manifest, artifacts) {
         filter[key] = filter[key] === value ? null : value;
         render();
     }
+    // Apply these filters only to YARA hits with explicit, recognized
+    // publisher evidence. Never infer a publisher from a path or description.
+    const signedGroup = a => a.source !== hunter && a.r.Signed === "Yes" ? a.r.SignerGroup : null;
+    const signerTools = $("signer-filters");
+    const hasYara = alerts.some(a => a.source !== hunter);
+    const signerFilters = new Map();
+    const signerNote = el("small","");
+    if (hasYara) {
+        signerTools.append(el("strong","","YARA filters"));
+        for (const [key,label] of [["Microsoft","Hide Microsoft-signed"],["Other","Hide other signed"]]) {
+            const input = el("input");
+            input.type = "checkbox";
+            input.id = "hide-"+key.toLowerCase()+"-signed";
+            input.autocomplete = "off";
+            input.checked = false;
+            input.onchange = () => render();
+            signerFilters.set(key,input);
+            signerTools.append(el("label","",input,label));
+        }
+        signerTools.append(signerNote);
+    }
+    function clearSigners() {
+        for (const input of signerFilters.values()) input.checked = false;
+    }
     const result = el("span","muted");
     result.setAttribute("role","status");
-    $("alert-tools").append(search,result,button("reset",() => reset(),"Reset filters"));
+    $("alert-tools").append(search,result,button("reset",() => { clearSigners(); reset(); },"Reset filters"));
 
     function distribution(rows) {
         const legend = el("div","alert-key");
@@ -263,10 +293,15 @@ async function alertExplorer(run, context, manifest, artifacts) {
                 ["Check",r.CheckID],["MITRE ATT&CK",r.MitreID],["Location",r.Path],
                 ["Value",r.Value],["Source file",r.SourceFile],["Record status",r.RecordStatus],
                 ["SHA-256",r.SHA256],["Signer status",r.SignerStatus]);
-            parts.push(el("p","note text",r.Description));
+            parts.push(el("p","note text",webReferences(r.Description)));
             if (r.PolicyReason) parts.push(el("p","note text",r.PolicyReason));
         } else {
-            pairs.push(["Score",r.Score],["Quality",r.Quality],["Namespace",r.Namespace],
+            pairs.push(["Score",r.Score],["Quality",r.Quality],["Signed",r.Signed || "Unknown"],
+                ["OriginalFileName",r.OriginalFileName],["Publisher",r.Publisher],
+                ["SHA256",r.SHA256],["ImpHash",r.ImpHash],["Publisher group",r.SignerGroup || "Unknown"],
+                ["Signature evidence",r.SignatureEvidence || "No signature information"],
+                ["Checked",process ? "Executable on disk at scan time" : "File bytes scanned by YARA"],
+                ["Namespace",r.Namespace],
                 ["Tags",r.Tags],["Scan status",r.ScanStatus]);
             if (process) {
                 if (/^svchost\.exe$/i.test(r.ProcessName)) {
@@ -275,7 +310,7 @@ async function alertExplorer(run, context, manifest, artifacts) {
                 pairs.push(["Process",r.ProcessName],["PID",r.PID],["Created",r.ProcessCreatedUtc],
                     ["Scanned",r.CollectedUtc]);
             } else {
-                pairs.push(["Source ID",r.SourceId],["Size",size(r.Size)],["SHA-256",r.SHA256],
+                pairs.push(["Source ID",r.SourceId],["Size",size(r.Size)],
                     ["Collection",r.CollectionStatus],["Acquired SHA-256",r.AcquiredSHA256],
                     ["Acquired hash matches",r.HashMatchesAnalysis]);
                 const row = r.ObservationId && manifest.find(f => f.ObservationId === r.ObservationId);
@@ -294,7 +329,7 @@ async function alertExplorer(run, context, manifest, artifacts) {
                         (level === "Informational" && v.trim().toLowerCase() === "info")));
                 pairs.splice(1,0,["Level based on",level === "Unrated" ? "No recognized level or score" :
                     declared ? "Rule metadata · "+declared[0]+" = "+declared[1] : "Kumade score range"]);
-                if (typeof meta.description === "string") parts.push(el("p","note text",meta.description));
+                if (typeof meta.description === "string") parts.push(el("p","note text",webReferences(meta.description)));
                 if (entries.length) parts.push(fold("Rule metadata",facts(entries)));
             } catch { /* raw value is available in the full record */ }
             try {
@@ -311,6 +346,7 @@ async function alertExplorer(run, context, manifest, artifacts) {
         const hits = view.filter(a => a.path === path).length;
         const pivot = hits > 1 ? jump("Show all "+count(hits)+" "+noun()+" for this target",() => {
             $("drawer").close();
+            clearSigners();
             reset(path);
             $("alerts").scrollIntoView();
         }) : null;
@@ -371,7 +407,10 @@ async function alertExplorer(run, context, manifest, artifacts) {
         ["Target",a => a.path.location,(v,a) => el("div","wrap-text",
             (a.r.ProcessName || basename(v))+(a.r.PID ? " · PID "+a.r.PID : ""),
             el("small","path",v))],
-        ...["Score","Quality"].map(k => [k,a => a.r[k] ? Number(a.r[k]) : null,null,"num"])
+        ...["Score","Quality"].map(k => [k,a => a.r[k] ? Number(a.r[k]) : null,null,"num"]),
+        ["Signed",a => a.source === hunter ? null : a.r.Signed || "Unknown"],
+        ...["OriginalFileName","Publisher"].map(k => [k,a => a.r[k],v => el("div","wrap-text",text(v))]),
+        ...["SHA256","ImpHash"].map(k => [k,a => a.r[k],null,"digest"])
     ];
     const hunterColumns = [columns[0],columns[1],columns[3],
         ["Triage",a => triageLabel(a.disposition)],
@@ -379,16 +418,46 @@ async function alertExplorer(run, context, manifest, artifacts) {
             a.r.TriageReason,v => el("div","wrap-text",v)]];
     alerts.sort((a,b) => b.path.sources.size-a.path.sources.size ||
         sources.indexOf(a.source)-sources.indexOf(b.source) || by(a.name,b.name));
+    const tableBox = $("alert-rows");
+    const columnsNav = el("div","columns-nav");
+    const slide = direction => {
+        const node = tableBox.querySelector(".grid");
+        if (node) {
+            const target = node.querySelector("th:nth-child(4)");
+            const pinned = getComputedStyle(target).left === "0px" ? target.offsetWidth : 0;
+            node.scrollLeft += direction * Math.max(140,node.clientWidth-pinned-48);
+            updateScroll();
+        }
+    };
+    const left = button("",() => slide(-1),"←");
+    const right = button("",() => slide(1),"→");
+    left.setAttribute("aria-label","Scroll columns left");
+    right.setAttribute("aria-label","Scroll columns right");
+    columnsNav.append("Columns",left,right);
+    $("alert-tools").append(columnsNav);
+    function updateScroll() {
+        const node = tableBox.querySelector(".grid");
+        const end = node && node.scrollWidth - node.clientWidth;
+        columnsNav.hidden = !node || end < 2;
+        left.disabled = !node || node.scrollLeft < 1;
+        right.disabled = !node || node.scrollLeft >= end-1;
+    }
+    const resize = new ResizeObserver(updateScroll);
     function render() {
         total.setAttribute("aria-pressed",isAlerts() && !filter.source);
         for (const source of sources) source.tile.setAttribute("aria-pressed",isAlerts() && filter.source === source);
         for (const [b,rows] of queues) b.setAttribute("aria-pressed",rows === view && (!isAlerts() || filter.source === hunter));
         const focus = document.activeElement;
         const group = focus.closest(".alert-chart");
-        const rows = view.filter(a => (!filter.source || filter.source === a.source) &&
+        const matches = view.filter(a => (!filter.source || filter.source === a.source) &&
             (!filter.level || filter.level === a.level) && (!filter.rule || filter.rule === a.rule) &&
             (!filter.path || filter.path === a.path) &&
             (!needle || matchesAny([a.source.label,a.path.location,a.level,...Object.values(a.r)],needle)));
+        signerTools.hidden = !hasYara || !isAlerts() || filter.source === hunter;
+        const rows = matches.filter(a => !signerFilters.get(signedGroup(a))?.checked);
+        signerNote.textContent = [...signerFilters.values()].some(input => input.checked) ?
+            count(matches.length-rows.length)+" hidden · A signed image can host malicious code." :
+            "Process signatures apply to the image on disk.";
         const chips = $("alert-chips");
         chips.replaceChildren();
         for (const [key,label] of [["source",filter.source?.label],["level",filter.level],
@@ -406,8 +475,20 @@ async function alertExplorer(run, context, manifest, artifacts) {
             (same || items[0] || search.querySelector("input")).focus({preventScroll:true});
         }
         const hunterOnly = !isAlerts() || filter.source === hunter;
-        grid($("alert-rows"),display,hunterOnly ? hunterColumns : columns,
+        const previous = tableBox.querySelector(".grid");
+        const offset = previous && tableBox.classList.contains("hunter") === hunterOnly ? previous.scrollLeft : 0;
+        tableBox.classList.toggle("hunter",hunterOnly);
+        resize.disconnect();
+        grid(tableBox,display,hunterOnly ? hunterColumns : columns,
             {open:openRow,order:hunterOnly ? hunterOrder : order,title:hunterOnly ? "Persistence Hunter" : "Alerts"});
+        const node = tableBox.querySelector(".grid");
+        if (node) {
+            node.scrollLeft = offset;
+            node.onscroll = updateScroll;
+            resize.observe(node);
+            resize.observe(node.querySelector("table"));
+        }
+        updateScroll();
     }
     render();
 }

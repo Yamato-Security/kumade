@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add `Signed`, `OriginalFileName`, `Publisher`, `SHA256` and `ImpHash` to YARA results. Scroll across the table, follow rule references and temporarily hide Microsoft-signed or other signed images.
+
+- Check SYSVOL startup policies, suspicious ASP.NET pages and compilation evidence, and short-lived service registrations in System event 7045 and deleted registry keys.
+
 - Add an interactive [Alerts section](docs/output/html-summary.md#investigate-alerts) to the standalone HTML report. Filter file and process YARA matches and Persistence Hunter alerts by severity, rule or target. YARA detections now include `Level`, `Score` and `Quality` in CSV and JSONL.
 
 - Separate suspicious persistence alerts from registrations needing review and routine inventory. Recognize legacy task caches and specific Windows components, group repeated targets, and raise priority when independent evidence agrees. Keep the profile severity and triage reason in each record.

@@ -84,7 +84,7 @@ verify the archive hash before embedding it and never download during compilatio
 
 ## Results
 
-YARA detections include `Level`, `Score` and `Quality`. See [how Kumade rates hits](output/html-summary.md#yara-levels) and [review alerts in the HTML report](output/html-summary.md#investigate-alerts).
+YARA detections include `Level`, `Score`, `Quality` and [image metadata](output/html-summary.md#inspect-a-matched-image) (`Signed`, `OriginalFileName`, `Publisher`, `SHA256` and `ImpHash`). See [how Kumade rates hits](output/html-summary.md#yara-levels) and [review alerts in the HTML report](output/html-summary.md#investigate-alerts).
 
 - `YaraDetections.csv` / `.jsonl`: one row per matching process/rule. Includes hostname, PID, verified image path, process creation time, rule/tags/metadata and up to 16 pattern/address/length/XOR-key locations (one first occurrence per pattern, so an early frequent pattern does not hide later patterns). XOR key 0 indicates no XOR transformation for that match. Raw process bytes are not saved.
 - `YaraProcesses.csv` / `.jsonl`: every selected/enumerated process, including failures, exits, timeouts and the collector exclusion. Read counts/bytes include module refetches, not unique memory coverage. Guard regions are explicitly counted and excluded.

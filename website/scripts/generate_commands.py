@@ -216,7 +216,7 @@ For a read-only source, add `--verify-sha256` to compare the acquired stream's S
 with an independent readback of the saved image. A live volume can change
 during either mode. See [partition imaging](../forensic-copy.md).
 '''),
-    'hunt-persistence': ('Find persistence entries, rate how suspicious they are and save them as CSV', r'''`hunt-persistence` checks the places where Windows starts programs automatically: Run keys, services, scheduled tasks, startup folders, WMI event subscriptions, COM hijacks, Winlogon, Image File Execution Options, LSA packages, Office add-ins and more, 133 checks in all. Its checks and default severity profile build on Juntei's `persistence-hunter` and Hexastrike's PyrsistenceSniper. [`collect`](collect.md) runs the same hunt by default and also collects the files that define or are launched by these entries.
+    'hunt-persistence': ('Find persistence entries, rate how suspicious they are and save them as CSV', r'''`hunt-persistence` checks the places where Windows starts programs automatically: Run keys, services, scheduled tasks, startup folders, WMI event subscriptions, COM hijacks, Winlogon, Image File Execution Options, LSA packages, Office add-ins and more, 136 checks in all. Its checks and default severity profile build on Juntei's `persistence-hunter` and Hexastrike's PyrsistenceSniper. [`collect`](collect.md) runs the same hunt by default and also collects the files that define or are launched by these entries.
 
 ## Choose the input
 
@@ -255,6 +255,12 @@ Two distinct suspicious mechanisms, such as a Run key and a service, can raise t
 - Kumade hashes each program or script that an entry starts where it is, and reads the signer from its embedded signature. For built-in programs without one, the Windows catalogs supply the signer. Signer metadata does not validate a certificate chain. Kumade never executes the target. When a target cannot be opened directly and its size is unknown or above 512 MiB, Kumade streams the hash without staging a copy. `SignerStatus` then reads `streamed_hash_only`.
 - `--profile` replaces the built-in allow/block profile with your own YAML profile. `--min-severity` leaves lower entries out of the findings table, and the summary still counts them.
 - Change times come from the System, Security, Task Scheduler and Sysmon event logs. Logs larger than 512 MiB are skipped, and `--no-timeline` skips this step. Windows x86 reads event logs with `hayabusa-evtx` at microsecond precision. The 64-bit builds retain the seventh fractional digit when present. For a live hunt, match the build to Windows (x86, x64 or ARM64) to avoid file-system redirection.
+
+### Check historical and staged activity
+
+- **Domain policies.** Inspect `scripts.ini` and `psscripts.ini` under SYSVOL. A policy pointing to a staged EXE without an observed signature deserves review, especially if catalog evidence is incomplete. Check the policy link, version, script extension and client logs before concluding the script ran.
+- **ASP.NET pages.** Kumade checks pages in the default IIS web root for request input, shell launch and redirected output together. A matching virtual path in the root application's compilation cache raises the priority. The compiled copy can be older than the current page. Confirm actual use in IIS and process logs. Inputs larger than 2 MiB or of unknown size are skipped and reported in coverage.
+- **Historical services.** A short mixed-case service name and a matching pattern of executable directly under the Windows directory can indicate temporary service execution. Compare System event 7045 with deleted SYSTEM hive keys. `--no-timeline` skips the event records. An installation or a deleted key alone cannot establish execution or continuing access.
 
 ## Read the results
 
@@ -516,7 +522,7 @@ With `-d` or `-f`, Kumade uses ordinary file access on Windows, Linux and macOS.
 | `YaraDetections.csv` | One row per matching rule and file. Review tags, metadata and the first byte offset per pattern for up to 16 patterns. The report omits matched bytes. |
 | `Summary.json` | Check the rule source and hash, settings, warnings, scanned files, incomplete files and matches. `RunStarted.json` identifies the input roots. A missing summary means the run did not finish. |
 
-YARA detections include `Level`, `Score` and `Quality`. See [how Kumade rates hits](../output/html-summary.md#yara-levels) and [review alerts in the HTML report](../output/html-summary.md#investigate-alerts).
+YARA detections include `Level`, `Score`, `Quality` and [image metadata](../output/html-summary.md#inspect-a-matched-image) (`Signed`, `OriginalFileName`, `Publisher`, `SHA256` and `ImpHash`). See [how Kumade rates hits](../output/html-summary.md#yara-levels) and [review alerts in the HTML report](../output/html-summary.md#investigate-alerts).
 
 Select `-t jsonl` for JSON Lines tables. Exit code `0` means the selected scope completed, `3` means a partial scan (including no eligible files), and `2` means a setup or command error. A rule match alone does not change the exit code. Investigate the file and its context before treating it as malicious.
 
@@ -564,7 +570,7 @@ Use [`scan-files`](scan-files.md) to check files on disk. For both hunts in one 
 See [process-memory scanning](../yara-process-scan.md) for evaluator semantics,
 chunk boundaries and rule-selection limitations.
 
-YARA detections include `Level`, `Score` and `Quality`. See [how Kumade rates hits](../output/html-summary.md#yara-levels) and [review alerts in the HTML report](../output/html-summary.md#investigate-alerts).
+YARA detections include `Level`, `Score`, `Quality` and [image metadata](../output/html-summary.md#inspect-a-matched-image) (`Signed`, `OriginalFileName`, `Publisher`, `SHA256` and `ImpHash`). See [how Kumade rates hits](../output/html-summary.md#yara-levels) and [review alerts in the HTML report](../output/html-summary.md#investigate-alerts).
 
 Integrated collection uses `--scan-processes --yara-ruleset full`, not the
 standalone `--ruleset` spelling. Its result files are sealed with the collection.

@@ -18,7 +18,7 @@ Use [`scan-files`](scan-files.md) to check files on disk. For both hunts in one 
 See [process-memory scanning](../yara-process-scan.md) for evaluator semantics,
 chunk boundaries and rule-selection limitations.
 
-YARA detections include `Level`, `Score` and `Quality`. See [how Kumade rates hits](../output/html-summary.md#yara-levels) and [review alerts in the HTML report](../output/html-summary.md#investigate-alerts).
+YARA detections include `Level`, `Score`, `Quality` and [image metadata](../output/html-summary.md#inspect-a-matched-image) (`Signed`, `OriginalFileName`, `Publisher`, `SHA256` and `ImpHash`). See [how Kumade rates hits](../output/html-summary.md#yara-levels) and [review alerts in the HTML report](../output/html-summary.md#investigate-alerts).
 
 Integrated collection uses `--scan-processes --yara-ruleset full`, not the
 standalone `--ruleset` spelling. Its result files are sealed with the collection.

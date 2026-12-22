@@ -100,7 +100,7 @@ Kumade の [`custom-collector`](docs/commands/custom-collector.ja.md) で作成�
 
 19. **[YARA ファイルスキャン](docs/commands/scan-files.ja.md)**　`scan-files` で稼働中のボリューム、ディレクトリ、またはファイルを調べます。`collect` に `--scan-files` を追加すると、一致したファイルを保全してスキャン時と収集時の SHA-256 を照合します。
 
-20. **[永続化の調査](docs/commands/hunt-persistence.ja.md)**　`hunt-persistence` は稼働中の Windows で Run キー、サービス、スケジュールタスク、WMI イベントサブスクリプションなどを 133 種類のチェックで調べます。各項目に重要度を付け、`MEDIUM` と `HIGH` をアラートとして表示します。`collect` も既定で同じ調査を実行し、`LOW` 以上の項目に関連するファイルを保存します。
+20. **[永続化の調査](docs/commands/hunt-persistence.ja.md)**　`hunt-persistence` は稼働中の Windows で Run キー、サービス、スケジュールタスク、WMI イベントサブスクリプションなどを 136 種類のチェックで調べます。各項目に重要度を付け、`MEDIUM` と `HIGH` をアラートとして表示します。`collect` も既定で同じ調査を実行し、`LOW` 以上の項目に関連するファイルを保存します。
 
 ## 謝辞
 

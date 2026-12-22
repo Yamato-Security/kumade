@@ -2,7 +2,7 @@
 
 Find persistence entries, rate how suspicious they are and save them as CSV.
 
-`hunt-persistence` checks the places where Windows starts programs automatically: Run keys, services, scheduled tasks, startup folders, WMI event subscriptions, COM hijacks, Winlogon, Image File Execution Options, LSA packages, Office add-ins and more, 133 checks in all. Its checks and default severity profile build on Juntei's `persistence-hunter` and Hexastrike's PyrsistenceSniper. [`collect`](collect.md) runs the same hunt by default and also collects the files that define or are launched by these entries.
+`hunt-persistence` checks the places where Windows starts programs automatically: Run keys, services, scheduled tasks, startup folders, WMI event subscriptions, COM hijacks, Winlogon, Image File Execution Options, LSA packages, Office add-ins and more, 136 checks in all. Its checks and default severity profile build on Juntei's `persistence-hunter` and Hexastrike's PyrsistenceSniper. [`collect`](collect.md) runs the same hunt by default and also collects the files that define or are launched by these entries.
 
 ## Choose the input
 
@@ -41,6 +41,12 @@ Two distinct suspicious mechanisms, such as a Run key and a service, can raise t
 - Kumade hashes each program or script that an entry starts where it is, and reads the signer from its embedded signature. For built-in programs without one, the Windows catalogs supply the signer. Signer metadata does not validate a certificate chain. Kumade never executes the target. When a target cannot be opened directly and its size is unknown or above 512 MiB, Kumade streams the hash without staging a copy. `SignerStatus` then reads `streamed_hash_only`.
 - `--profile` replaces the built-in allow/block profile with your own YAML profile. `--min-severity` leaves lower entries out of the findings table, and the summary still counts them.
 - Change times come from the System, Security, Task Scheduler and Sysmon event logs. Logs larger than 512 MiB are skipped, and `--no-timeline` skips this step. Windows x86 reads event logs with `hayabusa-evtx` at microsecond precision. The 64-bit builds retain the seventh fractional digit when present. For a live hunt, match the build to Windows (x86, x64 or ARM64) to avoid file-system redirection.
+
+### Check historical and staged activity
+
+- **Domain policies.** Inspect `scripts.ini` and `psscripts.ini` under SYSVOL. A policy pointing to a staged EXE without an observed signature deserves review, especially if catalog evidence is incomplete. Check the policy link, version, script extension and client logs before concluding the script ran.
+- **ASP.NET pages.** Kumade checks pages in the default IIS web root for request input, shell launch and redirected output together. A matching virtual path in the root application's compilation cache raises the priority. The compiled copy can be older than the current page. Confirm actual use in IIS and process logs. Inputs larger than 2 MiB or of unknown size are skipped and reported in coverage.
+- **Historical services.** A short mixed-case service name and a matching pattern of executable directly under the Windows directory can indicate temporary service execution. Compare System event 7045 with deleted SYSTEM hive keys. `--no-timeline` skips the event records. An installation or a deleted key alone cannot establish execution or continuing access.
 
 ## Read the results
 

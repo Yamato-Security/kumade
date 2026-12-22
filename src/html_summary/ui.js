@@ -1,4 +1,4 @@
-// Evidence and custom catalog strings are always text, never markup, URLs or CSS.
+// Render untrusted evidence as text. Only explicit web references become links.
 const $ = id => document.getElementById(id);
 const count = n => Number(n).toLocaleString("en-US");
 const text = value => (value === "" || value == null) ? "—" : String(value);
@@ -56,11 +56,41 @@ function color(value) {
 const pill = value => el("span", "tag " + color(value), words(value));
 const empty = (heading, message) => el("div","empty",el("strong","",heading),el("p","",message));
 const jump = (name, fn) => button("jump", fn, name, icon("arrow"));
-const setting = (name, value) => el("div","setting",el("span","",name),el("strong",color(value),value));
+const setting = (name, value) => el("div","setting",name,": ",el("strong",color(value),value));
+
+// Never parse HTML or load a resource while opening a report. Keep the original
+// reference visible and let the analyst choose whether to leave the report.
+function webReferences(value) {
+    if (typeof value !== "string" || !/https?:\/\//i.test(value)) return text(value);
+    const out = document.createDocumentFragment();
+    let start = 0;
+    for (const m of value.matchAll(/https?:\/\/[^\s<>"'\x00-\x1f]+/gi)) {
+        if (m.index && !/[\s([={|,"']/.test(value[m.index-1])) continue;
+        let raw = m[0].replace(/[.,;!\]}]+$/, "");
+        if (raw.endsWith(")") && !raw.includes("(")) raw = raw.slice(0,-1);
+        if (/[\\\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(raw) || raw.length > 8192) continue;
+        let url;
+        try { url = new URL(raw); } catch { continue; }
+        if (!["http:","https:"].includes(url.protocol) || !url.hostname || url.username || url.password) continue;
+        // Some rule packs export a duplicate slash before GitHub's blob path.
+        if (url.hostname === "github.com")
+            url.pathname = url.pathname.replace(/^(\/[^/]+\/[^/]+)\/\/+blob\//, "$1/blob/");
+        const link = el("a","web-reference",raw);
+        link.href = url.href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer nofollow";
+        link.referrerPolicy = "no-referrer";
+        out.append(value.slice(start,m.index),link);
+        start = m.index+raw.length;
+    }
+    if (!start) return value;
+    out.append(value.slice(start));
+    return out;
+}
 
 function facts(pairs, node = el("dl")) {
     for (const [name, value] of pairs) {
-        const dd = el("dd","text",value instanceof Node ? value : text(value));
+        const dd = el("dd","text",value instanceof Node ? value : webReferences(value));
         dd.title = dd.textContent;
         node.append(el("dt","",name),dd);
     }

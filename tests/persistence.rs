@@ -179,7 +179,7 @@ fn list_checks_and_rejected_inputs() {
     let t = fixture();
     let (code, text) = run(&t, &["hunt-persistence", "--list-checks"]);
     assert_eq!(code, 0);
-    assert_eq!(text.lines().count(), 133);
+    assert_eq!(text.lines().count(), 136);
     assert!(text.contains("wmi_event_subscription\tT1546.003"));
     assert!(text.contains("outlook_vba\tT1137"));
     for args in [
@@ -882,4 +882,105 @@ fn offline_yara_and_persistence_keep_original_labels_when_correlated() {
         assert!(updater["TriageReason"].contains("FileIndicator"));
         assert!(verify::verify(&root).unwrap().1);
     }
+}
+
+#[path = "fixtures/inert_pe.rs"]
+mod inert_pe;
+
+#[test]
+fn sysvol_and_iis_require_the_matching_staged_file_and_virtual_path() {
+    let t = fixture();
+    let root = t.path().join("C");
+    let write = |relative: &str, bytes: &[u8]| {
+        let path = root.join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, bytes).unwrap();
+    };
+    let policy =
+        "Windows/SYSVOL/domain/Policies/{11111111-2222-3333-4444-555555555555}/Machine/Scripts";
+    write(
+        &format!("{policy}/scripts.ini"),
+        b"[Startup]\n0CmdLine=Tool.exe\n1CmdLine=missing.exe\n[Logon]\n0CmdLine=wrongphase.vbs",
+    );
+    write(&format!("{policy}/Startup/Tool.exe"), &inert_pe::pe());
+    write(
+        "Windows/SYSVOL/domain/Policies/unrelated/Machine/Scripts/scripts.ini",
+        b"[Startup]\n0CmdLine=unrelated.exe",
+    );
+    // Disconnected tokens only. No executable script or server code.
+    let indicators=b"request.form ProcessStartInfo cmd.exe .Start( RedirectStandardOutput=true StandardOutput.Read Response.Write";
+    write("inetpub/wwwroot/site/Check.aspx", indicators);
+    write("inetpub/wwwroot/other/Check.aspx", indicators);
+    write(
+        "inetpub/wwwroot/site/normal.aspx",
+        b"Request.Form Response.Write",
+    );
+    write(
+        "inetpub/wwwroot/site/large.aspx",
+        &vec![b' '; 2 * 1024 * 1024 + 1],
+    );
+    write(
+        "Windows/Microsoft.NET/Framework64/v4.0/Temporary ASP.NET Files/root/cache/app.compiled",
+        br#"<preserve virtualPath="/SITE/check.aspx" assembly="App_web_x"/>"#,
+    );
+    let (code, out) = run(
+        &t,
+        &[
+            "hunt-persistence",
+            "-d",
+            "C",
+            "--computer",
+            "HOST01",
+            "-o",
+            "hunt",
+        ],
+    );
+    assert_eq!(code, 0, "{out}");
+    let read = |name: &str| {
+        let mut reader = csv::Reader::from_path(t.path().join("hunt").join(name)).unwrap();
+        reader
+            .deserialize::<HashMap<String, String>>()
+            .map(Result::unwrap)
+            .collect::<Vec<_>>()
+    };
+    let rows = read("Persistence.csv");
+    let findings = |id: &str| {
+        rows.iter()
+            .filter(|r| r["CheckID"] == id)
+            .collect::<Vec<_>>()
+    };
+    let policies = findings("sysvol_scripts");
+    assert_eq!(policies.len(), 2);
+    let staged = policies.iter().find(|r| r["Value"] == "Tool.exe").unwrap();
+    assert_eq!(staged["SHA256"], kumade::model::sha256(&inert_pe::pe()));
+    assert_eq!(staged["Disposition"], "Alert");
+    assert!(staged["TriageReason"].contains("incomplete"));
+    assert_ne!(
+        policies
+            .iter()
+            .find(|r| r["Value"] == "missing.exe")
+            .unwrap()["Disposition"],
+        "Alert"
+    );
+    let pages = findings("aspnet_command_page");
+    assert_eq!(pages.len(), 2);
+    for row in pages {
+        assert_eq!(row["Disposition"], "Alert");
+        assert_eq!(
+            row["Severity"],
+            if row["ResolvedPath"].contains("/site/") {
+                "HIGH"
+            } else {
+                "MEDIUM"
+            }
+        );
+    }
+    let coverage = read("PersistenceCoverage.csv");
+    let web: Vec<_> = coverage
+        .iter()
+        .filter(|r| r["CheckID"] == "aspnet_command_page")
+        .collect();
+    assert_eq!(web.len(), 1);
+    assert_eq!(web[0]["Status"], "partial");
+    assert!(web[0]["Detail"].contains("2 MiB"));
 }

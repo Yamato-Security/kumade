@@ -55,7 +55,7 @@ ZIP のメンバーは **RAM 上で**展開され、Boreal でコンパイルさ
 
 ## 結果 { #results }
 
-YARA の検出結果には `Level`、`Score`、`Quality` が含まれます。[重大度の判定方法](output/html-summary.md#yara-levels)と [HTML レポートでのアラートの調べ方](output/html-summary.md#investigate-alerts)を参照してください。
+YARA の検出結果には `Level`、`Score`、`Quality` と[イメージ情報](output/html-summary.md#inspect-a-matched-image)（`Signed`、`OriginalFileName`、`Publisher`、`SHA256`、`ImpHash`）が含まれます。[重大度の判定方法](output/html-summary.md#yara-levels)と [HTML レポートでのアラートの調べ方](output/html-summary.md#investigate-alerts)を参照してください。
 
 - `YaraDetections.csv` / `.jsonl`: 一致したプロセスとルールの組み合わせごとに 1 行。ホスト名、PID、検証済みのイメージパス、プロセスの作成時刻、ルール・タグ・メタデータと、最大 16 件のパターン・アドレス・長さ・XOR キーの位置が含まれます（パターンごとに最初の 1 件だけを記録するため、早い段階で頻出するパターンが後のパターンを隠すことはありません）。XOR キー 0 は、その一致に XOR 変換がないことを示します。プロセスの生のバイトは保存しません。
 - `YaraProcesses.csv` / `.jsonl`: 選択または列挙したすべてのプロセス。失敗、終了、タイムアウト、収集ツール自身の除外も含みます。読み取り回数とバイト数にはモジュールの再取得が含まれ、重複のないメモリのカバレッジを示すものではありません。ガード領域は明示的に数え、スキャン対象から除外します。

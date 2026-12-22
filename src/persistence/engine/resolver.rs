@@ -490,12 +490,12 @@ impl ResourceWalk {
     }
 }
 
-fn version_original_filename(pe: &goblin::pe::PE<'_>, bytes: &[u8]) -> Option<String> {
+pub(crate) fn version_original_filename(pe: &goblin::pe::PE<'_>, bytes: &[u8]) -> Option<String> {
     let optional = pe.header.optional_header.as_ref()?;
     let resource = optional.data_directories.get_resource_table()?;
-    if resource.size > 16 * 1024 * 1024 {
-        return None;
-    }
+    // A small VERSIONINFO can share .rsrc with tens of MiB of unrelated
+    // data. Borrow the checked range and bound directory work and actual
+    // VERSIONINFO bytes in ResourceWalk instead of rejecting the section.
     let root = rva_offset(pe, resource.virtual_address, resource.size, bytes.len())?;
     let data = bytes.get(root..root + resource.size as usize)?;
     version_resource(pe, bytes, data, &mut ResourceWalk::default())
@@ -573,7 +573,7 @@ fn version_string(data: &[u8], depth: usize) -> Option<String> {
     let key = String::from_utf16(&key).ok()?;
     cursor = (cursor + 3) & !3;
     let size = value_length.checked_mul(if kind == 1 { 2 } else { 1 })?;
-    if key == "OriginalFilename" && kind == 1 {
+    if key.eq_ignore_ascii_case("OriginalFilename") && kind == 1 {
         let value = block.get(cursor..cursor.checked_add(size)?)?;
         let words: Vec<_> = value
             .as_chunks::<2>()

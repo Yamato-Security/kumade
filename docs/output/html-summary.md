@@ -83,6 +83,22 @@ These bands are Kumade's triage convention. A rule marked Critical stays Critica
 
 The report checks scan tables against the collection seal. A verified scan CSV over 64 MiB stays in the evidence and is marked **Unavailable** in the browser. Check **Run details** and the original CSV for that scan.
 
+### Inspect a matched image
+
+Use **Columns** or scroll sideways in the results table. On wider screens the target stays visible beside the hashes. Open a result to see its evidence and clickable HTTP or HTTPS references. The report opens offline. Following an external link contacts that site.
+
+| Column | What to check |
+|---|---|
+| `Signed` | **Yes** means the PE matched an intact embedded signature or an authenticated local Windows catalog entry. **No** means neither matched after Kumade checked the available catalogs. **Unknown** covers incomplete evidence and signatures that could not be verified. **N/A** means no PE image was recognized. |
+| `OriginalFileName` | Compare this PE version field with the observed filename to spot a possible rename. The author controls the value. |
+| `Publisher` | The organization or name on the signing certificate. This can be blank even when a signature is present. |
+| `SHA256` | Identifies the complete file read from disk. Compare with the acquired file's hash when available. |
+| `ImpHash` | Groups PE files by their ordered imports using the YARA `pe.imphash()` convention. A shared value can suggest related builds. Unrelated files can share it too. Empty or unreadable imports leave the field blank. |
+
+For process matches the fields describe the image on disk at inspection time. Kumade skips inaccessible, remote, reparse-point and oversized process images (over 256 MiB). A signed program can have malicious code in memory. A valid signature alone does not establish trust. Kumade does not perform a full certificate-chain, time or revocation check.
+
+**Hide Microsoft-signed** requires the Microsoft organization and a verified issuing key from the built-in Microsoft list. **Hide other signed** requires a different identified publisher and a matching issuer. Unresolved and self-signed publishers stay visible. Both filters start off. They change the visible YARA rows and charts without removing evidence or hiding Persistence Hunter findings. **Reset filters** restores the full view. CSV and JSONL also record `SignerGroup` and `SignatureEvidence`.
+
 ## Investigate the host
 
 Open **System overview** for the recorded Windows installation date, OS build, disks, profiles and accounts, when available. An OS upgrade can change the installation date. It does not establish the computer's first use.
