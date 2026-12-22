@@ -1,9 +1,44 @@
 # Local validation
 
-This page retains dated validation history for version `0.1.0`, beginning on
-18 November 2026. Later live tests and the [Windows 11 benchmarks](benchmarks/index.md)
-cover additional capabilities. Treat the initial results below as historical
-scope, not a statement that subsequently implemented features are still absent.
+The results below describe particular builds and test environments. For timing and output sizes, see the [Windows 11 benchmarks](benchmarks/index.md). The older tests for `0.1.0` describe the features available in November 2026.
+
+## Windows 7 live validation
+
+On 22 December 2026 we ran Kumade `1.2.0` development builds on a live Windows 7 Enterprise x64 VM over WinRM. The VM had build 7600 (before SP1), 1 GiB of RAM and Windows PowerShell 2.0. The supported Windows 7 baseline remains SP1. Use `win-x64-legacy` on a 64-bit system. We also tested `win-x86-legacy` under WOW64. Native 32-bit Windows remains untested.
+
+| Check | What we observed |
+|---|---|
+| Collection and verification | Directory output, ZIP and encrypted ZIP all passed a two-file test. We checked the SHA-256 hashes after extraction and decryption and checked the standalone HTML report. A second test acquired 62 Prefetch files in both a directory and a ZIP. All hashes verified. |
+| Process and file YARA scans | YARA Forge Core compiled 5,088 rules with one worker. A harmless test marker matched in both scans. A live file scan examined 69,440 files and skipped 35 above the 24 MiB test limit. Some system processes could not be read. A signature match in an antivirus service needs independent confirmation. |
+| Large rule sets | The WinRM job limited memory to 150 MiB. Loading either Extended or Full as a single pack exhausted that limit during compilation. Neither run produced scan results. Windows Error Reporting wrote a crash dump. Start with a local Core ZIP and `-T 1`. Check that the scanner reached its final summary. |
+| Live inventory | The version check could not isolate the PowerShell worker in a second job. All 59 datasets were marked failed in `LiveInfo/Manifest.csv`. Even outside WinRM, live inventory requires Windows PowerShell 3.0 or later. |
+| 32-bit build on x64 | A small ZIP succeeded under WOW64, yet `collect-test` missed all 62 event logs, 54 system registry files and 80 native task files seen by the x64 build. Enumeration reported no errors. Windows can [redirect access to `System32`](https://learn.microsoft.com/en-us/windows/win32/winprog64/file-system-redirector). `check-support` and live discovery now warn about this. Process scanning and VSS explicitly refused the emulated build. |
+| Default collection over SFTP | The Linux receiver verified the delivery, and all 1,143 restored files and streams matched their SHA-256 hashes, including 51 read through raw NTFS. The HTML report worked offline. The collection still returned `Partial`. Inventory and the live WMI query failed, and Windows denied alternate stream enumeration on `Syscache.hve` and its two transaction logs. All three primary data streams were collected. |
+| Persistence | `hunt-persistence` found both a registry Run entry and a scheduled task. The live WMI helper could not start under WinRM. Repeating the hunt with `--no-wmi-query` kept both findings and used the on-disk repository. This skips the live check. Consult `PersistenceCoverage.csv` for the scope of each check. |
+| Image export on the receiver | For one smaller SFTP transfer, `verify-delivery` on Linux created both VHDX and E01. The logical disk hashes and all 54 Prefetch file hashes matched on independent readback. These images contain the selected triage files in a generated filesystem. |
+| Disk artifacts over SFTP | With the ten artifact families in the example below, `collect` returned 0. We verified all 343 files and streams by SHA-256 after restoring them on Linux. They included 36 raw NTFS reads. All 62 event logs parsed successfully. |
+| File selection | An integrated `--scan-files` run collected a matching file outside the selected catalog paths. We verified the saved bytes against the scan hash. In a separate run `--unsigned-pe` and `--high-entropy` reported different candidates. Check `DiscoveryIssues.csv` for size and collection limits. |
+| Historical snapshots | `list-vss -a` listed an existing snapshot. `collect --vss-snapshots newest` retrieved 125 live files and 107 historical files from event logs and Prefetch. All 232 hashes verified. Of the 107 paths common to both, 26 had different contents. Use this option for snapshots. Passing the raw `GLOBALROOT` device to `-d` failed the volume identity check on this host. We did not create a new snapshot. |
+| Separate YARA passes | For a separate test we manually grouped the 11,873 Full definitions into four local rule files, keeping dependent rules together. All four file scans completed. Each process pass scanned 49–50 processes and could not read two system processes. On 117 saved files the combined matches agreed with the original Full pack run on Linux. Kumade does not split packs automatically. Live data can change between passes. |
+| IIS | `sigma-scan` processed 122 requests from five public test logs. All 89 matches had the same file, line, rule ID, title and severity as on Linux. These inputs were test logs supplied explicitly, separate from the host’s own records. |
+| Local image output | Windows 7 lacks the required Windows 8 storage APIs for VHDX and E01 creation. Use a directory, ZIP or remote delivery. |
+
+[Windows 7 allows a process to belong to only one job](https://learn.microsoft.com/en-us/windows/win32/api/jobapi2/nf-jobapi2-assignprocesstojobobject). A remote session may already own the job. This can prevent Kumade from starting an isolated helper, even for an administrator. Review each dataset and its coverage before drawing conclusions from missing results.
+
+For an elevated collection on a host with PowerShell 2.0, use `-L` to skip live inventory. Here `E:` is a separate evidence drive. Use a new destination for each run. The file scan below skips files larger than 24 MiB. Raise that test limit if resources allow.
+
+The following example reproduces the disk selection with a local ZIP. We used a Linux SFTP receiver in the network test. `-L` skips live inventory. `-P` skips the integrated persistence hunt and the extra files it would collect. It does not disable process or file YARA scans that you explicitly request. The standalone hunt below still checks disk artifacts, but `--no-wmi-query` leaves live WMI subscriptions unchecked.
+
+```powershell
+.\kumade.exe check-support
+.\kumade.exe collect -w -L -P -T 1 --zip E:\Evidence\Triage.zip -H E:\Evidence\Summary.html `
+  -a windows.ntfs.mft -a windows.ntfs.usn -a windows.ntfs.logfile `
+  -a windows.eventlogs -a windows.prefetch -a windows.tasks `
+  -a windows.registry.system -a windows.registry.profiles -a windows.wmi -a windows.staging
+.\kumade.exe hunt-persistence -T 1 --no-wmi-query -o E:\Evidence\Persistence
+.\kumade.exe scan-processes -T 1 -r E:\Rules\core.zip -o E:\Evidence\Processes
+.\kumade.exe scan-files -T 1 -r E:\Rules\core.zip -D C: --max-file-mib 24 -o E:\Evidence\Files
+```
 
 ## S3 delivery and recovery
 

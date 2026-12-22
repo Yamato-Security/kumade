@@ -246,6 +246,37 @@ pub(crate) fn legacy_process_machines() -> std::io::Result<(u16, u16)> {
     Ok(legacy_machines(wow64 != 0, architecture))
 }
 
+#[cfg(any(windows, test))]
+fn native_package(machine: u16, legacy: bool) -> &'static str {
+    match machine {
+        0xaa64 => "win-aarch64",
+        0x8664 if legacy => "win-x64-legacy",
+        0x8664 => "win-x64",
+        0x014c if legacy => "win-x86-legacy",
+        0x014c => "win-x86",
+        _ => "native",
+    }
+}
+
+/// A successful x86 directory listing can silently describe SysWOW64 instead of
+/// System32. Warn before discovery, even if every file we do see can be read.
+#[cfg(any(all(windows, target_arch = "x86"), test))]
+fn redirected_sources_warning(process: u16, native: u16, legacy: bool) -> Option<String> {
+    if process != 0x014c || !matches!(native, 0x8664 | 0xaa64) {
+        return None;
+    }
+    let package = native_package(native, legacy);
+    Some(format!(
+        "WOW64 can hide System32 evidence including event logs, registry hives and scheduled tasks. Use the {package} build on this computer."
+    ))
+}
+
+#[cfg(all(windows, target_arch = "x86"))]
+pub(crate) fn live_coverage_warning() -> Option<String> {
+    let (process, native) = process_machines().ok()?;
+    redirected_sources_warning(process, native, cfg!(target_vendor = "win7"))
+}
+
 /// Refuse WOW64 and ARM64 x64 emulation for features that must run as a native process:
 /// VSS requesters are unsupported there and an emulated scanner cannot see native address
 /// space. The message names the Kumade build to use on this Windows.
@@ -262,12 +293,7 @@ pub fn require_native_build(feature: &str) -> Result<()> {
     anyhow::ensure!(
         native_machine_matches(process, native, build),
         "{feature} requires a native-architecture build running without WOW64 or emulation; use Kumade's {} build on this Windows",
-        match native {
-            0xaa64 => "win-aarch64",
-            0x8664 => "win-x64",
-            0x014c => "win-x86",
-            _ => "native",
-        }
+        native_package(native, cfg!(target_vendor = "win7"))
     );
     Ok(())
 }
@@ -397,6 +423,31 @@ pub fn is_reparse_directory(path: &Path) -> bool {
     }
 }
 
+/// A handle's opened name can substitute for a normalized name only when
+/// the entire immutable shadow volume is in scope. Never use a drive path,
+/// a different shadow device or an unnormalized subdirectory as the boundary.
+#[cfg(any(windows, test))]
+fn matches_shadow_device(root: &str, opened_nt: &str, require_root: bool) -> bool {
+    let root = root.trim_end_matches('\\');
+    if crate::vss::snapshot_device_root(Path::new(root)).is_err() {
+        return false;
+    }
+    let device = &root[r"\\?\GLOBALROOT".len()..];
+    let Some(prefix) = opened_nt.get(..device.len()) else {
+        return false;
+    };
+    if !prefix.eq_ignore_ascii_case(device) {
+        return false;
+    }
+    let suffix = &opened_nt[device.len()..];
+    if require_root {
+        return matches!(suffix, "" | "\\");
+    }
+    suffix.strip_prefix('\\').is_some_and(|tail| {
+        !tail.contains('/') && tail.split('\\').all(|c| !matches!(c, "" | "." | ".."))
+    })
+}
+
 /// Check the object actually opened, rather than trusting its earlier pathname.
 pub fn validate_open_file(file: &File, root: &Path) -> Result<()> {
     validate_open_path(file, root)?;
@@ -460,19 +511,15 @@ pub(crate) fn validate_open_path(file: &File, root: &Path) -> Result<()> {
             .ok_or_else(|| anyhow::anyhow!("Unsupported source-root name"))?;
         // Compare paths in the same volume namespace. DOS-name lookup fails
         // for an accessible recovery/EFI volume that has no drive letter.
-        let shadow = windows::is_shadow_path(root);
-        let flags = if shadow {
-            windows_sys::Win32::Storage::FileSystem::VOLUME_NAME_NT
-        } else if root.to_ascii_lowercase().starts_with("\\\\?\\volume{") {
-            windows_sys::Win32::Storage::FileSystem::VOLUME_NAME_GUID
+        let actual = if windows::is_shadow_path(root) {
+            windows::shadow_handle_path(file, root, false)?
         } else {
-            windows_sys::Win32::Storage::FileSystem::VOLUME_NAME_DOS
-        };
-        let actual = windows::final_path(file, flags)?;
-        let actual = if shadow {
-            std::path::PathBuf::from(format!("\\\\?\\GLOBALROOT{}", actual.to_string_lossy()))
-        } else {
-            actual
+            let flags = if root.to_ascii_lowercase().starts_with("\\\\?\\volume{") {
+                windows_sys::Win32::Storage::FileSystem::VOLUME_NAME_GUID
+            } else {
+                windows_sys::Win32::Storage::FileSystem::VOLUME_NAME_DOS
+            };
+            windows::final_path(file, flags)?
         };
         let actual = actual
             .to_str()
@@ -523,6 +570,10 @@ pub fn discover_live_sources(
 /// is left out of scope; the running Windows volume is always kept.
 #[cfg(windows)]
 pub fn discover_live_sources(outputs: &[&Path], include_recovery: bool) -> Result<SourceDiscovery> {
+    #[cfg(target_arch = "x86")]
+    if let Some(message) = live_coverage_warning() {
+        crate::ui::diagnostic_field("Coverage warning", &message);
+    }
     windows::live_sources(outputs, include_recovery)
 }
 
@@ -605,6 +656,35 @@ mod windows {
             .starts_with("\\\\?\\globalroot\\device\\harddiskvolumeshadowcopy")
     }
 
+    pub(super) fn shadow_handle_path(
+        file: &File,
+        root: &str,
+        require_root: bool,
+    ) -> std::io::Result<PathBuf> {
+        let actual = match final_path(file, VOLUME_NAME_NT) {
+            // Windows 7 can open a snapshot yet reject normalization with
+            // ERROR_INVALID_PARAMETER. Still query the same handle, never the
+            // caller's path or a live volume. Fail closed on any ambiguity.
+            Err(error)
+                if cfg!(target_vendor = "win7")
+                    && error.raw_os_error() == Some(ERROR_INVALID_PARAMETER as i32) =>
+            {
+                let opened = final_path(file, VOLUME_NAME_NT | FILE_NAME_OPENED)?;
+                if !opened
+                    .to_str()
+                    .is_some_and(|nt| matches_shadow_device(root, nt, require_root))
+                {
+                    return Err(error);
+                }
+                opened
+            }
+            other => other?,
+        };
+        let mut name = std::ffi::OsString::from(r"\\?\GLOBALROOT");
+        name.push(actual);
+        Ok(PathBuf::from(name))
+    }
+
     /// Opening with zero desired access resolves identity without reading payloads.
     /// Follow the explicitly supplied root, just as canonicalize normally does.
     fn identity_handle(path: &Path) -> std::io::Result<File> {
@@ -623,12 +703,8 @@ mod windows {
         // A snapshot root has neither a DOS name nor a volume GUID, so both of
         // those lookups fail. Resolve it in the NT namespace and keep the
         // GLOBALROOT prefix that planned snapshot paths carry.
-        if path.to_str().is_some_and(is_shadow_path) {
-            let file = identity_handle(path)?;
-            let actual = final_path(&file, VOLUME_NAME_NT)?;
-            let mut text = std::ffi::OsString::from("\\\\?\\GLOBALROOT");
-            text.push(actual);
-            return Ok(PathBuf::from(text));
+        if let Some(root) = path.to_str().filter(|s| is_shadow_path(s)) {
+            return shadow_handle_path(&identity_handle(path)?, root, true);
         }
         match normal(path) {
             Ok(path) => Ok(path),
@@ -875,6 +951,10 @@ mod windows {
     }
 
     fn profile_paths() -> Result<Vec<std::path::PathBuf>> {
+        // RegGetValueW expands REG_EXPAND_SZ to REG_SZ before checking the
+        // requested type. Windows 7 rejects RRF_RT_REG_EXPAND_SZ with automatic
+        // expansion (ERROR_INVALID_PARAMETER), even on the size query.
+        let profile_flags = RRF_RT_REG_SZ;
         let mut key = ptr::null_mut();
         let path = wide("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList");
         // SAFETY: static root, valid path and output key.
@@ -918,7 +998,7 @@ mod windows {
                         key,
                         name.as_ptr(),
                         wide("ProfileImagePath").as_ptr(),
-                        RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ,
+                        profile_flags,
                         ptr::null_mut(),
                         ptr::null_mut(),
                         &mut bytes,
@@ -938,7 +1018,7 @@ mod windows {
                         key,
                         name.as_ptr(),
                         wide("ProfileImagePath").as_ptr(),
-                        RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ,
+                        profile_flags,
                         ptr::null_mut(),
                         data.as_mut_ptr() as *mut _,
                         &mut bytes,
@@ -960,6 +1040,19 @@ mod windows {
             RegCloseKey(key);
         }
         result
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn live_profile_discovery_expands_windows_profile_paths() {
+        // Read the same built-in profiles as live collection without requiring
+        // elevation or creating keys. A raw %SystemRoot% path is not usable.
+        let paths = profile_paths().expect("read ProfileImagePath for local profiles");
+        assert!(paths.iter().any(|p| p.is_absolute()));
+        for path in paths {
+            let text = path.to_string_lossy().to_ascii_lowercase();
+            assert!(!text.starts_with("%systemroot%") && !text.starts_with("%systemdrive%"));
+        }
     }
 
     /// The type and stored data of each named value of a key under HKEY_LOCAL_MACHINE
@@ -1573,6 +1666,55 @@ mod tests {
     use super::*;
     #[cfg(windows)]
     use std::path::PathBuf;
+
+    #[test]
+    fn opened_shadow_names_are_confined_to_the_exact_snapshot_device() {
+        let root = r"\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy2\";
+        let device = r"\Device\HarddiskVolumeShadowCopy2";
+        assert!(matches_shadow_device(root, device, true));
+        assert!(matches_shadow_device(root, &format!("{device}\\"), true));
+        let file = r"\Device\HarddiskVolumeShadowCopy2\Windows\System32\winevt\Logs\System.evtx";
+        assert!(matches_shadow_device(root, file, false));
+        assert!(!matches_shadow_device(root, file, true));
+        assert!(!matches_shadow_device(
+            &format!("{root}Windows"),
+            file,
+            false
+        ));
+        for outside in [
+            r"\Device\HarddiskVolume2\Windows\file",
+            r"\Device\HarddiskVolumeShadowCopy20\Windows\file",
+            r"\Device\HarddiskVolumeShadowCopy3\Windows\file",
+            r"\Device\HarddiskVolumeShadowCopy2\..\file",
+            r"\Device\HarddiskVolumeShadowCopy2\Windows\\file",
+            r"\Device\HarddiskVolumeShadowCopy2\Windows/../file",
+            r"\Device\HarddiskVolumeShadowCopy2\",
+            r"\Device\HarddiskVolumeShadowCopy",
+        ] {
+            assert!(!matches_shadow_device(root, outside, false), "{outside}");
+        }
+    }
+
+    #[test]
+    fn wow64_warning_names_a_compatible_native_package() {
+        let (x86, x64) = legacy_machines(true, 9);
+        let warning = redirected_sources_warning(x86, x64, true).unwrap();
+        assert!(warning.contains("System32"));
+        assert!(warning.contains("win-x64-legacy"));
+        assert!(
+            !redirected_sources_warning(x86, x64, false)
+                .unwrap()
+                .contains("-legacy")
+        );
+        assert!(
+            redirected_sources_warning(x86, 0xaa64, false)
+                .unwrap()
+                .contains("win-aarch64")
+        );
+        for machine in [0x014c, 0x8664, 0xaa64] {
+            assert!(redirected_sources_warning(0, machine, true).is_none());
+        }
+    }
 
     #[test]
     fn legacy_architecture_answers_use_iswow64process2_machine_codes() {

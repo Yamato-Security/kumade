@@ -34,14 +34,22 @@ The optional RAM provider is separate; follow [RAM setup](../memory-acquisition.
 
 ### Older Windows versions
 
-Rust's standard Windows targets require Windows 10, so Kumade builds the `win-x64-legacy` and `win-x86-legacy` packages from the same source with Rust's Windows 7 targets. They run on Windows 7 SP1, Windows 8.1, Windows Server 2008 R2 and Windows Server 2012 R2. Windows refuses to start a program that imports a missing function, so the release build fails if either executable imports a Windows function that hasn't been reviewed for Windows 7.
+Use `win-x64-legacy` on 64-bit Windows 7. On our test VM, the x86 build running under WOW64 missed the native Windows event logs, registry hives and scheduled tasks. Process memory scanning and VSS also require the native build. See [what worked on Windows 7](../testing.md#windows-7-live-validation) before planning a remote collection.
+
+If PowerShell lacks `Get-FileHash`, compare the SHA-256 printed by this command with the matching entry in `SHA256SUMS.txt` before running the collector.
+
+```powershell
+certutil.exe -hashfile .\kumade-1.2.0-win-x64-legacy.exe SHA256
+```
+
+Rust's standard Windows targets require Windows 10, so Kumade builds the `win-x64-legacy` and `win-x86-legacy` packages from the same source with Rust's Windows 7 targets. The supported targets are Windows 7 SP1, Windows 8.1, Windows Server 2008 R2 and Windows Server 2012 R2. Windows refuses to start a program that imports a missing function, so the release build fails if either executable imports a Windows function that hasn't been reviewed for Windows 7.
 
 - VHDX and E01 output need Windows 8 or Windows Server 2012. On Windows 7 and Server 2008 R2, Kumade stops before collecting anything if you choose them. Use directory, ZIP, SFTP or S3 output instead.
-- Live inventory needs Windows PowerShell 3.0 or later. Windows 8.1 and Server 2012 R2 include 4.0. If Windows 7 or Server 2008 R2 still has the built-in 2.0 version, install Windows Management Framework 5.1.
+- Live inventory needs Windows PowerShell 3.0 or later. Windows 8.1 and Server 2012 R2 include 4.0. On the original PowerShell 2.0, use `-L` (`--no-live-info`) with `collect` to skip those queries. Leave the evidence host's software unchanged.
 - Legacy builds check the PowerShell version once per collection using the deadline set by `collect --live-info-timeout` or `live-info --timeout`. If PowerShell is too old or the check fails, Kumade skips the queries and records the reason for each dataset in `LiveInfo/Manifest.csv`. The `collect` command continues collecting disk evidence.
 - If the destination is an SMB share on the same computer, Kumade compares the source and destination volumes. By default, it stops before writing if it cannot confirm they are separate. Choose a different drive by its drive letter or use a share on another computer.
 - Even with a newer PowerShell, the network, SMB, scheduled task, storage, firewall and Defender datasets use cmdlets from Windows 8 and Windows Server 2012 or later. Kumade reports them as unsupported where the cmdlets are missing.
-- The packages pass Kumade's tests on Windows Server 2025, but they haven't been tested on a live Windows 7, 8.1, Server 2008 R2 or 2012 R2 system yet.
+- Both legacy packages also pass the automated tests on Windows Server 2025. Live testing on 32-bit Windows, Windows 8.1, Server 2008 R2 and Server 2012 R2 remains outstanding.
 - Windows Vista and earlier aren't supported.
 
 ### Linux packages
