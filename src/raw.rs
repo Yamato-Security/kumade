@@ -209,6 +209,52 @@ impl RawVolume {
         Ok(Self { device, ntfs })
     }
 
+    /// Enumerate named $DATA attributes without opening the protected file by name.
+    /// A failure walking even one attribute leaves the inventory incomplete.
+    #[cfg(any(windows, test))]
+    pub(crate) fn named_streams(
+        &mut self,
+        relative: &Path,
+        expected: Option<&str>,
+    ) -> Result<Vec<(String, u64)>> {
+        self.device.invalidate();
+        let file = locate(&self.ntfs, &mut self.device, relative)?;
+        ensure!(
+            !file.is_directory() && file.info()?.file_attributes().bits() & 0x400 == 0,
+            "Raw stream inventory does not follow directories or reparse points"
+        );
+        if let Some(id) = expected {
+            let record = file.file_record_number();
+            let sequence = file.sequence_number();
+            let volume = self.ntfs.serial_number() as u32;
+            let reference = u64::from(sequence) << 48 | record;
+            ensure!(
+                id == format!("ntfs:{record}:{sequence}")
+                    || id == format!("win:{volume:08x}:{reference:016x}"),
+                "NTFS identity changed before stream inventory"
+            );
+        }
+        let mut streams = Vec::new();
+        // attributes() walks $ATTRIBUTE_LIST extensions as well as the base record.
+        let mut attributes = file.attributes();
+        while let Some(item) = attributes.next(&mut self.device) {
+            let item = item?;
+            let attribute = item.to_attribute()?;
+            if attribute.ty()? == NtfsAttributeType::Data && attribute.name_length() > 0 {
+                let name = attribute
+                    .name()?
+                    .to_string()
+                    .context("Invalid UTF-16 stream name")?;
+                ensure!(
+                    !name.is_empty() && !name.contains(['\0', '\\', '/', ':']),
+                    "Invalid NTFS stream name"
+                );
+                streams.push((name, attribute.value_length()));
+            }
+        }
+        Ok(streams)
+    }
+
     /// Inspect logical unnamed DATA through the same locked-file backend as acquisition.
     /// The callback borrows a seekable NTFS stream; no temporary copy is created.
     pub fn inspect_file<T>(

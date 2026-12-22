@@ -16,7 +16,6 @@ use super::{Snapshot, encode_ea, normalize_ea, sddl_equivalent, split_kernel_ea,
 use crate::model::*;
 use anyhow::{Context, Result, ensure};
 use std::{
-    collections::BTreeSet,
     fs::{File, OpenOptions},
     os::windows::{ffi::OsStrExt, fs::OpenOptionsExt, io::AsRawHandle},
     path::Path,
@@ -651,124 +650,65 @@ pub fn usn_journal_live_bytes(device: &Path) -> Option<u64> {
 }
 
 pub fn augment_streams(plan: &mut Plan) -> Result<()> {
-    let mut known: BTreeSet<_> = plan
-        .files
-        .iter()
-        .filter_map(|f| {
-            f.stream.as_ref().map(|stream| {
-                (
-                    f.source_id.clone(),
-                    f.relative_path.clone(),
-                    stream.to_ascii_lowercase(),
-                )
-            })
-        })
-        .collect();
-    let mut additions = Vec::new();
-    for file in &plan.files {
-        // Raw-only candidates (no planning-time metadata) are NTFS system files
-        // that Windows refuses to open by name; their named streams come from
-        // the catalog, so enumeration would only report a spurious failure.
-        if file.stream.is_some() || file.before.is_none() {
-            continue;
+    super::augment_streams_with(plan, enumerate_streams)
+}
+
+fn enumerate_streams(source: &Path, streams: &mut Vec<(String, u64)>) -> Result<()> {
+    let path = wide(source);
+    let mut data = WIN32_FIND_STREAM_DATA::default();
+    // SAFETY: terminated source path and correctly sized writable stream output.
+    let find = unsafe {
+        FindFirstStreamW(
+            path.as_ptr(),
+            FindStreamInfoStandard,
+            (&mut data as *mut WIN32_FIND_STREAM_DATA).cast(),
+            0,
+        )
+    };
+    if find == INVALID_HANDLE_VALUE {
+        let error = std::io::Error::last_os_error();
+        if error.raw_os_error() == Some(ERROR_HANDLE_EOF as i32) {
+            return Ok(());
         }
-        let path = wide(&file.source_path);
-        let mut data = WIN32_FIND_STREAM_DATA::default();
-        // SAFETY: terminated source path and correctly sized writable stream output.
-        let find = unsafe {
-            FindFirstStreamW(
-                path.as_ptr(),
-                FindStreamInfoStandard,
-                (&mut data as *mut WIN32_FIND_STREAM_DATA).cast(),
-                0,
-            )
-        };
-        if find == INVALID_HANDLE_VALUE {
-            let error = std::io::Error::last_os_error();
-            if error.raw_os_error() != Some(ERROR_HANDLE_EOF as i32) {
-                plan.issues.push(Issue {
-                    source_id: file.source_id.clone(),
-                    path: file.source_path.display().to_string(),
-                    status: "Failed".into(),
-                    reason: format!("Alternate data streams could not be inventoried: {error}"),
-                });
-            }
-            continue;
-        }
-        let result = (|| -> Result<()> {
-            loop {
-                let end = data
-                    .cStreamName
-                    .iter()
-                    .position(|&c| c == 0)
-                    .context("Unterminated NTFS stream name")?;
-                let name = String::from_utf16(&data.cStreamName[..end])?;
-                if name != "::$DATA" {
-                    let stream = name
-                        .strip_prefix(':')
-                        .and_then(|n| n.strip_suffix(":$DATA"))
-                        .context("Unsupported NTFS stream type")?;
-                    ensure!(
-                        !stream.is_empty() && data.StreamSize >= 0,
-                        "Invalid NTFS stream metadata"
-                    );
-                    if known.insert((
-                        file.source_id.clone(),
-                        file.relative_path.clone(),
-                        stream.to_ascii_lowercase(),
-                    )) {
-                        let mut item = file.clone();
-                        item.id = uuid::Uuid::new_v4().to_string();
-                        item.stream = Some(stream.into());
-                        item.app_exec_link = false;
-                        item.expected_sha256 = None; // The entropy digest belongs to unnamed DATA, not this ADS.
-                        let size = data.StreamSize as u64;
-                        item.before = Some(Fingerprint {
-                            size,
-                            ..file.before.clone().unwrap_or_default()
-                        });
-                        plan.known_bytes = plan
-                            .known_bytes
-                            .checked_add(size)
-                            .context("Stream size overflow")?;
-                        for coverage in plan.coverage.iter_mut().filter(|c| {
-                            c.source_id == item.source_id && item.artifacts.contains(&c.artifact_id)
-                        }) {
-                            coverage.discovered += 1;
-                        }
-                        additions.push(item);
-                    }
-                }
-                // SAFETY: live enumeration handle and full writable stream output.
-                if unsafe {
-                    FindNextStreamW(find, (&mut data as *mut WIN32_FIND_STREAM_DATA).cast())
-                } == 0
-                {
-                    let error = std::io::Error::last_os_error();
-                    ensure!(
-                        error.raw_os_error() == Some(ERROR_HANDLE_EOF as i32),
-                        "Stream enumeration failed: {error}"
-                    );
-                    break;
-                }
-            }
-            Ok(())
-        })();
-        // SAFETY: this function owns the successful FindFirstStreamW search handle.
-        unsafe {
-            FindClose(find);
-        }
-        if let Err(error) = result {
-            plan.issues.push(Issue {
-                source_id: file.source_id.clone(),
-                path: file.source_path.display().to_string(),
-                status: "Failed".into(),
-                reason: format!("Stream inventory incomplete: {error:#}"),
-            });
-        }
+        return Err(error.into());
     }
-    plan.files.extend(additions);
-    Ok(())
+    let result = (|| -> Result<()> {
+        loop {
+            let end = data
+                .cStreamName
+                .iter()
+                .position(|&c| c == 0)
+                .context("Unterminated NTFS stream name")?;
+            let name = String::from_utf16(&data.cStreamName[..end])?;
+            if name != "::$DATA" {
+                let stream = name
+                    .strip_prefix(':')
+                    .and_then(|n| n.strip_suffix(":$DATA"))
+                    .context("Unsupported NTFS stream type")?;
+                ensure!(
+                    !stream.is_empty() && data.StreamSize >= 0,
+                    "Invalid NTFS stream metadata"
+                );
+                streams.push((stream.to_owned(), data.StreamSize as u64));
+            }
+            // SAFETY: live enumeration handle and full writable stream output.
+            if unsafe { FindNextStreamW(find, (&mut data as *mut WIN32_FIND_STREAM_DATA).cast()) }
+                == 0
+            {
+                let error = std::io::Error::last_os_error();
+                if error.raw_os_error() != Some(ERROR_HANDLE_EOF as i32) {
+                    return Err(error.into());
+                }
+                break;
+            }
+        }
+        Ok(())
+    })();
+    // SAFETY: this function owns the successful FindFirstStreamW search handle.
+    unsafe {
+        FindClose(find);
+    }
+    result
 }
 
 #[cfg(test)]

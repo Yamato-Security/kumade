@@ -4,6 +4,8 @@
 
 - Warn when a 32-bit collector runs on 64-bit Windows. WOW64 can hide native event logs, registry hives and scheduled tasks from live discovery. The warning recommends the matching native package, including `win-x64-legacy` on Windows 7.
 
+- On Windows, retry alternate data stream discovery through the same raw NTFS volume or snapshot when Windows refuses access or reports a lock. A repeated failure appears once even if Persistence Hunter revisits the file.
+
 - Fix Windows 7 live source discovery failing with `Cannot size ProfileImagePath: Windows error 87` before collection, persistence hunting, YARA file scans or IIS log discovery could start.
 
 - Fix SFTP uploads from legacy Windows builds failing with socket error 10041 on Windows 7 before SP1. SSH host-key verification and the connection timeout still apply.
