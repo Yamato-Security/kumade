@@ -49,7 +49,7 @@ Windows で管理者権限の PowerShell を起動します。まず既定の収
 | 製品 | ID の例 | 確認事項 |
 |---|---|---|
 | AnyDesk | `windows.remote-logs.anydesk` | `connection_trace.txt` で接続が承認されたか拒否されたかを確認し、クライアントとサービスの記録を `file_transfer_trace.txt` と照合します。 |
-| ScreenConnect | `windows.remote-logs.screenconnect` | サーバーでは `Session.db` とジャーナルを確認します。クライアントではローカルログを調べ、`user.config` が必要なら `windows.remote-profiles.screenconnect` を追加します。`user.config` はユーザーとシステムのプロファイルにもあります。 |
+| ScreenConnect | `windows.remote-logs.screenconnect` | サーバーでは `Session.db` とジャーナルを確認します。クライアントではローカルログを調べ、`user.config` が必要なら `windows.remote-profiles.screenconnect` を追加します。このファイルはユーザーとシステムのプロファイルにもあります。 |
 | TeamViewer | `windows.remote-logs.teamviewer` | 現在のログとローテーション済みのログを `Connections_incoming.txt` と照合します。チャットのデータベースは `windows.remote-content.teamviewer` で収集します。 |
 | RustDesk | `windows.remote-logs.rustdesk` | ユーザーのプロファイルに加え、`LocalService` などのサービスプロファイルも確認します。 |
 | Splashtop | `windows.remote-logs.splashtop` | エージェントの `SRAgent.sqlite3` を、セッションイベントやクライアントとゲートウェイのログと照合します。 |
