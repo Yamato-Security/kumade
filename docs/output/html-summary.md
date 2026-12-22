@@ -25,6 +25,8 @@ The report works with directory, ZIP, VHDX, E01, SFTP and S3 output. It is optio
 !!! warning "Protect the report like the evidence"
     The report is **unencrypted**, even if the ZIP is encrypted. Paths, usernames, process command lines, network addresses and other live data can contain sensitive information. Store it on protected media. It is outside the evidence seal. Retain the original [manifests and verification records](verification.md) and any delivery receipt.
 
+    On Windows volumes that support access controls, Kumade grants the account running the collection read access to the report. You can open it in a normal browser after running Kumade as administrator. If you used a different administrator account, grant your analyst account read access to the HTML file only.
+
 ## Review the collection
 
 1. Check the host, collection start in UTC, elapsed time and completeness. Select **Partial**, **Failed** or **Discovery errors** for the affected records. **Run details** includes exact times, retries, error groups, results of enabled scans, output size and coverage by source.

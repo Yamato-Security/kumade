@@ -41,6 +41,44 @@ fn collect(case: &Path) -> Command {
     cmd
 }
 
+// Check the user SID explicitly. An elevated test runner can read an
+// Administrators-owned file even when the same user's browser cannot.
+#[cfg(windows)]
+fn check_report_permissions(report: &Path, evidence: &Path) {
+    let output = Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command"])
+        .arg(r#"
+$ErrorActionPreference = 'Stop'
+$me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$acl = Get-Acl -LiteralPath $env:KUMADE_TEST_REPORT
+$rules = $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
+$read = [Security.AccessControl.FileSystemRights]::Read -bor [Security.AccessControl.FileSystemRights]::Synchronize
+$allowed = @('S-1-3-4', 'S-1-5-18', 'S-1-5-32-544', $me)
+if (!$acl.AreAccessRulesProtected -or @($rules | Where-Object { $_.IdentityReference.Value -notin $allowed }).Count) {
+    throw 'The report must not inherit access from its parent or grant other accounts access'
+}
+$mine = @($rules | Where-Object {
+    $_.IdentityReference.Value -eq $me -and $_.AccessControlType -eq 'Allow' -and
+    $_.FileSystemRights -eq $read -and !$_.IsInherited
+})
+if ($mine.Count -ne 1) { throw 'The collector account needs an explicit read grant on the report' }
+$evidence = Get-Acl -LiteralPath $env:KUMADE_TEST_EVIDENCE
+if (!$evidence.AreAccessRulesProtected -or @($evidence.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) |
+    Where-Object { $_.IdentityReference.Value -eq $me -and $_.FileSystemRights -eq $read }).Count) {
+    throw 'The report read grant must not apply to the evidence'
+}
+"#)
+        .env("KUMADE_TEST_REPORT", report)
+        .env("KUMADE_TEST_EVIDENCE", evidence)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "Checking Windows permissions failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
 #[test]
 fn separate_report_agrees_with_sealed_records_and_handles_untrusted_catalog_text() {
     let case = fixture();
@@ -127,6 +165,8 @@ Artifacts:
         .collect();
     assert_eq!(run["delivery"]["bytes"], lengths.iter().sum::<u64>());
     assert_eq!(run["delivery"]["files"], lengths.len());
+    #[cfg(windows)]
+    check_report_permissions(&report, saved);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

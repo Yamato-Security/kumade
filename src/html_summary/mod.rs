@@ -281,7 +281,7 @@ impl Report {
             .prefix(".kumade-report-")
             .tempfile_in(parent)?;
         #[cfg(windows)]
-        platform::protect_output_root(pending.path())?;
+        platform::protect_html_report(pending.path())?;
         {
             let mut out = BufWriter::new(pending.as_file_mut());
             let script = SCRIPT.replace("\r\n", "\n");
