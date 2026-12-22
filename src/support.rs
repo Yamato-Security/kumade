@@ -123,6 +123,8 @@ pub fn print() {
         "Platform",
         format!("{} / {}", std::env::consts::OS, std::env::consts::ARCH),
     );
+    #[cfg(all(windows, target_arch = "x86"))]
+    crate::platform::warn_if_redirected();
     let checks = Checks::current();
     checks.live.show("Live acquisition", "Available");
     checks.live.show(

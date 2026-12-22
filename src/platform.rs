@@ -246,6 +246,41 @@ pub(crate) fn legacy_process_machines() -> std::io::Result<(u16, u16)> {
     Ok(legacy_machines(wow64 != 0, architecture))
 }
 
+#[cfg(any(windows, test))]
+fn native_package(machine: u16, legacy: bool) -> &'static str {
+    match machine {
+        0xaa64 => "win-aarch64",
+        0x8664 if legacy => "win-x64-legacy",
+        0x8664 => "win-x64",
+        0x014c if legacy => "win-x86-legacy",
+        0x014c => "win-x86",
+        _ => "native",
+    }
+}
+
+/// A successful x86 directory listing can silently describe SysWOW64 instead of
+/// System32. Warn before discovery, even if every file we do see can be read.
+#[cfg(any(all(windows, target_arch = "x86"), test))]
+fn redirected_sources_warning(process: u16, native: u16, legacy: bool) -> Option<String> {
+    if process != 0x014c || !matches!(native, 0x8664 | 0xaa64) {
+        return None;
+    }
+    let package = native_package(native, legacy);
+    Some(format!(
+        "WOW64 can hide System32 evidence including event logs, registry hives and scheduled tasks. Use the {package} build on this computer."
+    ))
+}
+
+#[cfg(all(windows, target_arch = "x86"))]
+pub(crate) fn warn_if_redirected() {
+    if let Ok((process, native)) = process_machines()
+        && let Some(message) =
+            redirected_sources_warning(process, native, cfg!(target_vendor = "win7"))
+    {
+        crate::ui::diagnostic_field("Coverage warning", &message);
+    }
+}
+
 /// Refuse WOW64 and ARM64 x64 emulation for features that must run as a native process:
 /// VSS requesters are unsupported there and an emulated scanner cannot see native address
 /// space. The message names the Kumade build to use on this Windows.
@@ -262,12 +297,7 @@ pub fn require_native_build(feature: &str) -> Result<()> {
     anyhow::ensure!(
         native_machine_matches(process, native, build),
         "{feature} requires a native-architecture build running without WOW64 or emulation; use Kumade's {} build on this Windows",
-        match native {
-            0xaa64 => "win-aarch64",
-            0x8664 => "win-x64",
-            0x014c => "win-x86",
-            _ => "native",
-        }
+        native_package(native, cfg!(target_vendor = "win7"))
     );
     Ok(())
 }
@@ -544,6 +574,8 @@ pub fn discover_live_sources(
 /// is left out of scope; the running Windows volume is always kept.
 #[cfg(windows)]
 pub fn discover_live_sources(outputs: &[&Path], include_recovery: bool) -> Result<SourceDiscovery> {
+    #[cfg(target_arch = "x86")]
+    warn_if_redirected();
     windows::live_sources(outputs, include_recovery)
 }
 
@@ -1662,6 +1694,27 @@ mod tests {
             r"\Device\HarddiskVolumeShadowCopy",
         ] {
             assert!(!matches_shadow_device(root, outside, false), "{outside}");
+        }
+    }
+
+    #[test]
+    fn wow64_warning_names_a_compatible_native_package() {
+        let (x86, x64) = legacy_machines(true, 9);
+        let warning = redirected_sources_warning(x86, x64, true).unwrap();
+        assert!(warning.contains("System32"));
+        assert!(warning.contains("win-x64-legacy"));
+        assert!(
+            !redirected_sources_warning(x86, x64, false)
+                .unwrap()
+                .contains("-legacy")
+        );
+        assert!(
+            redirected_sources_warning(x86, 0xaa64, false)
+                .unwrap()
+                .contains("win-aarch64")
+        );
+        for machine in [0x014c, 0x8664, 0xaa64] {
+            assert!(redirected_sources_warning(0, machine, true).is_none());
         }
     }
 
