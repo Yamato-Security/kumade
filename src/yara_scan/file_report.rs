@@ -41,6 +41,9 @@ const HIT_FIELDS: &[&str] = &[
     "RelativeOutputPath",
     "AcquiredSHA256",
     "HashMatchesAnalysis",
+    "Level",
+    "Score",
+    "Quality",
 ];
 
 #[derive(Serialize)]
@@ -65,6 +68,9 @@ struct Detection<'a> {
     #[serde(rename = "AcquiredSHA256")]
     acquired_sha256: Option<&'a str>,
     hash_matches_analysis: Option<bool>,
+    level: &'static str,
+    score: Option<u8>,
+    quality: Option<i64>,
 }
 
 enum Table {
@@ -119,6 +125,9 @@ impl Table {
                 relative_output_path: record.and_then(|r| r.relative_output_path.as_deref()),
                 acquired_sha256,
                 hash_matches_analysis: acquired_sha256.map(|hash| hash == file.sha256),
+                level: hit.rating.level,
+                score: hit.rating.score,
+                quality: hit.rating.quality,
             })?;
         }
         Ok(())

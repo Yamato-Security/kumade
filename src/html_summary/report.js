@@ -162,6 +162,7 @@ try {
     const system = await systemInfo(context,live);
     const artifacts = explorer(run,context,rows);
     overview(run,context,system,artifacts,live);
+    await alertExplorer(run,context,rows,artifacts);
     $("notice").hidden = true;
     document.querySelector("main").hidden = false;
     controls();

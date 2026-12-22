@@ -16,6 +16,10 @@ import urllib.error
 import urllib.request
 
 
+def encoded(data):
+    return base64.b64encode(gzip.compress(json.dumps(data).encode())).decode()
+
+
 def omitted_tables(report):
     """Model missing system and process tables without changing any executable JS."""
     html = report.read_text(encoding="utf-8")
@@ -31,8 +35,10 @@ def omitted_tables(report):
         if name != "Services":
             context["omissions"].append(dict(file=path, unverified=True, reason="SHA-256 mismatch"))
 
-    def encoded(data):
-        return base64.b64encode(gzip.compress(json.dumps(data).encode())).decode()
+    context["scans"]["files"] = {"status": "Success", "matches": 1, "detections": 1}
+    context["omissions"].append(dict(
+        file="ScanResults/YaraFileDetections.csv", unverified=True, reason="SHA-256 mismatch"
+    ))
 
     table = [["Computer", "CollectedUtc", "Provider", "Name"],
              [["HOST01", "2026-12-01T00:00:00Z", "Services", "VerifiedService"]]]
@@ -40,6 +46,55 @@ def omitted_tables(report):
     block = f'<script type="application/octet-stream" id="live-2">{encoded(table)}</script>'
     output = report.with_name("incomplete.html")
     output.write_text(html.replace("<script>", block + "<script>", 1), encoding="utf-8")
+    return output
+
+
+def alert_tables(report):
+    """Model a live scan with three matching sources, and a second host with the same path."""
+    html = report.read_text(encoding="utf-8")
+
+    def read(key):
+        m = re.search(f'id="{key}">([^<]+)</script>', html)
+        return json.loads(gzip.decompress(base64.b64decode(m[1])))
+
+    context, run = read("context"), read("run")
+    run["summary"]["ProcessScanStatus"] = "Partial"
+    context["sources"][0].update(id="C", root="\\\\?\\C:\\", live=True, computer="HOST01")
+    context["scans"].update(
+        files=dict(status="Success", matches=1, detections=1),
+        process=dict(matches=2, detections=2, incomplete=1),
+        persistence=dict(status="Complete", alerts=1, findings=9),
+    )
+    for name, data in (("run", run), ("context", context)):
+        html = re.sub(rf'(id="{name}">)[^<]+', lambda m: m[1] + encoded(data), html)
+    unsafe = '</script><img src=x onerror="window.injected=1">'
+    target = r"C:\Windows\Example.exe"
+    hit = dict(Rule="MemoryRule", PID="202", ImagePath=target, ProcessName="Example.exe",
+               Level="Critical", Score="75", Quality="-9", ScanStatus="Scanned",
+               Metadata=json.dumps(dict(description=unsafe, severity="critical")),
+               MatchLocations=json.dumps([dict(Pattern="$a", Address="0xFEED", Length=4, XorKey=0)]))
+    tables = {
+        "files": [dict(
+            Computer="HOST01", SourceId="C", FilePath="windows/example.exe",
+            Rule="DiskRule", Level="High", Score="80", Quality="80", SHA256="abc123",
+            ObservationId=read("rows-0")[0]["ObservationId"], Metadata="{}", MatchLocations="[]",
+        )],
+        "process": [
+            dict(hit, Computer="HOST01"),
+            dict(hit, Computer="HOST02", PID="404", Metadata="{}", Level="Unrated", Score="", Quality=""),
+        ],
+        "persistence": [dict(
+            Comp="HOST01", CheckID="test", Technique="Startup",
+            Path="Test", Value=target, ResolvedPath="Windows/Example.exe",
+            Severity="MEDIUM", Description=unsafe, MitreID="T0000",
+        )],
+    }
+    blocks = "".join(
+        f'<script type="application/octet-stream" id="alerts-{k}">{encoded(v)}</script>'
+        for k, v in tables.items()
+    )
+    output = report.with_name("alerts.html")
+    output.write_text(html.replace("<script>", blocks + "<script>", 1), encoding="utf-8")
     return output
 
 
@@ -95,6 +150,8 @@ def exercise(report, directory):
                     check(!window.injected && !get('img'), 'unsafe catalog text');
                     check(get('#hostname').textContent === 'HOST01', 'host');
                     check(get('#report-warning').hidden, 'unexpected integrity warning');
+                    check(get('#alert-content').hidden && get('#alert-count').hidden, 'disabled scans');
+                    check(get('#alert-summary').textContent.includes('No alert results available'), 'no coverage');
                     check(get('#totals strong').textContent === '2', 'duplicate count');
                     const bars = all('#bars .bar');
                     check(bars.length === 2, 'chart membership');
@@ -137,8 +194,53 @@ def exercise(report, directory):
                     if (get("#hostname").textContent !== "HOST01" ||
                         !get(".dataset").textContent.includes("Unavailable") ||
                         !get("#provider-count").textContent.includes("1 of 3")) throw new Error("wrong table status");
+                    if (!get("#alert-sources").textContent.includes("Unavailable")) throw new Error("missing scan treated as zero");
                     get('[title="Services · Success"]').click();
                     await waitFor(() => get(".dataset").textContent.includes("VerifiedService"));
+                })().then(() => done("ok"), e => done(String(e)));
+            """})
+            assert result == "ok", result
+
+            send("/url", {"url": alert_tables(report).as_uri()})
+            result = send("/execute/async", {"args": [], "script": r"""
+                const done = arguments[0], get = s => document.querySelector(s);
+                const check = (ok, why) => { if (!ok) throw new Error(why); };
+                const wait = ms => new Promise(resolve => setTimeout(resolve,ms));
+                const rows = () => document.querySelectorAll("#alert-rows tbody tr").length;
+                (async () => {
+                    for (let i=0; i<300 && get("main").hidden; i++) await wait(30);
+                    check(!get("main").hidden,get("#notice").textContent);
+                    check(rows()===4 && get("#alert-count").textContent==="4","alert count");
+                    check(get("#alert-rows td").textContent==="Critical","severity order");
+                    get("#alert-rows .linktext").click();
+                    const body = get("#drawer-body").textContent;
+                    check(body.includes("severity = critical") && body.includes("-9"),"rule rating");
+                    check(body.includes("0xFEED") && body.includes("<img") && !get("img") && !window.injected,"safe details");
+                    get("#close-drawer").click();
+                    get("#alert-paths button").click();
+                    check(rows()===3 && !get("#alert-rows").textContent.includes("404"),"cross-scan path, same host only");
+                    get("#alert-sources button:nth-child(4)").click();
+                    check(rows()===1 && get("#alert-rows").textContent.includes("T0000"),"hunter records");
+                    get("#alert-rows .linktext").click();
+                    check(!get("img") && !window.injected,"unsafe persistence data");
+                    get("#close-drawer").click();
+                    get("#alert-tools .reset").click();
+                    get("#alert-distribution button.sev-5").click();
+                    check(rows()===1 && get("#alert-rows").textContent.includes("404"),"unrated filter");
+                    get("#alert-distribution button.sev-5").click();
+                    get("#alert-rules button").click();
+                    check(rows()===2 && get("#alert-chips").textContent.includes("MemoryRule"),"rule filter");
+                    get("#alert-chips button").click();
+                    check(rows()===4,"clear chip");
+                    const input = get("#alert-tools input");
+                    input.value="ABC123";
+                    input.dispatchEvent(new Event("input"));
+                    await wait(250);
+                    check(rows()===1 && get("#alert-rows").textContent.includes("DiskRule"),"hash search");
+                    get("#alert-rows .linktext").click();
+                    get("#drawer-body .view-manifest").click();
+                    check(get("#drawer-title").textContent==="File or stream","manifest link");
+                    check(!performance.getEntriesByType("resource").some(e => /^https?:/.test(e.name)),"network request");
                 })().then(() => done("ok"), e => done(String(e)));
             """})
             assert result == "ok", result

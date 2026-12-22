@@ -259,7 +259,7 @@ function explorer(run, context, rows) {
     $("reset").onclick = () => {reset(); refresh();};
     setMode("groups");
     return {
-        categories:all,
+        categories:all, fileDetail,
         files(status) { reset(); setMode("files",status); go(); },
         select(cat) { reset(); filters.add(cat); setMode("groups"); go(); }
     };

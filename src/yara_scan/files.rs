@@ -199,6 +199,7 @@ struct Hit {
     tags: String,
     metadata: String,
     match_locations: String,
+    rating: super::Rating,
 }
 
 impl Hit {
@@ -217,6 +218,7 @@ impl Hit {
             })
             .take(MAX_SAMPLES)
             .collect();
+        let (metadata, rating) = rule_metadata(scanner, rule);
         Self {
             rule: rule.name.into(),
             namespace: rule.namespace.into(),
@@ -226,7 +228,8 @@ impl Hit {
                 .map(|tag| scanner.get_string_symbol(*tag))
                 .collect::<Vec<_>>()
                 .join(" "),
-            metadata: rule_metadata(scanner, rule),
+            metadata,
+            rating,
             match_locations: serde_json::Value::Array(samples).to_string(),
         }
     }

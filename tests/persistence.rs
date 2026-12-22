@@ -218,7 +218,7 @@ fn list_checks_and_rejected_inputs() {
 #[test]
 fn collect_adds_started_files_once_and_seals_the_reports() {
     let t = fixture();
-    let (code, text) = collect(&t, &[]);
+    let (code, text) = collect(&t, &["-H", "summary.html"]);
     assert_eq!(code, 0, "{text}");
     let root = case(&t, "out");
     for name in [
@@ -236,6 +236,30 @@ fn collect_adds_started_files_once_and_seals_the_reports() {
     );
     let seal = json(root.join(kumade::paths::record("Seal.json")));
     assert!(seal.to_string().contains("PersistenceSummary.json"));
+    let html = fs::read_to_string(t.path().join("summary.html")).unwrap();
+    let encoded = html
+        .split_once(r#"id="alerts-persistence">"#)
+        .unwrap()
+        .1
+        .split('<')
+        .next()
+        .unwrap();
+    let bytes =
+        base64::Engine::decode(&base64::engine::general_purpose::STANDARD, encoded).unwrap();
+    let alerts: Vec<Value> =
+        serde_json::from_reader(flate2::read::GzDecoder::new(&bytes[..])).unwrap();
+    let summary = json(root.join("ScanResults/PersistenceSummary.json"));
+    assert_eq!(summary["Alerts"], alerts.len());
+    assert!(
+        alerts
+            .iter()
+            .any(|row| row["CheckID"] == "scheduled_task_files")
+    );
+    assert!(
+        alerts
+            .iter()
+            .all(|row| row["Severity"] == "MEDIUM" || row["Severity"] == "HIGH")
+    );
     let collected = manifest(&root);
     let by_suffix = |suffix: &str| {
         collected

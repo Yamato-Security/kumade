@@ -23,6 +23,8 @@ use std::{
 mod windows;
 
 pub mod files;
+mod rating;
+use rating::Rating;
 
 pub use crate::yara_rules::RuleSet;
 use crate::yara_rules::rule_url;
@@ -157,6 +159,9 @@ pub struct Detection {
     pub metadata: String,
     /// Bounded JSON array of pattern/address/length, never raw process bytes.
     pub match_locations: String,
+    pub level: &'static str,
+    pub score: Option<u8>,
+    pub quality: Option<i64>,
 }
 
 pub fn compile(source: &str, timeout: u64, chunk_mib: u64) -> Result<Scanner> {
@@ -196,7 +201,7 @@ fn compile_rules(source: &str, params: ScanParams) -> Result<(Scanner, Vec<Strin
     Ok((scanner, warnings))
 }
 
-fn rule_metadata(scanner: &Scanner, r: &boreal::scanner::EvaluatedRule<'_>) -> String {
+fn rule_metadata(scanner: &Scanner, r: &boreal::scanner::EvaluatedRule<'_>) -> (String, Rating) {
     let metadata: BTreeMap<_, _> = r
         .metadatas
         .iter()
@@ -211,7 +216,10 @@ fn rule_metadata(scanner: &Scanner, r: &boreal::scanner::EvaluatedRule<'_>) -> S
             (scanner.get_string_symbol(m.name), v)
         })
         .collect();
-    serde_json::to_string(&metadata).expect("metadata serialization")
+    (
+        serde_json::to_string(&metadata).expect("metadata serialization"),
+        Rating::from_metadata(&metadata),
+    )
 }
 
 pub fn detections(
@@ -223,13 +231,14 @@ pub fn detections(
         let samples: Vec<_> = r.matches.iter().flat_map(|s| s.matches.iter().take(1).map(move |m| serde_json::json!({
             "Pattern": format!("${}", s.name), "Address": format!("0x{:X}", m.base.saturating_add(m.offset)), "Length": m.length, "XorKey": m.xor_key
         }))).take(MAX_SAMPLES).collect();
+        let (metadata, rating) = rule_metadata(scanner, &r);
         Detection {
             computer: process.computer.clone(), pid: process.pid, process_name: process.process_name.clone(),
             image_path: process.image_path.clone(), process_created_utc: process.process_created_utc.clone(),
             collected_utc: crate::model::utc_now(), scan_status: process.status.clone(),
             rule: r.name.into(), namespace: r.namespace.into(),
             tags: r.tags.iter().map(|s| scanner.get_string_symbol(*s)).collect::<Vec<_>>().join(" "),
-            metadata: rule_metadata(scanner, &r),
+            metadata, level: rating.level, score: rating.score, quality: rating.quality,
             match_locations: serde_json::to_string(&samples).expect("location serialization"),
         }
     }).collect()
@@ -486,6 +495,9 @@ fn run_with(
             "Tags",
             "Metadata",
             "MatchLocations",
+            "Level",
+            "Score",
+            "Quality",
         ],
     )?;
     let incomplete = process_rows

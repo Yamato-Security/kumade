@@ -498,6 +498,8 @@ With `-d` or `-f`, Kumade uses ordinary file access on Windows, Linux and macOS.
 | `YaraDetections.csv` | One row per matching rule and file. Review tags, metadata and the first byte offset per pattern for up to 16 patterns. The report omits matched bytes. |
 | `Summary.json` | Check the rule source and hash, settings, warnings, scanned files, incomplete files and matches. `RunStarted.json` identifies the input roots. A missing summary means the run did not finish. |
 
+YARA detections include `Level`, `Score` and `Quality`. See [how Kumade rates hits](../output/html-summary.md#yara-levels) and [review alerts in the HTML report](../output/html-summary.md#investigate-alerts).
+
 Select `-t jsonl` for JSON Lines tables. Exit code `0` means the selected scope completed, `3` means a partial scan (including no eligible files), and `2` means a setup or command error. A rule match alone does not change the exit code. Investigate the file and its context before treating it as malicious.
 
 ## Preserve matching files
@@ -543,6 +545,8 @@ remain visible. A match is a lead; no match is not a clean bill of health.
 Use [`scan-files`](scan-files.md) to check files on disk. For both hunts in one collection, use `collect -w -p --scan-files -o E:\Evidence`.
 See [process-memory scanning](../yara-process-scan.md) for evaluator semantics,
 chunk boundaries and rule-selection limitations.
+
+YARA detections include `Level`, `Score` and `Quality`. See [how Kumade rates hits](../output/html-summary.md#yara-levels) and [review alerts in the HTML report](../output/html-summary.md#investigate-alerts).
 
 Integrated collection uses `--scan-processes --yara-ruleset full`, not the
 standalone `--ruleset` spelling. Its result files are sealed with the collection.

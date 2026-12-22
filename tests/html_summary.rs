@@ -360,7 +360,7 @@ fn late_scan_matches_share_a_manifest_row_and_failures_keep_the_partial_report()
     for (dest, pattern, status) in [
         (
             "good",
-            r#"rule Sample { strings: $a = "synthetic" condition: $a }"#,
+            r#"rule Sample { meta: score=84 quality=66 note="</script><script>window.injected=1</script>" strings: $a = "synthetic" condition: $a }"#,
             0,
         ),
         ("broken", "broken rule", 3),
@@ -389,11 +389,24 @@ fn late_scan_matches_share_a_manifest_row_and_failures_keep_the_partial_report()
         );
         let html = fs::read_to_string(root.join(report)).unwrap();
         let run = block(&html, "run");
+        assert!(!html.contains("window.injected"));
+        let alerts = block(&html, "alerts-files");
         let scan = &block(&html, "context")["scans"]["files"];
+        assert_eq!(
+            alerts.as_array().unwrap().len() as u64,
+            scan["detections"].as_u64().unwrap()
+        );
         let rows = block(&html, "rows-0");
         if status == 0 {
             assert_eq!(scan["added"], 1);
             assert_eq!(scan["matches"], 2);
+            for row in alerts.as_array().unwrap() {
+                assert_eq!(row["Rule"], "Sample");
+                assert_eq!(row["Level"], "High");
+                assert_eq!(row["Score"], "84");
+                assert_eq!(row["Quality"], "66");
+                assert_eq!(row["HashMatchesAnalysis"], "true");
+            }
             assert_eq!(run["summary"]["Collected"], 2);
             let rows = rows.as_array().unwrap();
             assert_eq!(rows.len(), 2);

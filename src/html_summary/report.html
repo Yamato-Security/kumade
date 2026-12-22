@@ -37,13 +37,14 @@
       <span>KUMADE<small>YAMATO SECURITY</small></span></a>
     <nav aria-label="Report sections">
       <a class="active" href="#overview"><svg><use href="#overview-icon"/></svg>Overview</a>
+      <a href="#alerts"><svg><use href="#shield"/></svg>Alerts<span id="alert-count" hidden></span></a>
       <a href="#artifacts"><svg><use href="#layers"/></svg>Artifacts</a>
       <a href="#live"><svg><use href="#pulse"/></svg>Live info</a>
       <a href="#details"><svg><use href="#list"/></svg>Run details</a>
     </nav>
     <div class="tools">
       <button type="button" class="icon-btn" id="theme" title="Switch to dark mode" aria-label="Switch to dark mode"><svg><use href="#moon"/></svg></button>
-      <button type="button" id="printer" title="Print overview and run details or save them as PDF" aria-label="Print overview and run details or save them as PDF"><svg><use href="#print"/></svg><span>Print summary</span></button>
+      <button type="button" id="printer" title="Print overview, alert counts and run details or save them as PDF" aria-label="Print overview, alert counts and run details or save them as PDF"><svg><use href="#print"/></svg><span>Print summary</span></button>
     </div>
   </div>
 </header>
@@ -158,6 +159,34 @@
         </article>
       </div>
     </div>
+  </section>
+  <section id="alerts" class="card" aria-labelledby="alerts-heading">
+    <div class="card-head">
+      <h2 id="alerts-heading"><svg><use href="#shield"/></svg>Alerts</h2>
+      <button type="button" id="alert-guide" class="jump">How to interpret alerts <svg><use href="#arrow"/></svg></button>
+    </div>
+    <div id="alert-sources" role="group" aria-label="Filter by alert source"></div>
+    <div id="alert-content" hidden>
+      <div class="alert-graphs">
+        <div class="alert-chart">
+          <h3>Severity</h3>
+          <div id="alert-distribution"></div>
+        </div>
+        <div class="alert-chart">
+          <h3>Top rules and checks</h3>
+          <div id="alert-rules"></div>
+        </div>
+        <div class="alert-chart pivots">
+          <h3>Paths to review</h3>
+          <div id="alert-paths"></div>
+        </div>
+      </div>
+      <div id="alert-tools" class="filters"></div>
+      <div id="alert-chips"></div>
+      <div id="alert-rows"></div>
+      <p class="footnote">Select a chart entry to filter, then open a row to inspect the evidence. An alert is a lead. Verify the context before drawing conclusions.</p>
+    </div>
+    <div id="alert-summary"></div>
   </section>
   <section id="artifacts" class="card" aria-labelledby="artifact-heading">
     <div class="card-head">

@@ -34,7 +34,7 @@ Kumade checks the report path before collection. An invalid filename or an exist
 | What happened | What to expect |
 |---|---|
 | The HTML file could not be written | Kumade warns on stderr, including with `--background`. The collection keeps its exit code of `0` for complete or `3` for partial. Scripts that need the report should also check that the requested file exists. |
-| A live dataset or process scan summary could not be verified | Kumade omits its contents, names the affected file in a red integrity warning and returns `2`. Other verified tables remain available if the report can be saved. [Verify the collection](verification.md) before relying on it. |
+| A live dataset, scan summary or alert table could not be verified | Kumade omits its contents, names the affected file in a red integrity warning and returns `2`. Other verified tables remain available if the report can be saved. [Verify the collection](verification.md) before relying on it. |
 | A verified table could not be displayed | Kumade warns on stderr and marks the table **Unavailable**. Check the original file. The acquisition exit code stays the same. |
 
 An unavailable table is different from an empty one. Only the latter confirms that the provider returned no rows.
@@ -45,7 +45,41 @@ An unavailable table is different from an empty one. Only the latter confirms th
 2. Under **Evidence by category**, switch between **Size** and **Files**. Select one or more bars, then **View selection**. Select a bar again or remove its chip to clear that filter. The chart counts each manifest record once under the first matching artifact. Sizes are bytes read, including partial reads. File counts are successful files and streams. The packaged size also depends on compression and metadata.
 3. In **Artifact explorer**, search for a path, artifact or SHA-256. Select a family to read its purpose, locations, matching patterns and coverage. A file can match several families, so family totals can overlap. Open **Files & streams** for exact paths, timestamps, byte counts, hashes and acquisition errors. Sort by a column heading.
 4. In **Collection settings**, open **View all**. Enabled options appear in green, disabled options in red and skipped entries in amber. A skipped category can mean that no matching files were found. Check coverage before concluding that an artifact was absent.
-5. Choose **Print summary** to print the overview and run details or save them as a PDF. Use the original HTML to browse the complete tables.
+5. Choose **Print summary** to print the overview, unfiltered alert counts and run details or save them as a PDF. Use the original HTML to browse the complete tables.
+
+## Investigate alerts
+
+To include both YARA scans, run the following on a live Windows host. Persistence Hunter runs by default. The two YARA scans are optional. Adding `-H` alone does not turn them on.
+
+```powershell
+.\kumade.exe collect -w --scan-processes --scan-files --yara-ruleset core -o E:\Evidence -H E:\Reports\HOST01.html
+```
+
+![Illustrative alerts with severity, top rules and paths shared by scans](html-alerts.png)
+
+1. Open **Alerts** and check the status of each scan. Select **File YARA**, **Process YARA** or **Persistence Hunter** to focus on one source. A partial scan may have missed evidence.
+2. Select a severity, rule, check or path to narrow the results. Select it again to undo that filter. Search for a PID, path, hash, technique or rule metadata. **Reset filters** restores the full list.
+3. Open a row. YARA details include the rule metadata and sample locations. Use **View file in manifest** when available to compare the scanned and collected file hashes. For a process, check its PID and creation time against **Live info**. Antivirus processes can contain signatures or copies of suspicious content.
+4. **Paths to review** ranks targets seen by multiple scans first. A disk match, a process match and a startup entry at the same path deserve a closer look. Check times and hashes because the file at a path can change. Only absolute Windows drive paths on the same live host link different scans.
+
+Each YARA rule match on a file or process counts once, regardless of how many strings matched. Each Medium or High Persistence Hunter finding counts once. The original `ScanResults/Persistence.csv` also keeps lower-priority entries. An alert is a lead and a startup entry alone does not prove execution.
+
+### YARA levels
+
+Both standalone and integrated YARA scans add `Level`, `Score` and `Quality` to detection rows. Kumade prefers a recognized `severity`, then `level` in the rule metadata. Names and values are case-insensitive. `info` also means Informational. Without a recognized label Kumade uses these score ranges.
+
+| Score | Level |
+|---|---|
+| 90–100 | Critical |
+| 80–89 | High |
+| 60–79 | Medium |
+| 40–59 | Low |
+| 0–39 | Informational |
+| Missing or invalid | Unrated |
+
+These bands are Kumade's triage convention. A rule marked Critical stays Critical even when it scores 75. The score must be an integer between 0 and 100. Quality can be negative and never changes the level. Missing or invalid numbers are blank in CSV and `null` in JSONL. The original `Metadata` stays available.
+
+The report checks scan tables against the collection seal. A verified scan CSV over 64 MiB stays in the evidence and is marked **Unavailable** in the browser. Check **Run details** and the original CSV for that scan.
 
 ## Investigate the host
 
