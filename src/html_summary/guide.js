@@ -125,11 +125,11 @@ const typeNotes = new Map(Object.entries({
 }));
 
 const additionalArtifacts = new Map(Object.entries({
-    "windows.memory":["Physical memory","Live memory"],
-    "windows.memory.pagefile":["Paired pagefile","Live memory"],
-    "windows.memory.swapfile":["Paired swapfile","Live memory"],
-    "windows.files.yara":["File YARA matches","File YARA"],
-    "windows.binaries.unsigned_pe":["Unsigned executable candidates","EXE signatures"],
-    "windows.binaries.high_entropy":["High-entropy executables","High entropy"],
-    "windows.persistence.files":["Referenced persistence files","Persistence hunt"]
+    "windows.memory":["Physical memory","Live memory","Memory"],
+    "windows.memory.pagefile":["Paired pagefile","Live memory","Memory"],
+    "windows.memory.swapfile":["Paired swapfile","Live memory","Memory"],
+    "windows.files.yara":["File YARA matches","File YARA","Suspicious Files"],
+    "windows.binaries.unsigned_pe":["Unsigned executable candidates","EXE signatures","Suspicious Files"],
+    "windows.binaries.high_entropy":["High-entropy executables","High entropy","Suspicious Files"],
+    "windows.persistence.files":["Referenced persistence files","Persistence hunt","Persistence"]
 }));

@@ -270,16 +270,10 @@ impl Report {
             .as_ref()
             .map_err(|e| anyhow::anyhow!("{e:#}"))?;
         let delivery = self.delivery.get().context("Missing delivery statistics")?;
-        let flags: BTreeMap<_, _> = rules
-            .catalog
-            .artifacts
-            .iter()
-            .filter_map(|d| d.optional_bundle().map(|g| (&d.id, g.flag)))
-            .collect();
         let head = Block::encode(&json!({
             "summary":summary, "delivery":delivery, "settings":settings,
             "reduction":reduction::description(snapshot.used,delivery.bytes),
-            "catalog":rules.catalog.artifacts, "flags":flags, "selected":selected,
+            "catalog":rules.catalog.artifacts, "selected":selected,
             "categories":crate::wizard::ordered_categories(rules, |_| true),
             "builtin":rules.sha256 == crate::model::sha256(crate::catalog::DEFAULT_CATALOG.as_bytes()),
             "chunks":snapshot.manifest.len(),

@@ -182,8 +182,17 @@ impl Estimate {
         Ok(())
     }
 
-    pub fn category_label(self, name: &str) -> String {
-        format!("{name} ({}; {} files/streams)", self.label(), self.files)
+    pub fn category_label(self, name: &str, added: Estimate) -> String {
+        let label = format!("{name} ({}; {} files/streams)", self.label(), self.files);
+        if added.files == self.files {
+            label
+        } else {
+            format!(
+                "[adds {} / {} files/streams] {label}",
+                added.label(),
+                added.files
+            )
+        }
     }
 
     pub fn label(self) -> String {
@@ -229,7 +238,20 @@ impl Sizes {
         Self(sizes)
     }
     pub fn selected(&self, plan: &Plan, ids: &HashSet<String>) -> Result<Estimate> {
+        self.with_overlap(plan, ids, &[]).map(|(total, _)| total)
+    }
+
+    /// Count a stream once even if more than one definition in this choice
+    /// matches. Show how much accepting the choice would add to prior answers.
+    pub fn with_overlap(
+        &self,
+        plan: &Plan,
+        ids: &HashSet<String>,
+        prior: &[String],
+    ) -> Result<(Estimate, Estimate)> {
+        let prior: HashSet<_> = prior.iter().collect();
         let mut out = Estimate::default();
+        let mut additional = Estimate::default();
         for file in plan
             .files
             .iter()
@@ -237,19 +259,16 @@ impl Sizes {
         {
             if let Some(&size) = self.0.get(&file.id) {
                 out.add_file(size)?;
+                if !file.artifacts.iter().any(|id| prior.contains(id)) {
+                    additional.add_file(size)?;
+                }
             }
         }
-        Ok(out)
+        Ok((out, additional))
     }
 }
 
-/// DPAPI master keys and saved credentials let an analyst decrypt user secrets.
-/// Collect them only on request, with `--dpapi` or an explicit `--artifact`.
-pub const DPAPI: &str = "windows.dpapi";
-
-/// Whole profiles contain saved logins. The two communication bundles select
-/// narrower Thunderbird artifacts independently.
-pub const THUNDERBIRD: &str = "windows.thunderbird";
+pub use crate::collection_groups::{DPAPI, THUNDERBIRD};
 
 pub fn default_artifacts(rules: &Rules, explicit: &[String]) -> Vec<String> {
     let ids: Vec<String> = if explicit.is_empty() {
@@ -258,10 +277,7 @@ pub fn default_artifacts(rules: &Rules, explicit: &[String]) -> Vec<String> {
             .catalog
             .artifacts
             .iter()
-            .filter(|d| {
-                !matches!(d.id.as_str(), "windows.paging" | DPAPI | THUNDERBIRD)
-                    && d.optional_bundle().is_none()
-            })
+            .filter(|d| d.activation().is_none())
             .map(|d| d.id.clone())
             .collect()
     } else {
@@ -508,122 +524,77 @@ pub fn unavailable_reason(error: &anyhow::Error) -> String {
         None => "it is unavailable".into(),
     }
 }
-fn display_category(s: &str) -> &str {
-    match s {
-        "EventLogs" => "Windows event logs",
-        "Registry" => "Registry hives",
-        "FileExistence" => "File existence artifacts",
-        "FileSystem" => "NTFS and file system artifacts",
-        "ProcessExecution" => "Process execution artifacts",
-        "FileAndFolderOpening" => "File and folder opening artifacts",
-        "SecurityProducts" => "Security product artifacts",
-        "Execution traces" => "Additional execution and application traces",
-        "Command history" => "Shell histories and Git activity (sensitive)",
-        "Command output" => "Command output, transcripts and job results (sensitive)",
-        "Clipboard" => "Saved clipboard history and images (sensitive)",
-        "File activity" => "File history and sync client metadata",
-        "Transfer history" => "Transfer client history and queues",
-        "File content" => {
-            "Recovered documents, screenshots and selected transfer files (sensitive)"
+/// Each question represents one independent choice. Display topics can span
+/// both default and opt-in groups and never determine what the user selects.
+#[derive(serde::Serialize)]
+pub struct ChoiceGroup<'a> {
+    pub label: &'a str,
+    pub topic: &'a str,
+    pub option: Option<&'static str>,
+    pub cautions: &'static [crate::collection_groups::Caution],
+    pub ids: Vec<String>,
+    #[serde(skip)]
+    pub priority: usize,
+}
+
+impl ChoiceGroup<'_> {
+    pub fn title(&self) -> String {
+        if self
+            .label
+            .get(..self.topic.len())
+            .is_some_and(|s| s.eq_ignore_ascii_case(self.topic))
+        {
+            self.label.to_owned()
+        } else {
+            format!("[{}] {}", self.topic, self.label)
         }
-        "Sync content" => {
-            "Local sync content (large, sensitive, live Windows skips placeholder folders)"
-        }
-        "Startup files" => "Startup scripts, Office projects and configuration",
-        "Startup binaries" => "Startup program and library locations",
-        "Driver files" => "Windows driver binaries (can be large)",
-        "WMI backups" => "Numbered WMI repository backups (can be large)",
-        "Account logs" => "Account events and client diagnostic logs",
-        "Account profiles" => "Account preferences and aliases (sensitive)",
-        "Account history" => "Account command history and output (sensitive)",
-        "System logs" => "Additional Windows, management and Office logs",
-        "System traces" => "Windows diagnostic traces and performance logs",
-        "WER content" => "Windows Error Reporting attachments (large and private)",
-        "Remote logs" => "Remote access logs and session databases",
-        "Remote profiles" => "Remote access settings and saved connections (may contain secrets)",
-        "Remote content" => {
-            "Remote session recordings, chats, transfers and caches (large and private)"
-        }
-        "Remote binaries" => "Remote tool programs, installers and deployed scripts",
-        "Network logs" => "Network and VPN logs, device records and traces",
-        "Network profiles" => {
-            "Network settings, VPN profiles and scanner files (may contain secrets)"
-        }
-        "Print jobs" => "Pending print jobs (may include document contents)",
-        "Mobile backups" => "Apple MobileSync backups (large and private)",
-        "Security logs" => {
-            "Additional security logs, scan records and application control policies"
-        }
-        "Security content" => {
-            "Additional quarantine, suspect files and security settings (may contain malware)"
-        }
-        "Credentials" => "DPAPI keys and saved credentials",
-        "Thunderbird profiles" => "Full Thunderbird profiles including saved logins",
-        "AI assistants" => "Additional AI assistant data",
-        "Applications" => "Additional application activity",
-        "Application content" => "Application content and caches (can be large)",
-        "Communication activity" => "Additional communication activity",
-        "Communication content" => {
-            "Mailboxes, attachments, recordings and chat caches (can be large)"
-        }
-        "BrowserActivity" => "Browser history and download records",
-        "Browser activity" => "Additional browser activity and extension metadata",
-        "Browser content" => "Browser caches, site storage and extensions (can be large)",
-        "Browser profiles" => "Full browser profiles including saved logins and cookies",
-        "ServerRoles" => "Server role artifacts",
-        "Software" => "Software installation, updates and activity",
-        "Software content" => "Software caches, Cortana data and Android user disk",
-        "AppX packages" => "AppX package trees (can be large and private)",
-        "Storage" => "Storage metadata, package hives and sync records",
-        "Storage content" => "Signature catalogs and kernel live dumps",
-        "WSL" => "WSL filesystems and disks (can be large and private)",
-        "VSS store files" => "VSS backing files (can be very large)",
-        "Server logs" => "Additional server logs, audit trails and traces",
-        "Server content" => "Server settings, web files and data stores (can be large)",
-        "OperatingSystem" => "Operating system logs",
-        "Paging" => "Custom paging artifacts",
-        "Hibernation" => "Hibernation file only (hiberfil.sys)",
-        "Swapfile" => "Disk swapfile (swapfile.sys)",
-        "CrashDump" => "Existing Windows crash dump (MEMORY.DMP)",
-        "Minidumps" => "Existing Windows minidumps",
-        "CrashDumps" => "Existing Windows crash dumps and minidumps",
-        "Memory" => "Other memory artifacts",
-        _ => s,
     }
 }
 
-/// Catalog categories in acquisition order, with the earliest disk group of each.
-pub fn ordered_categories(
-    rules: &Rules,
-    include: impl Fn(&str) -> bool,
-) -> Vec<(&str, Vec<String>, usize)> {
-    let mut categories: Vec<(&str, Vec<String>, usize)> = Vec::new();
+/// Keep version 1 custom labels and their own groups. A custom default and
+/// an opt-in bundle with the same display name must never share a question.
+pub fn ordered_categories(rules: &Rules, include: impl Fn(&str) -> bool) -> Vec<ChoiceGroup<'_>> {
+    let mut categories: Vec<ChoiceGroup<'_>> = Vec::new();
+    let mut indices = HashMap::new();
     for d in &rules.catalog.artifacts {
         if !include(&d.id) {
             continue;
         }
-        let category = match d.id.as_str() {
-            "windows.paging" => "Paging",
-            "windows.hibernation" => "Hibernation",
-            // Older catalogs grouped full Thunderbird profiles with Outlook.
-            // Accepting the default Mail prompt must not opt into saved logins.
-            THUNDERBIRD => "Thunderbird profiles",
-            _ => &d.category,
-        };
-        let priority = crate::ordering::artifact_priority(&d.id);
-        match categories.iter_mut().find(|(name, _, _)| *name == category) {
-            Some((_, ids, earliest)) => {
-                ids.push(d.id.clone());
-                *earliest = (*earliest).min(priority);
-            }
-            None => categories.push((category, vec![d.id.clone()], priority)),
-        }
+        let group = d.group();
+        let option = d.activation_hint(rules);
+        let key = group.map_or(d.category.as_str(), |g| g.category.as_str());
+        let position = *indices
+            .entry((key, option, group.is_some()))
+            .or_insert_with(|| {
+                let label = match d.id.as_str() {
+                    "windows.paging" => "Custom paging artifacts",
+                    _ => group.map_or_else(
+                        || match key {
+                            "Memory" => "Other memory artifacts",
+                            "CrashDumps" => "Existing Windows crash dumps and minidumps",
+                            _ => key,
+                        },
+                        |g| g.label.as_str(),
+                    ),
+                };
+                categories.push(ChoiceGroup {
+                    label,
+                    topic: d.topic(),
+                    option,
+                    cautions: d.cautions(),
+                    ids: Vec::new(),
+                    priority: usize::MAX,
+                });
+                categories.len() - 1
+            });
+        let entry = &mut categories[position];
+        entry.priority = entry
+            .priority
+            .min(crate::ordering::artifact_priority(&d.id));
+        entry.ids.push(d.id.clone());
     }
-    // Stable: categories in the same group keep their catalog order.
-    categories.sort_by_key(|(_, _, priority)| *priority);
-    for (name, _, _) in &mut categories {
-        *name = display_category(name);
-    }
+    // Stable across ties. Disk reads still use each file's own priority.
+    categories.sort_by_key(|g| g.priority);
     categories
 }
 
@@ -737,10 +708,10 @@ pub fn finish_with_preview<R: BufRead, W: Write>(
         rules,
         &mut choices,
         live_windows,
-        |category, ids| {
+        |category, ids, prior| {
             let set = ids.iter().cloned().collect();
-            let estimate = sizes.selected(&plan, &set)?;
-            let mut label = estimate.category_label(category);
+            let (estimate, added) = sizes.with_overlap(&plan, &set, prior)?;
+            let mut label = estimate.category_label(category, added);
             if estimate.files == 0 {
                 if !ids.iter().any(|id| incomplete.contains(id.as_str())) {
                     return Ok(Category::Skip(format!("{label} skipped")));
@@ -897,7 +868,7 @@ pub fn shortcut_choices<R: BufRead, W: Write>(
     };
     ask_volatile(prompt, &mut choices, true)?;
     ask_vss(prompt, &mut choices)?;
-    ask_categories(prompt, rules, &mut choices, true, |category, _| {
+    ask_categories(prompt, rules, &mut choices, true, |category, _, _| {
         Ok(Category::Ask(category.to_owned()))
     })?;
     ask_late_scans(prompt, &mut choices, true, false)?;
@@ -949,7 +920,7 @@ pub(crate) fn ask_categories<R: BufRead, W: Write>(
     rules: &Rules,
     choices: &mut Choices,
     live_windows: bool,
-    mut label: impl FnMut(&str, &[String]) -> Result<Category>,
+    mut label: impl FnMut(&str, &[String], &[String]) -> Result<Category>,
 ) -> Result<()> {
     let selected: HashSet<_> = choices.artifacts.iter().cloned().collect();
     let categories = ordered_categories(rules, |id| {
@@ -961,17 +932,36 @@ pub(crate) fn ask_categories<R: BufRead, W: Write>(
     });
     choices.artifacts.clear();
     let mut yara_asked = !live_windows;
-    for (category, ids, priority) in categories {
-        if !yara_asked && priority > HOT_DISK_GROUPS {
+    for category in categories {
+        if !yara_asked && category.priority > HOT_DISK_GROUPS {
             ask_yara(prompt, choices)?;
             yara_asked = true;
         }
-        match label(category, &ids)? {
-            Category::Skip(message) => prompt.say(&message, ORANGE)?,
-            Category::Ask(text) => {
-                let default = ids.iter().any(|id| selected.contains(id));
-                if prompt.yes(&text, default, &category_help(rules, &ids))? {
-                    choices.artifacts.extend(ids);
+        let title = category.title();
+        // A preselected subset must not opt its unselected siblings in.
+        let (on, off): (Vec<_>, Vec<_>) = category
+            .ids
+            .into_iter()
+            .partition(|id| selected.contains(id));
+        let split = !on.is_empty() && !off.is_empty();
+        for (default, ids) in [(true, on), (false, off)] {
+            if ids.is_empty() {
+                continue;
+            }
+            let name = if split {
+                format!(
+                    "{title} ({})",
+                    if default { "selected" } else { "remaining" }
+                )
+            } else {
+                title.clone()
+            };
+            match label(&name, &ids, &choices.artifacts)? {
+                Category::Skip(message) => prompt.say(&message, ORANGE)?,
+                Category::Ask(text) => {
+                    if prompt.yes(&text, default, &category_help(rules, &ids))? {
+                        choices.artifacts.extend(ids);
+                    }
                 }
             }
         }
@@ -984,7 +974,19 @@ pub(crate) fn ask_categories<R: BufRead, W: Write>(
 
 /// The catalog definitions a category question covers.
 fn category_help(rules: &Rules, ids: &[String]) -> String {
-    let mut text = String::from("This category collects these catalog definitions:");
+    let mut text = String::new();
+    let first = rules.catalog.artifacts.iter().find(|d| ids.contains(&d.id));
+    let group = first.and_then(|d| d.group());
+    if let Some(d) = first {
+        if let Some(flag) = d.activation_hint(rules) {
+            text.push_str(&format!("Off by default. Select with {flag}.\n"));
+        }
+        let cautions = d.cautions().iter().map(|c| c.label()).collect::<Vec<_>>();
+        if !cautions.is_empty() {
+            text.push_str(&format!("Handling: {}.\n", cautions.join(", ")));
+        }
+    }
+    text.push_str("This category collects these catalog definitions:");
     for artifact in rules
         .catalog
         .artifacts
@@ -993,237 +995,12 @@ fn category_help(rules: &Rules, ids: &[String]) -> String {
     {
         text.push_str(&format!("\n- {} ({})", artifact.name, artifact.id));
     }
-    if ids
-        .iter()
-        .any(|id| crate::catalog::AI_FAMILIES.contains(&id.as_str()))
-    {
-        text.push_str("\nMay include private chats, source code and Recall screenshots. The developer and registry selections can still collect overlapping files independently.");
-    }
-    if ids.iter().any(|id| id.starts_with("windows.apps.")) {
-        text.push_str("\nMay include private notes, search history, configuration and transfer logs. Large content and caches have a separate question.");
-    }
-    if ids.iter().any(|id| id.starts_with("windows.app-content.")) {
-        text.push_str("\nMay include synchronized documents, source code, recordings and cached file contents. Check the scope and available space before including these files.");
-    }
-    if ids.iter().any(|id| id == THUNDERBIRD) {
-        text.push_str("\nCopies entire profiles, including saved logins and key databases. Choose the communication groups for selected history or mail only.");
+    if let Some(help) = group.and_then(|g| g.help.as_deref()) {
+        text.push('\n');
+        text.push_str(help);
     }
     if ids.iter().any(|id| id == "windows.comms.signal") {
         text.push_str("\nSignal config.json can contain sensitive key material. Protect it together with the message database. Kumade does not decrypt messages.");
-    }
-    let comms = ids.iter().any(|id| id.starts_with("windows.comms."));
-    let content = ids
-        .iter()
-        .any(|id| id.starts_with("windows.comms-content."));
-    if comms {
-        text.push_str("\nDatabases and logs can contain private messages, calls and contacts. Mailboxes, media and caches have a separate question.");
-    }
-    if content {
-        text.push_str("\nMay include entire mailboxes, meeting recordings, photos and shared files. Check authorization and free space.");
-    }
-    if comms || content {
-        text.push_str("\nMail, Collaboration and optional browser caches can also select some of these files. The final estimate counts each file once.");
-    }
-    if ids.iter().any(|id| id.starts_with("windows.browsers.")) {
-        text.push_str("\nIncludes history and download records from common browsers. Legacy WebCache databases can contain several types of records. Other browser questions are independent.");
-    }
-    if ids
-        .iter()
-        .any(|id| id.starts_with("windows.browser-activity."))
-    {
-        text.push_str("\nIncludes history, sessions, preferences and extension metadata across more browser products. URLs and restored tabs can be private.");
-    }
-    if ids
-        .iter()
-        .any(|id| id.starts_with("windows.browser-content."))
-    {
-        text.push_str("\nCached pages, site storage and extension files can be large and contain private account data.");
-    }
-    if ids
-        .iter()
-        .any(|id| id.starts_with("windows.browser-profiles."))
-    {
-        text.push_str("\nCopies complete browser stores, including caches, saved logins and cookies. Only select this if authorized. Protect the output. The total counts overlapping files once.");
-    }
-    if ids.iter().any(|id| id.starts_with("windows.server-logs.")) {
-        text.push_str("\nAdds application and backup logs from known locations. They may contain private data. Existing server role and Windows event log choices are independent.");
-    }
-    if ids
-        .iter()
-        .any(|id| id.starts_with("windows.server-content."))
-    {
-        text.push_str("\nIncludes selected settings, web files, MongoDB data, Oracle exports and TeamCity artifacts. Check authorization and free space. Server logs are a separate choice.");
-    }
-    if ids.iter().any(|id| id.starts_with("windows.software.")) {
-        text.push_str("\nAdds Windows Update history, package registration, installation logs and selected settings. Existing registry and Group Policy choices are independent.");
-    }
-    if ids
-        .iter()
-        .any(|id| id.starts_with("windows.software-content."))
-    {
-        text.push_str("\nIncludes npm and packaged app caches, Cortana databases and the entire Windows Subsystem for Android user disk. Check scope and available space.");
-    }
-    if ids
-        .iter()
-        .any(|id| id.starts_with("windows.appx-packages."))
-    {
-        text.push_str("\nCopies per-user and machine package data, SystemApps and WindowsApps deletion folders recursively. This can include private messages, cookies and virtual disks even when other groups are off.");
-    }
-    if ids
-        .iter()
-        .any(|id| id.starts_with("windows.storage.") || id == "windows.ntfs.mirror")
-    {
-        text.push_str("\nIncludes per-user package hives, boot stores, disk encryption settings and sync client records. The MFT mirror also applies to NTFS metadata-only volumes.");
-    }
-    if ids
-        .iter()
-        .any(|id| id.starts_with("windows.storage-content."))
-    {
-        text.push_str("\nCopies existing LiveKernelReports dumps and CatRoot catalogs. They can be large and contain private data. WSL and VSS backing files have separate choices.");
-    }
-    if ids.iter().any(|id| id.starts_with("windows.wsl.")) {
-        text.push_str("\nCopies WSL 1 filesystems, including separate home directories used by the WSL beta on Windows 10, and WSL 2 ext4.vhdx files from known locations. A disk can contain an entire private Linux system. Full AppX collection can independently include packaged distributions.");
-    }
-    if ids
-        .iter()
-        .any(|id| id.starts_with("windows.vss-store-files."))
-    {
-        text.push_str("\nCopies existing VSS backing files when accessible. These may be very large and require the original volume for analysis. For earlier versions of selected files on Windows, use Historical VSS snapshots.");
-    }
-    if ids
-        .iter()
-        .any(|id| id.starts_with("windows.security-logs."))
-    {
-        text.push_str("\nIncludes endpoint protection logs, scan databases, reports and active application control policies. Existing antivirus, Defender and event log choices stay independent.");
-    }
-    if ids
-        .iter()
-        .any(|id| id.starts_with("windows.security-content."))
-    {
-        text.push_str("\nCopies additional quarantine stores, analysis queues, Careto filename matches and selected settings as opaque files. Handle as potentially malicious and private. The existing Defender selection also includes its quarantine.");
-    }
-    if ids.iter().any(|id| id.starts_with("windows.network-logs.")) {
-        text.push_str("\nIncludes connection logs, IP addresses, device identifiers and mobile crash reports. Some files also match existing network, event log, setup or Cryptnet selections. Each file is copied once.");
-    }
-    if ids
-        .iter()
-        .any(|id| id.starts_with("windows.network-profiles."))
-    {
-        text.push_str("\nVPN profiles can contain sensitive settings or embedded keys. Kumade copies files without decrypting them. Only selected locations are checked for netscan.xml. The default Network category still collects WLAN profiles and Windows network configuration.");
-    }
-    if ids.iter().any(|id| id.starts_with("windows.print-jobs.")) {
-        text.push_str("\nSHD files can identify the user and document. SPL files can contain the printed pages. The spooler may remove files as jobs finish. PrintService events are selected separately.");
-    }
-    if ids
-        .iter()
-        .any(|id| id.starts_with("windows.mobile-backups."))
-    {
-        text.push_str("\nIncludes local Apple device backups, which may contain private messages, photos and application data. Check authorization and available space before copying.");
-    }
-    if ids.iter().any(|id| id.starts_with("windows.remote-logs.")) {
-        text.push_str("\nIncludes connection and transfer traces, agent diagnostics and session records. Logs may identify users and remote systems. Files also selected under Network or Event Logs are copied once.");
-    }
-    if ids
-        .iter()
-        .any(|id| id.starts_with("windows.remote-profiles."))
-    {
-        text.push_str("\nConnection profiles and client settings can include saved credentials. No decryption is attempted. Existing Network choices still include SSH files and some client settings.");
-    }
-    if ids
-        .iter()
-        .any(|id| id.starts_with("windows.remote-content."))
-    {
-        text.push_str("\nMay include recorded screens, private messages, received files and crash dumps. Check authorization and available space. Handle received files as untrusted.");
-    }
-    if ids
-        .iter()
-        .any(|id| id.starts_with("windows.remote-binaries."))
-    {
-        text.push_str("\nCopies program files and scripts from selected remote tool locations without running them. Treat these files as potentially malicious. Installation alone does not prove a connection.");
-    }
-    if ids.iter().any(|id| id.starts_with("windows.system-logs.")) {
-        text.push_str("\nAdds pending file operations, search indexing, WMI, Configuration Manager, Azure guest agent and Office logs. Standard Windows event logs remain a separate choice.");
-    }
-    if ids
-        .iter()
-        .any(|id| id.starts_with("windows.system-traces."))
-    {
-        text.push_str("\nIncludes ETL traces, sleep studies, Windows Update sessions and performance counters. These can be large and contain user and network activity. This does not start a new trace.");
-    }
-    if ids.iter().any(|id| id.starts_with("windows.wer-content.")) {
-        text.push_str("\nIncludes selected dump and attachment formats from Windows Error Reporting. Dumps may contain private memory. Default WER summaries and minidump selections remain independent.");
-    }
-    if ids.iter().any(|id| id.starts_with("windows.account-logs.")) {
-        text.push_str("\nAdds focused account event channels, cloud client diagnostics and password manager logs. These can identify users, servers and activity. The event files also belong to standard event collection.");
-    }
-    if ids
-        .iter()
-        .any(|id| id.starts_with("windows.account-profiles."))
-    {
-        text.push_str("\nIncludes selected account settings, aliases, server names and client preferences. These settings can contain private data. This choice does not enable the DPAPI group.");
-    }
-    if ids
-        .iter()
-        .any(|id| id.starts_with("windows.account-history."))
-    {
-        text.push_str("\nCommand histories and output may expose query text, private arguments and results. Select only when authorized. The collector never runs the scripts it finds.");
-    }
-    if ids
-        .iter()
-        .any(|id| id.starts_with("windows.startup-files."))
-    {
-        text.push_str("\nKeeps selected scripts and settings even without a finding. Includes PowerShell profiles, Outlook VBA projects, WSL shell startup and logout files and runner diagnostics. Existing startup folders, tasks, GPO, WMI, BITS and registry hives remain separate.");
-    }
-    if ids
-        .iter()
-        .any(|id| id.starts_with("windows.startup-binaries."))
-    {
-        text.push_str("\nAdds accessibility programs, selected libraries and executables, and every .exe directly in AppData\\Roaming. A filename alone does not prove that a file ran or was loaded. Treat these files as untrusted.");
-    }
-    if ids.iter().any(|id| id.starts_with("windows.driver-files.")) {
-        text.push_str("\nAdds *.sys files directly in System32\\drivers. Correlate with service registrations and load events. Files on disk can be inactive. The Driver Store is outside this group.");
-    }
-    if ids.iter().any(|id| id.starts_with("windows.wmi-backups.")) {
-        text.push_str("\nKeeps numbered WMI repository copies for offline review. The current repository is already in the default selection. Older copies do not describe current subscriptions.");
-    }
-    if ids
-        .iter()
-        .any(|id| id.starts_with("windows.file-activity."))
-    {
-        text.push_str("\nAdds File History catalogs, selected application indexes and local cloud sync databases, logs and settings. These can identify users and file names. Synced documents have a separate choice.");
-    }
-    if ids
-        .iter()
-        .any(|id| id.starts_with("windows.transfer-history."))
-    {
-        text.push_str("\nAdds records from transfer, Usenet and peer-to-peer clients. A queued transfer may never have finished. Client logs and settings can contain private information.");
-    }
-    if ids.iter().any(|id| id.starts_with("windows.file-content.")) {
-        text.push_str("\nAdds Office drafts and caches, screen clips, selected transfer content and a few known staging paths. These can include personal documents and untrusted programs. Does not take every temporary file.");
-    }
-    if ids.iter().any(|id| id.starts_with("windows.sync-content.")) {
-        text.push_str("\nAdds local sync folders and Google Drive caches. Windows skips reparse directories, including cloud placeholders, so the estimate can be low or zero. A DD or E01 image can preserve supported downloaded OneDrive content. Online-only files are unavailable. Check authorization first.");
-    }
-    if ids
-        .iter()
-        .any(|id| id.starts_with("windows.execution-traces."))
-    {
-        text.push_str("\nAdds .NET usage logs, compatibility reports, selected app databases, shortcuts, scheduled job definitions and specific program locations. Command output and clipboard records can be selected separately. A shortcut or a file path alone cannot prove execution.");
-    }
-    if ids
-        .iter()
-        .any(|id| id.starts_with("windows.command-history."))
-    {
-        text.push_str("\nAdds Windows and WSL shell histories and Git metadata in selected development folders. Histories and repository URLs can contain secrets. This leaves the usual PowerShell and developer selections unchanged.");
-    }
-    if ids
-        .iter()
-        .any(|id| id.starts_with("windows.command-output."))
-    {
-        text.push_str("\nAdds selected local transcripts, scheduled PowerShell job output and specific temporary files used by remote commands. Output and arguments may contain confidential data.");
-    }
-    if ids.iter().any(|id| id.starts_with("windows.clipboard.")) {
-        text.push_str("\nAdds saved Windows clipboard records and Clipboard Master data, backups and pictures. These may contain private information. Does not read the current clipboard from memory.");
     }
     if ids.iter().any(|id| id == "windows.swapfile") {
         text.push_str("\nThis choice affects disk collection only. RAM capture also copies the active swapfile by default.");

@@ -198,8 +198,11 @@ pub fn print_collection_settings(
     let selected: HashSet<_> = selected.iter().map(String::as_str).collect();
     let incomplete = incomplete_artifacts(plan);
     let sizes = Sizes::discover(plan);
-    for (name, ids, _) in ordered_categories(rules, |_| true) {
-        let included: HashSet<_> = ids
+    let mut prior = Vec::new();
+    for group in ordered_categories(rules, |_| true) {
+        let name = &group.title();
+        let included: HashSet<_> = group
+            .ids
             .into_iter()
             .filter(|id| selected.contains(id.as_str()))
             .collect();
@@ -207,11 +210,12 @@ pub fn print_collection_settings(
             Setting::Disabled.print(name);
             continue;
         }
-        let Ok(estimate) = sizes.selected(plan, &included) else {
+        let Ok((estimate, added)) = sizes.with_overlap(plan, &included, &prior) else {
             Setting::Enabled.print(&format!("{name} [size estimate unavailable]"));
             continue;
         };
-        let mut label = estimate.category_label(name);
+        prior.extend(included.iter().cloned());
+        let mut label = estimate.category_label(name, added);
         let setting = if estimate.files > 0 {
             Setting::Enabled
         } else if included.iter().any(|id| incomplete.contains(id.as_str())) {

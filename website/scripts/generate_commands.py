@@ -303,6 +303,10 @@ Use an explicit `--catalog` to select custom definitions. Kumade does not
 silently load a catalogue found beside the executable. See the
 [generated catalogue reference](../collection/catalogue.md).
 
+Each topic lists the available choices, how to enable them and their IDs. **Default** means included in the normal selection. **Sensitive** warns of possible private data, **Large** of potentially high volume, and **Potentially malicious** of untrusted content. These are handling precautions.
+
+For built-in IDs, renaming `Category` in a custom catalogue keeps the original opt-in requirement. New custom IDs are generally enabled by default. Giving them the name of a restricted category alone cannot protect them. Review the paths with `collect-test` before acquiring evidence.
+
 In a custom definition, `ExcludePatterns` filters volume-relative paths for just that definition. For example, `Windows/System32/config/*.evt` excludes old event logs from the registry selection. For a named stream, match the path of its containing file. Other definitions can still select the file.
 '''),
     'list-vss': ('List local Volume Shadow Copies', r'''List local VSS snapshots without creating or deleting them.

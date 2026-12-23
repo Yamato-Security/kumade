@@ -177,20 +177,34 @@ def exercise(report, directory):
                     const bars = all('#bars .bar');
                     check(bars.length === 2, 'chart membership');
                     const title = bars[0].title;
-                    check(title.includes('23 bytes read'), 'byte count');
+                    check(title.startsWith('First · ') && title.includes('23 bytes read'), 'stable attribution');
                     bars[0].click();
                     check(all('#chips button').length === 1, 'chart selection');
                     check(all('#art-table tbody tr').length === 1, 'family filter');
                     get('#bars .bar').click();
                     check(all('#chips button').length === 0, 'chart deselection');
                     check(all('#art-table tbody tr').length === 3, 'overlapping matches');
+                    get('#shared-matches').click();
+                    check(all('#bars .bar').length === 3, 'reveal another matching category');
+                    const bar = name => all('#bars .bar').find(b => b.querySelector('.bar-title').textContent === name);
+                    bar('Third').click();
+                    bar('First').click();
                     get('#mode [data-key="files"]').click();
+                    check(get('#scope-note').textContent.startsWith('1 collected · 23 bytes read'), 'shared selection counted twice');
+                    check(all('#art-table tbody tr').length === 1, 'shared selection has duplicate rows');
+                    get('#reset').click();
+                    get('#shared-matches').click();
+                    check(all('#bars .bar').length === 2, 'reset shared mode');
                     check(all('#art-table tbody tr').length === 2, 'unique records');
                     get('#art-table .linktext').click();
                     check(get('#drawer').open && get('#drawer-body').textContent.includes('東京'), 'file details');
                     get('#close-drawer').click();
                     get('#show-settings').click();
                     check(get('#drawer .red') && get('#drawer .green'), 'setting colors');
+                    all('#drawer .topic-settings .jump').find(b => b.textContent.trim() === 'Third').click();
+                    check(!get('#drawer').open && all('#art-table tbody tr').length === 1, 'choice filter');
+                    get('#mode [data-key="files"]').click();
+                    check(get('#scope-note').textContent.startsWith('1 collected · 23 bytes read'), 'choice includes shared files');
                     check(get('#providers').textContent.includes('No live inventory'), 'offline source');
                     check(!performance.getEntriesByType('resource').some(e => /^https?:/.test(e.name)), 'network request');
                 })().then(() => done('ok'), e => done(String(e)));
@@ -379,6 +393,10 @@ def main():
         catalog = root / "catalog.yml"
         catalog.write_text("""SchemaVersion: 1
 Artifacts:
+ - Id: three
+   Name: Also matches
+   Category: Third
+   Patterns: ['Windows/*.pf']
  - Id: one
    Name: '</script><img src=x onerror="window.injected=1">'
    Category: First
@@ -387,10 +405,6 @@ Artifacts:
    Name: Other
    Category: Second
    Patterns: ['Windows/*.txt']
- - Id: three
-   Name: Also matches
-   Category: Third
-   Patterns: ['Windows/*.pf']
 """, encoding="utf-8")
         report = root / "summary.html"
         subprocess.run(

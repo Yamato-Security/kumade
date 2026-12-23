@@ -42,6 +42,10 @@ with incomplete discovery is flagged if no files could be confirmed.
 These are plan estimates. The results summary reports acquisition outcomes. Use
 `-q` with `-w` to suppress routine output.
 
+**Choosing a scope.** Questions under the same topic are independent. For example, in **Web Browsers** you can keep history without collecting full profiles. Enter `?` for the matching IDs, options and handling guidance. Kumade still reads files in order of volatility.
+
+For automation, use `--no-wizard` with explicit options. The new questions change the order and number of prompts. Replaying an older list of answers could select unintended data.
+
 ### Running from a script
 
 Use `-b` (`--background`) with `collect`, `collect-test`, `forensic-copy`, `hunt-persistence`, `live-info`, `scan-files` or `scan-processes` to skip prompts and leave stdout empty. The command waits for collection
@@ -87,12 +91,15 @@ See [acquisition order](acquisition-order.md) for every step.
 | Hibernation file (`hiberfil.sys`) | On. Disable with `--no-hibernation`. |
 | Existing crash dump (`Windows/MEMORY.DMP`) | On. Disable with `--no-crash-dump`. |
 | Existing minidumps (`Windows/Minidump`) | On. Disable with `--no-minidumps`. |
+| Developer and AI tool state | On. `windows.developer` includes `.claude`, `.codex` and shell histories. These may contain chats or credentials. |
+| Remote connections and SSH files | On. `windows.ssh` can include private keys under `.ssh`. This choice also covers RDP and remote support records. |
+| Cloud sync metadata | On. `windows.cloudsync` covers OneDrive and Google Drive records. |
 | [Additional AI assistant data](collection/ai-assistants.md) (`windows.ai`) | Off. Enable with `--ai`. Existing developer and registry selections can still collect some of these files. |
 | [Additional application activity](collection/apps.md) (`windows.apps`) | Off. Use `--apps` for logs, databases, history and settings. |
 | [Application content and caches](collection/apps.md) (`windows.app-content`) | Off. Use `--app-content` to add selected content independently. Preview the size before including it. |
 | [Additional communication activity](collection/comms.md) (`windows.comms`) | Off. Use `--comms` for message databases, call history, logs and sensitive Signal settings. |
 | [Mailboxes, attachments, recordings and chat caches](collection/comms.md) (`windows.comms-content`) | Off. Use `--comms-content` independently. Mail, collaboration and optional browser caches can overlap. The total counts each file once. |
-| Outlook and Office files in `INetCache` | On by default. Use Mail for `Content.Outlook` and File and folder opening artifacts for `Content.MSO` and `Content.Word`. These choices work independently of browser caches. |
+| Outlook and Office files in `INetCache` | On by default. Use Outlook mailboxes and opened attachments for `Content.Outlook` and File and folder opening artifacts for `Content.MSO` and `Content.Word`. These choices work independently of browser caches. |
 | [Browser history and download records](collection/browsers.md) | On for common browsers. Includes Firefox bookmarks and legacy WebCache databases. |
 | [Additional browser activity](collection/browsers.md) (`windows.browser-activity`) | Off. Use `--browser-activity` for more browsers, sessions, settings and extension metadata. |
 | [Browser caches, site storage and extensions](collection/browsers.md) (`windows.browser-content`) | Off. Use `--browser-content`. Check the estimated size before including it. |
@@ -169,7 +176,7 @@ defaults to No. Answer Yes, or pass `-k` (`--dpapi`), to collect the DPAPI maste
 saved credentials and vaults for SYSTEM and other profiles. Choose **Process execution artifacts** to collect Windows Error Reporting
 (WER) reports and minidumps. Heap dumps require the separate `--wer-content` selection.
 
-Under **Network**, `windows.remoteaccess` collects remote support logs, connection
+Under **Remote Access**, `windows.remoteaccess` collects remote support logs, connection
 records and selected client settings, including AnyDesk `user.conf` and RustDesk
 `RustDesk_local.toml`. Adding `--remote-logs` keeps those settings. To limit disk
 selection to the [remote access logs](collection/remote.md), use `-a windows.remote-logs`.
@@ -191,12 +198,12 @@ Estimating transfer sizes from file and NTFS metadata…
 NTFS and file system artifacts (28.0 GiB; 12 files/streams)? (Y/n/?):
 Windows event logs (2.0 GiB; 180 files/streams)? (Y/n/?):
 Registry hives (310.0 MiB; 24 files/streams)? (Y/n/?):
-Windows Server User Access Logging (UAL) (0 B; 0 files/streams) skipped
+[Accounts and Credentials] Windows Server User Access Logging (UAL) (0 B; 0 files/streams) skipped
 Process-memory YARA scan? (y/N/?):
 Process execution artifacts (40.0 MiB; 212 files/streams)? (Y/n/?):
-Mail (0 B; 0 files/streams) skipped
-Hibernation file only (hiberfil.sys) (4.0 GiB; 1 files/streams)? (Y/n/?):
-Disk swapfile (swapfile.sys) (256.0 MiB; 1 files/streams)? (Y/n/?):
+[Communications] Outlook mailboxes and opened attachments (0 B; 0 files/streams) skipped
+[Memory] Hibernation file only (hiberfil.sys) (4.0 GiB; 1 files/streams)? (Y/n/?):
+[Memory] Disk swapfile (swapfile.sys) (256.0 MiB; 1 files/streams)? (Y/n/?):
 High-entropy PE scan? (y/N/?):
 Scan files with YARA and collect matches? (y/N/?):
 Collect unsigned EXE candidates? (y/N/?):
@@ -206,7 +213,7 @@ E01 output? (y/N/?):
 ZIP output? (y/N/?): y
 Encrypt ZIP with a post-quantum age public key? (y/N/?):
 Acquisition workers [4, ?]:
-Estimated transfer: 35.0 GiB (430 files/streams)
+Estimated transfer: 34.6 GiB (430 files/streams)
 Start collection? (Y/n/?):
 ```
 
@@ -239,6 +246,8 @@ obtain logical stream lengths. It does not hash or copy every payload just to
 show a prompt. Missing/unreadable sizes remain explicit unknown items; they are
 never presented as known zero-byte transfers. Genuinely absent raw candidates
 contribute zero bytes.
+
+When groups overlap, `[adds …]` shows the extra bytes and file or stream count beyond earlier selections. For example, both `--software` and `--storage` can select the same boot configuration database. Kumade copies it once and records both IDs in the `ArtifactIds` field of `Manifest.jsonl`.
 
 Category sizes may overlap because a file can match several artifact families.
 A file still qualifies if any selected family matches it.

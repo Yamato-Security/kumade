@@ -27,7 +27,7 @@ The core selection includes matching SQLite databases and their `-wal`, `-shm` a
 
 Browser collection does not follow the destination paths in download records. A different selection or scan can collect a downloaded file independently.
 
-**Office files in `INetCache`.** The default selection keeps three Office locations even when browser caches are off. Mail (`windows.outlook`) collects classic Outlook's cached attachment copies under `Content.Outlook`. File and folder opening artifacts (`windows.office-cache`) collect cached Office documents under `Content.MSO` and Word temporary files under `Content.Word`. A cached copy alone cannot prove that someone opened or ran the file. If you also select the containing browser cache, Kumade copies each file once and records all matching IDs.
+**Office files in `INetCache`.** The default selection keeps three Office locations even when browser caches are off. Outlook mailboxes and opened attachments (`windows.outlook`) collects classic Outlook's cached attachment copies under `Content.Outlook`. File and folder opening artifacts (`windows.office-cache`) collect cached Office documents under `Content.MSO` and Word temporary files under `Content.Word`. A cached copy alone cannot prove that someone opened or ran the file. If you also select the containing browser cache, Kumade copies each file once and records all matching IDs.
 
 ## Examples
 

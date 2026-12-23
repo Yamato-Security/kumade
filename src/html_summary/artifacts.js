@@ -1,53 +1,60 @@
-// Each manifest row contributes to exactly one bar. Preserve additional matches
-// in the family and file inspectors, including matches made after acquisition.
+// Keep every matching ID. Attribute bytes to a default definition first,
+// then to an opt-in definition, then a late scan. Break ties by stable ID
+// so reordering a catalogue cannot change the chart.
 function artifactIndex(run, context, rows) {
     const selected = new Set(run.selected);
-    const families = new Map(), categories = new Map();
-    const categoryNames = new Map();
-    for (const [label,ids] of run.categories) {
-        ids.forEach(id => categoryNames.set(id,label));
+    const families = new Map(), categories = new Map(), choices = new Map();
+    for (const group of run.categories) {
+        group.members = [];
+        group.ids.forEach(id => choices.set(id,group));
     }
-    function add(def, extra = false) {
+    function add(def) {
         const {Id,Name,Category} = def;
-        const label = categoryNames.get(Id) || Category;
+        const extra = !choices.has(Id);
+        const group = choices.get(Id) || {
+            label:Category, topic:additionalArtifacts.get(Id)?.[2] || Category, members:[], cautions:[], extra:true
+        };
+        const label = group.topic;
         if (!categories.has(label)) {
-            const short = Category === "BrowserActivity" ? "Browser history" :
-                Category === "Windows Server User Access Logging (UAL)" ? "Server access (UAL)" :
-                Category === "EventLogs" ? "Windows event logs" :
-                Category === "FileSystem" ? "NTFS & file system" :
-                Category === "Registry" ? "Registry hives" : words(Category).replace(/ ([A-Z][a-z]+)/g,v => v.toLowerCase());
-            categories.set(label,{label,short,groups:[],bytes:0,files:0,attempts:0,tone:0});
+            categories.set(label,{label,short:label,choices:new Set(),tone:0});
         }
         const cat = categories.get(label);
         const note = (run.builtin || extra) && (notes.get(Id.replace(/^windows\./,"")) || typeNotes.get(Category));
         const item = {
-            def,id:Id,name:Name,cat,enabled:extra || selected.has(Id),coverage:[],matches:[],
+            def,id:Id,name:Name,cat,group,rank:extra ? 2 : group.option ? 1 : 0,
+            enabled:extra || selected.has(Id),coverage:[],matches:[],
             note:note || "Custom catalog entry. Check the selectors and matched paths to establish what this collection includes.",
             patterns:[...def.Patterns,...def.ProfilePatterns.map(p => "<Profile>/" + p),...def.RawPaths]
         };
-        cat.groups.push(item);
+        cat.choices.add(group);
+        group.members.push(item);
         families.set(Id,item);
     }
-    run.catalog.forEach(def => add(def));
+    run.catalog.forEach(add);
     for (const row of rows) {
         if (!row.matches?.length) row.matches = row.ArtifactIds.split(";").filter(Boolean);
         if (!row.matches.length) row.matches = ["unknown"];
+        if (row.matches.length > 1) row.matches = [...new Set(row.matches)];
+        let primary;
         for (const id of row.matches) {
             if (!families.has(id)) {
                 const [Name,Category] = additionalArtifacts.get(id) ?? [id,"Additional files"];
-                add({Id:id,Name,Category,Patterns:[],RawPaths:[],ProfilePatterns:[]},true);
+                add({Id:id,Name,Category,Patterns:[],RawPaths:[],ProfilePatterns:[]});
             }
-            families.get(id).matches.push(row);
+            const a = families.get(id);
+            a.matches.push(row);
+            if (!primary || a.rank < primary.rank || (a.rank === primary.rank && id < primary.id)) primary = a;
         }
-        const cat = families.get(row.matches[0]).cat;
-        cat.bytes += row.BytesRead;
-        cat.files += Number(success(row));
-        cat.attempts++;
+        row.primaryId = primary.id;
     }
     for (const c of context.coverage) families.get(c.ArtifactId)?.coverage.push(c);
     for (const c of categories.values()) {
-        c.state = !c.groups.some(a => a.enabled) ? "Disabled" :
-            c.groups.some(a => a.matches.length || a.coverage.some(r => ["Unknown","Partial"].includes(r.Status))) ? "Enabled" : "Skipped";
+        for (const group of c.choices) {
+            const enabled = group.members.filter(a => a.enabled);
+            group.state = !enabled.length ? "Disabled" :
+                enabled.length < group.members.length ? count(enabled.length)+" of "+count(group.members.length)+" enabled" :
+                enabled.some(a => a.matches.length || a.coverage.some(r => ["Unknown","Partial"].includes(r.Status))) ? "Enabled" : "Skipped";
+        }
     }
     return {families,categories};
 }
@@ -55,16 +62,38 @@ function artifactIndex(run, context, rows) {
 function explorer(run, context, rows) {
     const {families,categories} = artifactIndex(run,context,rows);
     const groups = [...families.values()];
-    const all = [...categories.values()];
-    const bars = all.filter(c => c.attempts).sort((a,b) => b.bytes-a.bytes || b.files-a.files);
-    bars.forEach((c,i) => c.tone = 1+i%8);
+    const all = [...categories.values()].sort((a,b) => by(a.label,b.label));
+    all.forEach((c,i) => c.tone = 1+i%8);
+    const shared = $("shared-matches");
+    let choice = null;
     const filters = new Set(), sources = new Set([...context.sources.map(s => s.id),...rows.map(r => r.SourceId)]);
     let metric = "bytes", expanded = false, mode = "groups", artifact = null;
-    const sortGroup = {index:4,sign:-1}, sortFile = {index:3,sign:-1};
+    const sortGroup = {index:5,sign:-1}, sortFile = {index:3,sign:-1};
     const input = $("artifact-search"), source = $("source"), state = $("state"), category = $("category");
     const go = () => $("artifacts").scrollIntoView();
     const activeSource = row => !source.value || row.SourceId === source.value;
-    const mainGroup = row => families.get(row.matches[0]);
+    const mainGroup = row => families.get(row.primaryId);
+    const inSelection = row => {
+        if (choice) return row.matches.some(id => families.get(id).group === choice);
+        if (!filters.size) return true;
+        return shared.checked ? row.matches.some(id => filters.has(families.get(id).cat)) : filters.has(mainGroup(row).cat);
+    };
+
+    // Count once per topic even if several definitions in it match. A
+    // selection of multiple topics always uses the union of the records.
+    function measure() {
+        for (const c of all) c.bytes = c.files = c.attempts = 0;
+        function add(c,r) {
+            c.bytes += r.BytesRead;
+            c.files += Number(success(r));
+            c.attempts++;
+        }
+        for (const r of rows) {
+            if (!activeSource(r)) continue;
+            if (!shared.checked || r.matches.length === 1) add(mainGroup(r).cat,r);
+            else for (const c of new Set(r.matches.map(id => families.get(id).cat))) add(c,r);
+        }
+    }
     const stateName = a => !a.enabled ? "Disabled" :
         a.coverage.some(r => activeSource(r) && ["Partial","Unknown"].includes(r.Status)) ? "Incomplete" :
         a.matches.some(activeSource) ? "Enabled" : "Skipped";
@@ -85,7 +114,7 @@ function explorer(run, context, rows) {
 
     const hint = $("chart-hint"), originalHint = hint.textContent;
     function chart() {
-        const list = [...bars].sort((a,b) => b[metric]-a[metric]);
+        const list = all.filter(c => c.attempts).sort((a,b) => b[metric]-a[metric]);
         const max = list[0]?.[metric] || 1;
         const area = $("bars");
         segment("metric",metric,key => {metric = key; chart();});
@@ -112,12 +141,16 @@ function explorer(run, context, rows) {
         }
         const actions = el("div","actions");
         if (filters.size) {
-            const chosen = [...filters];
-            const files = chosen.reduce((n,c) => n+c.files,0);
-            const bytes = chosen.reduce((n,c) => n+c.bytes,0);
+            let files = 0, bytes = 0;
+            for (const r of rows) {
+                if (!activeSource(r) || !inSelection(r)) continue;
+                files += Number(success(r));
+                bytes += r.BytesRead;
+            }
             hint.replaceChildren(jump(count(files)+" collected · "+size(bytes)+" · View selection",go));
             actions.append(button("jump",() => {filters.clear();refresh();},"Clear categories"));
-        } else hint.textContent = originalHint;
+        } else hint.textContent = shared.checked ?
+            "Each category includes shared files. Selecting several counts each file once." : originalHint;
         actions.append(jump(filters.size ? "View selection" : "Explore artifacts",go));
         const more = list.length > 8 ? button("jump",() => {expanded=!expanded;chart();},
             expanded ? "Show fewer" : "All "+count(list.length)+" categories",icon("next")) :
@@ -129,7 +162,7 @@ function explorer(run, context, rows) {
     function fileDetail(r) {
         const pairs = [
             ["Source",r.SourceId],["Computer",r.Computer],["Source path",r.SourcePath],
-            ["Stream",r.StreamName],["Output path",r.RelativeOutputPath],["Method",r.Method],
+            ["Counted under",mainGroup(r).cat.label],["Stream",r.StreamName],["Output path",r.RelativeOutputPath],["Method",r.Method],
             ["Result",pill(r.Status)],["Reason",r.Reason],["Bytes read",count(r.BytesRead)+" ("+size(r.BytesRead)+")"],
             ["Logical size",r.LogicalSize == null ? null : count(r.LogicalSize)+" B"],["Read retries",r.SourceReadRetries],
             ["SHA-256",el("code","",text(r["SHA-256"]))],["Verified",r.Verified ? "Yes" : "No"],
@@ -144,6 +177,7 @@ function explorer(run, context, rows) {
     function focusFamily(a) {
         $("drawer").close();
         artifact = a;
+        choice = null;
         input.value = "";
         filters.clear();
         setMode("files");
@@ -161,13 +195,17 @@ function explorer(run, context, rows) {
             if (items?.length) selectors.push(el("h3","",title),el("ul","",...items.map(i => el("li","",i))));
         }
         const primary = list.filter(r => mainGroup(r) === a);
-        const flag = run.flags[a.id];
+        const flag = a.group.option;
         show(a.name,el("p","details",a.note),facts([
             ["Artifact ID",el("code","",a.id)],["Category",a.cat.label],["Selection",a.enabled ? pill("Enabled") : pill("Disabled")],
-            ...(flag ? [["Collection option",el("code","",flag)]] : []),["Source",source.value || "All sources"],
+            ["Selection group",a.group.label],
+            ["Collection option",flag ? el("code","",flag) : a.group.extra ? "Additional acquisition" : "Default"],
+            ...(a.group.cautions.length ? [["Handling",a.group.cautions.join(" · ")]] : []),
+            ["Source",source.value || "All sources"],
             ["Collected",count(list.filter(success).length)+" of "+count(list.length)+" matching records"],
             ["Bytes read",count(sum(list))+" ("+size(sum(list))+")"],
-            ["In category chart",count(primary.filter(success).length)+" files · "+size(sum(primary))],
+            ["Assigned to this artifact",count(primary.filter(success).length)+" files · "+size(sum(primary))],
+            ["Shared with other artifacts",count(list.filter(r => r.matches.length > 1).length)+" records"],
             ["Partial / failed",count(list.filter(r => r.Status === "Partial").length)+" / "+count(list.filter(r => r.Status === "Failed").length)]
         ]), list.length && el("div","actions",button("primary",() => focusFamily(a),"View all "+count(list.length)+" records",icon("arrow"))),
             list.length && el("h3","",list.length > 3 ? "Example source paths" : "Source paths"),
@@ -181,14 +219,15 @@ function explorer(run, context, rows) {
         const list = $("chips");
         list.replaceChildren();
         for (const c of filters) list.append(button("chip",() => toggle(c),c.short,icon("close")));
+        if (choice) list.append(button("chip",() => {choice=null; render();},choice.label,icon("close")));
         if (artifact) list.append(button("chip",() => {artifact=null; render();},artifact.name,icon("close")));
-        $("reset").disabled = !(artifact || filters.size || source.value || input.value || state.value);
+        $("reset").disabled = !(artifact || choice || filters.size || source.value || input.value || state.value);
     }
     function render() {
         chips();
         const needle = input.value.trim().toLowerCase();
-        const eligible = a => !filters.size || filters.has(a.cat);
-        const hits = a => matchesAny([a.name,a.id,a.cat.label,a.cat.short,a.note],needle) ||
+        const eligible = a => choice ? a.group === choice : !filters.size || filters.has(a.cat);
+        const hits = a => matchesAny([a.name,a.id,a.cat.label,a.group.label,a.group.option,...a.group.cautions,a.note],needle) ||
             matchesAny(a.patterns,needle);
         const hitRows = r => matchesAny([r.SourcePath,r.relative,r.StreamName,r.RelativeOutputPath,r["SHA-256"],r.Reason,r.SourceId],needle);
         if (mode === "groups") {
@@ -205,15 +244,17 @@ function explorer(run, context, rows) {
             grid($("art-table"),matches,[
                 ["Artifact",r => r.a.name,(s,r) => el("div","wrap-text",s,el("small","",r.a.cat.short))],
                 ["State",r => r.status,pill],
+                ["Selection",r => r.a.group.option || (r.a.group.extra ? "Additional" : "Default"),
+                    (v,r) => el("div","wrap-text",v,el("small","",r.a.group.cautions.join(" · ")))],
                 ["Location",r => r.location,(v,r) => el("div","path",v,el("small","",r.a.matches.some(activeSource) ? "Example path" : "Catalog pattern"))],
                 ["Files",r => r.files,count,"num"],
                 ["Size",r => r.bytes,sizeColumn(matches,r => r.bytes,r => r.a.cat),"num"],
                 ["What it records",r => r.a.note,v => el("div","wrap-text",v)]
             ],{open:r => groupDetail(r.a),title:"Artifact families",order:sortGroup});
-            $("scope-note").textContent = "Select an artifact for paths, coverage and file details. Families include shared matches. The chart counts each record under its first match. Skipped means no record was acquired or planned for this source.";
+            $("scope-note").textContent = "Select an artifact for paths, coverage and file details. Families include shared matches. The chart assigns shared records to a default artifact first, then an optional artifact, then a scan. The artifact ID breaks ties. Skipped means no record was acquired or planned for this source.";
         } else {
             const hitIds = needle ? new Set(groups.filter(hits).map(a => a.id)) : null;
-            const matches = (artifact?.matches || rows).filter(r => activeSource(r) && eligible(mainGroup(r)) &&
+            const matches = (artifact?.matches || rows).filter(r => activeSource(r) && inSelection(r) &&
                 (!state.value || (state.value === "Collected" ? success(r) : r.Status === state.value)) &&
                 (!needle || hitRows(r) || r.matches.some(id => hitIds.has(id))));
             grid($("art-table"),matches,[
@@ -230,7 +271,7 @@ function explorer(run, context, rows) {
     function toggle(c) {
         if (filters.has(c)) filters.delete(c);
         else filters.add(c);
-        artifact = null;
+        artifact = choice = null;
         refresh();
     }
     function setMode(next, status = "") {
@@ -244,9 +285,10 @@ function explorer(run, context, rows) {
         refresh();
     }
     function reset() {
-        artifact = null;
+        artifact = choice = null;
         filters.clear();
         input.value = source.value = state.value = "";
+        measure();
     }
     selectOptions(source,"All sources",[...sources].map(s => [s,s]));
     selectOptions(category,"Filter categories",all.map((c,i) => [String(i),c.short]));
@@ -254,13 +296,15 @@ function explorer(run, context, rows) {
         if (category.value) toggle(all[+category.value]);
         category.value = "";
     };
-    source.onchange = state.onchange = render;
+    shared.onchange = source.onchange = () => {measure(); refresh();};
+    state.onchange = render;
     input.oninput = debounce(render);
     $("reset").onclick = () => {reset(); refresh();};
+    measure();
     setMode("groups");
     return {
         categories:all, fileDetail,
         files(status) { reset(); setMode("files",status); go(); },
-        select(cat) { reset(); filters.add(cat); setMode("groups"); go(); }
+        select(group) { reset(); choice = group; setMode("groups"); go(); }
     };
 }

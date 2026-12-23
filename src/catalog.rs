@@ -449,143 +449,6 @@ impl Bundle {
     ];
 }
 
-impl Definition {
-    /// Both the ID namespace and category must match. Leave unrelated IDs in
-    /// custom catalogs alone even if the name of a category happens to match.
-    pub fn optional_bundle(&self) -> Option<Bundle> {
-        match self.category.as_str() {
-            "Applications" if self.id.starts_with("windows.apps.") => Some(Bundle::APPS),
-            "Application content" if self.id.starts_with("windows.app-content.") => {
-                Some(Bundle::CONTENT)
-            }
-            "Communication activity" if self.id.starts_with("windows.comms.") => {
-                Some(Bundle::COMMS)
-            }
-            "Communication content" if self.id.starts_with("windows.comms-content.") => {
-                Some(Bundle::COMMS_CONTENT)
-            }
-            "Browser activity" if self.id.starts_with("windows.browser-activity.") => {
-                Some(Bundle::BROWSER_ACTIVITY)
-            }
-            "Browser content" if self.id.starts_with("windows.browser-content.") => {
-                Some(Bundle::BROWSER_CONTENT)
-            }
-            "Browser profiles" if self.id.starts_with("windows.browser-profiles.") => {
-                Some(Bundle::BROWSER_PROFILES)
-            }
-            "Server logs" if self.id.starts_with("windows.server-logs.") => {
-                Some(Bundle::SERVER_LOGS)
-            }
-            "Server content" if self.id.starts_with("windows.server-content.") => {
-                Some(Bundle::SERVER_CONTENT)
-            }
-            "Software" if self.id.starts_with("windows.software.") => Some(Bundle::SOFTWARE),
-            "Software content" if self.id.starts_with("windows.software-content.") => {
-                Some(Bundle::SOFTWARE_CONTENT)
-            }
-            "AppX packages" if self.id.starts_with("windows.appx-packages.") => {
-                Some(Bundle::APPX_PACKAGES)
-            }
-            // The mirror uses the NTFS namespace so metadata-only data volumes
-            // can include it without allowing any other storage payloads.
-            "Storage"
-                if self.id.starts_with("windows.storage.") || self.id == "windows.ntfs.mirror" =>
-            {
-                Some(Bundle::STORAGE)
-            }
-            "Storage content" if self.id.starts_with("windows.storage-content.") => {
-                Some(Bundle::STORAGE_CONTENT)
-            }
-            "WSL" if self.id.starts_with("windows.wsl.") => Some(Bundle::WSL),
-            "VSS store files" if self.id.starts_with("windows.vss-store-files.") => {
-                Some(Bundle::VSS_STORE_FILES)
-            }
-            "Security logs" if self.id.starts_with("windows.security-logs.") => {
-                Some(Bundle::SECURITY_LOGS)
-            }
-            "Security content" if self.id.starts_with("windows.security-content.") => {
-                Some(Bundle::SECURITY_CONTENT)
-            }
-            "Network logs" if self.id.starts_with("windows.network-logs.") => {
-                Some(Bundle::NETWORK_LOGS)
-            }
-            "Network profiles" if self.id.starts_with("windows.network-profiles.") => {
-                Some(Bundle::NETWORK_PROFILES)
-            }
-            "Print jobs" if self.id.starts_with("windows.print-jobs.") => Some(Bundle::PRINT_JOBS),
-            "Mobile backups" if self.id.starts_with("windows.mobile-backups.") => {
-                Some(Bundle::MOBILE_BACKUPS)
-            }
-            "Remote logs" if self.id.starts_with("windows.remote-logs.") => {
-                Some(Bundle::REMOTE_LOGS)
-            }
-            "Remote profiles" if self.id.starts_with("windows.remote-profiles.") => {
-                Some(Bundle::REMOTE_PROFILES)
-            }
-            "Remote content" if self.id.starts_with("windows.remote-content.") => {
-                Some(Bundle::REMOTE_CONTENT)
-            }
-            "Remote binaries" if self.id.starts_with("windows.remote-binaries.") => {
-                Some(Bundle::REMOTE_BINARIES)
-            }
-            "System logs" if self.id.starts_with("windows.system-logs.") => {
-                Some(Bundle::SYSTEM_LOGS)
-            }
-            "System traces" if self.id.starts_with("windows.system-traces.") => {
-                Some(Bundle::SYSTEM_TRACES)
-            }
-            "WER content" if self.id.starts_with("windows.wer-content.") => {
-                Some(Bundle::WER_CONTENT)
-            }
-            "Account logs" if self.id.starts_with("windows.account-logs.") => {
-                Some(Bundle::ACCOUNT_LOGS)
-            }
-            "Account profiles" if self.id.starts_with("windows.account-profiles.") => {
-                Some(Bundle::ACCOUNT_PROFILES)
-            }
-            "Account history" if self.id.starts_with("windows.account-history.") => {
-                Some(Bundle::ACCOUNT_HISTORY)
-            }
-            "Startup files" if self.id.starts_with("windows.startup-files.") => {
-                Some(Bundle::STARTUP_FILES)
-            }
-            "Startup binaries" if self.id.starts_with("windows.startup-binaries.") => {
-                Some(Bundle::STARTUP_BINARIES)
-            }
-            "Driver files" if self.id.starts_with("windows.driver-files.") => {
-                Some(Bundle::DRIVER_FILES)
-            }
-            "WMI backups" if self.id.starts_with("windows.wmi-backups.") => {
-                Some(Bundle::WMI_BACKUPS)
-            }
-            "File activity" if self.id.starts_with("windows.file-activity.") => {
-                Some(Bundle::FILE_ACTIVITY)
-            }
-            "Transfer history" if self.id.starts_with("windows.transfer-history.") => {
-                Some(Bundle::TRANSFER_HISTORY)
-            }
-            "File content" if self.id.starts_with("windows.file-content.") => {
-                Some(Bundle::FILE_CONTENT)
-            }
-            "Sync content" if self.id.starts_with("windows.sync-content.") => {
-                Some(Bundle::SYNC_CONTENT)
-            }
-            "Execution traces" if self.id.starts_with("windows.execution-traces.") => {
-                Some(Bundle::EXECUTION_TRACES)
-            }
-            "Command history" if self.id.starts_with("windows.command-history.") => {
-                Some(Bundle::COMMAND_HISTORY)
-            }
-            "Command output" if self.id.starts_with("windows.command-output.") => {
-                Some(Bundle::COMMAND_OUTPUT)
-            }
-            "Clipboard" if self.id.starts_with("windows.clipboard.") => Some(Bundle::CLIPBOARD),
-            _ if AI_FAMILIES.contains(&self.id.as_str()) => Some(Bundle::AI),
-            _ => None,
-        }
-    }
-}
-
 pub const DISK_MEMORY_FAMILIES: [&str; 4] = [
     "windows.swapfile",
     "windows.hibernation",
@@ -643,8 +506,11 @@ impl Rules {
     }
 
     pub fn load(text: &str) -> Result<Self> {
-        let catalog: Catalog =
-            serde_yaml_ng::from_str(text).context("Invalid acquisition catalog")?;
+        let catalog = if text == DEFAULT_CATALOG {
+            crate::collection_groups::BUILTIN.clone()
+        } else {
+            serde_yaml_ng::from_str(text).context("Invalid acquisition catalog")?
+        };
         Self::compile(catalog, crate::model::sha256(text.as_bytes()))
     }
 

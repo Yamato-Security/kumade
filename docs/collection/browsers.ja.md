@@ -27,7 +27,7 @@ SQLite の対象データベースとともに、`-wal`、`-shm`、`-journal` �
 
 ブラウザーの収集処理では、ダウンロード履歴に記録された保存先をたどってファイルをコピーすることはありません。ほかの収集定義やスキャンによって同じファイルが収集されることはあります。
 
-**`INetCache` 内の Office ファイル**　ブラウザーのキャッシュを選択しなくても、既定では Office 関連の 3 つのフォルダーが収集対象になります。Mail（`windows.outlook`）では、従来版 Outlook が `Content.Outlook` に保存した添付ファイルのコピーを収集します。File and folder opening artifacts（`windows.office-cache`）では、`Content.MSO` にある Office 文書のキャッシュと `Content.Word` にある Word の一時ファイルを収集します。コピーが残っているだけでは、ユーザーがファイルを開いたり実行したりしたと断定できません。ブラウザーのキャッシュも選択した場合、Kumade は各ファイルを 1 回だけコピーし、一致したすべての ID を記録します。
+**`INetCache` 内の Office ファイル**　ブラウザーのキャッシュを選択しなくても、既定では Office 関連の 3 つのフォルダーが収集対象になります。Outlook mailboxes and opened attachments（`windows.outlook`）では、従来版 Outlook が `Content.Outlook` に保存した添付ファイルのコピーを収集します。File and folder opening artifacts（`windows.office-cache`）では、`Content.MSO` にある Office 文書のキャッシュと `Content.Word` にある Word の一時ファイルを収集します。コピーが残っているだけでは、ユーザーがファイルを開いたり実行したりしたと断定できません。ブラウザーのキャッシュも選択した場合、Kumade は各ファイルを 1 回だけコピーし、一致したすべての ID を記録します。
 
 ## 使用例 { #examples }
 

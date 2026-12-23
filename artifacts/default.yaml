@@ -198,11 +198,11 @@ Artifacts:
     Patterns: ['$Recycle.Bin/**']
   - Id: windows.rdp
     Name: RDP client configuration and cache
-    Category: Network
+    Category: RemoteAccess
     ProfilePatterns: ['AppData/Local/Microsoft/Terminal Server Client/**', 'Documents/*.rdp']
   - Id: windows.ssh
     Name: SSH configuration and locally stored files
-    Category: Network
+    Category: RemoteAccess
     Patterns: ['ProgramData/ssh/**']
     ProfilePatterns: ['.ssh/**']
   - Id: windows.dpapi
@@ -296,11 +296,11 @@ Artifacts:
     ProfilePatterns: ['AppData/Roaming/Microsoft/Teams/**', 'AppData/Local/Packages/MSTeams_*/**', 'AppData/Roaming/Slack/**', 'AppData/Roaming/discord/**']
   - Id: windows.cloudsync
     Name: OneDrive and Google Drive sync metadata and logs
-    Category: FileAndFolderOpening
+    Category: Cloud sync
     ProfilePatterns: ['AppData/Local/Microsoft/OneDrive/settings/**', 'AppData/Local/Microsoft/OneDrive/logs/**', 'AppData/Local/Google/DriveFS/*/metadata_sqlite_db*', 'AppData/Local/Google/DriveFS/Logs/**']
   - Id: windows.remoteaccess
     Name: Remote support logs, connection records and selected client settings
-    Category: Network
+    Category: RemoteAccess
     Patterns:
       - 'ProgramData/AnyDesk/{ad*.trace,ad*.trace.old,connection_trace.txt,file_transfer_trace.txt}'
       - 'ProgramData/AnyDesk/ad_*/{ad*.trace,ad*.trace.old,connection_trace.txt,file_transfer_trace.txt}'
@@ -315,7 +315,7 @@ Artifacts:
       - 'AppData/Roaming/RustDesk/config/RustDesk_local.toml'
   - Id: windows.developer
     Name: Developer and AI-assistant local state
-    Category: ProcessExecution
+    Category: Developer tools
     ProfilePatterns: ['.claude/**', '.codex/**', '.bash_history', '.python_history', '.gitconfig', 'AppData/Roaming/Code/User/History/**', 'AppData/Roaming/Code/logs/**']
 
   # Additional AI assistant data is opt-in. Keep the existing windows.developer

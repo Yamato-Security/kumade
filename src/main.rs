@@ -1340,23 +1340,33 @@ fn run() -> Result<u8> {
         Some(Command::ListArtifacts { catalog, .. }) => {
             ui::banner();
             let rules = rules(catalog.as_deref())?;
-            let width = rules
+            let mut groups = kumade::wizard::ordered_categories(&rules, |_| true);
+            groups.sort_by_key(|g| (g.topic, g.option.is_some(), g.label));
+            let definitions: std::collections::HashMap<_, _> = rules
                 .catalog
                 .artifacts
                 .iter()
-                .map(|a| a.id.len())
+                .map(|d| (d.id.as_str(), d.name.as_str()))
+                .collect();
+            let width = definitions
+                .keys()
+                .map(|id| id.len())
                 .max()
                 .unwrap_or(0)
                 .clamp(30, 48);
-            ui::status(&format!(
-                "{:<width$} {:<24} {}",
-                "Artifact", "Category", "Description"
-            ));
-            for artifact in rules.catalog.artifacts {
-                ui::status(&format!(
-                    "{:<width$} {:<24} {}",
-                    artifact.id, artifact.category, artifact.name
-                ));
+            let mut previous = None;
+            for group in groups {
+                if previous != Some(group.topic) {
+                    ui::blank_line();
+                    ui::heading(group.topic);
+                    previous = Some(group.topic);
+                }
+                let mut tags = vec![group.option.unwrap_or("Default")];
+                tags.extend(group.cautions.iter().map(|c| c.label()));
+                ui::status(&format!("  {} [{}]", group.label, tags.join(" · ")));
+                for id in group.ids {
+                    ui::status(&format!("    {id:<width$} {}", definitions[id.as_str()]));
+                }
             }
             return Ok(0);
         }
