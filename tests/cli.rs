@@ -402,10 +402,11 @@ fn explicit_flags_run_default_inspection_actions() {
     for label in [
         "windows.prefetch",
         "Web Browsers",
-        "Browser history and download records [Default",
-        "[--browser-profiles · Sensitive · Large]",
+        "Browser history and download records [On by default · Tags: Sensitive]",
+        "[On by default · Tags: Default]",
+        "[--browser-profiles · Tags: Sensitive, Large]",
         "[-a windows.thunderbird",
-        "Potentially malicious",
+        "PotentiallyMalicious",
     ] {
         assert!(output.contains(label), "missing {label}");
     }

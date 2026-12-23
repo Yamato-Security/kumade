@@ -1018,10 +1018,8 @@ fn category_help(rules: &Rules, ids: &[String]) -> String {
         if let Some(flag) = d.activation_hint(rules) {
             text.push_str(&format!("Off by default. Select with {flag}.\n"));
         }
-        let cautions = d.cautions().iter().map(|c| c.label()).collect::<Vec<_>>();
-        if !cautions.is_empty() {
-            text.push_str(&format!("Handling: {}.\n", cautions.join(", ")));
-        }
+        let tags = crate::collection_groups::sensitivity_tags(d.cautions()).collect::<Vec<_>>();
+        text.push_str(&format!("Sensitivity tags: {}.\n", tags.join(", ")));
     }
     text.push_str("This category collects these catalog definitions:");
     for artifact in rules

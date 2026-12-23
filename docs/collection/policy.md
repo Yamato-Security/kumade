@@ -9,14 +9,14 @@ Use the **selector** in the table with `collect` or `collect-test`. A name such 
 | Start with the usual evidence | No extra option |
 | Add a group to the defaults | `--include-category Browsers.Activity` |
 | Drop one group | `--exclude-category Accounts.DPAPI` |
-| Start with every compatible catalogue definition | `-A` or `--all-artifacts` |
+| Start with every compatible definition across all four tags | `-A` or `--all-artifacts` |
 | Limit the starting set to exact artifact IDs | `-a windows.iis -a windows.eventlogs` |
 
-Preview the selection before a large collection. The second example enables every compatible catalogue definition except browser caches and profiles. The third keeps the default set, adds browser activity and limits the space allocated to IIS files.
+Preview the selection before a large collection. The second command selects all compatible definitions and narrows browser collection to the core history and download records. The third keeps the default set, adds browser activity and limits the space allocated to IIS files.
 
 ```powershell
 .\kumade.exe list-artifacts --builtin
-.\kumade.exe collect-test -A --exclude-category Browsers.Cache,Browsers.Profiles -o E:\Plan
+.\kumade.exe collect-test -A --exclude-category Browsers --include-category Browsers.Chromium,Browsers.Firefox,Browsers.WebCache -o E:\Plan
 .\kumade.exe collect -w --include-category Browsers.Activity --max-size ServerRoles.IIS=512MiB -o E:\Evidence
 ```
 
@@ -24,6 +24,8 @@ Preview the selection before a large collection. The second example enables ever
     `-A` includes credential stores, personal data, large disk files and potentially malicious content. Use a suitable destination. It leaves RAM capture, snapshot creation, historical snapshots, entropy checks, unsigned EXE checks and both YARA scans at their usual off defaults. Live inventory and Persistence Hunter keep their existing defaults.
 
 ## Category table
+
+**Policy** shows whether Kumade collects a group automatically. **Sensitivity** describes how to handle the evidence. The `Default` tag means the group has no special handling tags. For example, Windows event logs and WinGet settings both carry `Default`. Event logs are on by default, while WinGet settings are opt-in. `-A` includes `Default`, `Sensitive`, `PotentiallyMalicious` and `Large`, subject to your exclusions and source OS.
 
 Expand a selector for the artifact IDs and their [matching paths](catalogue.md). **No filter** means Kumade does not impose a build or edition restriction. A program or Windows feature may still be absent. The numbers show the usual [disk acquisition stages](#acquisition-order).
 
@@ -33,8 +35,8 @@ Expand a selector for the artifact IDs and their [matching paths](catalogue.md).
 
 - Repeat the options or give a comma-separated list. Names are case-insensitive. `--include-category` adds to the starting set. `--exclude-category` removes matches even when another switch enabled them.
 - The narrower selector wins. For example, `--exclude-category ServerRoles --include-category ServerRoles.IIS` keeps IIS while removing the other server groups. Listing the exact same name on both sides is an error.
-- `--include-sensitivity` adds groups matching **any** requested tag. `--exclude-sensitivity` takes precedence over every inclusion. Use `Ordinary` for untagged groups, `Sensitive` for groups that can contain private data or credentials, `PotentiallyMalicious` for possible payloads, and `Large` for groups with a high storage cost. A group can have multiple tags.
-- An explicit exclusion also blocks a file that matches another definition, including a later scan addition. Leaving a group off by default does not block the same file through another selected definition.
+- `--include-sensitivity` adds groups matching **any** requested tag. `--exclude-sensitivity` takes precedence over every inclusion. Use `Default` for groups without a special handling tag, `Sensitive` for groups that can contain private data or credentials, `PotentiallyMalicious` for possible payloads, and `Large` for groups with a high storage cost. A group can have multiple tags.
+- A direct exclusion blocks overlapping paths, including later scan additions. For example, `--exclude-category Browsers.Profiles` also blocks history files inside those profiles. To keep specific histories, exclude `Browsers` and add the desired children as shown above. Leaving an opt-in group off does not veto shared paths.
 - `-a` and `-A` are mutually exclusive. Existing group flags still work. For example, `--dpapi` adds the credential group. In a custom catalogue, known IDs keep their built-in policy. Review the paths and handling of any custom IDs without a built-in mapping.
 
 ```powershell

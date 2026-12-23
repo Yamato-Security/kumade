@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Select catalogue evidence by category, subcategory or sensitivity with `collect` and `collect-test`. Start with the defaults or `-A`, set cumulative limits with `--max-size` and review the selected source OS and omissions in the plan and HTML report. The [collection policy table](docs/collection/policy.md) links each selector to its definitions.
+- Select catalogue evidence by category, subcategory or sensitivity with `collect` and `collect-test`. Start with the normal selection or use `-A` to include all four tags (`Default`, `Sensitive`, `PotentiallyMalicious` and `Large`). Set cumulative limits with `--max-size` and review the selected source OS and omissions in the plan and HTML report. The [collection policy table](docs/collection/policy.md) links each selector to its definitions.
 - Keep both YARA scans opt-in. Choose file and process bundles independently, for example `-f core -p extended`, or share a bundle with `-f -p -R full`.
 
 - Add `Signed`, `OriginalFileName`, `Publisher`, `SHA256` and `ImpHash` to YARA results. Scroll across the table, follow rule references and temporarily hide Microsoft-signed or other signed images.

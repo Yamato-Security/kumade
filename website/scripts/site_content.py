@@ -120,10 +120,10 @@ def selection_table(lang):
         raise ValueError('Run generate_commands.py to refresh the acquisition stages')
     texts = ('分類と指定名', '収集方針', '取扱区分', '収集順', '対象 OS') if ja else (
         'Category and selector', 'Policy', 'Sensitivity', 'Priority', 'Source OS')
-    default, optin = ('既定', '任意') if ja else ('Default', 'Opt-in')
-    tags = {'Ordinary': '通常', **CAUTIONS_JA} if ja else {key: key for key in ['Ordinary', *CAUTIONS_JA]}
+    default, optin = ('既定で有効', '任意') if ja else ('On by default', 'Opt-in')
     def tag_key(key):
         return 'PotentiallyMalicious' if key == 'Potentially malicious' else key
+    tags = {key: tag_key(key) for key in ['Default', *CAUTIONS_JA]}
 
     any_os = '制限なし' if ja else 'No filter'
     search = '分類、製品名、ID を検索' if ja else 'Search category, product or ID'
@@ -150,7 +150,7 @@ def selection_table(lang):
         group = groups[items[0]['Category']]
         topic = TOPICS_JA[group['Topic']] if ja else group['Topic']
         activation = 'optin' if 'OptIn' in group else 'default'
-        cautions = group.get('Cautions') or ['Ordinary']
+        cautions = group.get('Cautions') or ['Default']
         keys = ' '.join(tag_key(c) for c in cautions)
         eligibility = {limits.get(item['Id'], any_os) for item in items}
         os_text = next(iter(eligibility)) if len(eligibility) == 1 else ('定義別' if ja else 'Varies')

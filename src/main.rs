@@ -1442,9 +1442,11 @@ fn run() -> Result<u8> {
                     ui::heading(group.topic);
                     previous = Some(group.topic);
                 }
-                let mut tags = vec![group.option.unwrap_or("Default")];
-                tags.extend(group.cautions.iter().map(|c| c.label()));
-                ui::status(&format!("  {} [{}]", group.label, tags.join(" · ")));
+                let policy = group.option.unwrap_or("On by default");
+                let tags = kumade::collection_groups::sensitivity_tags(group.cautions)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                ui::status(&format!("  {} [{policy} · Tags: {tags}]", group.label));
                 for id in group.ids {
                     let d = definitions[id.as_str()];
                     let mut details = Vec::new();

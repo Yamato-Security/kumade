@@ -36,13 +36,31 @@ pub enum Caution {
 }
 
 impl Caution {
-    pub fn label(&self) -> &'static str {
+    pub const fn label(&self) -> &'static str {
         match self {
             Self::Sensitive => "Sensitive",
             Self::Large => "Large",
             Self::PotentiallyMalicious => "Potentially malicious",
         }
     }
+
+    pub const fn tag(&self) -> &'static str {
+        match self {
+            Self::PotentiallyMalicious => "PotentiallyMalicious",
+            _ => self.label(),
+        }
+    }
+}
+
+pub const DEFAULT_TAG: &str = "Default";
+
+/// The Default sensitivity tag describes handling, independently of
+/// whether a definition is included in the normal collection.
+pub fn sensitivity_tags(cautions: &[Caution]) -> impl Iterator<Item = &'static str> + '_ {
+    cautions
+        .iter()
+        .map(Caution::tag)
+        .chain(cautions.is_empty().then_some(DEFAULT_TAG))
 }
 
 /// One independently selectable group. The legacy category is retained as a

@@ -64,7 +64,7 @@ function overview(run, context, system, artifacts, live) {
         if (!policy) return null;
         const opts = policy.Options;
         const pairs = [
-            ["Starting scope",opts.AllArtifacts ? "All compatible catalog entries" : "Defaults or selected artifact IDs"],
+            ["Starting scope",opts.AllArtifacts ? "All compatible catalog entries across all sensitivity tags" : "Defaults or selected artifact IDs"],
             ...[["IncludeCategory","Included categories"],["ExcludeCategory","Excluded categories"],
                 ["IncludeSensitivity","Included tags"],["ExcludeSensitivity","Excluded tags"]]
                 .filter(([key]) => opts[key]?.length).map(([key,label]) => [label,opts[key].join(", ")]),

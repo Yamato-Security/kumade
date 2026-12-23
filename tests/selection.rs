@@ -111,6 +111,37 @@ fn all_is_only_catalogue_and_scope_overrides_are_explicit() {
 }
 
 #[test]
+fn explicitly_included_child_survives_its_parents_overlapping_definitions() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let profile = "C/Users/Alice/AppData/Local/Google/Chrome/User Data/Default";
+    put(dir, &format!("{profile}/History"), b"history");
+    put(dir, &format!("{profile}/Cookies"), b"cookies");
+    let except = [
+        "--exclude-category",
+        "Browsers",
+        "--include-category",
+        "Browsers.Chromium",
+    ];
+    for prefix in [&[][..], &["-A"][..]] {
+        let choice = run(dir, &[prefix, &except].concat());
+        assert_eq!(choice.files.len(), 1);
+        assert!(choice.files[0].relative_path.ends_with("History"));
+        assert_eq!(choice.files[0].artifacts, ["windows.browsers.chromium"]);
+    }
+    // Explicit subcategory exclusions and sensitivity vetoes still protect
+    // shared files even when a different definition requested them.
+    for veto in [
+        ["--exclude-sensitivity", "Sensitive"],
+        ["--exclude-category", "Browsers.Profiles"],
+        ["--exclude-sensitivity", "Large"],
+    ] {
+        let choice = run(dir, &[&except[..], &veto].concat());
+        assert!(choice.files.is_empty(), "{veto:?}");
+    }
+}
+
+#[test]
 fn invalid_or_contradictory_policies_never_start_collection() {
     let r = Rules::load(DEFAULT_CATALOG).unwrap();
     let policy = |o: Options| Policy::new(&r, &o);
@@ -168,6 +199,38 @@ fn invalid_or_contradictory_policies_never_start_collection() {
 }
 
 #[test]
+fn all_artifacts_covers_every_tag_independently_of_the_default_policy() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::create_dir(dir.join("C")).unwrap();
+    let all = run(dir, &["-A"]);
+    let tagged = run(
+        dir,
+        &[
+            "--include-sensitivity",
+            "Default,Sensitive,PotentiallyMalicious,Large",
+        ],
+    );
+    assert_eq!(ids(&all), ids(&tagged));
+    let normal = run(dir, &[]);
+    let default_tag = run(dir, &["--include-sensitivity", "default"]);
+    let other_tags = run(dir, &["-A", "--exclude-sensitivity", "Default"]);
+    // Opt-in software settings with the Default tag, a default event log
+    // with that same tag, and a default registry hive tagged Sensitive.
+    for id in ["windows.software.winget", "windows.eventlogs"] {
+        assert!(ids(&all).contains(id) && ids(&default_tag).contains(id));
+        assert!(!ids(&other_tags).contains(id));
+    }
+    assert!(!ids(&normal).contains("windows.software.winget"));
+    assert!(ids(&normal).contains("windows.registry.system"));
+    assert!(ids(&other_tags).contains("windows.registry.system"));
+    for plan in [all, tagged, default_tag, other_tags] {
+        assert!(plan.file_scan.is_none());
+        assert!(!plan.live_acquisition.unwrap().process_yara);
+    }
+}
+
+#[test]
 fn tags_use_union_for_inclusion_and_a_veto_for_exclusions() {
     let tmp = tempfile::tempdir().unwrap();
     fs::create_dir(tmp.path().join("C")).unwrap();
@@ -194,7 +257,7 @@ fn tags_use_union_for_inclusion_and_a_veto_for_exclusions() {
         tmp.path(),
         &[
             "--include-sensitivity",
-            "Ordinary",
+            "Default",
             "--exclude-sensitivity",
             "large",
         ],

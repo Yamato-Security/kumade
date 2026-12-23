@@ -311,7 +311,7 @@ Use an explicit `--catalog` to select custom definitions. Kumade does not
 silently load a catalogue found beside the executable. See the
 [generated catalogue reference](../collection/catalogue.md).
 
-Each topic lists the available choices, how to enable them and their IDs. **Default** means included in the normal selection. **Sensitive** warns of possible private data, **Large** of potentially high volume, and **Potentially malicious** of untrusted content. These are handling precautions.
+Each topic lists the available choices, how to enable them and their IDs. **On by default** marks the normal selection. The tags describe how to handle the data. `Default` means no special handling tag applies. `Sensitive` warns of possible private data, `Large` of potentially high volume, and `PotentiallyMalicious` of untrusted content. An opt-in definition can have the `Default` tag.
 
 For built-in IDs, renaming `Category` in a custom catalogue keeps the original opt-in requirement. New custom IDs are generally enabled by default. Giving them the name of a restricted category alone cannot protect them. Review the paths with `collect-test` before acquiring evidence.
 
@@ -568,7 +568,7 @@ After confirming which run to skip, add a source-relative exclusion such as `--y
 
 ## Verify the collection
 
-In a collection, hot evidence and ordinary catalog files come first. A combined process and file scan reuses the same compiled rules with separate evaluation settings. Kumade scans available preserved copies and reads other files from the selected source. Each new matching path enters the normal copy, hashing and delivery workflow once, regardless of the number of hits.
+In a collection, hot evidence and ordinary catalog files come first. File and process scans can each use a different YARA Forge bundle. When they share a rule source, Kumade can reuse the compiled rules with separate evaluation settings. Kumade scans available preserved copies and reads other files from the selected source. Each new matching path enters the normal copy, hashing and delivery workflow once, regardless of the number of hits.
 
 Review `YaraFileSummary.json` and `YaraFileDetections.csv` in the collection's `ScanResults` folder. Use `ObservationId` to join the detections to the manifest. Compare `SHA256` with `AcquiredSHA256`. A false `HashMatchesAnalysis` means the bytes differ, for example because the source changed after upload. The collection is partial. A blank comparison means no captured hash was available. Check `DiscoveryIssues.csv` for failures and oversized files. Protect the output and avoid executing recovered files.
 '''),

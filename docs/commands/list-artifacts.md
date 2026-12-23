@@ -16,7 +16,7 @@ Use an explicit `--catalog` to select custom definitions. Kumade does not
 silently load a catalogue found beside the executable. See the
 [generated catalogue reference](../collection/catalogue.md).
 
-Each topic lists the available choices, how to enable them and their IDs. **Default** means included in the normal selection. **Sensitive** warns of possible private data, **Large** of potentially high volume, and **Potentially malicious** of untrusted content. These are handling precautions.
+Each topic lists the available choices, how to enable them and their IDs. **On by default** marks the normal selection. The tags describe how to handle the data. `Default` means no special handling tag applies. `Sensitive` warns of possible private data, `Large` of potentially high volume, and `PotentiallyMalicious` of untrusted content. An opt-in definition can have the `Default` tag.
 
 For built-in IDs, renaming `Category` in a custom catalogue keeps the original opt-in requirement. New custom IDs are generally enabled by default. Giving them the name of a restricted category alone cannot protect them. Review the paths with `collect-test` before acquiring evidence.
 

@@ -221,10 +221,10 @@ Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a differen
           --no-minidumps       Exclude Windows/Minidump files from disk collection
 
     Collection Policy:
-      -A, --all-artifacts              Start with all compatible catalog artifacts. Separate scans still require their own flags
+      -A, --all-artifacts              Select compatible catalog artifacts across all tags. Extra scans still require their own flags
           --include-category <NAME>    Add categories or subcategories to the starting set (e.g. ServerRoles.IIS,Accounts.DPAPI)
           --exclude-category <NAME>    Exclude categories or subcategories, including shared paths (repeatable)
-          --include-sensitivity <TAG>  Add definitions tagged Ordinary, Sensitive, PotentiallyMalicious or Large
+          --include-sensitivity <TAG>  Add definitions tagged Default, Sensitive, PotentiallyMalicious or Large
           --exclude-sensitivity <TAG>  Veto matching payloads, including scan additions (repeatable)
           --max-size <NAME=SIZE>       Limit total payload per category or subcategory, e.g. ServerRoles.IIS=512MiB (repeatable)
           --target-os <OS>             Filter by the source Windows version (Auto, Any, Win7, Win11, Server2022, Client:BUILD, ...) [default: Auto]

@@ -9,14 +9,14 @@
 | 通常の証拠を収集する | 指定なし |
 | 既定の範囲に追加する | `--include-category Browsers.Activity` |
 | 一部を除外する | `--exclude-category Accounts.DPAPI` |
-| 対象 OS に対応した全定義を選ぶ | `-A` または `--all-artifacts` |
+| 全 4 タグのうち対象 OS に対応した定義をすべて選ぶ | `-A` または `--all-artifacts` |
 | 指定した ID だけから始める | `-a windows.iis -a windows.eventlogs` |
 
-大量に収集する前に、計画を確認してください。2 行目は、ブラウザーのキャッシュとプロファイル以外の全定義を選びます。3 行目は、既定の範囲にブラウザーの利用履歴を追加し、IIS のファイルに上限を設定します。
+大量に収集する前に、計画を確認してください。2 行目は対象 OS に対応した全定義を選び、ブラウザーの収集を基本の閲覧・ダウンロード履歴に絞ります。3 行目は、既定の範囲にブラウザーの利用履歴を追加し、IIS のファイルに上限を設定します。
 
 ```powershell
 .\kumade.exe list-artifacts --builtin
-.\kumade.exe collect-test -A --exclude-category Browsers.Cache,Browsers.Profiles -o E:\Plan
+.\kumade.exe collect-test -A --exclude-category Browsers --include-category Browsers.Chromium,Browsers.Firefox,Browsers.WebCache -o E:\Plan
 .\kumade.exe collect -w --include-category Browsers.Activity --max-size ServerRoles.IIS=512MiB -o E:\Evidence
 ```
 
@@ -24,6 +24,8 @@
     `-A` では、資格情報の保存先、個人データ、大容量のファイルや悪意のある可能性があるファイルも対象になります。保管先を慎重に選んでください。RAM の取得、スナップショットの作成・過去分の収集、エントロピーの検査、署名のない EXE の検査、2 種類の YARA スキャンは引き続き既定で無効です。稼働中のシステム情報と Persistence Hunter の既定値は変わりません。
 
 ## 分類一覧 { #category-table }
+
+**収集方針**は既定で収集するかどうか、**取扱区分**は証拠の取り扱いの目安を示します。`Default` は特別な注意区分の指定がないことを表すタグです。例えば、Windows イベントログと WinGet の設定にはどちらも `Default` が付きます。前者は既定で収集し、後者は任意で追加します。`-A` は `Default`、`Sensitive`、`PotentiallyMalicious`、`Large` の全 4 タグを対象とし、除外の指定と対象 OS の条件を適用します。
 
 指定名の下を展開すると、アーティファクト ID と[一致するパス](catalogue.md)を確認できます。**制限なし**は、ビルドやエディションで対象を絞らないことを示します。アプリや Windows の機能が存在するとは限りません。数字は通常の[ディスク収集順](#acquisition-order)です。
 
@@ -33,8 +35,8 @@
 
 - 同じオプションを繰り返すか、カンマで区切ります。大文字と小文字は区別しません。`--include-category` で対象を追加し、`--exclude-category` で他のオプションで選んだものも除外できます。
 - より具体的な指定が優先されます。`--exclude-category ServerRoles --include-category ServerRoles.IIS` なら、サーバーの役割のうち IIS だけを残します。同じ指定名を追加と除外の両方に書くとエラーになります。
-- `--include-sensitivity` はタグのどれかに一致するグループを追加します。`--exclude-sensitivity` はどの追加指定よりも優先されます。`Ordinary` はタグなし、`Sensitive` は個人データや資格情報を含む可能性があるもの、`PotentiallyMalicious` は疑わしいファイルを含む可能性があるもの、`Large` は大容量のグループを指します。タグが複数付くこともあります。
-- 明示的に除外したファイルは、他の定義や後続のスキャンで一致しても追加しません。既定で無効にしているだけなら、同じファイルを別の定義で収集する場合があります。
+- `--include-sensitivity` はタグのどれかに一致するグループを追加します。`--exclude-sensitivity` はどの追加指定よりも優先されます。`Default` は特別な注意区分の指定がないもの、`Sensitive` は個人データや資格情報を含む可能性があるもの、`PotentiallyMalicious` は疑わしいファイルを含む可能性があるもの、`Large` は大容量のグループを指します。タグが複数付くこともあります。
+- 明示的に除外したファイルは、他の定義や後続のスキャンで一致しても追加しません。例えば `--exclude-category Browsers.Profiles` はプロファイル内の履歴も除外します。特定の履歴を残す場合は上の例のように `Browsers` 全体を除外してから必要なサブ分類を追加します。既定で無効にしているだけなら、同じファイルを別の定義で収集する場合があります。
 - `-a` と `-A` は併用できません。従来のグループ別オプションも使えます。例えば `--dpapi` は資格情報のグループを追加します。カスタムカタログでも、既知の ID には内蔵の収集方針が適用されます。対応する定義がない独自の ID はパスと取扱方法を確認してください。
 
 ```powershell

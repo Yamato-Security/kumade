@@ -15,13 +15,15 @@ function artifactIndex(run, context, rows) {
             label:Category, topic:additionalArtifacts.get(Id)?.[2] || Category, members:[], cautions:[], extra:true
         };
         const label = group.topic;
+        const tags = extra ? ["PotentiallyMalicious"] : group.cautions.length ?
+            group.cautions.map(tag => tag === "Potentially malicious" ? "PotentiallyMalicious" : tag) : ["Default"];
         if (!categories.has(label)) {
             categories.set(label,{label,short:label,choices:new Set(),tone:0});
         }
         const cat = categories.get(label);
         const note = (run.builtin || extra) && (notes.get(Id.replace(/^windows\./,"")) || typeNotes.get(Category));
         const item = {
-            def,id:Id,name:Name,cat,group,scope:run.scope?.[Id] || {},rank:extra ? 2 : group.option ? 1 : 0,
+            def,id:Id,name:Name,cat,group,tags,scope:run.scope?.[Id] || {},rank:extra ? 2 : group.option ? 1 : 0,
             enabled:extra || selected.has(Id),coverage:[],matches:[],
             note:note || "Custom catalog entry. Check the selectors and matched paths to establish what this collection includes.",
             patterns:[...def.Patterns,...def.ProfilePatterns.map(p => "<Profile>/" + p),...def.RawPaths]
@@ -202,8 +204,8 @@ function explorer(run, context, rows) {
             ...(a.scope.selector ? [["Category selector",el("code","",a.scope.selector)]] : []),
             ["Source OS",a.scope.os || "No OS restriction"],
             ["Usual acquisition stage",a.scope.stage ? "Disk stage "+a.scope.stage : "After the catalog"],
-            ["Collection option",flag ? el("code","",flag) : a.group.extra ? "Additional acquisition" : "Default"],
-            ["Handling",a.group.extra ? "Potentially malicious" : a.group.cautions.join(" · ") || "Ordinary"],
+            ["Collection option",flag ? el("code","",flag) : a.group.extra ? "Additional acquisition" : "On by default"],
+            ["Sensitivity tags",a.tags.join(" · ")],
             ["Source",source.value || "All sources"],
             ["Collected",count(list.filter(success).length)+" of "+count(list.length)+" matching records"],
             ["Bytes read",count(sum(list))+" ("+size(sum(list))+")"],
@@ -230,7 +232,7 @@ function explorer(run, context, rows) {
         chips();
         const needle = input.value.trim().toLowerCase();
         const eligible = a => choice ? a.group === choice : !filters.size || filters.has(a.cat);
-        const hits = a => matchesAny([a.name,a.id,a.scope.selector,a.scope.os,a.cat.label,a.group.label,a.group.option,...a.group.cautions,a.note],needle) ||
+        const hits = a => matchesAny([a.name,a.id,a.scope.selector,a.scope.os,a.cat.label,a.group.label,a.group.option,...a.group.cautions,...a.tags,a.note],needle) ||
             matchesAny(a.patterns,needle);
         const hitRows = r => matchesAny([r.SourcePath,r.relative,r.StreamName,r.RelativeOutputPath,r["SHA-256"],r.Reason,r.SourceId],needle);
         if (mode === "groups") {
@@ -247,8 +249,8 @@ function explorer(run, context, rows) {
             grid($("art-table"),matches,[
                 ["Artifact",r => r.a.name,(s,r) => el("div","wrap-text",s,el("small","",r.a.scope.selector || r.a.cat.short))],
                 ["State",r => r.status,pill],
-                ["Selection",r => r.a.group.option || (r.a.group.extra ? "Additional" : "Default"),
-                    (v,r) => el("div","wrap-text",v,el("small","",r.a.group.cautions.join(" · ")))],
+                ["Selection",r => r.a.group.option || (r.a.group.extra ? "Additional" : "On by default"),
+                    (v,r) => el("div","wrap-text",v,el("small","","Tags: "+r.a.tags.join(", ")))],
                 ["Location",r => r.location,(v,r) => el("div","path",v,el("small","",r.a.matches.some(activeSource) ? "Example path" : "Catalog pattern"))],
                 ["Files",r => r.files,count,"num"],
                 ["Size",r => r.bytes,sizeColumn(matches,r => r.bytes,r => r.a.cat),"num"],

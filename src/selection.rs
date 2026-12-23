@@ -16,7 +16,7 @@
 //! veto shared paths. An ordinary, unselected opt-in does not veto a default.
 use crate::{
     catalog::Rules,
-    collection_groups::Caution,
+    collection_groups::{Caution, DEFAULT_TAG, sensitivity_tags},
     compatibility,
     model::{Issue, Plan, PlannedFile, Source},
     ordering,
@@ -33,7 +33,7 @@ use std::{
 #[group(id = "CollectionPolicy")]
 #[command(next_help_heading = "Collection Policy")]
 pub struct Options {
-    /// Start with all compatible catalog artifacts. Separate scans still require their own flags
+    /// Select compatible catalog artifacts across all tags. Extra scans still require their own flags
     #[arg(short = 'A', long, conflicts_with = "artifacts")]
     pub all_artifacts: bool,
     /// Add categories or subcategories to the starting set (e.g. ServerRoles.IIS,Accounts.DPAPI)
@@ -42,7 +42,7 @@ pub struct Options {
     /// Exclude categories or subcategories, including shared paths (repeatable)
     #[arg(long, value_name = "NAME", value_delimiter = ',')]
     pub exclude_category: Vec<String>,
-    /// Add definitions tagged Ordinary, Sensitive, PotentiallyMalicious or Large
+    /// Add definitions tagged Default, Sensitive, PotentiallyMalicious or Large
     #[arg(long, value_name = "TAG", value_delimiter = ',')]
     pub include_sensitivity: Vec<String>,
     /// Veto matching payloads, including scan additions (repeatable)
@@ -72,6 +72,12 @@ pub struct Budget {
     pub omitted: u64,
 }
 
+#[derive(Debug, Clone)]
+enum Exclusion {
+    Explicit,
+    Inherited(String),
+}
+
 #[derive(Default, Clone)]
 struct Filters {
     // Restrict the extra path checks to definitions with an actual veto or
@@ -79,7 +85,7 @@ struct Filters {
     by_source: HashMap<String, (Arc<Rules>, Vec<usize>)>,
     raw: HashMap<String, Vec<usize>>,
     selectors: HashMap<String, String>,
-    blocked: HashSet<String>,
+    blocked: HashMap<String, Exclusion>,
     added: HashSet<String>,
 }
 impl std::fmt::Debug for Filters {
@@ -151,13 +157,7 @@ fn normalize(values: &mut [String], names: &HashMap<String, String>, kind: &str)
 }
 
 fn caution_matches(wanted: &[String], cautions: &[Caution]) -> bool {
-    wanted.iter().any(|s| match s.as_str() {
-        "Ordinary" => cautions.is_empty(),
-        "Sensitive" => cautions.contains(&Caution::Sensitive),
-        "Large" => cautions.contains(&Caution::Large),
-        "PotentiallyMalicious" => cautions.contains(&Caution::PotentiallyMalicious),
-        _ => false,
-    })
+    !wanted.is_empty() && sensitivity_tags(cautions).any(|tag| wanted.iter().any(|s| s == tag))
 }
 
 fn belongs(name: &str, selector: &str) -> bool {
@@ -190,10 +190,15 @@ impl Policy {
             }
             names.insert(name.to_ascii_lowercase(), name.clone());
         }
-        let tags = ["Ordinary", "Sensitive", "PotentiallyMalicious", "Large"]
-            .into_iter()
-            .map(|v| (v.to_ascii_lowercase(), v.into()))
-            .collect();
+        let tags = [
+            DEFAULT_TAG,
+            Caution::Sensitive.tag(),
+            Caution::PotentiallyMalicious.tag(),
+            Caution::Large.tag(),
+        ]
+        .into_iter()
+        .map(|v| (v.to_ascii_lowercase(), v.into()))
+        .collect();
         normalize(&mut opt.include_category, &names, "category")?;
         normalize(&mut opt.exclude_category, &names, "category")?;
         normalize(&mut opt.include_sensitivity, &tags, "sensitivity")?;
@@ -242,10 +247,17 @@ impl Policy {
             let matches =
                 |values: &[String]| selector.is_some_and(|s| values.iter().any(|v| belongs(v, s)));
             let explicit_child = selector.is_some_and(|s| opt.include_category.contains(s));
-            if (matches(&opt.exclude_category) && !explicit_child)
-                || caution_matches(&opt.exclude_sensitivity, cautions)
+            if caution_matches(&opt.exclude_sensitivity, cautions)
+                || selector.is_some_and(|s| opt.exclude_category.contains(s))
             {
-                filters.blocked.insert(id.to_owned());
+                filters.blocked.insert(id.to_owned(), Exclusion::Explicit);
+            } else if !explicit_child
+                && let Some((parent, _)) = selector.and_then(|s| s.split_once('.'))
+                && opt.exclude_category.iter().any(|name| name == parent)
+            {
+                filters
+                    .blocked
+                    .insert(id.to_owned(), Exclusion::Inherited(parent.to_owned()));
             } else if opt.all_artifacts
                 || matches(&opt.include_category)
                 || caution_matches(&opt.include_sensitivity, cautions)
@@ -263,7 +275,7 @@ impl Policy {
 
     pub fn resolve(&self, rules: &Rules, defaults: &mut Vec<String>, excluded: &mut Vec<String>) {
         for d in &rules.catalog.artifacts {
-            if self.filters.blocked.contains(&d.id) {
+            if self.blocked(&d.id) {
                 excluded.push(d.id.clone());
             } else if self.filters.added.contains(&d.id) && !defaults.contains(&d.id) {
                 defaults.push(d.id.clone());
@@ -273,7 +285,22 @@ impl Policy {
     }
 
     pub fn blocked(&self, id: &str) -> bool {
-        self.filters.blocked.contains(id)
+        self.filters.blocked.contains_key(id)
+    }
+
+    fn blocks_file(&self, id: &str, file: &PlannedFile) -> bool {
+        match self.filters.blocked.get(id) {
+            None => false,
+            Some(Exclusion::Explicit) => true,
+            // A broad sibling definition (e.g. full browser profiles) may
+            // also match a file in the explicitly requested child (history).
+            // Only lift the inherited exclusion within that same category.
+            Some(Exclusion::Inherited(parent)) => !file
+                .artifacts
+                .iter()
+                .filter_map(|a| self.filters.selectors.get(a))
+                .any(|s| belongs(parent, s) && self.options.include_category.contains(s)),
+        }
     }
 
     /// Resolve dynamic locations for excluded or capped definitions as well.
@@ -381,7 +408,7 @@ impl Policy {
                 }
             }
         }
-        if let Some(id) = ids.iter().find(|id| self.blocked(id)) {
+        if let Some(id) = ids.iter().find(|id| self.blocks_file(id, file)) {
             let name = self.filters.selectors.get(*id).map_or(*id, String::as_str);
             return Ok(Some(format!(
                 "Explicitly excluded by collection policy ({name}, {id})"
