@@ -26,6 +26,10 @@
 
 これらは計画段階の見積もりです。取得の結果は、結果の概要で報告されます。通常の出力を抑えるには、`-w` と一緒に `-q` を指定します。
 
+**分類と収集範囲**　同じ分類に複数の質問があっても、回答はそれぞれ独立しています。たとえば **Web Browsers** の履歴を有効にしたまま、プロファイル全体の収集は無効にできます。`?` を入力すると、対象の ID、追加オプション、取り扱い上の注意点が表示されます。実際の読み取り順はファイルの揮発性で決まります。
+
+手順を自動化する場合は `--no-wizard` と必要なオプションを使ってください。今回の変更で質問の数と順序が変わりました。古い回答をそのまま標準入力に渡すと、意図しない項目を選択するおそれがあります。
+
 ### スクリプトから実行する { #running-from-a-script }
 
 `collect`、`collect-test`、`forensic-copy`、`hunt-persistence`、`live-info`、`scan-files`、`scan-processes` に `-b`（`--background`）を指定すると、質問を表示せず、標準出力には何も書き込みません。コマンドは収集が終わるまで待ちます。エラーとリモートでの検証の受領記録は、標準エラー出力に書き込まれます。SFTP では、一時的なパスワードを `--sftp-password-stdin` でパイプから渡してください。
@@ -60,12 +64,15 @@ $LASTEXITCODE
 | 休止状態ファイル（`hiberfil.sys`） | 有効。`--no-hibernation` で無効にします。 |
 | 既存のクラッシュダンプ（`Windows/MEMORY.DMP`） | 有効。`--no-crash-dump` で無効にします。 |
 | 既存のミニダンプ（`Windows/Minidump`） | 有効。`--no-minidumps` で無効にします。 |
+| 開発ツールと AI ツールのデータ | 既定で有効。`windows.developer` には `.claude`、`.codex`、シェルの履歴などが含まれます。会話や資格情報が残っていることがあります。 |
+| リモート接続と SSH | 既定で有効。`windows.ssh` は `.ssh` 内の秘密鍵も対象とします。RDP やリモートサポートの記録もこの項目で選択します。 |
+| クラウド同期のメタデータ | 既定で有効。`windows.cloudsync` は OneDrive と Google Drive の記録を対象とします。 |
 | [AI アシスタントの追加データ](collection/ai-assistants.md)（`windows.ai`） | 無効。`--ai` で有効にします。無効でも開発ツールやレジストリの収集対象に含まれるファイルがあります。 |
 | [アプリケーションの利用履歴](collection/apps.md)（`windows.apps`） | 無効。`--apps` でログ、データベース、履歴、設定を追加します。 |
 | [アプリケーションのコンテンツとキャッシュ](collection/apps.md)（`windows.app-content`） | 無効。`--app-content` で利用履歴とは別に追加できます。事前に容量を確認してください。 |
 | [通信履歴の追加収集](collection/comms.md)（`windows.comms`） | 無効。`--comms` でメッセージのデータベース、通話履歴、ログ、機密情報を含み得る Signal の設定を追加します。 |
 | [メールボックス、添付ファイル、録画、チャットのキャッシュ](collection/comms.md)（`windows.comms-content`） | 無効。`--comms-content` で個別に追加できます。メール、コラボレーションツール、任意で追加するブラウザーキャッシュの収集対象と重複したファイルは、合計に 1 回だけ加算します。 |
-| `INetCache` 内の Outlook と Office のファイル | 既定で有効。Mail で `Content.Outlook` を、File and folder opening artifacts で `Content.MSO` と `Content.Word` を収集します。ブラウザーのキャッシュとは別に選択できます。 |
+| `INetCache` 内の Outlook と Office のファイル | 既定で有効。Outlook mailboxes and opened attachments で `Content.Outlook` を、File and folder opening artifacts で `Content.MSO` と `Content.Word` を収集します。ブラウザーのキャッシュとは別に選択できます。 |
 | [ブラウザーの閲覧履歴とダウンロード履歴](collection/browsers.md) | 主要なブラウザーでは既定で有効。Firefox のブックマークと旧 WebCache データベースを含みます。 |
 | [ブラウザーの利用履歴の追加収集](collection/browsers.md)（`windows.browser-activity`） | 無効。`--browser-activity` で対象製品を増やし、セッション、設定、拡張機能のメタデータを追加します。 |
 | [ブラウザーのキャッシュ、サイトデータ、拡張機能](collection/browsers.md)（`windows.browser-content`） | 無効。`--browser-content` で追加できます。事前に見積もり容量を確認してください。 |
@@ -126,7 +133,7 @@ $LASTEXITCODE
 
 組み込みのカタログでは、`systemprofile` を独立したプロファイルとして扱います。**DPAPI keys and saved credentials** の既定の回答は No です。SYSTEM を含む各プロファイルの DPAPI マスターキー、保存済みの資格情報、資格情報コンテナーを収集するには、Yes と答えるか `-k`（`--dpapi`）を指定します。Windows エラー報告（WER）のレポートとミニダンプは **Process execution artifacts** で選択します。ヒープダンプの収集には別途 `--wer-content` を指定します。
 
-**Network** の `windows.remoteaccess` は、リモートサポートツールのログと接続記録に加え、AnyDesk の `user.conf` と RustDesk の `RustDesk_local.toml` の 2 種類の設定ファイルを収集します。`--remote-logs` を追加しても設定ファイルは対象に残ります。ディスク上の収集対象を[リモート接続ログ](collection/remote.md)に絞るには `-a windows.remote-logs` を指定します。製品単位で絞る場合は `-a windows.remote-logs.anydesk` のように指定します。
+**Remote Access** の `windows.remoteaccess` は、リモートサポートツールのログと接続記録に加え、AnyDesk の `user.conf` と RustDesk の `RustDesk_local.toml` の 2 種類の設定ファイルを収集します。`--remote-logs` を追加しても設定ファイルは対象に残ります。ディスク上の収集対象を[リモート接続ログ](collection/remote.md)に絞るには `-a windows.remote-logs` を指定します。製品単位で絞る場合は `-a windows.remote-logs.anydesk` のように指定します。
 
 ## 質問の例 { #example-questions }
 
@@ -142,12 +149,12 @@ Estimating transfer sizes from file and NTFS metadata…
 NTFS and file system artifacts (28.0 GiB; 12 files/streams)? (Y/n/?):
 Windows event logs (2.0 GiB; 180 files/streams)? (Y/n/?):
 Registry hives (310.0 MiB; 24 files/streams)? (Y/n/?):
-Windows Server User Access Logging (UAL) (0 B; 0 files/streams) skipped
+[Accounts and Credentials] Windows Server User Access Logging (UAL) (0 B; 0 files/streams) skipped
 Process-memory YARA scan? (y/N/?):
 Process execution artifacts (40.0 MiB; 212 files/streams)? (Y/n/?):
-Mail (0 B; 0 files/streams) skipped
-Hibernation file only (hiberfil.sys) (4.0 GiB; 1 files/streams)? (Y/n/?):
-Disk swapfile (swapfile.sys) (256.0 MiB; 1 files/streams)? (Y/n/?):
+[Communications] Outlook mailboxes and opened attachments (0 B; 0 files/streams) skipped
+[Memory] Hibernation file only (hiberfil.sys) (4.0 GiB; 1 files/streams)? (Y/n/?):
+[Memory] Disk swapfile (swapfile.sys) (256.0 MiB; 1 files/streams)? (Y/n/?):
 High-entropy PE scan? (y/N/?):
 Scan files with YARA and collect matches? (y/N/?):
 Collect unsigned EXE candidates? (y/N/?):
@@ -157,7 +164,7 @@ E01 output? (y/N/?):
 ZIP output? (y/N/?): y
 Encrypt ZIP with a post-quantum age public key? (y/N/?):
 Acquisition workers [4, ?]:
-Estimated transfer: 35.0 GiB (430 files/streams)
+Estimated transfer: 34.6 GiB (430 files/streams)
 Start collection? (Y/n/?):
 ```
 
@@ -175,6 +182,8 @@ UAL の行は、`Windows/System32/LogFiles/SUM` にあるファイルを数え�
 ## サイズの見積もり { #size-estimation }
 
 事前確認では、カタログに一致するファイルを検出し、通常のファイルシステムのメタデータからサイズを読み取ります。ロック中のファイルや、NTFS の直接読み取りでしか取得できない候補については、NTFS のメタデータを直接読み取って、ストリームの論理サイズを取得できます。質問を表示するためだけに、すべてのデータのハッシュ計算やコピーを行うことはありません。サイズが不明または読み取れない場合は、不明な項目として明示し、0 バイトの転送として表示することはありません。直接読み取りの候補が実際に存在しない場合は、0 バイトとして計算します。
+
+重複する場合、`[adds …]` はすでに選択したグループに含まれないファイルとストリームの容量と件数を示します。たとえば `--software` と `--storage` の両方が同じブート構成データベースに一致しても、収集するのは 1 回だけです。どの定義が一致したかは `Manifest.jsonl` の `ArtifactIds` で確認できます。
 
 1 つのファイルが複数のアーティファクトのファミリーに一致することがあるため、カテゴリごとのサイズは重複する場合があります。有効にした収集定義のいずれかに一致すれば、そのファイルは収集対象になります。最終的な合計では、計画した各ファイルやストリームを 1 回だけ数えます。稼働中の RAM の取得を選択した場合は、推定される RAM ダンプのサイズも合計に含め、ディスクと RAM の量を分けて表示します。Windows が物理メモリのサイズを報告できない場合、ウィザードは RAM をサイズ不明の項目として示します。圧縮する場合、RAM の量には `before compression` と表示します。圧縮後のファイルは通常これよりかなり小さくなります。対になるページングデータやダンプのヘッダーの分だけ、転送量が増える場合があります。収集元のパスが異なるもの、ハードリンク、異なる場所から収集した同じ内容のファイルは、通常の取得と同様に別々の観測として扱います。
 

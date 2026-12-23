@@ -9,6 +9,10 @@ is included on a live host. Disk collection includes `swapfile.sys`, `hiberfil.s
 See the [wizard defaults](../collection-wizard.md#defaults) for individual switches. New RAM capture requires `--memory`,
 which also reads active pagefiles and the Windows swapfile during the RAM phase.
 
+**Check scope before collecting.** Use `list-artifacts --builtin` to see the default and optional choices under each topic. Kumade groups related evidence using the [Windows reference at artefacts.sh](https://artefacts.sh/#windows) as a guide. Each group has its own selection policy. File volatility still determines read order.
+
+Turning off a group leaves other matching definitions in effect. For example, the default `windows.developer` definition can include chat history even if you decline additional AI data. Default groups can also include Outlook mailboxes, local chat stores and SSH private keys. Preview the paths with `collect-test` if the investigation has scope restrictions.
+
 Add `--ai` to include [AI assistant activity and Windows Recall](ai-assistants.md). Use `-a windows.ai` to restrict the disk selection to the AI group.
 
 Use `--apps` for [Windows application activity](apps.md) and `--app-content` for selected files and caches. Both are optional. Choose one product with an ID such as `-a windows.apps.teracopy`.

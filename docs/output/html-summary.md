@@ -41,9 +41,11 @@ An unavailable table is different from an empty one. Only the latter confirms th
 
 ## Review the collection
 
+When several definitions match the same file, the chart counts it once. Kumade prefers a default definition, then an optional one, then a scan. The first artifact ID in alphabetical order breaks ties. Turn on **Include shared files in every matching category** to see all matching topics. When you select several bars, the combined selection still counts each record once.
+
 1. Check the host, collection start in UTC, elapsed time and completeness. Select **Partial**, **Failed** or **Discovery errors** for the affected records. **Run details** includes exact times, retries, error groups, results of enabled scans, output size and coverage by source.
-2. Under **Evidence by category**, switch between **Size** and **Files**. Select one or more bars, then **View selection**. Select a bar again or remove its chip to clear that filter. The chart counts each manifest record once under the first matching artifact. Sizes are bytes read, including partial reads. File counts are successful files and streams. The packaged size also depends on compression and metadata.
-3. In **Artifact explorer**, search for a path, artifact or SHA-256. Select a family to read its purpose, locations, matching patterns and coverage. A file can match several families, so family totals can overlap. Open **Files & streams** for exact paths, timestamps, byte counts, hashes and acquisition errors. Sort by a column heading.
+2. Under **Evidence by category**, switch between **Size** and **Files**. Select one or more bars, then **View selection**. Select a bar again or remove its chip to clear that filter. Sizes are bytes read, including partial reads. File counts are successful files and streams. The packaged size also depends on compression and metadata.
+3. In **Artifact explorer**, search for a path, artifact, collection switch, handling caution or SHA-256. Select a family to read its purpose, locations, matching patterns and coverage. A file can match several families, so family totals can overlap. Open **Files & streams** for exact paths, timestamps, byte counts, hashes and acquisition errors. Sort by a column heading. To find files counted in another bar, select the group in **Collection settings**.
 4. In **Collection settings**, open **View all**. Enabled options appear in green, disabled options in red and skipped entries in amber. A skipped category can mean that no matching files were found. Check coverage before concluding that an artifact was absent.
 5. Choose **Print summary** to print the overview and run details or save them as a PDF. Use the original HTML to browse the complete tables.
 

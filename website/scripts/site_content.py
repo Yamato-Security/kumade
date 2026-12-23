@@ -59,19 +59,63 @@ def checklist_coverage(lang):
     return lines
 
 
+TOPICS_JA = {
+    'NTFS': 'NTFS', 'Registry': 'レジストリ', 'Windows Event Logs': 'Windows イベントログ',
+    'System Logs': 'システムログ', 'Process Execution': 'プロセス実行', 'File Existence': 'ファイルの存在',
+    'File and Folder Opening': 'ファイル・フォルダーの開封履歴', 'Persistence': '永続化',
+    'Accounts and Credentials': 'アカウントと資格情報', 'Network and Devices': 'ネットワークとデバイス',
+    'Remote Access': 'リモートアクセス', 'Security Products': 'セキュリティ製品', 'Web Browsers': 'Web ブラウザー',
+    'Communications': 'メールとチャット', 'AI Assistants': 'AI アシスタント', 'Server Roles': 'サーバーの役割',
+    'Software and Installation': 'ソフトウェアとインストール', 'File Transfer and Cloud Sync': 'ファイル転送とクラウド同期',
+    'Applications': 'アプリケーション', 'Storage and Virtualization': 'ストレージと仮想化',
+    'Suspicious Files': '不審なファイル', 'Memory': 'メモリ',
+}
+CAUTIONS_JA = {'Sensitive': '機密情報', 'Large': '大容量', 'Potentially malicious': '悪意のあるファイルを含む可能性'}
+
+
+def selection_note(group, lang):
+    ja = lang == 'ja'
+    alias = group.get('OptIn')
+    if not alias:
+        text = '**既定で有効**。' if ja else '**On by default.**'
+    elif alias == 'windows.thunderbird':
+        text = ('**既定で無効**。ウィザードで有効にするか、`-a windows.thunderbird` で対象を絞ります。' if ja else
+                '**Off by default.** Enable in the wizard or select just this definition with `-a windows.thunderbird`.')
+    else:
+        option = '--' + alias.removeprefix('windows.')
+        text = (f'**既定で無効**。通常の収集に追加するには `{option}`、このグループに絞るには `-a {alias}` を指定します。'
+                if ja else f'**Off by default.** Use `{option}` to add this group or `-a {alias}` to select it on its own.')
+    flags = group.get('Cautions', [])
+    if flags:
+        text += (' 注意点は' + '、'.join(CAUTIONS_JA[c] for c in flags) + 'です。' if ja else
+                 ' Handling guidance — ' + ', '.join(flags) + '.')
+    if guide := group.get('Guide'):
+        text += f' [収集範囲と注意点]({guide}.md)' if ja else f' [Scope and limitations]({guide}.md)'
+    return text
+
+
 def catalogue(lang='en'):
     data = yaml.safe_load((ROOT / 'artifacts/default.yaml').read_text())
+    policy = yaml.safe_load((ROOT / 'artifacts/groups.yaml').read_text())
     groups = defaultdict(list)
     for item in data['Artifacts']:
         groups[item['Category']].append(item)
+    keys = [g['Category'] for g in policy]
+    if len(keys) != len(groups) or set(keys) != set(groups):
+        raise ValueError('Every catalogue category needs exactly one selection policy')
+    defaults = sum(len(g.get('Default', [])) for g in policy)
+    topics = len({g['Topic'] for g in policy})
     if lang == 'ja':
         lines = ['# アーティファクト一覧', '',
                  f"Kumade の内蔵カタログには **{len(data['Artifacts'])} 個の収集定義**があります。このページは、ドキュメントをビルドするたびに"
                  '[組み込みのカタログ](https://github.com/Yamato-Security/kumade/blob/main/artifacts/default.yaml)から生成されます。', '',
-                 '収集定義は、1 つの ID にまとめたパスの検索条件です。`windows.dpapi`、`windows.thunderbird`、`windows.ai.*`、`windows.apps.*`、`windows.app-content.*`、`windows.comms.*`、`windows.comms-content.*`、`windows.browser-activity.*`、`windows.browser-content.*`、`windows.browser-profiles.*`、`windows.server-logs.*`、`windows.server-content.*`、`windows.software.*`、`windows.software-content.*`、`windows.appx-packages.*`、`windows.ntfs.mirror`、`windows.storage.*`、`windows.storage-content.*`、`windows.wsl.*`、`windows.vss-store-files.*`、`windows.security-logs.*`、`windows.security-content.*`、`windows.network-logs.*`、`windows.network-profiles.*`、`windows.print-jobs.*`、`windows.mobile-backups.*`、`windows.remote-logs.*`、`windows.remote-profiles.*`、`windows.remote-content.*`、`windows.remote-binaries.*`、`windows.system-logs.*`、`windows.system-traces.*`、`windows.wer-content.*`、`windows.account-logs.*`、`windows.account-profiles.*`、`windows.account-history.*`、`windows.startup-files.*`、`windows.startup-binaries.*`、`windows.driver-files.*`、`windows.wmi-backups.*`、`windows.file-activity.*`、`windows.transfer-history.*`、`windows.file-content.*`、`windows.sync-content.*`、`windows.execution-traces.*`、`windows.command-history.*`、`windows.command-output.*`、`windows.clipboard.*` は既定で無効です。`--ai` で [AI アシスタントの追加データ](ai-assistants.md)を収集します。'
-                 'DPAPI のマスターキーと保存済みの資格情報は `-k`（`--dpapi`）を指定した場合だけ収集します。'
-                 '実際に取得できるファイルは端末によって異なります。'
-                 '稼働中のシステム情報や永続化の調査、オプションのスキャンは別に集計します。使用中のページファイルは `-m` で RAM と一緒に取得します。', '',
+                 f'収集定義は、1 つの ID にまとめたパスの検索条件です。**{defaults} 個**が既定で有効です。'
+                 f'[グループ一覧](https://github.com/Yamato-Security/kumade/blob/main/artifacts/groups.yaml)に従い、'
+                 f'{len(policy)} 個の選択項目を {topics} 分類に整理しています。'
+                 '同じ分類でも収集の設定は個別です。たとえば、Web ブラウザーの履歴は既定で有効ですが、'
+                 'プロファイル全体の収集には `--browser-profiles` が必要です。', '',
+                 '注意点は、取り扱い上の目安です。悪意の有無を判定するものではありません。'
+                 '稼働中のシステム情報、永続化の調査、追加スキャンは別に集計します。使用中のページファイルは `-m` で RAM と一緒に取得します。', '',
                  *checklist_coverage(lang),
                  '## パスの読み方 { #how-to-read-the-paths }', '',
                  '- **Volume** のパスは、選択した各ボリュームのルートからの相対パスです（例: `Windows/Prefetch/**`）。',
@@ -89,10 +133,13 @@ def catalogue(lang='en'):
         lines = ['# Artifact catalogue', '',
                  f"Kumade ships **{len(data['Artifacts'])} collection definitions** in its built-in catalog. This reference is generated from "
                  '[the embedded catalogue](https://github.com/Yamato-Security/kumade/blob/main/artifacts/default.yaml) on every documentation build.', '',
-                 'Each definition groups path patterns under one artifact ID. `windows.dpapi`, `windows.thunderbird`, `windows.ai.*`, `windows.apps.*`, `windows.app-content.*`, `windows.comms.*`, `windows.comms-content.*`, `windows.browser-activity.*`, `windows.browser-content.*`, `windows.browser-profiles.*`, `windows.server-logs.*`, `windows.server-content.*`, `windows.software.*`, `windows.software-content.*`, `windows.appx-packages.*`, `windows.ntfs.mirror`, `windows.storage.*`, `windows.storage-content.*`, `windows.wsl.*`, `windows.vss-store-files.*`, `windows.security-logs.*`, `windows.security-content.*`, `windows.network-logs.*`, `windows.network-profiles.*`, `windows.print-jobs.*`, `windows.mobile-backups.*`, `windows.remote-logs.*`, `windows.remote-profiles.*`, `windows.remote-content.*`, `windows.remote-binaries.*`, `windows.system-logs.*`, `windows.system-traces.*`, `windows.wer-content.*`, `windows.account-logs.*`, `windows.account-profiles.*`, `windows.account-history.*`, `windows.startup-files.*`, `windows.startup-binaries.*`, `windows.driver-files.*`, `windows.wmi-backups.*`, `windows.file-activity.*`, `windows.transfer-history.*`, `windows.file-content.*`, `windows.sync-content.*`, `windows.execution-traces.*`, `windows.command-history.*`, `windows.command-output.*` and `windows.clipboard.*` are off by default. '
-                 'Use `--ai` for [additional AI assistant data](ai-assistants.md). Add `-k` (`--dpapi`) to collect DPAPI master keys and saved credentials. '
-                 'Which files it can recover depends on the host. Live inventory, persistence hunting and optional scans '
-                 'are counted separately. Use `-m` to acquire active pagefiles alongside RAM.', '',
+                 f'Each definition groups path patterns under one ID. **{defaults} definitions** are on by default. '
+                 f'The [collection groups](https://github.com/Yamato-Security/kumade/blob/main/artifacts/groups.yaml) '
+                 f'give you {len(policy)} independent choices across {topics} topics. For example, browser history is on by default. '
+                 'Collecting full profiles under the same topic requires `--browser-profiles`.', '',
+                 'Handling guidance describes what a group can contain. Check the actual files before drawing conclusions. '
+                 'Live inventory, persistence hunting and additional scans are counted separately. '
+                 'Use `-m` to acquire active pagefiles alongside RAM.', '',
                  *checklist_coverage(lang),
                  '## How to read the paths', '',
                  '- **Volume** paths are relative to each selected volume root, for example `Windows/Prefetch/**`.',
@@ -106,94 +153,27 @@ def catalogue(lang='en'):
                  'An explicit `--artifact` narrows disk scope. Live inventory still runs on a live host unless `--no-live-info` is supplied. '
                  '`Coverage.csv`, `DiscoveryIssues.csv` and `Errors.csv` explain missing, skipped, partial and failed collection. '
                  'See [collection guidance](index.md) and [verification](../output/verification.md).', '']
-    for group, items in sorted(groups.items()):
+    previous = None
+    for scope in policy:
+        topic = scope['Topic']
+        if topic != previous:
+            heading = TOPICS_JA[topic] if lang == 'ja' else topic
+            anchor = 'topic-' + topic.lower().replace(' ', '-')
+            lines += [f'## {heading} {{ #{anchor} }}', '']
+            previous = topic
+        group = scope['Category']
+        items = groups[group]
+        # Preserve links into the old catalogue from other guides and bookmarks.
         title = re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', group)
         if group in ('AppX packages', 'WSL', 'VSS store files'):
             title = group
         if group == 'BrowserActivity':
             title = 'Browser history and download records'
-        lines += ['## ' + title, '']
-        if group in ('Applications', 'Application content'):
-            name = 'apps' if group == 'Applications' else 'app-content'
-            lines += [(f'通常の収集に追加するには `--{name}`、このグループに絞るには `-a windows.{name}` を指定します。[収集範囲と制限](apps.md)も参照してください。'
-                       if lang == 'ja' else
-                       f'Use `--{name}` to add these definitions or `-a windows.{name}` to select this group. See [application scope and limits](apps.md).'), '']
-        if group in ('Communication activity', 'Communication content'):
-            name = 'comms' if group == 'Communication activity' else 'comms-content'
-            lines += [(f'通常の収集に追加するには `--{name}`、このグループに絞るには `-a windows.{name}` を指定します。[クライアント別の収集範囲](comms.md)も参照してください。'
-                       if lang == 'ja' else
-                       f'Use `--{name}` to add these definitions or `-a windows.{name}` to select this group. See [coverage by client](comms.md).'), '']
-        if group == 'BrowserActivity':
-            lines += [('主要なブラウザーの履歴は既定で収集します。詳しくは[ブラウザーの収集範囲](browsers.md)を参照してください。'
-                       if lang == 'ja' else
-                       'Core history is on by default. See [browser scope and migration](browsers.md).'), '']
-        if group in ('Browser activity', 'Browser content', 'Browser profiles'):
-            name = group.lower().replace(' ', '-')
-            lines += [(f'通常の収集に追加するには `--{name}`、このグループに絞るには `-a windows.{name}` を指定します。[ブラウザーの収集範囲](browsers.md)も参照してください。'
-                       if lang == 'ja' else
-                       f'Use `--{name}` to add these definitions or `-a windows.{name}` to select this group. See [browser scope and migration](browsers.md).'), '']
-        if group in ('Server logs', 'Server content'):
-            name = group.lower().replace(' ', '-')
-            lines += [(f'既定では無効です。通常の収集に追加するには `--{name}`、このグループに絞るには `-a windows.{name}` を指定します。[サーバーの収集範囲](servers.md)も参照してください。'
-                       if lang == 'ja' else
-                       f'Off by default. Use `--{name}` to add these definitions or `-a windows.{name}` to select this group. See [Windows server scope and limits](servers.md).'), '']
-        if group in ('Software', 'Software content', 'AppX packages'):
-            name = group.lower().replace(' ', '-')
-            lines += [(f'既定では無効です。通常の収集に追加するには `--{name}`、このグループに絞るには `-a windows.{name}` を指定します。[ソフトウェアの収集範囲](software.md)も参照してください。'
-                       if lang == 'ja' else
-                       f'Off by default. Use `--{name}` to add these definitions or `-a windows.{name}` to select this group. See [software scope and limits](software.md).'), '']
-        if group in ('Storage', 'Storage content', 'WSL', 'VSS store files'):
-            name = group.lower().replace(' ', '-')
-            lines += [(f'既定では無効です。通常の収集に追加するには `--{name}`、このグループに絞るには `-a windows.{name}` を指定します。[ストレージの収集範囲](storage.md)も参照してください。'
-                       if lang == 'ja' else
-                       f'Off by default. Use `--{name}` to add these definitions or `-a windows.{name}` to select this group. See [storage scope and limits](storage.md).'), '']
-        if group in ('Security logs', 'Security content'):
-            name = group.lower().replace(' ', '-')
-            lines += [(f'既定では無効です。通常の収集に追加するには `--{name}`、このグループに絞るには `-a windows.{name}` を指定します。[セキュリティ製品の収集範囲と隔離ファイルの取り扱い](security.md)も参照してください。'
-                       if lang == 'ja' else
-                       f'Off by default. Use `--{name}` to add these definitions or `-a windows.{name}` to select this group. See [security products and handling quarantined files](security.md).'), '']
-        if group in ('Network logs', 'Network profiles', 'Print jobs', 'Mobile backups'):
-            name = group.lower().replace(' ', '-')
-            lines += [(f'既定では無効です。通常の収集に追加するには `--{name}`、このグループに絞るには `-a windows.{name}` を指定します。[ネットワーク関連データの収集範囲と注意点](network.md)も参照してください。'
-                       if lang == 'ja' else
-                       f'Off by default. Use `--{name}` to add these definitions or `-a windows.{name}` to select this group. See [network evidence and privacy](network.md).'), '']
-        if group in ('Remote logs', 'Remote profiles', 'Remote content', 'Remote binaries'):
-            name = group.lower().replace(' ', '-')
-            lines += [(f'既定では無効です。通常の収集に追加するには `--{name}`、このグループに絞るには `-a windows.{name}` を指定します。[リモートアクセスの収集範囲と注意点](remote.md)も参照してください。'
-                       if lang == 'ja' else
-                       f'Off by default. Use `--{name}` to add these definitions or `-a windows.{name}` to select this group. See [remote access evidence and privacy](remote.md).'), '']
-        if group in ('System logs', 'System traces', 'WER content'):
-            name = group.lower().replace(' ', '-')
-            lines += [(f'既定では無効です。通常の収集に追加するには `--{name}`、このグループに絞るには `-a windows.{name}` を指定します。[Windows の診断ログ](logs.md)も参照してください。'
-                       if lang == 'ja' else
-                       f'Off by default. Use `--{name}` to add these definitions or `-a windows.{name}` to select this group. See [Windows diagnostic logs](logs.md).'), '']
-        if group in ('Account logs', 'Account profiles', 'Account history'):
-            name = group.lower().replace(' ', '-')
-            lines += [(f'既定では無効です。通常の収集に追加するには `--{name}`、このグループに絞るには `-a windows.{name}` を指定します。[Windows のアカウント活動](accounts.md)も参照してください。'
-                       if lang == 'ja' else
-                       f'Off by default. Use `--{name}` to add these definitions or `-a windows.{name}` to select this group. See [account activity](accounts.md).'), '']
-        if group in ('Startup files', 'Startup binaries', 'Driver files', 'WMI backups'):
-            name = group.lower().replace(' ', '-')
-            lines += [(f'既定では無効です。通常の収集に追加するには `--{name}`、このグループに絞るには `-a windows.{name}` を指定します。[Windows の永続化の証拠](persistence.md)も参照してください。'
-                       if lang == 'ja' else
-                       f'Off by default. Use `--{name}` to add these definitions or `-a windows.{name}` to select this group. See [persistence evidence](persistence.md).'), '']
-        if group in ('File activity', 'Transfer history', 'File content', 'Sync content'):
-            name = group.lower().replace(' ', '-')
-            lines += [(f'既定では無効です。通常の収集に追加するには `--{name}`、このグループに絞るには `-a windows.{name}` を指定します。[Windows のファイル操作と転送](files.md)も参照してください。'
-                       if lang == 'ja' else
-                       f'Off by default. Use `--{name}` to add these definitions or `-a windows.{name}` to select this group. See [file activity and transfers](files.md).'), '']
-        if group in ('Execution traces', 'Command history', 'Command output', 'Clipboard'):
-            name = group.lower().replace(' ', '-')
-            lines += [(f'既定では無効です。通常の収集に追加するには `--{name}`、このグループに絞るには `-a windows.{name}` を指定します。[Windows の実行履歴とコマンド履歴](execution.md)も参照してください。'
-                       if lang == 'ja' else
-                       f'Off by default. Use `--{name}` to add these definitions or `-a windows.{name}` to select this group. See [execution and command history](execution.md).'), '']
-        if group == 'AI assistants':
-            lines += [('通常の収集に追加するには `--ai`、このグループに絞るには `-a windows.ai` を指定します。[製品別の選択と注意点](ai-assistants.md)も参照してください。'
-                       if lang == 'ja' else
-                       'Use `--ai` to add these definitions or `-a windows.ai` to select this group. See [product selection and privacy](ai-assistants.md).'), '']
+        lines += ['### ' + title, '', '**' + scope['Label'] + '**' if title != scope['Label'] else '',
+                  '', selection_note(scope, lang), '']
         for item in sorted(items, key=lambda i: i['Id']):
             header = '| 対象 | 一致するパス |' if lang == 'ja' else '| Source | Matching paths |'
-            lines += ['### ' + item['Id'], '', item['Name'] + '.', '', header, '|---|---|']
+            lines += ['#### ' + item['Id'], '', item['Name'] + '.', '', header, '|---|---|']
             for key, label in [
                 ('Patterns', 'Volume'),
                 ('ExcludePatterns', 'Volume exclusions'),
