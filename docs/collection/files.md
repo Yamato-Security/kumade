@@ -50,6 +50,8 @@ On Windows, Kumade skips reparse directories before enumerating their contents. 
 
 `Zone.Identifier` is an NTFS alternate data stream. For selected files on Windows, archive and remote collection can inventory streams on supported file systems. Verify that the stream appears in the manifest. Plain directory output and ordinary file matching inside disk images do not automatically preserve this stream. Its absence cannot rule out a download.
 
+When Windows denies access or locks a file during stream enumeration, Kumade tries to list its named data streams directly from the same NTFS volume or snapshot. If both methods fail, check the discovery warning and the main file’s separate manifest status. The main stream may still have been acquired.
+
 ## References
 
 Kumade adapts locations from Michael Abbassat’s [Windows Files reference](https://artefacts.sh/#windows?section=files) (20 December 2026, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The catalog limits broad searches, separates optional groups and includes additional layouts and synthetic tests.
