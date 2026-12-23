@@ -1209,9 +1209,10 @@ fn pause_after_parse_error(args: &[std::ffi::OsString]) -> bool {
     })
 }
 
-/// Preserve existing combinations such as -wfp -R core. With optional bundle
-/// values clap would otherwise interpret "p" as a bundle attached to -f.
-/// Split only groups composed entirely of known boolean switches.
+/// Preserve existing combinations such as -wfp -R core or -wfo out. With
+/// optional bundle values clap would otherwise interpret "p" or "o" as a
+/// bundle attached to -f. Split only groups of known boolean switches, which
+/// may end with one short option that takes a value.
 fn expand_scan_switches(args: &mut Vec<std::ffi::OsString>) {
     let start = match args.get(1).and_then(|s| s.to_str()) {
         Some("collect" | "collect-test") => 2,
@@ -1234,15 +1235,29 @@ fn expand_scan_switches(args: &mut Vec<std::ffi::OsString>) {
         {
             continue;
         }
-        let flags = switches.get_or_insert_with(|| {
-            Cli::command()
+        let (flags, valued) = switches.get_or_insert_with(|| {
+            let (valued, flags): (Vec<_>, Vec<_>) = Cli::command()
                 .get_arguments()
-                .filter(|a| !a.get_action().takes_values())
-                .filter_map(|a| a.get_short())
-                .chain(['p', 'f'])
-                .collect::<HashSet<_>>()
+                .filter_map(|a| Some((a.get_short()?, a.get_action().takes_values())))
+                .partition(|&(_, takes_values)| takes_values);
+            (
+                flags
+                    .into_iter()
+                    .map(|(short, _)| short)
+                    .chain(['p', 'f'])
+                    .collect::<HashSet<_>>(),
+                valued
+                    .into_iter()
+                    .map(|(short, _)| short)
+                    .filter(|short| !['p', 'f'].contains(short))
+                    .collect::<HashSet<_>>(),
+            )
         });
-        if short.chars().all(|ch| flags.contains(&ch)) {
+        let (head, last) = short.split_at(short.len() - 1);
+        let last = last.chars().next().expect("one ASCII character");
+        if head.chars().all(|ch| flags.contains(&ch))
+            && (flags.contains(&last) || valued.contains(&last))
+        {
             let split: Vec<_> = short
                 .chars()
                 .map(|ch| std::ffi::OsString::from(format!("-{ch}")))
@@ -2818,6 +2833,13 @@ mod tests {
                 "collect-test -A -p -f -R full -o out",
             ),
             ("-fp -o out", "-f -p -o out"),
+            ("collect -wfo out", "collect -w -f -o out"),
+            ("collect-test -fo out", "collect-test -f -o out"),
+            ("collect -fR core -o out", "collect -f -R core -o out"),
+            (
+                "collect -wpR extended -o out",
+                "collect -w -p -R extended -o out",
+            ),
             ("collect -fcore -pfull -ofp", "collect -fcore -pfull -ofp"),
             ("collect -o out -- -pf", "collect -o out -- -pf"),
             ("scan-processes -pf", "scan-processes -pf"),

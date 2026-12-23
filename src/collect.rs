@@ -766,10 +766,14 @@ pub(crate) fn copy_source<W: Write>(
             let before = crate::source_retry::read(retries, |_| {
                 source_fingerprint(&input, capture_identity)
             })?;
+            // A live log can grow between planning and acquisition. Copy the
+            // length reserved for --max-size instead of dropping the file.
+            let live = source.is_live_read();
             ensure!(
-                item.max_bytes.is_none_or(|n| before.size <= n),
+                live || item.max_bytes.is_none_or(|n| before.size <= n),
                 "Source grew beyond its --max-size reservation. No payload copied"
             );
+            let reserved = item.max_bytes.map_or(before.size, |n| before.size.min(n));
             #[cfg(windows)]
             {
                 use std::os::windows::fs::MetadataExt;
@@ -779,9 +783,8 @@ pub(crate) fn copy_source<W: Write>(
             attributes(0, writer)?;
             // Bound a live read at its opening length so an appending log cannot
             // extend collection indefinitely. An early EOF needs a confirmed shrink.
-            let live = source.is_live_read();
             let limit = if live || item.max_bytes.is_some() {
-                before.size
+                reserved
             } else {
                 before.size.checked_add(1).context("Source size overflow")?
             };
@@ -820,9 +823,10 @@ pub(crate) fn copy_source<W: Write>(
                     ensure!(
                         (!data_beyond_empty || after.size > 0)
                             && (item.max_bytes.is_none() || live || before.size == after.size)
-                            && (copied == before.size || (live && copied == after.size)),
+                            && (copied == reserved || (live && copied == after.size)),
                         "Source changed size or ended early during acquisition"
                     );
+                    note_reservation_limit(record, item, before.size);
                     return Ok((before, after));
                 }
                 Err(error) if locked_at_start && source.raw_device.is_some() => {
@@ -867,6 +871,7 @@ pub(crate) fn copy_source<W: Write>(
             crate::raw::ReadConstraints {
                 expected_identity,
                 max_bytes: item.max_bytes,
+                live: source.is_live_read(),
             },
         );
     let result = match result {
@@ -875,7 +880,20 @@ pub(crate) fn copy_source<W: Write>(
         }
         other => other?,
     };
+    note_reservation_limit(record, item, result.before.size);
     Ok((result.before, result.after))
+}
+
+/// Record that a live file outgrew the length it reserved for --max-size.
+fn note_reservation_limit(record: &mut Record, item: &PlannedFile, size: u64) {
+    if let Some(reserved) = item.max_bytes.filter(|&n| size > n) {
+        if !record.reason.is_empty() {
+            record.reason.push(' ');
+        }
+        record.reason.push_str(&format!(
+            "Copied the first {reserved} bytes reserved by --max-size. Data added after planning was not collected."
+        ));
+    }
 }
 
 struct Journal {
@@ -2344,6 +2362,65 @@ mod commit_tests {
             assert_eq!(bytes, expected.as_bytes());
             assert_eq!(before.size, initial.len() as u64);
             assert_eq!(after.size, replacement.len() as u64);
+        }
+    }
+
+    #[test]
+    fn live_logs_that_grow_after_planning_copy_their_max_size_reservation() {
+        use crate::{
+            catalog::{DEFAULT_CATALOG, Rules},
+            discovery,
+            selection::{self, Options, Policy},
+        };
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("inetpub/logs/LogFiles/W3SVC1");
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("u_ex261223.log");
+        let planned = "#Fields: date time cs-method\n2026-12-23 00:00:00 GET\n";
+        let rules = Rules::load(DEFAULT_CATALOG).unwrap();
+        for live in [true, false] {
+            fs::write(&path, planned).unwrap();
+            let mut source = discovery::directory_source(temp.path(), "C", "TEST").unwrap();
+            source.live = live;
+            let options = Options {
+                max_size: vec!["ServerRoles.IIS=1MiB".into()],
+                ..Default::default()
+            };
+            let mut plan = discovery::build_plan_scoped(
+                vec![source.clone()],
+                &rules,
+                &["windows.iis".to_owned()],
+                false,
+                Some(Policy::new(&rules, &options).unwrap()),
+            )
+            .unwrap();
+            selection::apply(&mut plan, 0).unwrap();
+            let item = plan.files.iter().find(|f| f.source_path == path).unwrap();
+            assert_eq!(item.max_bytes, Some(planned.len() as u64));
+            // IIS writes another line after planning.
+            let mut file = fs::OpenOptions::new().append(true).open(&path).unwrap();
+            std::io::Write::write_all(&mut file, b"2026-12-23 00:00:01 GET\n").unwrap();
+            drop(file);
+            let mut record = crate::pagefile::failure("TEST", String::new());
+            let mut bytes = Vec::new();
+            let result = super::copy_source(
+                &source,
+                item,
+                &mut Default::default(),
+                false,
+                &mut record,
+                &mut bytes,
+                |_, _| Ok(()),
+            );
+            if live {
+                result.unwrap();
+                assert_eq!(bytes, planned.as_bytes());
+                assert!(record.reason.contains("reserved by --max-size"));
+            } else {
+                // Offline evidence must not change after planning.
+                assert!(result.unwrap_err().to_string().contains("--max-size"));
+                assert!(bytes.is_empty());
+            }
         }
     }
 

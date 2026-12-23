@@ -79,7 +79,7 @@ Use `--max-size NAME=SIZE` repeatedly to set per-category and per-subcategory bu
 .\kumade.exe collect -w --max-size ServerRoles=2GiB --max-size ServerRoles.IIS=512MiB -f core --max-size SuspiciousFiles.YARA=100MiB -o E:\Evidence
 ```
 
-Budgets share one pool per selector across all sources, including selected snapshots. Each distinct stream must fit every applicable budget. Shared files count once per budget. Kumade skips a stream if its size is unknown or it is too large, then tries the next one. It never truncates a file to fit. A file that grows beyond a reservation at acquisition time can fail. Plan estimates exclude packaging, metadata overhead, generated reports and live acquisitions.
+Budgets share one pool per selector across all sources, including selected snapshots. Each distinct stream must fit every applicable budget. Shared files count once per budget. Kumade skips a stream if its size is unknown or it is too large, then tries the next one. It never shortens a file to fit the remaining budget. On a live volume, a file that grows after planning, such as an active log, is copied up to its reserved size, and its `Manifest.jsonl` row notes that later data was not collected. On offline or snapshot evidence, a file that grows beyond its reservation fails. Plan estimates exclude packaging, metadata overhead, generated reports and live acquisitions.
 
 Inspect `Plan.json` for the selected policy, detected systems and reserved bytes. `Coverage.csv` and `DiscoveryIssues.csv` explain exclusions. Intentional omissions do not make a run partial. A cap can leave a database without companion logs. Check coverage before using a limited collection.
 
