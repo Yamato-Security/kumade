@@ -47,10 +47,20 @@ function overview(run, context, system, artifacts, live) {
         if (match) $("toggles").append(setting(short[i],match[1]));
     });
     const states = () => el("div","states",...run.settings.map(row => setting(...row)));
-    const categoryList = () => el("div","states",...artifacts.categories.map(c =>
-        setting(button("jump",() => { $("drawer").close(); artifacts.select(c); },c.label), c.state)));
+    function categoryList() {
+        const list = el("div","topic-settings");
+        for (const cat of artifacts.categories) {
+            const choices = el("div","states");
+            for (const g of cat.choices) {
+                const label = button("jump",() => { $("drawer").close(); artifacts.select(g); },g.label);
+                choices.append(setting(label,g.state));
+            }
+            list.append(el("h3","",cat.label),choices);
+        }
+        return list;
+    }
     $("show-settings").onclick = () => show("Collection settings",states(),el("h3","","Artifact selection"),
-        el("p","note","Choose a category to inspect its coverage. Skipped categories were selected but had no matching records."),categoryList());
+        el("p","note","Each group is a separate choice. A disabled group can share paths with an enabled one. Open a group to inspect its definitions."),categoryList());
 
     const delivered = run.delivery;
     const box = $("run-details");

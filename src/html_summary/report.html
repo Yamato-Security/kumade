@@ -143,7 +143,8 @@
             <button type="button" aria-pressed="false" data-key="files">Files</button>
           </div>
         </div>
-        <div class="note" id="chart-hint" aria-live="polite">Select a bar to filter the artifacts below. Select it again to clear.</div>
+        <label class="shared-option"><input type="checkbox" id="shared-matches"> Include shared files in every matching category</label>
+        <div class="note" id="chart-hint" aria-live="polite">Each file counts once. Select a bar to filter, then select it again to clear.</div>
         <div id="bars" role="group" aria-label="Filter by category" aria-describedby="chart-hint"></div>
         <div class="card-foot" id="chart-actions"></div>
       </article>
