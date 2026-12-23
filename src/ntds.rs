@@ -29,7 +29,7 @@ use registry::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
-const FAMILY: &str = "windows.dc";
+pub(crate) const FAMILY: &str = "windows.dc";
 const CONFIG: &str = "Windows/System32/config";
 const PARAMETERS: &str = r"Services\NTDS\Parameters";
 const LIVE_PARAMETERS: &str = r"SYSTEM\CurrentControlSet\Services\NTDS\Parameters";
@@ -55,7 +55,7 @@ struct Parameters {
 
 /// The hive `name` in `Windows/System32/config` on `source`, with its transaction logs
 /// replayed when it is dirty, or `None` when the file does not exist.
-fn read_hive(source: &Source, name: &str) -> Result<Option<(Hive, Recovery)>> {
+pub(crate) fn read_hive(source: &Source, name: &str) -> Result<Option<(Hive, Recovery)>> {
     let Some(bytes) = configured_paths::read_file(source, &format!("{CONFIG}/{name}"), MAX_HIVE)?
     else {
         return Ok(None);
@@ -216,7 +216,7 @@ fn live_system_root() -> Result<String> {
 }
 
 /// The text of a REG_SZ or REG_EXPAND_SZ value, variables unexpanded.
-fn text(kind: u32, data: &[u8]) -> Result<String> {
+pub(crate) fn text(kind: u32, data: &[u8]) -> Result<String> {
     let value_type = ValueType::from_code(kind);
     ensure!(
         matches!(value_type, ValueType::Sz | ValueType::ExpandSz),
@@ -420,6 +420,7 @@ pub(crate) fn configured_rules(
     rules: &Rules,
     sources: &[Source],
     only: &[String],
+    systems: &crate::compatibility::Systems,
     configured: &mut BTreeMap<String, Rules>,
     issues: &mut Vec<Issue>,
 ) -> Result<()> {
@@ -441,7 +442,13 @@ pub(crate) fn configured_rules(
         patterns: BTreeMap::new(),
         issues,
     };
-    for system in sources.iter().filter(|s| !s.metadata_only) {
+    for system in sources.iter().filter(|s| {
+        !s.metadata_only
+            && systems
+                .get(&s.id)
+                .and_then(|t| t.excluded(FAMILY))
+                .is_none()
+    }) {
         let (read, location) = if system.is_live_read() {
             (live_parameters(system), format!(r"HKLM\{LIVE_PARAMETERS}"))
         } else {
@@ -558,7 +565,15 @@ mod tests {
     fn configured(sources: &[Source]) -> (BTreeMap<String, Rules>, Vec<Issue>) {
         let rules = Rules::load(DEFAULT_CATALOG).unwrap();
         let (mut configured, mut issues) = (BTreeMap::new(), Vec::new());
-        configured_rules(&rules, sources, &[], &mut configured, &mut issues).unwrap();
+        configured_rules(
+            &rules,
+            sources,
+            &[],
+            &Default::default(),
+            &mut configured,
+            &mut issues,
+        )
+        .unwrap();
         (configured, issues)
     }
 

@@ -95,6 +95,9 @@ pub struct PlannedFile {
     /// The unnamed object is a Windows app execution alias, saved as inert reparse data.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub app_exec_link: bool,
+    /// Maximum payload this stream reserved in the applicable collection budgets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_bytes: Option<u64>,
     /// Hash of content analyzed by an opt-in discovery filter; acquisition must agree.
     #[serde(
         default,
@@ -195,6 +198,8 @@ pub struct Plan {
     pub known_bytes: u64,
     pub unknown_sizes: u64,
     pub memory_requested: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy: Option<crate::selection::Policy>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub live_acquisition: Option<LiveAcquisition>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

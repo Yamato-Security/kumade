@@ -133,7 +133,9 @@ impl Table {
                 metadata: &hit.metadata,
                 match_locations: &hit.match_locations,
                 observation_id: outcome.observation_id.as_deref(),
-                collection_status: record.map(|r| r.status.as_str()),
+                collection_status: record
+                    .map(|r| r.status.as_str())
+                    .or_else(|| outcome.policy_excluded.then_some("Excluded")),
                 relative_output_path: record.and_then(|r| r.relative_output_path.as_deref()),
                 acquired_sha256,
                 hash_matches_analysis: acquired_sha256.map(|hash| hash == file.sha256),

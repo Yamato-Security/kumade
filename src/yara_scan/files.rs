@@ -269,6 +269,7 @@ struct Outcome {
     hits: Vec<Hit>,
     before: Option<Fingerprint>,
     observation_id: Option<String>,
+    policy_excluded: bool,
 }
 
 impl Outcome {
@@ -290,6 +291,7 @@ impl Outcome {
             hits: Vec::new(),
             before: None,
             observation_id: None,
+            policy_excluded: false,
         }
     }
 }
@@ -1113,8 +1115,7 @@ pub(crate) fn augment_with_copies(
             .context("Unknown YARA source")?;
         let id = uuid::Uuid::new_v4().to_string();
         let size = f.size.context("Missing matched file size")?;
-        existing.insert(key, plan.files.len());
-        plan.files.push(model::PlannedFile {
+        let mut file = model::PlannedFile {
             id: id.clone(),
             source_id: f.source_id.clone(),
             source_path: source.root.join(&relative),
@@ -1123,8 +1124,16 @@ pub(crate) fn augment_with_copies(
             artifacts: vec![ARTIFACT.into()],
             before: row.before.clone(),
             app_exec_link: false,
+            max_bytes: None,
             expected_sha256: Some(f.sha256.clone()),
-        });
+        };
+        if !crate::selection::allow_extra(plan, &mut file)? {
+            row.policy_excluded = true;
+            *counts.get_mut(&f.source_id).unwrap() -= 1;
+            continue;
+        }
+        existing.insert(key, plan.files.len());
+        plan.files.push(file);
         row.observation_id = Some(id);
         report.selected_new += 1;
         report.selected_bytes = report

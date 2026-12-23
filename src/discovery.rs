@@ -335,6 +335,18 @@ pub fn build_plan(
     only: &[String],
     memory: bool,
 ) -> Result<Plan> {
+    build_plan_scoped(sources, rules, only, memory, None)
+}
+
+/// With an explicit policy, an empty selection means no catalogue collection.
+/// Internal unscoped callers continue to use an empty selection for every ID.
+pub fn build_plan_scoped(
+    sources: Vec<Source>,
+    rules: &Rules,
+    only: &[String],
+    memory: bool,
+    mut policy: Option<crate::selection::Policy>,
+) -> Result<Plan> {
     let only = rules.expand_selection(only);
     for id in &only {
         if !rules.catalog.artifacts.iter().any(|d| &d.id == id) {
@@ -356,20 +368,50 @@ pub fn build_plan(
     // IIS log folders in applicationHost.config and NTDS folders in the registry.
     let mut configured_issues = Vec::new();
     let mut configured = BTreeMap::new();
-    crate::iis::configured_rules(
-        rules,
-        &sources,
-        &only,
-        &mut configured,
-        &mut configured_issues,
-    )?;
-    crate::ntds::configured_rules(
-        rules,
-        &sources,
-        &only,
-        &mut configured,
-        &mut configured_issues,
-    )?;
+    let unscoped = policy.is_none() && only.is_empty();
+    let selected: std::collections::HashSet<_> = only.iter().map(String::as_str).collect();
+    // Read redirected locations solely for matching if they have a veto or
+    // cap, even when only a different overlapping family is selected.
+    let mut configured_ids = only.clone();
+    if let Some(p) = &policy {
+        for id in [crate::iis::FAMILY, crate::ntds::FAMILY] {
+            if !selected.contains(id) && rules.has_family(id) && p.watches(id) {
+                configured_ids.push(id.into());
+            }
+        }
+    }
+    let systems = match policy.as_ref() {
+        Some(p)
+            if configured_ids
+                .iter()
+                .any(|id| crate::compatibility::requirement(id).is_some())
+                || !p.options.target_os.eq_ignore_ascii_case("Auto") =>
+        {
+            crate::compatibility::systems(&sources, &p.options.target_os)?
+        }
+        _ => BTreeMap::new(),
+    };
+    if unscoped || !configured_ids.is_empty() {
+        crate::iis::configured_rules(
+            rules,
+            &sources,
+            &configured_ids,
+            &mut configured,
+            &mut configured_issues,
+        )?;
+        crate::ntds::configured_rules(
+            rules,
+            &sources,
+            &configured_ids,
+            &systems,
+            &mut configured,
+            &mut configured_issues,
+        )?;
+    }
+    if let Some(p) = &mut policy {
+        p.targets = systems;
+        p.attach(rules, &configured, &sources);
+    }
     let mut plan = Plan {
         schema_version: SCHEMA_VERSION,
         created_utc: utc_now(),
@@ -382,6 +424,7 @@ pub fn build_plan(
         unknown_sizes: 0,
         memory_requested: memory,
         source_volume_used_bytes: None,
+        policy,
         live_acquisition: None,
         file_scan: None,
         persistence: None,
@@ -391,8 +434,12 @@ pub fn build_plan(
     let mut files: BTreeMap<(String, PathBuf, Option<String>), PlannedFile> = BTreeMap::new();
     for source in &plan.sources {
         let rules = configured.get(&source.id).unwrap_or(rules);
+        let target = plan.policy.as_ref().and_then(|p| p.targets.get(&source.id));
         let enabled = |i: usize| {
-            (only.is_empty() || only.contains(&rules.catalog.artifacts[i].id))
+            let id = rules.catalog.artifacts[i].id.as_str();
+            (unscoped || selected.contains(id))
+                && !plan.policy.as_ref().is_some_and(|p| p.blocked(id))
+                && target.and_then(|t| t.excluded(id)).is_none()
                 && (!source.metadata_only
                     || rules.catalog.artifacts[i].id.starts_with("windows.ntfs."))
         };
@@ -403,7 +450,9 @@ pub fn build_plan(
             .iter()
             .any(|&i| !rules.profiles[i].is_empty());
         let mut counts = vec![0_u64; rules.catalog.artifacts.len()];
-        if let Some(volume) = &source.image {
+        if source_selection.is_empty() {
+            // No eligible IDs. Do not touch the directory or enumerate the image.
+        } else if let Some(volume) = &source.image {
             for file in volume.discover(
                 source,
                 rules,
@@ -494,6 +543,7 @@ pub fn build_plan(
                         artifacts: ids,
                         before: meta,
                         app_exec_link,
+                        max_bytes: None,
                         expected_sha256: None,
                     },
                 );
@@ -539,6 +589,7 @@ pub fn build_plan(
                                 artifacts: vec![d.id.clone()],
                                 before: None,
                                 app_exec_link: false,
+                                max_bytes: None,
                                 expected_sha256: None,
                             },
                         );
@@ -551,7 +602,16 @@ pub fn build_plan(
             i.source_id == source.id && (i.status == "Failed" || i.status == "Unsupported")
         });
         for (i, d) in rules.catalog.artifacts.iter().enumerate() {
-            let (status, reason) = if !enabled(i) {
+            let os_reason;
+            let (status, reason) = if plan.policy.as_ref().is_some_and(|p| p.blocked(&d.id)) {
+                ("Excluded", "Excluded by collection policy")
+            } else if selected.contains(d.id.as_str())
+                && let Some(t) = target
+                && let Some(required) = t.excluded(&d.id)
+            {
+                os_reason = format!("Requires {required}. Source: {}", t.description());
+                ("Excluded", os_reason.as_str())
+            } else if !enabled(i) {
                 (
                     "Excluded",
                     if source.metadata_only {

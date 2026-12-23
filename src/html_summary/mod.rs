@@ -128,6 +128,7 @@ struct ContextData<'a> {
     unknown: u64,
     used: Option<u64>,
     memory: &'a Option<crate::model::LiveAcquisition>,
+    policy: &'a Option<crate::selection::Policy>,
 }
 
 impl Snapshot {
@@ -212,6 +213,7 @@ impl Snapshot {
             unknown: plan.unknown_sizes,
             used: plan.source_volume_used_bytes,
             memory: &plan.live_acquisition,
+            policy: &plan.policy,
         })?;
         Ok(Self {
             context,
@@ -270,7 +272,23 @@ impl Report {
             .as_ref()
             .map_err(|e| anyhow::anyhow!("{e:#}"))?;
         let delivery = self.delivery.get().context("Missing delivery statistics")?;
+        let mut scope = BTreeMap::new();
+        for d in &rules.catalog.artifacts {
+            scope.insert(
+                d.id.as_str(),
+                json!({
+                  "selector": d.selector(), "os":crate::compatibility::requirement(&d.id),
+                  "stage": crate::ordering::artifact_priority(&d.id)+1
+                }),
+            );
+        }
+        for (id, selector) in crate::selection::EXTRA {
+            scope
+                .entry(id)
+                .or_insert_with(|| json!({"selector":selector}));
+        }
         let head = Block::encode(&json!({
+            "scope":scope,
             "summary":summary, "delivery":delivery, "settings":settings,
             "reduction":reduction::description(snapshot.used,delivery.bytes),
             "catalog":rules.catalog.artifacts, "selected":selected,

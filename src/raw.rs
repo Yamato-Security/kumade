@@ -198,6 +198,12 @@ pub(crate) fn filetime(ticks: u64) -> Option<String> {
         .map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Nanos, true))
 }
 
+#[derive(Default)]
+pub(crate) struct ReadConstraints {
+    pub expected_identity: Option<(u32, u64)>,
+    pub max_bytes: Option<u64>,
+}
+
 impl RawVolume {
     pub fn open(path: &Path) -> Result<Self> {
         let file = crate::platform::open_source(path)
@@ -385,7 +391,14 @@ impl RawVolume {
         writer: &mut W,
         attributes: impl FnMut(u32, &mut W) -> Result<()>,
     ) -> Result<RawResult> {
-        self.copy_with_retries(relative, stream, writer, attributes, &mut 0, None)
+        self.copy_with_retries(
+            relative,
+            stream,
+            writer,
+            attributes,
+            &mut 0,
+            ReadConstraints::default(),
+        )
     }
 
     pub(crate) fn copy_with_retries<W: Write>(
@@ -395,8 +408,9 @@ impl RawVolume {
         writer: &mut W,
         mut attributes: impl FnMut(u32, &mut W) -> Result<()>,
         retries: &mut u8,
-        expected_identity: Option<(u32, u64)>,
+        constraints: ReadConstraints,
     ) -> Result<RawResult> {
+        let expected_identity = constraints.expected_identity;
         let file = crate::source_retry::read(retries, |_| {
             self.device.invalidate();
             locate(&self.ntfs, &mut self.device, relative)
@@ -441,6 +455,10 @@ impl RawVolume {
             Ok(attr.value(&mut self.device)?)
         })?;
         let size = value.len();
+        ensure!(
+            constraints.max_bytes.is_none_or(|n| size <= n),
+            "NTFS stream grew beyond its --max-size reservation. No payload copied"
+        );
         let before = Fingerprint {
             size,
             modified_ns: filetime(info.modification_time().nt_timestamp()),
@@ -598,13 +616,42 @@ mod time_tests {
                     &mut bytes,
                     |_, _| Ok(()),
                     &mut 0,
-                    Some(identity),
+                    super::ReadConstraints {
+                        expected_identity: Some(identity),
+                        max_bytes: None,
+                    },
                 )
                 .err()
                 .expect("identity must be rejected");
             assert!(err.to_string().contains("identity differs"));
             assert!(bytes.is_empty());
         }
+    }
+
+    #[test]
+    fn raw_files_that_outgrow_their_budget_write_no_payload() {
+        use std::path::Path;
+        let mut raw = super::RawVolume::open(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ntfs-testfs1.img"),
+        )
+        .unwrap();
+        let mut bytes = Vec::new();
+        let err = raw
+            .copy_with_retries(
+                Path::new("$MFT"),
+                None,
+                &mut bytes,
+                |_, _| Ok(()),
+                &mut 0,
+                super::ReadConstraints {
+                    max_bytes: Some(1),
+                    ..Default::default()
+                },
+            )
+            .err()
+            .expect("reservation must be checked against the actual size");
+        assert!(err.to_string().contains("--max-size"));
+        assert!(bytes.is_empty());
     }
 
     #[test]

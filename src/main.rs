@@ -476,6 +476,8 @@ struct CollectionArgs {
     devices: DeviceAndNetworkSelection,
     #[command(flatten)]
     activity: ActivitySelection,
+    #[command(flatten)]
+    policy: kumade::selection::Options,
 
     /// Output parent directory (required unless --zip, --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
     #[cfg_attr(
@@ -607,18 +609,22 @@ struct CollectionArgs {
     #[arg(help_heading = "Volume Shadow Copies", long, value_name = "SECONDS", requires = "create_vss_snapshot", value_parser = clap::value_parser!(u64).range(1..=3600))]
     vss_timeout: Option<u64>,
 
-    /// Scan live process memory after hot disk artifacts (default: off)
+    /// Scan live process memory after hot disk artifacts with an optional Forge bundle (default: off)
     #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(
         help_heading = "YARA Process Scanning",
         short = 'p',
         long,
+        num_args=0..=1, value_enum, value_name="BUNDLE",
         conflicts_with = "sources"
     )]
-    scan_processes: bool,
-    /// Scan files after catalog acquisition and collect every matching file (default: off)
-    #[arg(help_heading = "YARA File Scanning", short = 'f', long)]
-    scan_files: bool,
+    scan_processes: Option<Option<kumade::yara_scan::RuleSet>>,
+    /// Scan files with an optional Forge bundle and collect matching files (default: off)
+    #[arg(help_heading = "YARA File Scanning", short = 'f', long,num_args=0..=1,value_enum,value_name="BUNDLE")]
+    scan_files: Option<Option<kumade::yara_scan::RuleSet>>,
+    /// Keep file scanning off and skip its wizard question
+    #[arg(help_heading="YARA File Scanning",short='Y',long, conflicts_with_all=["scan_files","file_scan_options"])]
+    no_yara_file_scan: bool,
     /// Skip and report larger files during file scanning (default: 256 MiB)
     #[arg(help_heading="YARA File Scanning",long,value_name="MIB",requires="scan_files",value_parser=file_yara::parse_mib)]
     yara_max_file_mib: Option<u64>,
@@ -633,7 +639,7 @@ struct CollectionArgs {
         requires = "scan_files"
     )]
     yara_exclude: Vec<String>,
-    /// YARA Forge package for file or process scans (bundled selection by default, otherwise core)
+    /// Shared Forge bundle for enabled scans without their own bundle (bundled selection or core)
     #[arg(
         help_heading = "YARA Rules",
         short = 'R',
@@ -929,10 +935,41 @@ impl CollectionArgs {
             None
         }
     }
+    fn process_bundle(&self) -> kumade::yara_scan::RuleSet {
+        self.scan_processes
+            .flatten()
+            .or(self.yara_ruleset)
+            .unwrap_or_default()
+    }
+    fn file_bundle(&self) -> kumade::yara_scan::RuleSet {
+        self.scan_files
+            .flatten()
+            .or(self.yara_ruleset)
+            .unwrap_or_default()
+    }
+    fn record_scan_rules(&self, policy: &mut kumade::selection::Policy) {
+        let describe = |set: kumade::yara_scan::RuleSet| {
+            if self.yara_rules.is_some() {
+                "Local rules".to_owned()
+            } else {
+                set.name().to_owned()
+            }
+        };
+        policy.file_yara_rules = self.scan_files.map(|_| describe(self.file_bundle()));
+        policy.process_yara_rules = self.scan_processes.map(|_| describe(self.process_bundle()));
+    }
+    fn validate_scan_rules(&self) -> Result<()> {
+        ensure!(
+            self.yara_rules.is_none()
+                || (self.scan_processes.flatten().is_none() && self.scan_files.flatten().is_none()),
+            "A YARA Forge bundle cannot be used with --yara-rules. Use -f or -p without a bundle for local rules"
+        );
+        Ok(())
+    }
     fn file_scan_settings(&self, output: &Path) -> Option<file_yara::Settings> {
-        self.scan_files.then(|| file_yara::Settings {
+        self.scan_files.map(|_| file_yara::Settings {
             rules: self.yara_rules.clone(),
-            ruleset: self.yara_ruleset.unwrap_or_default(),
+            ruleset: self.file_bundle(),
             release: self.yara_release.clone().unwrap_or_else(|| "latest".into()),
             timeout: self.yara_file_timeout.unwrap_or(60),
             max_file_mib: self.yara_max_file_mib.unwrap_or(file_yara::DEFAULT_MAX_MIB),
@@ -1172,9 +1209,53 @@ fn pause_after_parse_error(args: &[std::ffi::OsString]) -> bool {
     })
 }
 
+/// Preserve existing combinations such as -wfp -R core. With optional bundle
+/// values clap would otherwise interpret "p" as a bundle attached to -f.
+/// Split only groups composed entirely of known boolean switches.
+fn expand_scan_switches(args: &mut Vec<std::ffi::OsString>) {
+    let start = match args.get(1).and_then(|s| s.to_str()) {
+        Some("collect" | "collect-test") => 2,
+        Some(s) if s.starts_with('-') => 1,
+        _ => return,
+    };
+    let end = args
+        .iter()
+        .position(|arg| arg == "--")
+        .unwrap_or(args.len());
+    let mut switches = None;
+    for i in (start..end).rev() {
+        let Some(short) = args[i].to_str().and_then(|s| s.strip_prefix('-')) else {
+            continue;
+        };
+        if !short.is_ascii()
+            || short.starts_with('-')
+            || short.len() < 2
+            || !short[..short.len() - 1].contains(['p', 'f'])
+        {
+            continue;
+        }
+        let flags = switches.get_or_insert_with(|| {
+            Cli::command()
+                .get_arguments()
+                .filter(|a| !a.get_action().takes_values())
+                .filter_map(|a| a.get_short())
+                .chain(['p', 'f'])
+                .collect::<HashSet<_>>()
+        });
+        if short.chars().all(|ch| flags.contains(&ch)) {
+            let split: Vec<_> = short
+                .chars()
+                .map(|ch| std::ffi::OsString::from(format!("-{ch}")))
+                .collect();
+            args.splice(i..=i, split);
+        }
+    }
+}
+
 fn run() -> Result<u8> {
     let started_utc = kumade::model::utc_now();
     let mut args: Vec<_> = std::env::args_os().collect();
+    expand_scan_switches(&mut args);
     // Ignore a trailing option terminator when deciding whether a command is bare.
     let supplied = match args.as_slice() {
         [_, supplied @ .., end] if end == "--" => supplied,
@@ -1346,7 +1427,7 @@ fn run() -> Result<u8> {
                 .catalog
                 .artifacts
                 .iter()
-                .map(|d| (d.id.as_str(), d.name.as_str()))
+                .map(|d| (d.id.as_str(), d))
                 .collect();
             let width = definitions
                 .keys()
@@ -1365,7 +1446,22 @@ fn run() -> Result<u8> {
                 tags.extend(group.cautions.iter().map(|c| c.label()));
                 ui::status(&format!("  {} [{}]", group.label, tags.join(" · ")));
                 for id in group.ids {
-                    ui::status(&format!("    {id:<width$} {}", definitions[id.as_str()]));
+                    let d = definitions[id.as_str()];
+                    let mut details = Vec::new();
+                    let stage = format!("Stage {}", 1 + kumade::ordering::artifact_priority(&id));
+                    if let Some(name) = d.selector() {
+                        details.push(name);
+                        details.push(&stage);
+                    }
+                    if let Some(os) = kumade::compatibility::requirement(&id) {
+                        details.push(os);
+                    }
+                    let suffix = if details.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" [{}]", details.join(" · "))
+                    };
+                    ui::status(&format!("    {id:<width$} {}{suffix}", d.name));
                 }
             }
             return Ok(0);
@@ -1425,6 +1521,7 @@ fn run_collection(
         .transpose()?;
     // Check explicit inputs before any wizard, source discovery or acquisition.
     // Network access and rule compilation stay in their respective scan stages.
+    options.validate_scan_rules()?;
     if let Some(path) = &options.yara_rules {
         kumade::yara_rules::check_local(path)
             .with_context(|| format!("Cannot use --yara-rules '{}'", path.display()))?;
@@ -1480,6 +1577,7 @@ fn run_collection(
         "--threads must be between 1 and {MAX_THREADS}"
     );
     let mut rules = rules(options.selection.catalog.as_deref())?;
+    let mut policy = kumade::selection::Policy::new(&rules, &options.policy)?;
     // The destination is resolved before discovery so that live discovery can
     // leave the volume holding it out of scope.
     let destination = if options.s3.s3.is_some() {
@@ -1531,10 +1629,10 @@ fn run_collection(
     };
     let mut history = SourceDiscovery::default();
     ensure!(
-        !options.scan_processes || cfg!(windows),
+        options.scan_processes.is_none() || cfg!(windows),
         "Process-memory YARA scanning requires Windows"
     );
-    if options.scan_processes {
+    if options.scan_processes.is_some() {
         kumade::yara_scan::check_host()?;
     }
     // A bad persistence profile would otherwise only fail after acquisition.
@@ -1648,9 +1746,10 @@ fn run_collection(
         ),
     ];
     let mut excluded_artifacts = Vec::new();
+    policy.resolve(&rules, &mut defaults, &mut excluded_artifacts);
     let mut pe_excludes = Vec::new();
     for (id, enable, disable, flag, path) in disk_choices {
-        if enable {
+        if enable && !policy.blocked(id) {
             ensure!(
                 rules.has_family(id),
                 "{flag} requires the {id} family in the selected catalog"
@@ -1672,7 +1771,8 @@ fn run_collection(
     // Both late scans honor the same pagefile boundary as catalog discovery.
     options.yara_exclude.push("pagefile.sys".into());
     options.entropy.entropy_exclude.push("pagefile.sys".into());
-    options.memory_options.no_memory_swapfile |= options.disk_memory.no_swapfile;
+    options.memory_options.no_memory_swapfile |=
+        options.disk_memory.no_swapfile || policy.blocked("windows.swapfile");
     let mut selected = defaults.clone();
     let mut preview_bytes = 0u64;
     if interactive {
@@ -1689,8 +1789,8 @@ fn run_collection(
             vss_snapshots: options.vss_snapshots.clone(),
             entropy: options.entropy.high_entropy,
             unsigned_pe: options.unsigned_pe,
-            yara: options.scan_processes,
-            file_yara: options.scan_files,
+            yara: options.scan_processes.is_some(),
+            file_yara: options.scan_files.is_some(),
             persistence: !options.no_persistence_files,
             local_yara: options.yara_rules.is_some(),
             // Only live Windows collections ask about RAM, VSS and process scans.
@@ -1706,7 +1806,9 @@ fn run_collection(
                 .then(|| kumade::yara_scan::check_host().err())
                 .flatten()
                 .map(|e| kumade::wizard::unavailable_reason(&e)),
-            yara_ruleset: options.yara_ruleset.unwrap_or_default(),
+            yara_ruleset: options.process_bundle(),
+            file_ruleset: options.file_bundle(),
+            no_yara_file_scan: options.no_yara_file_scan,
             output: if options.s3.s3.is_some() {
                 kumade::wizard::Output::S3
             } else if options.sftp.sftp.is_some() {
@@ -1760,11 +1862,17 @@ fn run_collection(
                 )?;
                 ui::status("Estimating transfer sizes from file and NTFS metadata…");
                 let ids = if choices.restrict_artifacts {
-                    choices.artifacts.as_slice()
+                    choices.artifacts.clone()
                 } else {
-                    &[]
+                    rules
+                        .catalog
+                        .artifacts
+                        .iter()
+                        .filter(|d| !choices.excluded_artifacts.contains(&d.id))
+                        .map(|d| d.id.clone())
+                        .collect()
                 };
-                discovery::build_plan(
+                discovery::build_plan_scoped(
                     discovered
                         .sources
                         .iter()
@@ -1772,8 +1880,9 @@ fn run_collection(
                         .cloned()
                         .collect(),
                     &rules,
-                    ids,
+                    &ids,
                     choices.memory,
+                    Some(policy.clone()),
                 )
             },
             &rules,
@@ -1822,10 +1931,13 @@ fn run_collection(
         options.vss_snapshots = choices.vss_snapshots;
         options.entropy.high_entropy = choices.entropy;
         options.unsigned_pe = choices.unsigned_pe;
-        options.scan_processes = choices.yara;
-        options.scan_files = choices.file_yara;
+        options.scan_processes = choices
+            .yara
+            .then_some((!choices.local_yara).then_some(choices.yara_ruleset));
+        options.scan_files = choices
+            .file_yara
+            .then_some((!choices.local_yara).then_some(choices.file_ruleset));
         options.no_persistence_files = !choices.persistence;
-        options.yara_ruleset = Some(choices.yara_ruleset);
         options.threads = choices.threads;
         if !options.remote() && options.archive_extension().is_none() {
             match choices.output {
@@ -1863,8 +1975,8 @@ fn run_collection(
             || !selected.is_empty()
             || options.entropy.high_entropy
             || options.unsigned_pe
-            || options.scan_processes
-            || options.scan_files
+            || options.scan_processes.is_some()
+            || options.scan_files.is_some()
             || options.memory
             || (options.live_input() && !options.no_live_info),
         "Nothing selected for collection. Select evidence with -a or --artifact, or use --hibernation."
@@ -1923,7 +2035,7 @@ fn run_collection(
         .as_ref()
         .map(|package| package.output().to_owned())
         .or(image_output);
-    if options.scan_files
+    if options.scan_files.is_some()
         && !options.quiet
         && image_output.is_none()
         && !options.remote()
@@ -2137,7 +2249,9 @@ fn run_collection(
             "The destination is on a live source volume. Output writes will change that volume; acquisition uses a frozen pre-write plan.",
         );
     }
-    let mut plan = kumade::wizard::build_plan(sources, &rules, &selected, options.memory)?;
+    options.record_scan_rules(&mut policy);
+    let mut plan =
+        discovery::build_plan_scoped(sources, &rules, &selected, options.memory, Some(policy))?;
     plan.source_volume_used_bytes = source_volume_used_bytes;
     plan.live_acquisition = Some(kumade::model::LiveAcquisition {
         live_source: options.live_input(),
@@ -2147,7 +2261,7 @@ fn run_collection(
         paired_pagefiles: options.memory && !options.memory_options.no_memory_pagefile,
         paired_swapfile: options.memory && !options.memory_options.no_memory_swapfile,
         live_info: live_options.is_some(),
-        process_yara: options.scan_processes,
+        process_yara: options.scan_processes.is_some(),
     });
     if let Some(capture) = &early {
         kumade::pagefile::deduplicate_plan(&mut plan, &capture.pagefiles()?);
@@ -2164,6 +2278,21 @@ fn run_collection(
         }
     }
     plan.issues.extend(discovered.issues);
+    #[cfg(windows)]
+    let scan_streams =
+        options.image.is_none() && (options.remote() || options.archive_extension().is_some());
+    #[cfg(windows)]
+    if scan_streams {
+        if options.archive_extension() == Some("zip") {
+            kumade::metadata::enable_inventory_privileges()?;
+        } else {
+            kumade::metadata::enable_privileges()?;
+        }
+        kumade::metadata::augment_streams(&mut plan)?;
+    }
+    kumade::selection::apply(&mut plan, 0)?;
+    #[cfg(windows)]
+    let initial_count = plan.files.len();
     let file_scan = options.file_scan_settings(&output);
     if plan_only && options.entropy.high_entropy {
         kumade::entropy::augment_plan(
@@ -2190,13 +2319,8 @@ fn run_collection(
         file_yara::augment_plan(&mut plan, settings, options.threads, options.quiet)?;
     }
     #[cfg(windows)]
-    if options.image.is_none() && (options.remote() || options.archive_extension().is_some()) {
-        if options.archive_extension() == Some("zip") {
-            kumade::metadata::enable_inventory_privileges()?;
-        } else {
-            kumade::metadata::enable_privileges()?;
-        }
-        kumade::metadata::augment_streams(&mut plan)?;
+    if plan_only && scan_streams && plan.files.len() > initial_count {
+        kumade::metadata::augment_new_streams(&mut plan, initial_count)?;
     }
     if !options.quiet {
         if plan_only {
@@ -2218,6 +2342,31 @@ fn run_collection(
             }
             ui::field("Sources", ui::count(plan.sources.len() as u64));
             ui::field("Artifacts", ui::count(rules.catalog.artifacts.len() as u64));
+        }
+        if let Some(policy) = &plan.policy {
+            for (id, target) in &policy.targets {
+                ui::field("Target OS", format!("{id} — {}", target.description()));
+            }
+            if let Some(rules) = &policy.file_yara_rules {
+                ui::field("File YARA rules", rules);
+            }
+            if let Some(rules) = &policy.process_yara_rules {
+                ui::field("Process YARA rules", rules);
+            }
+            if policy.omitted > 0 {
+                ui::field("Omitted by policy", ui::count(policy.omitted));
+            }
+            for (name, limit) in &policy.limits {
+                ui::field(
+                    "Size budget",
+                    format!(
+                        "{} ({} / {})",
+                        name,
+                        collect::human_bytes(limit.reserved_bytes),
+                        collect::human_bytes(limit.max_bytes)
+                    ),
+                );
+            }
         }
         ui::field("Planned files/streams", ui::count(plan.files.len() as u64));
         ui::field("Known bytes", collect::human_bytes(plan.known_bytes));
@@ -2277,10 +2426,10 @@ fn run_collection(
                 wmi_query: true,
             }
         }),
-        process_scan: if options.scan_processes {
+        process_scan: if options.scan_processes.is_some() {
             Some(kumade::yara_scan::Options {
                 output: PathBuf::new(),
-                ruleset: options.yara_ruleset.unwrap_or_default(),
+                ruleset: options.process_bundle(),
                 rules_release: options
                     .yara_release
                     .clone()
@@ -2643,7 +2792,7 @@ mod tests {
                 panic!("not a collection: {args:?}");
             };
             assert!(options.no_wizard && options.pause_on_exit && options.memory);
-            assert!(options.scan_files && options.allow_same_volume_output);
+            assert!(options.scan_files.is_some() && options.allow_same_volume_output);
             assert_eq!(options.selection.artifacts.len(), 3);
             assert_eq!(options.threads, 3);
             if options.sftp.sftp.is_some() {
@@ -2653,6 +2802,109 @@ mod tests {
             }
         }
         assert!(parse_args(["kumade", "collect", "--pause-on-exit", "--background"]).is_err());
+    }
+
+    #[test]
+    fn old_grouped_scan_switches_still_work_without_changing_paths_or_bundle_values() {
+        for (input, expected) in [
+            (
+                "collect -wfp -R extended -o out",
+                "collect -w -f -p -R extended -o out",
+            ),
+            (
+                "collect-test -Apf -R full -o out",
+                "collect-test -A -p -f -R full -o out",
+            ),
+            ("-fp -o out", "-f -p -o out"),
+            ("collect -fcore -pfull -ofp", "collect -fcore -pfull -ofp"),
+            ("collect -o out -- -pf", "collect -o out -- -pf"),
+            ("scan-processes -pf", "scan-processes -pf"),
+        ] {
+            let mut args: Vec<_> = std::iter::once("kumade")
+                .chain(input.split_whitespace())
+                .map(std::ffi::OsString::from)
+                .collect();
+            expand_scan_switches(&mut args);
+            assert_eq!(
+                args[1..],
+                expected.split_whitespace().collect::<Vec<_>>(),
+                "{input}"
+            );
+        }
+    }
+
+    #[test]
+    fn yara_bundles_are_independent_and_all_artifacts_never_starts_scans() {
+        use kumade::yara_scan::RuleSet::{Core, Extended, Full};
+        for command in ["collect", "collect-test"] {
+            let parse = |args: &[&str]| {
+                let parsed =
+                    parse_args(["kumade", command].into_iter().chain(args.iter().copied()))
+                        .unwrap();
+                match parsed.command.unwrap() {
+                    Command::Collect(options) | Command::CollectTest { options, .. } => options,
+                    _ => unreachable!(),
+                }
+            };
+            for flags in [
+                &["-A"][..],
+                &["--all-artifacts", "-Y"],
+                &["--include-sensitivity", "PotentiallyMalicious"],
+                &["--include-category", "SuspiciousFiles"],
+            ] {
+                let c = parse(flags);
+                assert!(
+                    c.scan_processes.is_none()
+                        && c.file_scan_settings(Path::new("results")).is_none()
+                );
+                assert!(!c.entropy.high_entropy && !c.unsigned_pe && !c.memory);
+            }
+            let c = parse(&["-A", "-f", "core", "-p", "extended"]);
+            assert!(c.policy.all_artifacts);
+            assert_eq!(
+                c.file_scan_settings(Path::new("results")).unwrap().ruleset,
+                Core
+            );
+            assert_eq!(c.process_bundle(), Extended);
+            let mut plan_policy = kumade::selection::Policy::default();
+            c.record_scan_rules(&mut plan_policy);
+            assert_eq!(plan_policy.file_yara_rules.as_deref(), Some("core"));
+            assert_eq!(plan_policy.process_yara_rules.as_deref(), Some("extended"));
+            let c = parse(&["--scan-files=full", "-p", "-R", "core"]);
+            assert_eq!((c.file_bundle(), c.process_bundle()), (Full, Core));
+            let c = parse(&["-f", "-p", "-R", "extended"]);
+            assert_eq!((c.file_bundle(), c.process_bundle()), (Extended, Extended));
+            let c = parse(&["-Y", "-p", "core"]);
+            assert!(c.no_yara_file_scan && c.scan_files.is_none());
+            assert!(
+                parse(&["-f", "-p", "-r", "local.yar"])
+                    .validate_scan_rules()
+                    .is_ok()
+            );
+            assert!(
+                parse(&["-f", "core", "-r", "local.yar"])
+                    .validate_scan_rules()
+                    .is_err()
+            );
+            assert!(
+                parse(&["-p", "full", "-r", "local.yar"])
+                    .validate_scan_rules()
+                    .is_err()
+            );
+            for flags in [
+                &["-f", "-Y"][..],
+                &["-A", "-a", "windows.iis"],
+                &["-A", "-R", "full"],
+                &["-f", "unknown"],
+                &["-p", "unknown"],
+            ] {
+                assert!(
+                    parse_args(["kumade", command].into_iter().chain(flags.iter().copied()))
+                        .is_err(),
+                    "{command} {flags:?}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -2809,7 +3061,7 @@ mod tests {
                         selected.push(match flag {
                             "dumpit_sha256" => "ab".repeat(32),
                             "map_drive" => "D=Volume-3".into(),
-                            "yara_ruleset" => "core".into(),
+                            "yara_ruleset" | "scan_files" | "scan_processes" => "core".into(),
                             "yara_release" => "latest".into(),
                             "entropy_scope" => "file".into(),
                             "entropy_coverage" => "standard".into(),
@@ -2879,7 +3131,13 @@ mod tests {
         // --map-drive also inherits every conflict of its required --image.
         assert_eq!(
             checked,
-            (7 + 9) * (outputs.len() - 1) + 2 * 3 + 2 * 4 + 1 + 2 * 20 + conflicts("image").len()
+            (7 + 9) * (outputs.len() - 1)
+                + 2 * 3
+                + 2 * 4
+                + 1
+                + 2 * 20
+                + conflicts("image").len()
+                + 3 // file scan options vs. -Y
         );
     }
 
@@ -3032,7 +3290,7 @@ mod tests {
             assert!(options.allow_same_volume_output);
             assert!(options.vhdx.is_none());
             assert!(options.no_live_info && options.no_persistence_files);
-            assert!(!options.scan_processes);
+            assert!(options.scan_processes.is_none());
             assert_eq!(
                 options.selection.artifacts,
                 ["windows.prefetch", "windows.iis"]
@@ -3134,7 +3392,7 @@ mod tests {
         assert!(options.no_wizard);
         assert!(options.memory && options.disk_memory.hibernation);
         assert!(options.create_vss_snapshot && options.vss_snapshots.is_some());
-        assert!(options.scan_processes && options.entropy.high_entropy);
+        assert!(options.scan_processes.is_some() && options.entropy.high_entropy);
         assert!(!options.no_live_info);
     }
 

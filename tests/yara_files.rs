@@ -643,3 +643,58 @@ fn non_utf8_names_are_distinguishable_in_the_error_report() {
     assert_eq!(errors.len(), 2);
     assert!(errors.iter().all(|p| p.starts_with("escaped:")));
 }
+
+#[test]
+fn policy_omits_extra_payloads_without_losing_hits_or_the_primary_copy() {
+    for (option, value) in [
+        ("--exclude-sensitivity", "PotentiallyMalicious"),
+        ("--exclude-category", "SuspiciousFiles.YARA"),
+        ("--max-size", "SuspiciousFiles=13"),
+        ("--max-size", "SuspiciousFiles.YARA=12"),
+    ] {
+        let t = fixture();
+        collect(
+            &t,
+            "collect",
+            &["-P", "-o", "policy", "--reserve-mib", "1", option, value],
+            0,
+        );
+        let root = case(&t, "policy");
+        let hits = rows(root.join(kumade::paths::scan_result("YaraFileDetections.csv")));
+        assert_eq!(hits.len(), 4);
+        assert_eq!(
+            hits.iter()
+                .filter(|h| h["CollectionStatus"] == "Excluded" && h["ObservationId"].is_empty())
+                .count(),
+            2
+        );
+        let plan = json(root.join(kumade::paths::record("Plan.json")));
+        assert_eq!(plan["Files"].as_array().unwrap().len(), 1);
+        assert_eq!(plan["Policy"]["Omitted"], 1);
+        assert_eq!(plan["FileScan"]["SelectedNew"], 0);
+        assert!(root.join("C/Windows/Prefetch/SAMPLE.pf").exists());
+        assert!(!root.join("C/Samples/first,二.bin").exists());
+        assert!(verify::verify(&root).unwrap().1);
+    }
+}
+
+#[test]
+fn matching_excluded_category_cannot_reappear_via_late_yara() {
+    let t = fixture();
+    collect(
+        &t,
+        "collect-test",
+        &["--exclude-category", "Execution.Prefetch", "-o", "planned"],
+        0,
+    );
+    let plan = json(t.path().join("planned/Plan.json"));
+    assert_eq!(plan["Files"].as_array().unwrap().len(), 1);
+    assert!(
+        plan["Files"][0]["RelativePath"]
+            .as_str()
+            .unwrap()
+            .ends_with("first,二.bin")
+    );
+    assert_eq!(plan["FileScan"]["MatchedFiles"], 2);
+    assert_eq!(plan["FileScan"]["SelectedNew"], 1);
+}

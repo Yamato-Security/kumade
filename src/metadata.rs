@@ -29,8 +29,8 @@ mod windows;
 pub(crate) use windows::volume_file_reference;
 #[cfg(windows)]
 pub use windows::{
-    augment_streams, enable_inventory_privileges, enable_privileges, file_identity,
-    usn_journal_live_bytes,
+    augment_new_streams, augment_streams, enable_inventory_privileges, enable_privileges,
+    file_identity, usn_journal_live_bytes,
 };
 
 pub const FILES: [&str; 2] = ["NTFS-Metadata.jsonl", "NTFS-Metadata.csv"];
@@ -138,6 +138,15 @@ fn augment_streams_with(
     plan: &mut Plan,
     enumerate: impl Fn(&Path, &mut Vec<(String, u64)>) -> Result<()>,
 ) -> Result<()> {
+    augment_new_streams_with(plan, 0, enumerate)
+}
+
+#[cfg(any(windows, test))]
+fn augment_new_streams_with(
+    plan: &mut Plan,
+    start: usize,
+    enumerate: impl Fn(&Path, &mut Vec<(String, u64)>) -> Result<()>,
+) -> Result<()> {
     let mut known: BTreeSet<_> = plan
         .files
         .iter()
@@ -163,7 +172,7 @@ fn augment_streams_with(
         })
         .map(|i| (i.source_id.clone(), i.path.clone(), i.reason.clone()))
         .collect();
-    for file in &plan.files {
+    for file in &plan.files[start..] {
         // Raw-only NTFS system files already get their named streams from the catalog.
         if file.stream.is_some() || file.before.is_none() {
             continue;
@@ -238,6 +247,7 @@ fn augment_streams_with(
             item.app_exec_link = false;
             // An analysis digest for the unnamed stream never applies to its ADS.
             item.expected_sha256 = None;
+            item.max_bytes = None;
             item.before = Some(Fingerprint {
                 size,
                 ..file.before.clone().unwrap_or_default()
@@ -950,6 +960,48 @@ mod tests {
         plan.files[0].before = Some(Fingerprint::default());
         plan.files[0].expected_sha256 = Some("not-an-ads-digest".into());
         plan
+    }
+
+    #[test]
+    fn size_budget_covers_named_streams_and_preserves_the_base_dependency() {
+        use crate::{
+            catalog::{DEFAULT_CATALOG, Rules},
+            selection::{self, Options, Policy},
+        };
+        let rules = Rules::load(DEFAULT_CATALOG).unwrap();
+        for (cap, retained) in [(4, 2), (3, 1), (1, 0)] {
+            let mut p = stream_plan("example");
+            let base = &mut p.files[0];
+            base.artifacts = vec!["windows.prefetch".into()];
+            p.coverage[0].artifact_id = base.artifacts[0].clone();
+            base.before.as_mut().unwrap().size = 3;
+            p.known_bytes = 3;
+            p.unknown_sizes = 0;
+            p.policy = Some(
+                Policy::new(
+                    &rules,
+                    &Options {
+                        max_size: vec![format!("Execution.Prefetch={cap}")],
+                        ..Default::default()
+                    },
+                )
+                .unwrap(),
+            );
+            super::augment_streams_with(&mut p, |_, rows| {
+                rows.extend([("Zone.Identifier".into(), 1), ("Other".into(), 4)]);
+                Ok(())
+            })
+            .unwrap();
+            selection::apply(&mut p, 0).unwrap();
+            assert_eq!(p.files.len(), retained);
+            assert_eq!(p.coverage[0].discovered, retained as u64);
+            let policy = p.policy.unwrap();
+            assert_eq!(
+                p.known_bytes,
+                policy.limits["Execution.Prefetch"].reserved_bytes
+            );
+            assert_eq!(policy.omitted, 3 - retained as u64);
+        }
     }
 
     #[cfg(windows)]

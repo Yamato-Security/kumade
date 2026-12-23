@@ -653,6 +653,14 @@ pub fn augment_streams(plan: &mut Plan) -> Result<()> {
     super::augment_streams_with(plan, enumerate_streams)
 }
 
+/// Earlier streams have already been inventoried and budgeted. Never add one
+/// back after the analyst's policy omitted it.
+pub fn augment_new_streams(plan: &mut Plan, start: usize) -> Result<()> {
+    let first_stream = plan.files.len();
+    super::augment_new_streams_with(plan, start, enumerate_streams)?;
+    crate::selection::apply(plan, first_stream)
+}
+
 fn enumerate_streams(source: &Path, streams: &mut Vec<(String, u64)>) -> Result<()> {
     let path = wide(source);
     let mut data = WIN32_FIND_STREAM_DATA::default();

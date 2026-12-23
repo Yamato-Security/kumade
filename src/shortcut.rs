@@ -224,14 +224,22 @@ pub fn collect_arguments(rules: &Rules, settings: &Settings) -> Result<Vec<Strin
             flag(&[opt_out]);
         }
     }
-    if choices.yara {
-        flag(&["--scan-processes"]);
-    }
-    if choices.file_yara {
-        flag(&["--scan-files"]);
-    }
-    if choices.yara || choices.file_yara {
-        flag(&["--yara-ruleset", choices.yara_ruleset.name()]);
+    if choices.yara && choices.file_yara && choices.yara_ruleset != choices.file_ruleset {
+        flag(&["--scan-processes", choices.yara_ruleset.name()]);
+        flag(&["--scan-files", choices.file_ruleset.name()]);
+    } else if choices.yara || choices.file_yara {
+        if choices.yara {
+            flag(&["--scan-processes"]);
+        }
+        if choices.file_yara {
+            flag(&["--scan-files"]);
+        }
+        let bundle = if choices.yara {
+            choices.yara_ruleset
+        } else {
+            choices.file_ruleset
+        };
+        flag(&["--yara-ruleset", bundle.name()]);
     }
     if choices.entropy {
         flag(&["--high-entropy"]);
@@ -1231,6 +1239,20 @@ mod tests {
             assert!(args.contains(&key));
             assert!(args.iter().any(|s| s == "--zip"));
         }
+    }
+
+    #[test]
+    fn shortcut_preserves_separate_yara_bundles() {
+        let rules = rules();
+        let mut s = settings(&rules, Destination::Zip(None));
+        s.choices.yara = true;
+        s.choices.file_yara = true;
+        s.choices.yara_ruleset = crate::yara_scan::RuleSet::Core;
+        s.choices.file_ruleset = crate::yara_scan::RuleSet::Extended;
+        let args = collect_arguments(&rules, &s).unwrap();
+        assert!(args.windows(2).any(|w| w == ["--scan-processes", "core"]));
+        assert!(args.windows(2).any(|w| w == ["--scan-files", "extended"]));
+        assert!(!args.iter().any(|v| v == "--yara-ruleset"));
     }
 
     #[test]

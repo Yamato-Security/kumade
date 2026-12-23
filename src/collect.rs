@@ -766,6 +766,10 @@ pub(crate) fn copy_source<W: Write>(
             let before = crate::source_retry::read(retries, |_| {
                 source_fingerprint(&input, capture_identity)
             })?;
+            ensure!(
+                item.max_bytes.is_none_or(|n| before.size <= n),
+                "Source grew beyond its --max-size reservation. No payload copied"
+            );
             #[cfg(windows)]
             {
                 use std::os::windows::fs::MetadataExt;
@@ -776,7 +780,7 @@ pub(crate) fn copy_source<W: Write>(
             // Bound a live read at its opening length so an appending log cannot
             // extend collection indefinitely. An early EOF needs a confirmed shrink.
             let live = source.is_live_read();
-            let limit = if live {
+            let limit = if live || item.max_bytes.is_some() {
                 before.size
             } else {
                 before.size.checked_add(1).context("Source size overflow")?
@@ -815,6 +819,7 @@ pub(crate) fn copy_source<W: Write>(
                     })?;
                     ensure!(
                         (!data_beyond_empty || after.size > 0)
+                            && (item.max_bytes.is_none() || live || before.size == after.size)
                             && (copied == before.size || (live && copied == after.size)),
                         "Source changed size or ended early during acquisition"
                     );
@@ -859,7 +864,10 @@ pub(crate) fn copy_source<W: Write>(
             writer,
             &mut attributes,
             retries,
-            expected_identity,
+            crate::raw::ReadConstraints {
+                expected_identity,
+                max_bytes: item.max_bytes,
+            },
         );
     let result = match result {
         Err(e) if expected_identity.is_some() && crate::raw::is_missing(&e) => {
@@ -1390,7 +1398,7 @@ fn collect_inner(
             }
             #[cfg(windows)]
             if capture_metadata {
-                metadata::augment_streams(plan)?;
+                metadata::augment_new_streams(plan, previous_ids.len())?;
             }
             if let Some(hook) = capacity.as_mut() {
                 let update = hook(plan)?;
@@ -1721,7 +1729,9 @@ fn collect_inner(
                 family.reason="Acquisition or discovery was incomplete; consult the manifest and discovery issues".into();
             } else if family.acquired > 0 {
                 family.status = if streaming { "Transferred" } else { "Acquired" }.into();
-                family.reason = if streaming { "All discovered members streamed; server readback remains pending" } else { "All discovered members were copied and hash-verified; format/atomic consistency is not established" }.into();
+                if !family.reason.starts_with("Collection policy omitted") {
+                    family.reason = if streaming { "All selected members streamed; server readback remains pending" } else { "All selected members were copied and hash-verified; format/atomic consistency is not established" }.into();
+                }
             } else if family.not_present > 0 {
                 family.status = "NotPresent".into();
                 family.reason = "Raw candidates were not present".into();
@@ -1942,6 +1952,9 @@ fn collect_inner(
         ui::field("Collected", ui::count(summary.collected));
         ui::field("Partial", ui::count(summary.partial));
         ui::field("Failed", ui::count(summary.failed));
+        if let Some(policy) = plan.policy.as_ref().filter(|p| p.omitted > 0) {
+            ui::field("Omitted by policy", ui::count(policy.omitted));
+        }
         if summary.retried_files > 0 {
             ui::field(
                 "Files retried",

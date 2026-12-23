@@ -811,8 +811,7 @@ fn add_payloads(
             .find(|s| s.id == payload.source_id)
             .context("Unknown persistence source")?;
         let size = payload.before.as_ref().map(|b| b.size);
-        existing.insert(key, plan.files.len());
-        plan.files.push(model::PlannedFile {
+        let mut file = model::PlannedFile {
             id: uuid::Uuid::new_v4().to_string(),
             source_id: payload.source_id.clone(),
             source_path: source.root.join(&payload.relative),
@@ -821,8 +820,15 @@ fn add_payloads(
             artifacts: vec![ARTIFACT.into()],
             before: payload.before.clone(),
             app_exec_link: false,
+            max_bytes: None,
             expected_sha256: (!payload.sha256.is_empty()).then(|| payload.sha256.clone()),
-        });
+        };
+        if !crate::selection::allow_extra(plan, &mut file)? {
+            *counts.get_mut(&payload.source_id).unwrap() -= 1;
+            continue;
+        }
+        existing.insert(key, plan.files.len());
+        plan.files.push(file);
         report.selected_new += 1;
         match size {
             Some(size) => {
