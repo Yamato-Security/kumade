@@ -5,6 +5,8 @@ List supported DFIR artifacts.
 Inspect the embedded catalogue before narrowing a collection. This lists
 acquisition definitions, not every matching file on the computer.
 
+Look for a selector such as `ServerRoles.IIS`, its acquisition stage and any source OS requirement. See [collection policy](../collection/policy.md).
+
 ```powershell
 .\kumade.exe list-artifacts --builtin
 .\kumade.exe list-artifacts --catalog .\custom-catalogue.yaml

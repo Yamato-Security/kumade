@@ -42,6 +42,8 @@ YARA の検出結果には `Level`、`Score`、`Quality` と[イメージ情報]
 
 ## 一致したファイルの保全 { #preserve-matching-files }
 
+収集時に `-f core` を追加すると、ファイルをスキャンします。稼働中のプロセスも別途スキャンするには `-p extended` を追加します。[ルールセットの選択と追加コピーの制限](../collection/policy.md#choose-yara-forge-bundles)を参照してください。
+
 ```powershell
 .\kumade.exe collect-test --volume C: --scan-files --yara-rules E:\Rules -o E:\Plans\HOST01
 .\kumade.exe collect -w --volume C: --scan-files --yara-rules E:\Rules -o E:\Evidence

@@ -61,6 +61,8 @@ to preserve the registry records that identify the policies.
 
 ## Plan a narrower collection
 
+Use the [collection policy table](policy.md) to search by category, product or artifact ID. It shows which definitions run by default, their sensitivity, their acquisition order and any OS restrictions.
+
 ```powershell
 .\kumade.exe collect-test --volume C: --artifact windows.prefetch -o E:\Plans\Prefetch
 .\kumade.exe collect --no-wizard --volume C: --artifact windows.prefetch -o E:\Evidence

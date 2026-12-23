@@ -72,6 +72,8 @@ On supported Windows hosts, provide separate answers for creating a new snapshot
 
 ## Defaults
 
+Open the [collection policy table](collection/policy.md) for the selectors in each wizard group. `-A` starts with every compatible catalogue definition selected. File and process YARA scans each have a separate yes/no question and bundle choice. Use `-Y` to skip the file-scan question.
+
 The rows follow the order in which Kumade acquires the evidence. The swapfile,
 hibernation file and existing dumps are copied together in the last disk group.
 See [acquisition order](acquisition-order.md) for every step.

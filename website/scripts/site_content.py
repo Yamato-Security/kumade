@@ -94,9 +94,93 @@ def selection_note(group, lang):
     return text
 
 
+def selector_for(group, artifact):
+    return group.get('Selector') or group['Selectors'][artifact['Id']]
+
+
+def requirements(lang):
+    policy = yaml.safe_load((ROOT / 'artifacts/compatibility.yaml').read_text())
+    return {key: row['Japanese' if lang == 'ja' else 'Label'] for row in policy for key in row['Ids']}
+
+
+def selection_table(lang):
+    """One compact row per selector. Details link to each definition's paths."""
+    from markdown.extensions.toc import slugify
+
+    ja = lang == 'ja'
+    definitions = yaml.safe_load((ROOT / 'artifacts/default.yaml').read_text())['Artifacts']
+    policy = yaml.safe_load((ROOT / 'artifacts/groups.yaml').read_text())
+    stages = json.loads((ROOT / 'website/collection-stages.json').read_text())
+    limits = requirements(lang)
+    groups = {g['Category']: g for g in policy}
+    selectors = defaultdict(list)
+    for item in definitions:
+        selectors[selector_for(groups[item['Category']], item)].append(item)
+    if set(stages) != set(selectors):
+        raise ValueError('Run generate_commands.py to refresh the acquisition stages')
+    texts = ('分類と指定名', '収集方針', '取扱区分', '収集順', '対象 OS') if ja else (
+        'Category and selector', 'Policy', 'Sensitivity', 'Priority', 'Source OS')
+    default, optin = ('既定', '任意') if ja else ('Default', 'Opt-in')
+    tags = {'Ordinary': '通常', **CAUTIONS_JA} if ja else {key: key for key in ['Ordinary', *CAUTIONS_JA]}
+    def tag_key(key):
+        return 'PotentiallyMalicious' if key == 'Potentially malicious' else key
+
+    any_os = '制限なし' if ja else 'No filter'
+    search = '分類、製品名、ID を検索' if ja else 'Search category, product or ID'
+    clear = '解除' if ja else 'Reset'
+    all_choices = 'すべて' if ja else 'All'
+    lines = [
+        '<div class="km-policy">',
+        '<div class="km-policy-controls" hidden>',
+        f'<label>{search}<input type="search" placeholder="ServerRoles.IIS" autocomplete="off"></label>',
+        f'<label>{texts[1]}<select><option value="">{all_choices}</option>'
+        f'<option value="default">{default}</option><option value="optin">{optin}</option></select></label>',
+        f'<label>{texts[2]}<select><option value="">{all_choices}</option>',
+        *(f'<option value="{tag_key(key)}">{value}</option>' for key,value in tags.items()),
+        '</select></label>',
+        f'<button type="button">{clear}</button><output aria-live="polite"></output></div>',
+        '<div class="km-policy-scroll" tabindex="0" role="region" aria-label="'+texts[0]+'">',
+        '<table class="km-matrix"><thead><tr>',
+        *(f'<th scope="col">{label}</th>' for label in texts),
+        '</tr></thead><tbody>',
+    ]
+    stage_labels = ['USN', 'LogFile', 'MFT', 'EVTX', 'レジストリ', 'データベース', '実行履歴', 'その他', '大容量データ', 'ダンプ等'] if ja else [
+        'USN', 'LogFile', 'MFT', 'EVTX', 'Registry', 'Databases', 'Execution', 'Other', 'Bulk data', 'Dumps']
+    for selector,items in sorted(selectors.items()):
+        group = groups[items[0]['Category']]
+        topic = TOPICS_JA[group['Topic']] if ja else group['Topic']
+        activation = 'optin' if 'OptIn' in group else 'default'
+        cautions = group.get('Cautions') or ['Ordinary']
+        keys = ' '.join(tag_key(c) for c in cautions)
+        eligibility = {limits.get(item['Id'], any_os) for item in items}
+        os_text = next(iter(eligibility)) if len(eligibility) == 1 else ('定義別' if ja else 'Varies')
+        count = f'{len(items)} 定義' if ja else f'{len(items)} definition' + ('s' if len(items) != 1 else '')
+        lines += [
+            f'<tr data-start="{activation}" data-tags="{keys}">',
+            f'<th scope="row"><small>{topic}</small><code>{html.escape(selector)}</code>',
+            f'<details><summary>{count}</summary>',
+            f'<p>{html.escape(group["Label"])}</p>',
+        ]
+        for item in sorted(items, key=lambda d:d['Id']):
+            key = item['Id']
+            target = slugify(key, '-')
+            lines.append(f'<p><a href="../catalogue/#{target}">{html.escape(key)}</a><br>{html.escape(item["Name"])}'
+                         f'<br><small>{html.escape(limits.get(key, any_os))}</small></p>')
+        lines += [
+            '</details></th>',
+            f'<td><span class="km-{activation}">{optin if activation == "optin" else default}</span></td>',
+            '<td>' + ''.join(f'<span class="km-tag">{tags[key]}</span>' for key in cautions) + '</td>',
+            '<td>' + ''.join(f'<span class="km-stage">{num} · {stage_labels[num-1]}</span>' for num in stages[selector]) + '</td>',
+            '<td>' + html.escape(os_text) + '</td></tr>',
+        ]
+    lines += ['</tbody></table></div></div>']
+    return '\n'.join(lines)
+
+
 def catalogue(lang='en'):
     data = yaml.safe_load((ROOT / 'artifacts/default.yaml').read_text())
     policy = yaml.safe_load((ROOT / 'artifacts/groups.yaml').read_text())
+    limits = requirements(lang)
     groups = defaultdict(list)
     for item in data['Artifacts']:
         groups[item['Category']].append(item)
@@ -173,7 +257,11 @@ def catalogue(lang='en'):
                   '', selection_note(scope, lang), '']
         for item in sorted(items, key=lambda i: i['Id']):
             header = '| 対象 | 一致するパス |' if lang == 'ja' else '| Source | Matching paths |'
-            lines += ['#### ' + item['Id'], '', item['Name'] + '.', '', header, '|---|---|']
+            selector = selector_for(scope, item)
+            os_label = limits.get(item['Id'], '制限なし' if lang == 'ja' else 'No OS filter')
+            link = '収集方針' if lang == 'ja' else 'Collection policy'
+            lines += ['#### ' + item['Id'], '', item['Name'] + '.', '',
+                      f'[{link}](policy.md) · {code(selector)} · {os_label}', '', header, '|---|---|']
             for key, label in [
                 ('Patterns', 'Volume'),
                 ('ExcludePatterns', 'Volume exclusions'),
@@ -277,6 +365,9 @@ GENERATED = {
 
 
 def on_page_markdown(markdown, page, config, files):
+    marker = '<!-- generated: policy -->'
+    if marker in markdown:
+        return markdown.replace(marker, selection_table('ja' if page.file.src_path.endswith('.ja.md') else 'en'))
     build = GENERATED.get(markdown.strip())
     if build is None:
         return markdown

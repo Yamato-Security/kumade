@@ -4,6 +4,10 @@
 
 E01 または DD のファイルを直接開くには `--image FILE` を指定します。[ディスクイメージからの収集](../collection/offline.md#disk-images)を参照してください。
 
+[収集方針の一覧](../collection/policy.md)で指定名、取扱区分、対象 OS、サイズの上限を確認できます。`-A` は対象 OS に対応するすべてのカタログ定義を選択します。既定の選択でも全件選択でも、`--include-category` と `--exclude-category` で収集範囲を調整できます。
+
+`-f core` を指定すると、収集計画の作成時にファイルスキャンを実行して対象ファイルを見積もります。`-p extended` を指定した場合は、プロセスメモリを読み取らずにスキャンの選択だけを記録します。
+
 [AI アシスタントのデータ](../collection/ai-assistants.md)を追加した収集範囲を確認するには `--ai`、AI グループだけを確認するには `-a windows.ai` を使います。
 
 [Windows アプリケーションの利用履歴](../collection/apps.md)は `-a windows.apps` で、大容量のコンテンツは `-a windows.app-content` で収集対象を確認できます。通常の収集計画に追加したときの影響は `--apps` または `--app-content` で確認します。
@@ -159,6 +163,15 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
           --minidumps          Include Windows/Minidump files in disk collection (default: on)
           --no-minidumps       Exclude Windows/Minidump files from disk collection
 
+    Collection Policy:
+      -A, --all-artifacts              Start with all compatible catalog artifacts. Separate scans still require their own flags
+          --include-category <NAME>    Add categories or subcategories to the starting set (e.g. ServerRoles.IIS,Accounts.DPAPI)
+          --exclude-category <NAME>    Exclude categories or subcategories, including shared paths (repeatable)
+          --include-sensitivity <TAG>  Add definitions tagged Ordinary, Sensitive, PotentiallyMalicious or Large
+          --exclude-sensitivity <TAG>  Veto matching payloads, including scan additions (repeatable)
+          --max-size <NAME=SIZE>       Limit total payload per category or subcategory, e.g. ServerRoles.IIS=512MiB (repeatable)
+          --target-os <OS>             Filter by the source Windows version (Auto, Any, Win7, Win11, Server2022, Client:BUILD, ...) [default: Auto]
+
     Local Output:
       -o, --output <DIR>               Directory for the discovery plan
       -X, --allow-same-volume-output   Permit collection output or staging on a selected source volume (may overwrite recoverable evidence)
@@ -184,16 +197,17 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
       -s, --vss-snapshots [<SELECTION>]  Also collect from existing VSS snapshots. Omit SELECTION for all, or specify newest, a count per volume, or a GUID
 
     YARA Process Scanning:
-      -p, --scan-processes  Scan live process memory after hot disk artifacts (default: off)
+      -p, --scan-processes [<BUNDLE>]  Scan live process memory after hot disk artifacts with an optional Forge bundle (default: off) [possible values: core, extended, full]
 
     YARA File Scanning:
-      -f, --scan-files                   Scan files after catalog acquisition and collect every matching file (default: off)
+      -f, --scan-files [<BUNDLE>]        Scan files with an optional Forge bundle and collect matching files (default: off) [possible values: core, extended, full]
+      -Y, --no-yara-file-scan            Keep file scanning off and skip its wizard question
           --yara-max-file-mib <MIB>      Skip and report larger files during file scanning (default: 256 MiB)
           --yara-file-timeout <SECONDS>  YARA evaluation deadline per file (default: 60 seconds)
           --yara-exclude <GLOB>          Skip a source-relative path glob during file scanning (repeatable)
 
     YARA Rules:
-      -R, --yara-ruleset <YARA_RULESET>  YARA Forge package for file or process scans (bundled selection by default, otherwise core) [possible values: core, extended, full]
+      -R, --yara-ruleset <YARA_RULESET>  Shared Forge bundle for enabled scans without their own bundle (bundled selection or core) [possible values: core, extended, full]
       -r, --yara-rules <PATH>            Use a local Forge ZIP, YARA file or directory for file or process scans
           --yara-release <YARA_RELEASE>  YARA Forge release tag for file or process scans (default: latest)
 

@@ -20,8 +20,7 @@ chunk boundaries and rule-selection limitations.
 
 YARA detections include `Level`, `Score`, `Quality` and [image metadata](../output/html-summary.md#inspect-a-matched-image) (`Signed`, `OriginalFileName`, `Publisher`, `SHA256` and `ImpHash`). See [how Kumade rates hits](../output/html-summary.md#yara-levels) and [review alerts in the HTML report](../output/html-summary.md#investigate-alerts).
 
-Integrated collection uses `--scan-processes --yara-ruleset full`, not the
-standalone `--ruleset` spelling. Its result files are sealed with the collection.
+Use `--ruleset` with the standalone command. In a collection, use `--scan-processes full` to select Full for processes and optionally `--scan-files core` to select Core for files. The results are sealed with the collection. See [bundle selection](../collection/policy.md#choose-yara-forge-bundles).
 
 ## Full command help
 

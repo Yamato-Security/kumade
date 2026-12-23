@@ -42,6 +42,8 @@ Select `-t jsonl` for JSON Lines tables. Exit code `0` means the selected scope 
 
 ## Preserve matching files
 
+Add `-f core` to a collection to scan files. Add `-p extended` for a separate live process scan. See [bundle selection and limits on additional copies](../collection/policy.md#choose-yara-forge-bundles).
+
 ```powershell
 .\kumade.exe collect-test --volume C: --scan-files --yara-rules E:\Rules -o E:\Plans\HOST01
 .\kumade.exe collect -w --volume C: --scan-files --yara-rules E:\Rules -o E:\Evidence

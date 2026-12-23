@@ -41,6 +41,8 @@ An unavailable table is different from an empty one. Only the latter confirms th
 
 ## Review the collection
 
+Open **Collection settings** to check the [collection policy](../collection/policy.md), OS detection, size limits and omissions. Search the artifact table for a selector such as `ServerRoles.IIS` and open a definition to see its priority and source OS requirements.
+
 When several definitions match the same file, the chart counts it once. Kumade prefers a default definition, then an optional one, then a scan. The first artifact ID in alphabetical order breaks ties. Turn on **Include shared files in every matching category** to see all matching topics. When you select several bars, the combined selection still counts each record once.
 
 1. Check the host, collection start in UTC, elapsed time and completeness. Select **Partial**, **Failed** or **Discovery errors** for the affected records. **Run details** includes exact times, retries, error groups, results of enabled scans, output size and coverage by source.

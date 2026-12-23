@@ -4,6 +4,8 @@
 
 収集対象を絞り込む前に、内蔵のカタログを確認できます。表示されるのは取得の定義であり、コンピューター上で一致するすべてのファイルではありません。
 
+`ServerRoles.IIS` などの指定名、収集順、対象 OS の条件を表示します。詳しくは[収集方針](../collection/policy.md)を参照してください。
+
 ```powershell
 .\kumade.exe list-artifacts --builtin
 .\kumade.exe list-artifacts --catalog .\custom-catalogue.yaml
