@@ -398,7 +398,17 @@ fn plan_help_requires_a_local_output_and_hides_acquisition_destinations() {
 fn explicit_flags_run_default_inspection_actions() {
     let catalog = run(&["list-artifacts", "--builtin"]);
     assert!(catalog.status.success());
-    assert!(String::from_utf8_lossy(&catalog.stdout).contains("windows.prefetch"));
+    let output = String::from_utf8_lossy(&catalog.stdout);
+    for label in [
+        "windows.prefetch",
+        "Web Browsers",
+        "Browser history and download records [Default",
+        "[--browser-profiles · Sensitive · Large]",
+        "[-a windows.thunderbird",
+        "Potentially malicious",
+    ] {
+        assert!(output.contains(label), "missing {label}");
+    }
     for flag in ["-a", "--all"] {
         let conflict = run(&["list-vss", flag, "--volume", "C:"]);
         assert_eq!(conflict.status.code(), Some(2));

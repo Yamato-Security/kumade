@@ -1870,3 +1870,58 @@ fn execution_previews_separate_commands_output_and_clipboard() {
         ),
     ]);
 }
+
+#[test]
+fn a_shared_label_does_not_enable_browser_profiles_or_other_unselected_ids() {
+    let (_t, plan, _) = fixture();
+    let r=Rules::load(r#"
+SchemaVersion: 1
+Artifacts:
+  - {Id: local, Name: Local, Category: Shared, Patterns: ['Windows/Prefetch/*']}
+  - {Id: other, Name: Other, Category: Shared, Patterns: ['swapfile.sys']}
+  - {Id: windows.browser-profiles.chrome, Name: Cookies, Category: Shared, Patterns: ['swapfile.sys']}
+  - {Id: windows.dpapi, Name: Keys, Category: Shared, Patterns: ['swapfile.sys']}
+  - {Id: windows.thunderbird, Name: Thunderbird, Category: Shared, Patterns: ['swapfile.sys']}
+"#).unwrap();
+    let p = discovery::build_plan(plan.sources, &r, &[], false).unwrap();
+    let mut output = Vec::new();
+    let mut c = choices();
+    c.artifacts = vec!["local".into()];
+    let mut prompt = Prompt::new(Cursor::new("\n".repeat(24)), &mut output);
+    let accepted = wizard::run(&mut prompt, |_| Ok(p), &r, c, false, false).unwrap();
+    assert_eq!(accepted.artifacts, ["local"]);
+    let text = String::from_utf8(output).unwrap();
+    for name in [
+        "Shared (selected)",
+        "Shared (remaining)",
+        "Full browser profiles",
+        "DPAPI keys",
+        "Full Thunderbird profiles",
+    ] {
+        assert!(text.contains(name), "{text}");
+    }
+}
+
+#[test]
+fn shared_streams_have_one_cost_even_if_they_match_multiple_definitions() {
+    let (_t, mut p, _) = fixture();
+    let sizes = Sizes::discover(&p);
+    for f in &mut p.files {
+        f.artifacts.extend(["extra".into(), "also".into()]);
+    }
+    let ids = ["extra".into(), "also".into()].into_iter().collect();
+    let (total, added) = sizes
+        .with_overlap(&p, &ids, &["windows.prefetch".into()])
+        .unwrap();
+    assert_eq!((total.files, total.bytes), (2, 14));
+    assert_eq!((added.files, added.bytes), (1, 6));
+    assert!(
+        total
+            .category_label("Group", added)
+            .contains("adds 6 B / 1 files/streams")
+    );
+    let (total, added) = sizes.with_overlap(&p, &ids, &["also".into()]).unwrap();
+    assert_eq!(added, wizard::Estimate::default());
+    assert_eq!(total.files, 2);
+    assert!(total.category_label("Group", added).contains("adds 0 B"));
+}
