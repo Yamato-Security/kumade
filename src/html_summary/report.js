@@ -82,7 +82,7 @@ function overview(run, context, system, artifacts, live) {
             continue;
         }
         if (!scan && !(key === "process" && s.ProcessScanStatus)) continue;
-        const display = new Map([["status","Status"],["alerts","Alerts"],["findings","Findings"],["severity","By severity"],["added","Files added"],
+        const display = new Map([["status","Status"],["alerts","Suspicious entries"],["needsReview","Needs review"],["inventory","Inventory"],["findings","Findings"],["severity","By severity"],["added","Files added"],
             ["detections","Detections"],["matches",key === "process" ? "Matched processes" : "Matched files"],["review","Signatures to review"],
             ["candidates","Candidates"],["scanned","Scanned"],["errors","Errors"],["incomplete","Incomplete"],["error","Error"]]);
         const summary = key === "process" ? {status:s.ProcessScanStatus,...scan} : scan;
@@ -162,6 +162,7 @@ try {
     const system = await systemInfo(context,live);
     const artifacts = explorer(run,context,rows);
     overview(run,context,system,artifacts,live);
+    await alertExplorer(run,context,rows,artifacts);
     $("notice").hidden = true;
     document.querySelector("main").hidden = false;
     controls();

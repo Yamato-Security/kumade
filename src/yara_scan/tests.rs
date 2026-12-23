@@ -46,7 +46,7 @@ fn no_silent_compile_skips_and_no_includes() {
 fn process_memory_semantics_metadata_and_locations_survive() {
     let scanner = compile(
         r#"rule fixture : Test {
-        meta: score=77 description="safe marker" verified=false
+        meta: score=77 quality=-7 description="safe marker" verified=false
         strings: $x="KUMADE_Synthetic_Control_42"
         condition: $x and not defined filesize
     }"#,
@@ -61,6 +61,10 @@ fn process_memory_semantics_metadata_and_locations_survive() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].scan_status, "Partial");
     assert!(rows[0].metadata.contains("77"));
+    let detection = serde_json::to_value(&rows[0]).unwrap();
+    assert_eq!(detection["Level"], "Medium");
+    assert_eq!(detection["Score"], 77);
+    assert_eq!(detection["Quality"], -7);
     assert!(rows[0].match_locations.contains("0x0"));
     assert!(!rows[0].match_locations.contains("Synthetic"));
 }
@@ -72,7 +76,7 @@ fn partial_accounting_outputs_and_empty_csv_headers() {
     let out = temp.path().join("result");
     let mut opt = options(out.clone());
     opt.rules = Some(rules);
-    let (code, _) = run_with(
+    let (code, _, _) = run_with(
         &opt,
         || Ok(vec![(123, "protected.exe".into())]),
         |_, pid, name, _| {
@@ -95,7 +99,11 @@ fn partial_accounting_outputs_and_empty_csv_headers() {
     assert!(
         fs::read_to_string(out.join("YaraDetections.csv"))
             .unwrap()
-            .starts_with("Computer,PID,")
+            .lines()
+            .next()
+            .is_some_and(|line| line.starts_with("Computer,PID,")
+                && line
+                    .ends_with(",Level,Score,Quality,Signed,OriginalFileName,Publisher,SHA256,ImpHash,SignerGroup,SignatureEvidence"))
     );
     assert!(
         run_with(

@@ -4,6 +4,7 @@
 //! The report is an opt-in, local view of a completed run. It is never a member
 //! of the evidence set. Keep only compressed metadata while a container is
 //! finalized or a remote delivery is being confirmed.
+mod alerts;
 mod host;
 mod inventory;
 
@@ -174,10 +175,17 @@ impl Snapshot {
                 })
             })
             .collect();
-        let inventory = inventory::Inventory::capture(root, providers, seals);
+        let mut inventory = inventory::Inventory::capture(root, providers, seals);
+        inventory.capture_alerts(
+            root,
+            seals,
+            plan.file_scan.as_ref().map(|f| f.detections),
+            plan.persistence.as_ref().map(|p| p.findings),
+        );
         let scans = json!({
             "persistence": plan.persistence.as_ref().map(|p| json!({
-                "status":p.status, "alerts":p.alerts, "findings":p.findings,
+                "computer":p.computer, "status":p.status, "alerts":p.alerts, "needsReview":p.needs_review,
+                "inventory":p.inventory, "findings":p.findings,
                 "added":p.selected_new, "error":p.error, "severity":p.by_severity,
             })),
             "unsigned":plan.unsigned_pe.as_ref().map(|u| json!({
@@ -279,7 +287,8 @@ impl Report {
         let parts = std::iter::once(&head)
             .chain([&snapshot.context])
             .chain(&snapshot.manifest)
-            .chain(snapshot.inventory.tables.iter().map(|(_, block)| block));
+            .chain(snapshot.inventory.tables.iter().map(|(_, block)| block))
+            .chain(snapshot.inventory.alerts.iter().map(|(_, block)| block));
         let estimate = parts.fold(STATIC_BYTES as u64, |n, part| {
             n.saturating_add(128 + (part.0.len() as u64).div_ceil(3) * 4)
         });
@@ -320,6 +329,9 @@ impl Report {
             for (i, block) in &snapshot.inventory.tables {
                 block.write(&mut out, &format!("live-{i}"))?;
             }
+            for (id, block) in &snapshot.inventory.alerts {
+                block.write(&mut out, id)?;
+            }
             write!(out, "<script>{script}</script></body></html>")?;
             out.flush()?;
         }
@@ -330,7 +342,7 @@ impl Report {
 }
 
 const PAGE: &str = include_str!("report.html");
-const STYLE: &str = include_str!("report.css");
+const STYLE: &str = concat!(include_str!("report.css"), "\n", include_str!("alerts.css"));
 const SCRIPT: &str = concat!(
     "(async () => {\n'use strict';\n",
     include_str!("guide.js"),
@@ -340,6 +352,8 @@ const SCRIPT: &str = concat!(
     include_str!("artifacts.js"),
     "\n",
     include_str!("live.js"),
+    "\n",
+    include_str!("alerts.js"),
     "\n",
     include_str!("report.js"),
     "\n})();"

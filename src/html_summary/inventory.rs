@@ -7,15 +7,23 @@ use super::{Block, Omission};
 use crate::{live_info, model::sha256, paths, platform};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, io::Read, path::Path};
+use std::{collections::BTreeMap, fs::File, io::Read, path::Path};
 
 pub(super) fn read_checked(root: &Path, name: &str, digest: &str, limit: u64) -> Result<Vec<u8>> {
+    checked_bytes(open_table(root, name)?, digest, limit)
+}
+
+pub(super) fn open_table(root: &Path, name: &str) -> Result<File> {
     let file = platform::open_source(&paths::safe_join(root, name)?)?;
     platform::validate_open_file(&file, root)?;
-    let meta = file.metadata()?;
+    ensure!(file.metadata()?.is_file(), "Not a regular file");
+    Ok(file)
+}
+
+pub(super) fn checked_bytes(file: File, digest: &str, limit: u64) -> Result<Vec<u8>> {
     ensure!(
-        meta.is_file() && meta.len() <= limit,
-        "File type or size changed, cannot verify SHA-256"
+        file.metadata()?.len() <= limit,
+        "File size changed, cannot verify SHA-256"
     );
     let mut data = Vec::new();
     file.take(limit.saturating_add(1)).read_to_end(&mut data)?;
@@ -87,11 +95,12 @@ pub(super) struct Inventory {
     // into the wrong provider's slot.
     pub tables: Vec<(usize, Block)>,
     pub process: Option<Value>,
+    pub alerts: Vec<(&'static str, Block)>,
     pub omissions: Vec<Omission>,
 }
 
 impl Inventory {
-    fn include<T>(
+    pub(super) fn include<T>(
         &mut self,
         file: &str,
         bytes: Result<Vec<u8>>,

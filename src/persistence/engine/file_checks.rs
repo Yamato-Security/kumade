@@ -15,7 +15,9 @@
 //! Collection paths are resolved through Context; never through the analyst's OS.
 
 mod accessibility;
+mod aspnet;
 mod carve;
+pub(super) mod services;
 mod start_menu;
 mod tasks;
 mod text;
@@ -48,7 +50,9 @@ pub fn run(ctx: &Context, definitions: &[CheckDefinition]) -> Scan {
             "ghost_task" | "hidden_scheduled_task" => tasks::cache(&mut check),
             "wmi_event_subscription" => carve::wmi(&mut check),
             "bits_notify_command" => carve::bits(&mut check),
-            "gp_scripts" => text::gp_scripts(&mut check),
+            "gp_scripts" | "sysvol_scripts" => text::gp_scripts(&mut check),
+            "aspnet_command_page" => aspnet::run(&mut check),
+            "transient_service" => services::run(&mut check),
             "windows_terminal" => text::terminal(&mut check),
             "startup_folder" | "shell_folders_startup" => startup(&mut check),
             "powershell_profiles" => powershell(&mut check),

@@ -23,6 +23,9 @@ use std::{
 mod windows;
 
 pub mod files;
+mod image;
+mod rating;
+use rating::Rating;
 
 pub use crate::yara_rules::RuleSet;
 use crate::yara_rules::rule_url;
@@ -157,6 +160,17 @@ pub struct Detection {
     pub metadata: String,
     /// Bounded JSON array of pattern/address/length, never raw process bytes.
     pub match_locations: String,
+    pub level: &'static str,
+    pub score: Option<u8>,
+    pub quality: Option<i64>,
+    pub signed: &'static str,
+    pub original_file_name: String,
+    pub publisher: String,
+    #[serde(rename = "SHA256")]
+    pub sha256: String,
+    pub imp_hash: String,
+    pub signer_group: &'static str,
+    pub signature_evidence: &'static str,
 }
 
 pub fn compile(source: &str, timeout: u64, chunk_mib: u64) -> Result<Scanner> {
@@ -196,7 +210,7 @@ fn compile_rules(source: &str, params: ScanParams) -> Result<(Scanner, Vec<Strin
     Ok((scanner, warnings))
 }
 
-fn rule_metadata(scanner: &Scanner, r: &boreal::scanner::EvaluatedRule<'_>) -> String {
+fn rule_metadata(scanner: &Scanner, r: &boreal::scanner::EvaluatedRule<'_>) -> (String, Rating) {
     let metadata: BTreeMap<_, _> = r
         .metadatas
         .iter()
@@ -211,7 +225,10 @@ fn rule_metadata(scanner: &Scanner, r: &boreal::scanner::EvaluatedRule<'_>) -> S
             (scanner.get_string_symbol(m.name), v)
         })
         .collect();
-    serde_json::to_string(&metadata).expect("metadata serialization")
+    (
+        serde_json::to_string(&metadata).expect("metadata serialization"),
+        Rating::from_metadata(&metadata),
+    )
 }
 
 pub fn detections(
@@ -223,13 +240,21 @@ pub fn detections(
         let samples: Vec<_> = r.matches.iter().flat_map(|s| s.matches.iter().take(1).map(move |m| serde_json::json!({
             "Pattern": format!("${}", s.name), "Address": format!("0x{:X}", m.base.saturating_add(m.offset)), "Length": m.length, "XorKey": m.xor_key
         }))).take(MAX_SAMPLES).collect();
+        let (metadata, rating) = rule_metadata(scanner, &r);
         Detection {
             computer: process.computer.clone(), pid: process.pid, process_name: process.process_name.clone(),
             image_path: process.image_path.clone(), process_created_utc: process.process_created_utc.clone(),
             collected_utc: crate::model::utc_now(), scan_status: process.status.clone(),
             rule: r.name.into(), namespace: r.namespace.into(),
             tags: r.tags.iter().map(|s| scanner.get_string_symbol(*s)).collect::<Vec<_>>().join(" "),
-            metadata: rule_metadata(scanner, &r),
+            metadata, level: rating.level, score: rating.score, quality: rating.quality,
+            signed: "Unknown",
+            original_file_name: String::new(),
+            publisher: String::new(),
+            sha256: String::new(),
+            imp_hash: String::new(),
+            signer_group: "Unknown",
+            signature_evidence: "Image unavailable",
             match_locations: serde_json::to_string(&samples).expect("location serialization"),
         }
     }).collect()
@@ -288,7 +313,7 @@ pub fn check_host() -> Result<()> {
 }
 
 pub fn run(options: &Options) -> Result<u8> {
-    run_for_collection(options).map(|(code, _)| code)
+    run_for_collection(options).map(|(code, _, _)| code)
 }
 
 // The two hunts in a collection must use the exact same rules, even if the
@@ -300,7 +325,7 @@ pub(crate) struct Prepared {
     local_paths: Vec<PathBuf>,
 }
 
-pub(crate) fn run_for_collection(options: &Options) -> Result<(u8, Prepared)> {
+pub(crate) fn run_for_collection(options: &Options) -> Result<(u8, Prepared, Vec<Detection>)> {
     #[cfg(not(windows))]
     let _ = options;
     #[cfg(not(windows))]
@@ -331,7 +356,7 @@ fn run_with(
     enumerate: impl FnOnce() -> Result<Vec<(u32, String)>>,
     scan: impl Fn(&Scanner, u32, String, &Options) -> (ProcessResult, Vec<Detection>) + Sync,
     metrics: impl Fn() -> Metrics,
-) -> Result<(u8, Prepared)> {
+) -> Result<(u8, Prepared, Vec<Detection>)> {
     ensure!(
         (1..=16).contains(&options.threads)
             && (1..=256).contains(&options.chunk_mib)
@@ -442,6 +467,12 @@ fn run_with(
             })
             .collect()
     });
+    #[cfg(windows)]
+    let results = {
+        let mut rows = results;
+        windows::image_signatures(&mut rows);
+        rows
+    };
     bar.finish_and_clear();
     let scan_seconds = scan_start.elapsed().as_secs_f64();
     let (process_rows, detection_rows): (Vec<_>, Vec<_>) = results.into_iter().unzip();
@@ -486,6 +517,16 @@ fn run_with(
             "Tags",
             "Metadata",
             "MatchLocations",
+            "Level",
+            "Score",
+            "Quality",
+            "Signed",
+            "OriginalFileName",
+            "Publisher",
+            "SHA256",
+            "ImpHash",
+            "SignerGroup",
+            "SignatureEvidence",
         ],
     )?;
     let incomplete = process_rows
@@ -536,6 +577,7 @@ fn run_with(
             provenance,
             local_paths: loaded.local_paths,
         },
+        detection_rows,
     ))
 }
 

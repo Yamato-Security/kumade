@@ -147,6 +147,7 @@ struct Rename {
     record_id: u64,
 }
 
+#[derive(Clone)]
 struct HostAliases {
     current: String,
     /// Historical name -> the next name toward the captured host and its proof event.
@@ -271,8 +272,41 @@ fn active_channel_log(ctx: &Context, file: &EvidenceFile, channel: &str) -> bool
         && ctx.drive_of(&file.physical) == ctx.system_drive()
 }
 
+/// The timeline already reads System.evtx to validate previous host names.
+/// Reuse that pass for short-lived services that have no active key left.
+pub(super) struct SystemHistory {
+    aliases: HostAliases,
+    pub(super) issues: Vec<String>,
+    pub(super) services: Vec<ServiceInstall>,
+    pub(super) logs: usize,
+}
+
+pub(super) struct ServiceInstall {
+    pub(super) service: String,
+    pub(super) image: String,
+    pub(super) file: String,
+    pub(super) record: u64,
+    pub(super) when: DateTime<Utc>,
+    computer: String,
+}
+
 fn historical_hosts(ctx: &Context, now: DateTime<Utc>, issues: &mut Vec<String>) -> HostAliases {
+    let history = system_history(ctx, now);
+    issues.extend(history.issues.iter().cloned());
+    history.aliases.clone()
+}
+
+pub(super) fn system_history(ctx: &Context, now: DateTime<Utc>) -> &SystemHistory {
+    ctx.system_history.get_or_init(|| read_history(ctx, now))
+}
+
+fn read_history(ctx: &Context, now: DateTime<Utc>) -> SystemHistory {
+    let mut issues = Vec::new();
     let mut proofs = Vec::new();
+    let mut services = Vec::new();
+    let mut logs = 0;
+    let mut limit_hit = false;
+    let mut rename_limit_hit = false;
     for source in ctx
         .files
         .iter()
@@ -286,12 +320,13 @@ fn historical_hosts(ctx: &Context, now: DateTime<Utc>, issues: &mut Vec<String>)
             Ok(parser) => parser.with_configuration(ParserSettings::new().num_threads(1)),
             Err(e) => {
                 issues.push(format!(
-                    "Cannot read host-rename evidence {}: {e}",
+                    "Cannot read System event history {}: {e}",
                     source.physical.display()
                 ));
                 continue;
             }
         };
+        logs += 1;
         let mut unreadable = 0usize;
         for record in parser.records_json_value() {
             let record = match record {
@@ -305,28 +340,81 @@ fn historical_hosts(ctx: &Context, now: DateTime<Utc>, issues: &mut Vec<String>)
             let Some(when) = record_time(&record) else {
                 continue;
             };
-            if let Some(proof) = rename_event(
-                event,
-                when,
-                now,
-                source.physical.display().to_string(),
-                record.event_record_id,
-            ) {
+            if let Some((computer, service, image)) = service_event(event)
+                && when.timestamp() >= 631_152_000
+                && when <= now + Duration::hours(48)
+            {
+                if services.len() < 4096 {
+                    services.push(ServiceInstall {
+                        computer,
+                        service,
+                        image,
+                        when,
+                        file: source.physical.display().to_string(),
+                        record: record.event_record_id,
+                    });
+                } else if !limit_hit {
+                    issues.push("Suspicious service history exceeded the 4,096 event limit".into());
+                    limit_hit = true;
+                }
+            }
+            if !rename_limit_hit
+                && let Some(proof) = rename_event(
+                    event,
+                    when,
+                    now,
+                    source.physical.display().to_string(),
+                    record.event_record_id,
+                )
+            {
                 if proofs.len() >= MAX_RENAME_PROOFS {
                     issues.push(format!("Host rename evidence exceeds {MAX_RENAME_PROOFS} events; additional rename proofs are not used"));
-                    break;
+                    rename_limit_hit = true;
+                    continue;
                 }
                 proofs.push(proof);
             }
         }
         if unreadable > 0 {
             issues.push(format!(
-                "Host-rename EVTX {} skipped {unreadable} unreadable records",
+                "System EVTX {} skipped {unreadable} unreadable records",
                 source.physical.display()
             ));
         }
     }
-    HostAliases::from_names(ctx.host_identities(), proofs)
+    let aliases = HostAliases::from_names(ctx.host_identities(), proofs);
+    services.retain(|e| aliases.accepts(&e.computer));
+    SystemHistory {
+        aliases,
+        services,
+        logs,
+        issues,
+    }
+}
+
+fn service_event(event: &Value) -> Option<(String, String, String)> {
+    let sys = event.get("System")?;
+    if scalar(sys.get("EventID"))? != "7045"
+        || !scalar(sys.get("Channel"))?.eq_ignore_ascii_case("System")
+    {
+        return None;
+    }
+    let provider = sys
+        .pointer("/Provider/#attributes/Name")
+        .or_else(|| sys.pointer("/Provider_attributes/Name"))?
+        .as_str()?;
+    if !provider.eq_ignore_ascii_case("Service Control Manager") {
+        return None;
+    }
+    let data = event.get("EventData")?;
+    let name = scalar(data.get("ServiceName"))?;
+    let image = scalar(data.get("ImagePath"))?;
+    if !super::file_checks::services::suspicious(&name, &image) {
+        return None;
+    }
+    let computer = scalar(sys.get("Computer"))?;
+    host_key(&computer)?;
+    Some((computer, name, image))
 }
 
 fn rename_event(
@@ -423,6 +511,9 @@ pub fn enrich(ctx: &Context, findings: &mut [Finding], explicit_mft: Option<&Pat
     let mut file_targets: HashMap<String, Vec<(usize, bool)>> = HashMap::new();
     let mut event_targets: HashMap<EventKey, Vec<usize>> = HashMap::new();
     for (i, finding) in findings.iter().enumerate() {
+        if finding.check_id == "transient_service" {
+            continue;
+        }
         let descriptors = if finding.time_evidence.is_empty() {
             fallback(ctx, finding)
         } else {
@@ -507,6 +598,9 @@ pub fn enrich(ctx: &Context, findings: &mut [Finding], explicit_mft: Option<&Pat
         issues.extend(result.issues);
     }
     for (finding, state) in findings.iter_mut().zip(states) {
+        if finding.check_id == "transient_service" {
+            continue;
+        }
         finding.last_change.clear();
         finding.change_source.clear();
         if let Some(candidate) = state.winner() {
@@ -1059,6 +1153,27 @@ fn event_filename_matches(path: &str, channel: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn service_install_requires_the_correct_channel_provider_and_host() {
+        let event = serde_json::json!({
+            "System": {"Channel":"System", "EventID":7045,"Computer":"workstation.test",
+                "Provider":{"#attributes":{"Name":"Service Control Manager"}}},
+            "EventData":{"ServiceName":"AbCd","ImagePath":r"%SystemRoot%\AbCdEfGh.exe"}
+        });
+        assert_eq!(service_event(&event).unwrap().1, "AbCd");
+        for (field, value) in [
+            ("/System/Channel", "Security"),
+            ("/System/EventID", "7040"),
+            ("/System/Computer", ""),
+            ("/System/Provider/#attributes/Name", "Custom"),
+            ("/EventData/ServiceName", "LegitimateService"),
+        ] {
+            let mut invalid = event.clone();
+            *invalid.pointer_mut(field).unwrap() = Value::from(value);
+            assert!(service_event(&invalid).is_none(), "{field}");
+        }
+    }
 
     fn synthetic_rename(old: &str, new: &str, computer: &str) -> Value {
         serde_json::json!({

@@ -1157,6 +1157,7 @@ fn collect_inner(
         .flatten();
     let mut live_info = None;
     let mut process_scan_status = None;
+    let mut signals = crate::persistence::triage::YaraEvidence::default();
     let mut file_rules = None;
     let new_file = |name: &str| -> Result<File> {
         let path = root.join(name);
@@ -1241,7 +1242,7 @@ fn collect_inner(
                 } else if !options.quiet {
                     ui::status(label);
                 }
-                let (status, prepared) = process_scan(&root, config)?;
+                let (status, prepared) = process_scan(&root, config, &mut signals)?;
                 process_scan_status = Some(status);
                 if options.file_scan.as_ref().is_some_and(|s| {
                     s.rules == config.rules
@@ -1369,6 +1370,12 @@ fn collect_inner(
                         options.threads,
                         options.quiet,
                     )?;
+                }
+                if let Some(report) = &mut plan.persistence {
+                    report.corroborate(&signals, &plan.sources, plan.file_scan.as_ref());
+                    if !options.quiet {
+                        report.print();
+                    }
                 }
                 Ok(())
             })?;
@@ -1994,9 +2001,11 @@ fn collect_inner(
             ui::field(
                 "Persistence hunt",
                 format!(
-                    "{} ({} alerts, {} files added, see {})",
+                    "{} ({} suspicious, {} to review, {} inventory, {} files added, see {})",
                     report.status,
                     report.alerts,
+                    report.needs_review,
+                    report.inventory,
                     report.selected_new,
                     paths::scan_result("Persistence.csv")
                 ),
@@ -2227,6 +2236,7 @@ pub(crate) fn commit_payload(from: &Path, to: &Path) -> Result<()> {
 fn process_scan(
     root: &Path,
     config: &crate::yara_scan::Options,
+    signals: &mut crate::persistence::triage::YaraEvidence,
 ) -> Result<(String, Option<crate::yara_scan::Prepared>)> {
     let mut config = config.clone();
     // The scanner creates YaraScan exclusively. Other reports are written later.
@@ -2234,10 +2244,13 @@ fn process_scan(
     config.output = root.join(paths::scan_result(crate::yara_scan::COLLECTION_FOLDER));
     config.quiet = true;
     Ok(match crate::yara_scan::run_for_collection(&config) {
-        Ok((code, prepared)) => (
-            (if code == 0 { "Success" } else { "Partial" }).into(),
-            Some(prepared),
-        ),
+        Ok((code, prepared, matches)) => {
+            signals.process_hits(matches);
+            (
+                (if code == 0 { "Success" } else { "Partial" }).into(),
+                Some(prepared),
+            )
+        }
         Err(error) => {
             fs::create_dir_all(&config.output)?;
             platform::protect_output_root(&config.output)?;

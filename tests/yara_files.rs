@@ -14,7 +14,7 @@ use tempfile::TempDir;
 
 const MATCH: &[u8] = b"01KumadeMarker";
 const RULE: &str = r#"rule Sample : Triage {
-    meta: author = "test" score = 71
+    meta: author = "test" score = 71 quality = -3
     strings: $a = "KumadeMarker"
     condition: filesize == 14 and $a at 2
 }"#;
@@ -152,6 +152,16 @@ fn recursive_csv_reports_whole_file_matches_and_excludes_the_rule_inputs() {
     assert_eq!(sample["SHA256"], model::sha256(MATCH));
     let metadata: Value = serde_json::from_str(&sample["Metadata"]).unwrap();
     assert_eq!(metadata["score"], 71);
+    assert_eq!(sample["Level"], "Medium");
+    assert_eq!(sample["Quality"], "-3");
+    assert_eq!(sample["Score"], "71");
+    assert_eq!(sample["Signed"], "N/A");
+    for column in ["OriginalFileName", "Publisher", "ImpHash"] {
+        assert!(sample[column].is_empty());
+    }
+    let other = hits.iter().find(|r| r["Rule"] == "Other").unwrap();
+    assert_eq!(other["Level"], "Unrated");
+    assert!(other["Score"].is_empty() && other["Quality"].is_empty());
     let locations: Value = serde_json::from_str(&sample["MatchLocations"]).unwrap();
     assert_eq!(locations[0]["Offset"], 2);
     assert_eq!(locations[0]["Length"], 12);
@@ -193,7 +203,15 @@ fn single_file_and_forge_zip_work_offline_without_extracting_rules_or_samples() 
         "LocalZip"
     );
     assert_eq!(json(output.join("YaraFiles.jsonl"))["Matches"], 1);
-    assert_eq!(json(output.join("YaraDetections.jsonl"))["Rule"], "Sample");
+    let hit = json(output.join("YaraDetections.jsonl"));
+    assert_eq!(hit["Rule"], "Sample");
+    assert_eq!(hit["Level"], "Medium");
+    assert_eq!(hit["Quality"], -3);
+    assert_eq!(hit["Score"], 71);
+    assert_eq!(hit["Signed"], "N/A");
+    for column in ["OriginalFileName", "Publisher", "ImpHash"] {
+        assert_eq!(hit[column], "");
+    }
     assert_eq!(fs::read_dir(output).unwrap().count(), 4);
     assert!(!t.path().join("packages").exists());
     run(&t, &args, 2);
@@ -253,6 +271,14 @@ fn collections_seal_the_reports_and_acquire_each_matching_path_only_once() {
     assert_eq!(hits.len(), 4);
     for h in &hits {
         assert_eq!(h["CollectionStatus"], "Acquired");
+        assert_eq!(
+            h["Level"],
+            if h["Rule"] == "Sample" {
+                "Medium"
+            } else {
+                "Unrated"
+            }
+        );
         assert_eq!(h["HashMatchesAnalysis"], "true");
         assert_eq!(h["AcquiredSHA256"], model::sha256(MATCH));
         assert_eq!(h["RelativeOutputPath"], format!("C/{}", h["FilePath"]));

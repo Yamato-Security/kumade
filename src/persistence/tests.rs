@@ -170,8 +170,12 @@ fn hunts_entries_resolves_started_files_in_place_and_shows_source_paths() {
         find("windows_service_image_path", "svc.exe").resolution_status,
         "collected"
     );
-    // Entries no allow rule covers are alerts. The default profile, like Juntei's, has
-    // no block rules; HIGH comes from an analyst's profile.
+    // An unrecognized autorun stays visible without automatically becoming an alert.
+    assert_eq!(run.disposition, Disposition::Alert);
+    assert_eq!(
+        find("run_keys", "sync.bat").disposition,
+        Disposition::Review
+    );
     let debugger = find("ifeo_debugger", "cmd.exe");
     assert_eq!(debugger.severity, "MEDIUM");
     assert_eq!(find("run_keys", "updater.exe").severity, "MEDIUM");
@@ -247,7 +251,11 @@ fn command_writes_findings_coverage_and_summary_and_respects_min_severity() {
     assert_eq!(summary["Status"], "Complete");
     assert_eq!(summary["Computer"], "HOST01");
     assert!(summary["Findings"].as_u64().unwrap() > rows.len() as u64);
-    assert_eq!(summary["Alerts"].as_u64().unwrap(), rows.len() as u64);
+    assert_eq!(
+        summary["Alerts"].as_u64().unwrap() + summary["NeedsReview"].as_u64().unwrap(),
+        rows.len() as u64
+    );
+    assert!(summary["Inventory"].as_u64().unwrap() > 0);
     assert_eq!(summary["WmiQuery"], "NotRun");
     assert!(output.join("PersistenceCoverage.csv").is_file());
     assert!(!output.join(WMI_FILE).exists());
@@ -393,6 +401,7 @@ fn csv_values_match_every_header_even_when_all_rows_are_filtered() {
     for (name, column) in object.iter_mut() {
         *column = match name.as_str() {
             "Severity" => serde_json::json!("MEDIUM"),
+            "Disposition" => serde_json::json!("Review"),
             "Exists" | "IsLOLBIN" => serde_json::json!(true),
             "IsBuiltin" | "IsInOS-Directory" => serde_json::json!(false),
             _ => serde_json::json!(format!("sentinel for {name}")),
@@ -494,4 +503,77 @@ fn only_an_empty_system_profile_without_transaction_data_is_a_placeholder() {
     fs::write(system.join("ntuser.dat"), b"").unwrap();
     fs::write(root.join("Users/alice/NTUSER.DAT"), b"").unwrap();
     assert_eq!(inspect().status, "Partial");
+}
+
+#[test]
+fn legacy_task_inventory_requires_a_consistent_software_hive() {
+    const WIN: &str = r"Microsoft\Windows NT\CurrentVersion";
+    let load = |build: &str, count: usize, sd: Option<Vec<u8>>, partial: bool| {
+        let mut hive = Node::default();
+        if !build.is_empty() {
+            hive.text(
+                WIN,
+                "CurrentVersion",
+                if build == "7601" { "6.1" } else { "6.3" },
+            );
+            hive.text(WIN, "CurrentBuildNumber", build);
+        }
+        for i in 0..count {
+            let cache = format!(r"{WIN}\Schedule\TaskCache");
+            let guid = format!("{{00000000-0000-0000-0000-{i:012}}}");
+            let task = format!(r"\Folder\Task{i}");
+            let key = format!(r"{cache}\Tree{task}");
+            hive.text(&key, "Id", &guid);
+            hive.number(&key, "Index", 3);
+            if i == 0
+                && let Some(data) = &sd
+            {
+                hive.put(&key, "SD", 3, data.clone());
+            }
+            if !partial || i != 0 {
+                hive.text(&format!(r"{cache}\Tasks\{guid}"), "Path", &task);
+            }
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("C");
+        let dir = root.join("Windows/System32/config");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("SOFTWARE"), hive_bytes(&hive, "SOFTWARE")).unwrap();
+        run_hunt_on(&root)
+            .findings
+            .into_iter()
+            .filter(|f| f.check_id == "hidden_scheduled_task")
+            .collect::<Vec<_>>()
+    };
+    let stale = load("7601", 3, None, true);
+    assert_eq!(stale.len(), 3);
+    assert!(
+        stale
+            .iter()
+            .all(|f| f.disposition == Disposition::Inventory)
+    );
+    let inventory = load("7601", 2, None, false);
+    assert_eq!(inventory.len(), 2);
+    assert!(
+        inventory
+            .iter()
+            .all(|f| f.disposition == Disposition::Inventory
+                && f.severity == "LOW"
+                && f.profile_severity == "MEDIUM"
+                && f.triage_reason.contains("NT 6.1"))
+    );
+    for rows in [
+        load("7601", 2, Some(vec![1, 2]), false),
+        load("7601", 2, Some(Vec::new()), false),
+        load("7601", 1, None, false),
+        load("7601", 2, None, true),
+        load("19045", 2, None, false),
+        load("", 2, None, false),
+    ] {
+        assert!(!rows.is_empty());
+        assert!(
+            rows.iter()
+                .all(|f| f.disposition == Disposition::Alert && f.severity == "MEDIUM")
+        );
+    }
 }

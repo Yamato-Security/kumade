@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Add `Signed`, `OriginalFileName`, `Publisher`, `SHA256` and `ImpHash` to YARA results. Scroll across the table, follow rule references and temporarily hide Microsoft-signed or other signed images.
+
+- Check SYSVOL startup policies, suspicious ASP.NET pages and compilation evidence, and short-lived service registrations in System event 7045 and deleted registry keys.
+
+- Add an interactive [Alerts section](docs/output/html-summary.md#investigate-alerts) to the standalone HTML report. Filter file and process YARA matches and Persistence Hunter alerts by severity, rule or target. YARA detections now include `Level`, `Score` and `Quality` in CSV and JSONL.
+
+- Separate suspicious persistence alerts from registrations needing review and routine inventory. Recognize legacy task caches and specific Windows components, group repeated targets, and raise priority when independent evidence agrees. Keep the profile severity and triage reason in each record.
+
 - Warn when a 32-bit collector runs on 64-bit Windows. WOW64 can hide native event logs, registry hives and scheduled tasks from live discovery. The warning recommends the matching native package, including `win-x64-legacy` on Windows 7.
 
 - Fix Windows 7 live source discovery failing with `Cannot size ProfileImagePath: Windows error 87` before collection, persistence hunting, YARA file scans or IIS log discovery could start.

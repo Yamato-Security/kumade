@@ -141,9 +141,9 @@ dd { font-weight:540; min-width:0 }
 #machine { grid-template-columns:minmax(88px,32%) 1fr }
 #machine dd { white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
 #toggles,.states { display:grid; gap:9px }
-.setting { display:flex; align-items:baseline; justify-content:space-between; gap:14px; font-size:13.5px }
+.setting { line-height:1.55; font-size:13.5px; overflow-wrap:anywhere }
 .setting strong { font-size:13px; font-weight:630; white-space:nowrap }
-.setting strong::before { content:""; display:inline-block; vertical-align:2px; width:6px; height:6px; border-radius:50%; background:currentColor; margin-right:7px }
+.web-reference { color:var(--blue); overflow-wrap:anywhere; text-decoration:underline; text-underline-offset:2px }
 .filters,.actions,#chips { flex-wrap:wrap; gap:10px }
 .filters { margin-top:20px; margin-bottom:13px; font-size:13px }
 .search,select { border:1px solid var(--line); border-radius:8px; height:39px; padding:0 10px; background:var(--paper); font-size:13px }

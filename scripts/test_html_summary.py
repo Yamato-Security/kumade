@@ -16,6 +16,10 @@ import urllib.error
 import urllib.request
 
 
+def encoded(data):
+    return base64.b64encode(gzip.compress(json.dumps(data).encode())).decode()
+
+
 def omitted_tables(report):
     """Model missing system and process tables without changing any executable JS."""
     html = report.read_text(encoding="utf-8")
@@ -31,8 +35,10 @@ def omitted_tables(report):
         if name != "Services":
             context["omissions"].append(dict(file=path, unverified=True, reason="SHA-256 mismatch"))
 
-    def encoded(data):
-        return base64.b64encode(gzip.compress(json.dumps(data).encode())).decode()
+    context["scans"]["files"] = {"status": "Success", "matches": 1, "detections": 1}
+    context["omissions"].append(dict(
+        file="ScanResults/YaraFileDetections.csv", unverified=True, reason="SHA-256 mismatch"
+    ))
 
     table = [["Computer", "CollectedUtc", "Provider", "Name"],
              [["HOST01", "2026-12-01T00:00:00Z", "Services", "VerifiedService"]]]
@@ -40,6 +46,76 @@ def omitted_tables(report):
     block = f'<script type="application/octet-stream" id="live-2">{encoded(table)}</script>'
     output = report.with_name("incomplete.html")
     output.write_text(html.replace("<script>", block + "<script>", 1), encoding="utf-8")
+    return output
+
+
+def alert_tables(report, review_only=False, offline=False):
+    """Model a scan with three sources and a second host with the same path."""
+    html = report.read_text(encoding="utf-8")
+
+    def read(key):
+        m = re.search(f'id="{key}">([^<]+)</script>', html)
+        return json.loads(gzip.decompress(base64.b64decode(m[1])))
+
+    context, run = read("context"), read("run")
+    run["summary"]["ProcessScanStatus"] = "Partial"
+    context["sources"][0].update(id="C", root="\\\\?\\C:\\", live=True, computer="HOST01")
+    context["scans"].update(
+        files=dict(status="Success", matches=1, detections=1),
+        process=dict(matches=2, detections=2, incomplete=1),
+        persistence=dict(status="Complete", alerts=1, findings=9, needsReview=7, inventory=1),
+    )
+    if offline:
+        context["sources"][0].update(live=False, root="evidence/C", computer="Acquisition17")
+        context["scans"]["persistence"]["computer"] = "HOST01"
+    if review_only:
+        run["summary"]["ProcessScanStatus"] = None
+        context["scans"] = dict(persistence=dict(status="Complete", alerts=0, findings=8, needsReview=7, inventory=1))
+    for name, data in (("run", run), ("context", context)):
+        html = re.sub(rf'(id="{name}">)[^<]+', lambda m: m[1] + encoded(data), html)
+    unsafe = '</script><img src=x onerror="window.injected=1">'
+    target = r"C:\Windows\Example.exe"
+    reference = "https://github.com/example/rules//blob/efe10/main.yar#L8-L21"
+    hit = dict(Rule="MemoryRule", PID="202", ImagePath=target, ProcessName="Example.exe",
+               Level="Critical", Score="75", Quality="-9", ScanStatus="Scanned",
+               Metadata=json.dumps(dict(description=unsafe, severity="critical", reference=reference,
+                   unsafe="javascript:alert(1) file:///secret https://person:secret@example.com")),
+               MatchLocations=json.dumps([dict(Pattern="$a", Address="0xFEED", Length=4, XorKey=0)]))
+    tables = {
+        "files": [dict(
+            Computer="Acquisition17" if offline else "HOST01", SourceId="C", FilePath="windows/example.exe",
+            Signed="Yes", Publisher="Example", SignerGroup="Other",
+            Rule="DiskRule", Level="High", Score="80", Quality="80", SHA256="abc123",
+            ObservationId=read("rows-0")[0]["ObservationId"], Metadata="{}", MatchLocations="[]",
+        )],
+        "process": [
+            dict(hit, Computer="host01", Signed="Yes", OriginalFileName="Genuine.exe", Publisher="Microsoft Corporation", SHA256="c"*64, ImpHash="1"*32, SignerGroup="Microsoft"),
+            dict(hit, Computer="HOST02", PID="404", Metadata="{}", Level="Unrated", Score="", Quality=""),
+        ],
+        "persistence": [dict(
+            Comp="HOST01", CheckID="test", Technique="Startup",
+            Path="Test", Value=target, ResolvedPath="Windows/Example.exe",
+            TargetSourceId="C", ResolutionStatus="collected", SHA256="a"*64, Disposition="Alert",
+            Severity="MEDIUM", ProfileSeverity="MEDIUM", TriageReason="Specific indicator",
+            Description=unsafe, MitreID="T0000",
+        )],
+    }
+    review = dict(tables["persistence"][0], Disposition="Review", TriageReason="Unknown registration",
+                  Technique="Review item", Path="First entry", ResolvedPath="Windows/Related.exe")
+    if review_only:
+        tables = {"persistence": []}
+    tables["persistence"].extend([
+        review, dict(review, Path="Second entry", ResolvedPath="windows/related.EXE"),
+        dict(review, Comp="HOST02"), dict(review, TargetSourceId="snapshot"),
+        dict(review, SHA256="b"*64), dict(review, SHA256=""), dict(review, SHA256=""),
+        dict(review, Severity="INFO", Disposition="Inventory", TriageReason="Known registration"),
+    ])
+    blocks = "".join(
+        f'<script type="application/octet-stream" id="alerts-{k}">{encoded(v)}</script>'
+        for k, v in tables.items()
+    )
+    output = report.with_name("alerts.html")
+    output.write_text(html.replace("<script>", blocks + "<script>", 1), encoding="utf-8")
     return output
 
 
@@ -95,6 +171,8 @@ def exercise(report, directory):
                     check(!window.injected && !get('img'), 'unsafe catalog text');
                     check(get('#hostname').textContent === 'HOST01', 'host');
                     check(get('#report-warning').hidden, 'unexpected integrity warning');
+                    check(get('#alert-content').hidden && get('#alert-count').hidden, 'disabled scans');
+                    check(get('#alert-summary').textContent.includes('No alert results available'), 'no coverage');
                     check(get('#totals strong').textContent === '2', 'duplicate count');
                     const bars = all('#bars .bar');
                     check(bars.length === 2, 'chart membership');
@@ -137,8 +215,146 @@ def exercise(report, directory):
                     if (get("#hostname").textContent !== "HOST01" ||
                         !get(".dataset").textContent.includes("Unavailable") ||
                         !get("#provider-count").textContent.includes("1 of 3")) throw new Error("wrong table status");
+                    if (!get("#alert-sources").textContent.includes("Unavailable")) throw new Error("missing scan treated as zero");
                     get('[title="Services · Success"]').click();
                     await waitFor(() => get(".dataset").textContent.includes("VerifiedService"));
+                })().then(() => done("ok"), e => done(String(e)));
+            """})
+            assert result == "ok", result
+
+            send("/url", {"url": alert_tables(report).as_uri()})
+            result = send("/execute/async", {"args": [], "script": r"""
+                const done = arguments[0], get = s => document.querySelector(s);
+                const check = (ok, why) => { if (!ok) throw new Error(why); };
+                const wait = ms => new Promise(resolve => setTimeout(resolve,ms));
+                const rows = () => document.querySelectorAll("#alert-rows tbody tr").length;
+                (async () => {
+                    for (let i=0; i<300 && get("main").hidden; i++) await wait(30);
+                    check(!get("main").hidden,get("#notice").textContent);
+                    check(rows()===4 && get("#alert-count").textContent==="4","alert count");
+                    get("#show-settings").click();
+                    const settings = [...document.querySelectorAll("#drawer-body .setting")];
+                    check(settings.length && settings.every(x=>x.textContent.endsWith(": "+x.querySelector("strong").textContent)),
+                        "compact collection settings");
+                    get("#close-drawer").click();
+                    const headings=[...document.querySelectorAll("#alert-rows th")].map(x=>x.textContent);
+                    check(headings[headings.findIndex(h=>h.includes("Quality"))+1].includes("Signed"),"signature column");
+                    check(["OriginalFileName","Publisher","SHA256","ImpHash"].every((s,i)=>headings[i+7].includes(s)),
+                        "PE columns");
+                    check(get("#alert-rows").textContent.includes("Genuine.exe") &&
+                        get("#alert-rows").textContent.includes("1".repeat(32)),"PE metadata");
+                    const panel = get("#alert-rows .grid");
+                    check(panel.scrollWidth>panel.clientWidth && document.documentElement.scrollWidth<=window.innerWidth,
+                        "scroll in the table only");
+                    for (let i=0; i<100 && get(".columns-nav button:last-child").disabled; i++) await wait(20);
+                    get(".columns-nav button:last-child").click();
+                    check(panel.scrollLeft>0,"scroll to hashes");
+                    get(".columns-nav button:first-child").click();
+                    check(panel.scrollLeft===0,"scroll back to rules");
+                    get("#hide-microsoft-signed").click();
+                    check(rows()===3 && !get("#alert-rows").textContent.includes("PID 202") &&
+                        get(".alert-ring strong").textContent==="3","hide Microsoft");
+                    get("#hide-other-signed").click();
+                    check(rows()===2 && get("#alert-rows").textContent.includes("404") &&
+                        get("#alert-rows").textContent.includes("Startup") && get("#alert-count").textContent==="4" &&
+                        get("#signer-filters small").textContent.includes("2 hidden"),"retain unknown and hunter rows");
+                    get("#hide-microsoft-signed").click();
+                    check(rows()===3 && !get("#alert-rules").textContent.includes("DiskRule"),"hide other publishers only");
+                    get("#alert-tools .reset").click();
+                    check(rows()===4 && !get("#signer-filters input:checked"),"reset signature filters");
+                    check(get("#alert-rows td").textContent==="Critical","severity order");
+                    get("#alert-rows .linktext").click();
+                    const body = get("#drawer-body").textContent;
+                    const link = get("#drawer-body a.web-reference");
+                    check(link && link.href==="https://github.com/example/rules/blob/efe10/main.yar#L8-L21" &&
+                        link.target==="_blank" && link.rel.includes("noreferrer") &&
+                        [...document.querySelectorAll("#drawer-body a.web-reference")].every(n=>n.href===link.href),
+                        "safe rule references");
+                    check(body.includes("severity = critical") && body.includes("-9"),"rule rating");
+                    check(body.includes("0xFEED") && body.includes("<img") && !get("img") && !window.injected,"safe details");
+                    get("#close-drawer").click();
+                    get("#alert-paths button").click();
+                    check(rows()===3 && !get("#alert-rows").textContent.includes("404"),"cross-scan path, same host only");
+                    get("#alert-sources button:nth-child(4)").click();
+                    check(rows()===1 && get("#alert-rows").textContent.includes("T0000"),"hunter records");
+                    get("#alert-rows .linktext").click();
+                    check(!get("img") && !window.injected,"unsafe persistence data");
+                    get("#close-drawer").click();
+                    get("#alert-tools .reset").click();
+                    get("#alert-distribution button.sev-5").click();
+                    check(rows()===1 && get("#alert-rows").textContent.includes("404"),"unrated filter");
+                    get("#alert-distribution button.sev-5").click();
+                    get("#alert-rules button").click();
+                    check(rows()===2 && get("#alert-chips").textContent.includes("MemoryRule"),"rule filter");
+                    get("#alert-chips button").click();
+                    check(rows()===4,"clear chip");
+                    const input = get("#alert-tools input");
+                    const browse = n => get("#hunter-queues button:nth-of-type("+n+")").click();
+                    browse(2);
+                    check(rows()===6 && get("#alert-tools").textContent.includes("7 of 7 entries"),"only matching hashes, host and source group");
+                    check(get("#alert-count").textContent==="4" && get(".alert-ring strong").textContent==="7","raw counts");
+                    get("#alert-rows .linktext").click();
+                    check(get("#drawer-title").textContent==="2 persistence entries","drill into group");
+                    get("#drawer-body .linktext").click();
+                    check(get("#drawer-body").textContent.includes("Unknown registration"),"triage reason");
+                    get("#drawer-body button.jump").click();
+                    check(get("#drawer-body").textContent.includes("Second entry"),"back to group");
+                    get("#close-drawer").click();
+                    get("#hunter-queues input").click();
+                    check(rows()===7,"ungrouped");
+                    get("#hunter-queues input").click();
+                    input.value="second entry";
+                    input.dispatchEvent(new Event("input"));
+                    await wait(250);
+                    check(rows()===1 && !get("#alert-rows").textContent.includes("2 entries"),"filter before grouping");
+                    browse(3);
+                    check(rows()===1 && get("#alert-rows").textContent.includes("Informational"),"inventory");
+                    browse(4);
+                    check(rows()===8 && get(".alert-ring strong").textContent==="9","all persistence records");
+                    browse(1);
+                    check(rows()===1 && get("#alert-rows").textContent.includes("Specific indicator"),"suspicious");
+                    get("#alert-sources button:first-child").click();
+                    check(rows()===4,"return to alerts");
+                    input.value="ABC123";
+                    input.dispatchEvent(new Event("input"));
+                    await wait(250);
+                    check(rows()===1 && get("#alert-rows").textContent.includes("DiskRule"),"hash search");
+                    get("#alert-rows .linktext").click();
+                    get("#drawer-body .view-manifest").click();
+                    check(get("#drawer-title").textContent==="File or stream","manifest link");
+                    check(!performance.getEntriesByType("resource").some(e => /^https?:/.test(e.name)),"network request");
+                })().then(() => done("ok"), e => done(String(e)));
+            """})
+            assert result == "ok", result
+            send("/url", {"url": alert_tables(report, offline=True).as_uri()})
+            result = send("/execute/async", {"args": [], "script": r"""
+                const done = arguments[0], get = s => document.querySelector(s);
+                (async () => {
+                    for (let i=0; i<300 && get("main").hidden; i++)
+                        await new Promise(resolve => setTimeout(resolve,30));
+                    get("#alert-paths button").click();
+                    const rows = document.querySelectorAll("#alert-rows tbody tr");
+                    if (rows.length !== 2 || get("#alert-rows").textContent.includes("MemoryRule"))
+                        throw new Error("offline label should join file and hunter only");
+                    rows[1].querySelector(".linktext").click();
+                    const details = get("#drawer-body").textContent;
+                    if (!details.includes("HOST01") || !details.includes("Acquisition17"))
+                        throw new Error("missing SYSTEM name or source label");
+                })().then(() => done("ok"), e => done(String(e)));
+            """})
+            assert result == "ok", result
+            send("/url", {"url": alert_tables(report, review_only=True).as_uri()})
+            result = send("/execute/async", {"args": [], "script": r"""
+                const done = arguments[0];
+                (async () => {
+                    for (let i=0; i<300 && document.querySelector("main").hidden; i++)
+                        await new Promise(resolve => setTimeout(resolve,30));
+                    const get = s => document.querySelector(s);
+                    if (!get("#alert-count").hidden || get("#alert-content").hidden ||
+                        get("#alert-sources strong").textContent !== "0" ||
+                        !get("#alert-tools").textContent.includes("7 of 7 entries") ||
+                        !get("#hunter-queues button[aria-pressed=true]").textContent.includes("Needs review"))
+                        throw new Error("review-only scan");
                 })().then(() => done("ok"), e => done(String(e)));
             """})
             assert result == "ok", result

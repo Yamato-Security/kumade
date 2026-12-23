@@ -41,6 +41,15 @@ const HIT_FIELDS: &[&str] = &[
     "RelativeOutputPath",
     "AcquiredSHA256",
     "HashMatchesAnalysis",
+    "Level",
+    "Score",
+    "Quality",
+    "Signed",
+    "OriginalFileName",
+    "Publisher",
+    "ImpHash",
+    "SignerGroup",
+    "SignatureEvidence",
 ];
 
 #[derive(Serialize)]
@@ -65,6 +74,15 @@ struct Detection<'a> {
     #[serde(rename = "AcquiredSHA256")]
     acquired_sha256: Option<&'a str>,
     hash_matches_analysis: Option<bool>,
+    level: &'static str,
+    score: Option<u8>,
+    quality: Option<i64>,
+    signed: &'static str,
+    original_file_name: &'a str,
+    publisher: &'a str,
+    imp_hash: &'a str,
+    signer_group: &'static str,
+    signature_evidence: &'static str,
 }
 
 enum Table {
@@ -119,6 +137,15 @@ impl Table {
                 relative_output_path: record.and_then(|r| r.relative_output_path.as_deref()),
                 acquired_sha256,
                 hash_matches_analysis: acquired_sha256.map(|hash| hash == file.sha256),
+                level: hit.rating.level,
+                score: hit.rating.score,
+                quality: hit.rating.quality,
+                signed: outcome.details.signature.signed,
+                original_file_name: &outcome.details.original_file_name,
+                publisher: &outcome.details.signature.signer,
+                imp_hash: &outcome.details.imp_hash,
+                signer_group: outcome.details.signature.group,
+                signature_evidence: outcome.details.signature.evidence,
             })?;
         }
         Ok(())
@@ -177,6 +204,9 @@ impl Report {
                 // Allow for CSV quoting, percent encoding in the output path,
                 // two hashes, identifiers and the remaining fixed fields.
                 let text = file.computer.len()
+                    + outcome.details.signature.signer.len()
+                    + outcome.details.original_file_name.len()
+                    + outcome.details.imp_hash.len()
                     + file.source_id.len()
                     + hit.rule.len()
                     + hit.namespace.len()

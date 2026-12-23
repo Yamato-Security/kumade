@@ -2,7 +2,7 @@
 
 Find persistence entries, rate how suspicious they are and save them as CSV.
 
-`hunt-persistence` checks the places where Windows starts programs automatically: Run keys, services, scheduled tasks, startup folders, WMI event subscriptions, COM hijacks, Winlogon, Image File Execution Options, LSA packages, Office add-ins and more, 133 checks in all. Its checks and default severity profile build on Juntei's `persistence-hunter` and Hexastrike's PyrsistenceSniper. [`collect`](collect.md) runs the same hunt by default and also collects the files that define or are launched by these entries.
+`hunt-persistence` checks the places where Windows starts programs automatically: Run keys, services, scheduled tasks, startup folders, WMI event subscriptions, COM hijacks, Winlogon, Image File Execution Options, LSA packages, Office add-ins and more, 136 checks in all. Its checks and default severity profile build on Juntei's `persistence-hunter` and Hexastrike's PyrsistenceSniper. [`collect`](collect.md) runs the same hunt by default and also collects the files that define or are launched by these entries.
 
 ## Choose the input
 
@@ -10,7 +10,7 @@ Run an elevated, native Windows build to hunt the running system, and save the r
 
 ```powershell
 .\kumade.exe hunt-persistence -o E:\IR\Persistence
-.\kumade.exe hunt-persistence --volume C: --min-severity medium -o E:\IR\Alerts
+.\kumade.exe hunt-persistence --volume C: --min-severity medium -o E:\IR\Review
 ```
 
 To repeat a check against saved evidence, use `-d` for a mounted Windows volume or `--image` for a raw `.dd` file or the first `.E01` segment. Set `--computer` to the source computer. These inputs use only the saved WMI repository.
@@ -22,11 +22,31 @@ To repeat a check against saved evidence, use `-d` for a mounted Windows volume 
 
 ## How entries are rated
 
-- `MEDIUM` and `HIGH` are alerts. An entry is `MEDIUM` when no allow rule covers it. `HIGH` comes from block rules in your own profile. The built-in profile has none.
-- `LOW` means that an allow rule matched the entry but its required signer was not found. `INFO` means an allow rule matched all its conditions. Some require a specific signer. Others record inventory, such as the presence of a classic Outlook VBA project.
+Filter `Disposition` for `Alert` to see just the suspicious entries. `TriageReason` explains each decision. The console groups alerts for one identified target. The results table keeps the individual registrations.
+
+| Disposition | What it means |
+|---|---|
+| `Alert` | A specific warning, such as a task starting a script that imitates a Windows process, raises a Medium alert. A profile block or independent corroboration can raise it to High. |
+| `Review` | The profile did not recognize this entry, or a file match warrants a closer look. Review the path, arguments and signer. These Medium entries do not count as alerts. |
+| `Inventory` | An expected or lower-priority entry. Verify the file if other evidence raises concern. |
+
+`ProfileSeverity` keeps the original profile rating. A full allow match gives `INFO`, a partial match gives `LOW`, no match gives `MEDIUM` and a block gives `HIGH`. `Severity` includes the additional checks. The summary counts all entries in `Alerts`, `NeedsReview` and `Inventory` before filtering.
+
+The built-in profile recognizes specific Group Policy extensions and Windows Media Center tasks by registration, command, resolved path and PE original filename. Those checks cannot prove that a binary is genuine. A suspicious path can still override a broad built-in allow match.
+
+On Windows 7 and Server 2008 R2 builds 7600 and 7601, a whole TaskCache tree can lack per-task `SD` values. Kumade checks the evidence hive for the OS version and multiple paired registrations. With a consistent tree and no descriptors, these entries stay in inventory. An empty descriptor, a missing value in a mixed tree, or an unknown version still warrants investigation. Task actions and missing task registrations are checked separately.
+
+Two distinct suspicious mechanisms, such as a Run key and a service, can raise the same target to High. They must agree on computer, `TargetSourceId`, resolved path and SHA-256. Repeated entries of the same kind do not raise severity.
+
 - Kumade hashes each program or script that an entry starts where it is, and reads the signer from its embedded signature. For built-in programs without one, the Windows catalogs supply the signer. Signer metadata does not validate a certificate chain. Kumade never executes the target. When a target cannot be opened directly and its size is unknown or above 512 MiB, Kumade streams the hash without staging a copy. `SignerStatus` then reads `streamed_hash_only`.
 - `--profile` replaces the built-in allow/block profile with your own YAML profile. `--min-severity` leaves lower entries out of the findings table, and the summary still counts them.
 - Change times come from the System, Security, Task Scheduler and Sysmon event logs. Logs larger than 512 MiB are skipped, and `--no-timeline` skips this step. Windows x86 reads event logs with `hayabusa-evtx` at microsecond precision. The 64-bit builds retain the seventh fractional digit when present. For a live hunt, match the build to Windows (x86, x64 or ARM64) to avoid file-system redirection.
+
+### Check historical and staged activity
+
+- **Domain policies.** Inspect `scripts.ini` and `psscripts.ini` under SYSVOL. A policy pointing to a staged EXE without an observed signature deserves review, especially if catalog evidence is incomplete. Check the policy link, version, script extension and client logs before concluding the script ran.
+- **ASP.NET pages.** Kumade checks pages in the default IIS web root for request input, shell launch and redirected output together. A matching virtual path in the root application's compilation cache raises the priority. The compiled copy can be older than the current page. Confirm actual use in IIS and process logs. Inputs larger than 2 MiB or of unknown size are skipped and reported in coverage.
+- **Historical services.** A short mixed-case service name and a matching pattern of executable directly under the Windows directory can indicate temporary service execution. Compare System event 7045 with deleted SYSTEM hive keys. `--no-timeline` skips the event records. An installation or a deleted key alone cannot establish execution or continuing access.
 
 ## Read the results
 
@@ -42,6 +62,10 @@ Exit code `0` means the hunt completed within its scope. Code `3` means the hunt
 ## Collect the files
 
 To preserve specific [startup files and settings](../collection/persistence.md#how-collection-and-hunting-work-together) regardless of severity, use `collect --startup-files`. For example, the built-in profile records `VbaProject.OTM` as `INFO` and leaves its macros for manual review.
+
+During `collect`, an optional [YARA scan](../output/html-summary.md#investigate-alerts) can strengthen a finding. A Medium or stronger file match requires the same computer, source, path and SHA-256. On offline sources, Kumade links the collection label to the hostname read from the SYSTEM hive for that hunt. This still requires the same source ID, file path and SHA-256. An inventory entry with only a Medium file match moves to review. Other qualifying matches raise the entry to High. Process memory can strengthen an existing alert only at the same absolute image path on the same live host. Shared services can hold unrelated data in memory.
+
+Kumade selects persistence files before this correlation. A later priority change does not rerun file selection. The file scan has its own collection settings.
 
 `collect` hunts persistence after the selected artifacts are saved, reading their verified copies where it can. It then collects every file at `LOW` or above that an entry is or starts, such as programs, scripts, task definitions, startup items and PowerShell profiles. A file that is already part of the collection is not copied twice. The collection's `ScanResults` folder also holds `Persistence.csv`, `PersistenceCoverage.csv`, `PersistenceSummary.json` and, when WMI persistence is found, `WmiSubscriptions.txt`. All of them are sealed with the collection.
 

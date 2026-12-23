@@ -8,6 +8,7 @@
 
 pub mod engine;
 pub(crate) mod hunt;
+pub(crate) mod triage;
 pub(crate) mod wmi;
 #[cfg(windows)]
 mod wmi_native;
@@ -23,7 +24,7 @@ use crate::{
 };
 use anyhow::{Context as _, Result, ensure};
 use clap::Args;
-use engine::{Coverage, Finding};
+use engine::{Coverage, Disposition, Finding};
 pub use hunt::Severity;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -157,6 +158,10 @@ pub struct Report {
     pub findings: u64,
     pub by_severity: BTreeMap<String, u64>,
     pub alerts: u64,
+    #[serde(default)]
+    pub needs_review: u64,
+    #[serde(default)]
+    pub inventory: u64,
     pub checks: BTreeMap<String, u64>,
     pub wmi_query: String,
     pub wmi_persistence: bool,
@@ -179,20 +184,6 @@ pub struct Report {
 
 impl Report {
     fn from_hunt(hunt: &hunt::Hunt, started_utc: String) -> Self {
-        let mut by_severity = BTreeMap::new();
-        for severity in [
-            Severity::High,
-            Severity::Medium,
-            Severity::Low,
-            Severity::Info,
-        ] {
-            by_severity.insert(severity.label().to_string(), 0);
-        }
-        for finding in &hunt.findings {
-            *by_severity
-                .entry(Severity::of(&finding.severity).label().to_string())
-                .or_default() += 1;
-        }
         let mut checks = BTreeMap::new();
         for row in &hunt.coverage {
             *checks.entry(row.status.clone()).or_default() += 1;
@@ -207,16 +198,13 @@ impl Report {
             || hunt.coverage.iter().any(Coverage::incomplete)
             || matches!(wmi_query, "Failed" | "Partial");
         let wmi_persistence = hunt.wmi_persistence();
-        Self {
+        let mut report = Self {
             status: if failed { "Partial" } else { "Complete" }.into(),
             started_utc,
             finished_utc: model::utc_now(),
             computer: hunt.computer.clone(),
             inputs_read: hunt.inputs,
             catalogs: hunt.catalogs,
-            findings: hunt.findings.len() as u64,
-            alerts: by_severity["HIGH"] + by_severity["MEDIUM"],
-            by_severity,
             checks,
             wmi_query: wmi_query.into(),
             wmi_persistence,
@@ -229,7 +217,43 @@ impl Report {
                 .filter(|_| wmi_persistence)
                 .map(|inventory| inventory.text(&hunt.computer)),
             ..Default::default()
+        };
+        report.recount();
+        report
+    }
+
+    fn recount(&mut self) {
+        self.findings = self.findings_rows.len() as u64;
+        self.alerts = 0;
+        self.needs_review = 0;
+        self.inventory = 0;
+        self.by_severity = [
+            Severity::High,
+            Severity::Medium,
+            Severity::Low,
+            Severity::Info,
+        ]
+        .into_iter()
+        .map(|s| (s.label().to_string(), 0))
+        .collect();
+        for row in &self.findings_rows {
+            match row.disposition {
+                Disposition::Alert => self.alerts += 1,
+                Disposition::Review => self.needs_review += 1,
+                Disposition::Inventory => self.inventory += 1,
+            }
+            *self.by_severity.entry(row.severity.clone()).or_default() += 1;
         }
+    }
+
+    pub(crate) fn corroborate(
+        &mut self,
+        evidence: &triage::YaraEvidence,
+        sources: &[Source],
+        files: Option<&crate::yara_scan::files::Report>,
+    ) {
+        evidence.apply(&mut self.findings_rows, sources, files, &self.computer);
+        self.recount();
     }
 
     fn failed(reason: String, started_utc: String) -> Self {
@@ -280,6 +304,8 @@ impl Report {
                     + f.source_file.len()
                     + f.change_source.len()
                     + f.references.len()
+                    + f.target_source_id.len()
+                    + f.triage_reason.len()
                     + 1024
             })
             .sum::<usize>()
@@ -292,8 +318,17 @@ impl Report {
         (2 * rows as u64).saturating_add(1024 * 1024)
     }
 
-    fn print(&self) {
+    pub(crate) fn print(&self) {
         ui::field("Persistence entries", ui::count(self.findings));
+        ui::field(
+            "Triage",
+            format!(
+                "{} suspicious / {} to review / {} inventory",
+                ui::count(self.alerts),
+                ui::count(self.needs_review),
+                ui::count(self.inventory)
+            ),
+        );
         ui::field(
             "Severity",
             format!(
@@ -609,7 +644,7 @@ pub fn run(options: &Options) -> Result<u8> {
     }
     collect::write_json_new(&output.join("Summary.json"), &report)?;
     if !quiet {
-        print_alerts(&hunt.findings);
+        print_alerts(&hunt.findings, options.min_severity);
         ui::heading("Results Summary:");
         report.print();
         ui::field("Results saved", output.display());
@@ -622,28 +657,29 @@ pub fn run(options: &Options) -> Result<u8> {
     Ok(if report.status == "Complete" { 0 } else { 3 })
 }
 
-/// The high and medium findings, most severe first.
-fn print_alerts(findings: &[Finding]) {
+/// Only entries with a suspicious indicator, most severe first.
+fn print_alerts(findings: &[Finding], minimum: Severity) {
     const SHOWN: usize = 25;
-    let mut alerts: Vec<_> = findings
-        .iter()
-        .filter(|f| Severity::of(&f.severity) >= Severity::Medium)
-        .collect();
+    let alerts = triage::alert_groups(findings, minimum);
     if alerts.is_empty() {
         return;
     }
-    alerts.sort_by_key(|f| std::cmp::Reverse(Severity::of(&f.severity)));
     ui::heading("Alerts:");
-    for finding in alerts.iter().take(SHOWN) {
+    for &(finding, n) in alerts.iter().take(SHOWN) {
+        let total = if n > 1 {
+            format!(" ({n} registrations)")
+        } else {
+            String::new()
+        };
         let value: String = finding.value.chars().take(160).collect();
         ui::diagnostic(format_args!(
-            "{} | {} | {} | {}",
+            "{}{total} | {} | {} | {}",
             finding.severity, finding.check_id, finding.path, value
         ));
     }
     if alerts.len() > SHOWN {
         ui::diagnostic(format_args!(
-            "{} more alerts are in the findings table",
+            "{} more alert groups. Check the findings table for individual entries.",
             alerts.len() - SHOWN
         ));
     }
@@ -725,7 +761,6 @@ pub(crate) fn augment_with_copies(
     };
     report.finished_utc = model::utc_now();
     if !quiet {
-        report.print();
         ui::field("Additional files", ui::count(report.selected_new));
     }
     plan.persistence = Some(report);

@@ -30,7 +30,11 @@ use cms::{
 };
 use der::{Decode, Encode, Tag, Tagged, asn1::ObjectIdentifier as Oid};
 use ring::{digest, signature};
-use std::{collections::HashSet, io::SeekFrom};
+use std::{collections::HashMap, io::SeekFrom, sync::Arc};
+
+#[path = "pe_publisher.rs"]
+mod publisher;
+use publisher::Publisher;
 
 const RSA: Oid = Oid::new_unwrap("1.2.840.113549.1.1.1");
 const RSA_SHA1: Oid = Oid::new_unwrap("1.2.840.113549.1.1.5");
@@ -81,7 +85,7 @@ struct SignatureData {
 /// to the signer's certificate, the expected content type and the actual
 /// encapsulated content. A certificate table or a copied certificate alone
 /// must never hide an executable from collection.
-fn signed_content(bytes: &[u8], kind: Oid) -> Option<der::Any> {
+fn signed_content(bytes: &[u8], kind: Oid) -> Option<(der::Any, Publisher)> {
     let outer = ContentInfo::from_der(der_document(bytes).ok()?).ok()?;
     if outer.content_type != SIGNED_DATA {
         return None;
@@ -156,7 +160,7 @@ fn signed_content(bytes: &[u8], kind: Oid) -> Option<der::Any> {
                 .verify(&input, signer.signature.as_bytes())
                 .is_ok()
             {
-                return Some(payload);
+                return Some((payload, Publisher::from_certificate(c, &certificates)));
             }
         }
     }
@@ -164,7 +168,10 @@ fn signed_content(bytes: &[u8], kind: Oid) -> Option<der::Any> {
 }
 
 #[derive(Default)]
-pub(crate) struct Catalogs(HashSet<Box<[u8]>>);
+pub(crate) struct Catalogs {
+    members: HashMap<Box<[u8]>, Arc<Publisher>>,
+    pub(crate) checked: bool,
+}
 
 // Older Windows catalogs store member IDs as a NUL-terminated UTF-16LE
 // hexadecimal string. Require exact lengths and reject non-hex or wide data.
@@ -192,7 +199,7 @@ impl Catalogs {
     /// Index authenticated CTL member IDs only. A random digest in the DER or
     /// an altered CTL is insufficient to suppress collection.
     pub(crate) fn add(&mut self, bytes: &[u8]) -> bool {
-        let Some(ctl) = signed_content(bytes, CTL) else {
+        let Some((ctl, signer)) = signed_content(bytes, CTL) else {
             return false;
         };
         let Some(mut body) = sequence_value(&ctl) else {
@@ -200,6 +207,7 @@ impl Catalogs {
         };
         // Only the first OCTET STRING of a CTL entry identifies a file.
         // Ignore other hashes, including those in catalog extensions.
+        let signer = Arc::new(signer);
         let mut recognized = false;
         while let Some((tag, value, rest)) = der_element(body) {
             body = rest;
@@ -213,7 +221,16 @@ impl Catalogs {
                     && (attrs.is_empty() || matches!(der_element(attrs), Some((0x31, _, []))))
                     && let Some(hash) = member_hash(id)
                 {
-                    self.0.insert(hash);
+                    // Do not choose a filter by enumeration order if different
+                    // publishers have signed catalogs covering the same file.
+                    self.members
+                        .entry(hash)
+                        .and_modify(|seen| {
+                            if seen.group != signer.group {
+                                *seen = Arc::new(Publisher::default());
+                            }
+                        })
+                        .or_insert_with(|| signer.clone());
                     recognized = true;
                 }
             }
@@ -224,8 +241,8 @@ impl Catalogs {
 
 pub(crate) enum Classification {
     Dll,
-    Embedded,
-    Catalog,
+    Embedded(Publisher),
+    Catalog(Arc<Publisher>),
     Candidate {
         sha256: String,
         machine: u16,
@@ -247,8 +264,8 @@ fn sequence_value(spc: &der::Any) -> Option<&[u8]> {
     })
 }
 
-fn indirect_digest(bytes: &[u8]) -> Option<(Oid, Vec<u8>)> {
-    let spc = signed_content(bytes, INDIRECT_DATA)?;
+fn indirect_digest(bytes: &[u8]) -> Option<(Oid, Vec<u8>, Publisher)> {
+    let (spc, publisher) = signed_content(bytes, INDIRECT_DATA)?;
     let body = sequence_value(&spc)?;
     let (0x30, object, rest) = der_element(body)? else {
         return None;
@@ -272,10 +289,10 @@ fn indirect_digest(bytes: &[u8]) -> Option<(Oid, Vec<u8>)> {
         return None;
     };
     let algo = Oid::from_bytes(oid).ok()?;
-    (hash.len() == algorithm(algo)?.output_len()).then(|| (algo, hash.to_vec()))
+    (hash.len() == algorithm(algo)?.output_len()).then(|| (algo, hash.to_vec(), publisher))
 }
 
-fn embedded_digest(mut table: &[u8]) -> Option<(Oid, Vec<u8>)> {
+fn embedded_digest(mut table: &[u8]) -> Option<(Oid, Vec<u8>, Publisher)> {
     for _ in 0..128 {
         let n = u32::from_le_bytes(table.get(..4)?.try_into().ok()?) as usize;
         let mut bytes = table.get(8..n)?;
@@ -332,12 +349,88 @@ pub(crate) fn classify(
     size: u64,
     catalogs: &Catalogs,
 ) -> Result<Option<Classification>> {
+    classify_image(reader, size, false, || catalogs)
+}
+
+/// Scan only matched bytes. Preserve the executable-only contract of
+/// --unsigned-pe, while allowing YARA hits on DLLs and renamed images.
+#[derive(Debug, Clone)]
+pub(crate) struct Signature {
+    pub signed: &'static str,
+    pub signer: String,
+    pub group: &'static str,
+    pub evidence: &'static str,
+}
+
+impl Default for Signature {
+    fn default() -> Self {
+        Self {
+            signed: "Unknown",
+            signer: String::new(),
+            group: "Unknown",
+            evidence: "Image unavailable",
+        }
+    }
+}
+
+impl Signature {
+    fn found(signer: &Publisher, evidence: &'static str) -> Self {
+        Self {
+            signed: "Yes",
+            signer: signer.name.clone(),
+            group: signer.group,
+            evidence,
+        }
+    }
+}
+
+pub(crate) fn inspect<'a>(
+    reader: &mut dyn ReadSeek,
+    size: u64,
+    catalogs: impl FnOnce() -> &'a Catalogs,
+) -> Signature {
+    let mut checked = false;
+    let result = classify_image(reader, size, true, || {
+        let index = catalogs();
+        checked = index.checked;
+        index
+    });
+    match result {
+        Ok(Some(Classification::Embedded(p))) => Signature::found(&p, "Embedded Authenticode"),
+        Ok(Some(Classification::Catalog(p))) => Signature::found(&p, "Windows catalog"),
+        Ok(Some(Classification::Candidate { review: true, .. })) | Err(_) => Signature {
+            evidence: "Signature or image could not be verified",
+            ..Default::default()
+        },
+        Ok(Some(Classification::Candidate { .. })) if checked => Signature {
+            signed: "No",
+            evidence: "No embedded signature or matching catalog found",
+            ..Default::default()
+        },
+        Ok(Some(Classification::Candidate { .. })) => Signature {
+            evidence: "No embedded signature. Catalog coverage incomplete",
+            ..Default::default()
+        },
+        _ => Signature {
+            signed: "N/A",
+            evidence: "No recognized PE image",
+            ..Default::default()
+        },
+    }
+}
+
+fn classify_image<'a>(
+    reader: &mut dyn ReadSeek,
+    size: u64,
+    include_dll: bool,
+    catalogs: impl FnOnce() -> &'a Catalogs,
+) -> Result<Option<Classification>> {
     let Some(h) = entropy::pe_headers(reader, size)? else {
         return Ok(None);
     };
     // A DLL can also have IMAGE_FILE_EXECUTABLE_IMAGE set. A misleading
     // .exe suffix must not put it in the executable signature results.
-    if h.is_dll {
+    if !include_dll && h.is_dll {
         return Ok(Some(Classification::Dll));
     }
     let certificate_present = h.certificate.is_some_and(|c| c != (0, 0))
@@ -355,8 +448,8 @@ pub(crate) fn classify(
     let mut sha256 = digest::Context::new(&digest::SHA256);
     let mut extra = expected
         .as_ref()
-        .filter(|(id, _)| matches!(*id, SHA384 | SHA512))
-        .and_then(|(id, _)| algorithm(*id))
+        .filter(|(id, _, _)| matches!(*id, SHA384 | SHA512))
+        .and_then(|(id, _, _)| algorithm(*id))
         .map(digest::Context::new);
     reader.seek(SeekFrom::Start(0))?;
     let mut buffer = vec![0u8; size.min(256 * 1024) as usize];
@@ -401,21 +494,25 @@ pub(crate) fn classify(
     }
     let one = sha1.finish();
     let two = sha256.finish();
-    if let Some((id, expected)) = expected {
+    if let Some((id, expected, signer)) = expected {
         let got = match id {
             SHA1 => one,
             SHA256 => two,
             _ => extra.context("Missing signature digest")?.finish(),
         };
         if got.as_ref() == expected {
-            return Ok(Some(Classification::Embedded));
+            return Ok(Some(Classification::Embedded(signer)));
         }
     }
-    if end.is_some()
-        && !certificate_present
-        && (catalogs.0.contains(two.as_ref()) || catalogs.0.contains(one.as_ref()))
-    {
-        return Ok(Some(Classification::Catalog));
+    if end.is_some() && !certificate_present {
+        let index = &catalogs().members;
+        let hit = match (index.get(two.as_ref()), index.get(one.as_ref())) {
+            (Some(a), Some(b)) if a.group != b.group => Some(Arc::new(Publisher::default())),
+            (a, b) => a.or(b).cloned(),
+        };
+        if let Some(signer) = hit {
+            return Ok(Some(Classification::Catalog(signer)));
+        }
     }
     Ok(Some(Classification::Candidate {
         sha256: crate::model::hex(raw.finish().as_ref()),

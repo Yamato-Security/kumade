@@ -125,7 +125,7 @@ for Kumade's measurements.
 
 19.  **[YARA file scanning](docs/commands/scan-files.md)**. Use `scan-files` for a report on live volumes, a directory or a file. Add `--scan-files` to `collect` to preserve matching files and compare their SHA-256 hashes with the scanned bytes.
 
-20.  **[Persistence hunting](docs/commands/hunt-persistence.md)** runs 133 checks on a live Windows machine, covering Run keys, services, scheduled tasks, startup folders and WMI event subscriptions. `hunt-persistence` rates each entry and flags `MEDIUM` and `HIGH` findings. By default, `collect` runs the same checks and preserves related files rated `LOW` or higher.
+20.  **[Persistence hunting](docs/commands/hunt-persistence.md)** runs 136 checks on a live Windows machine, covering Run keys, services, scheduled tasks, startup folders and WMI event subscriptions. `hunt-persistence` rates each entry and flags `MEDIUM` and `HIGH` findings. By default, `collect` runs the same checks and preserves related files rated `LOW` or higher.
 
 ## Acknowledgements
 
