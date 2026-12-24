@@ -826,7 +826,7 @@ pub(crate) fn copy_source<W: Write>(
                             && (copied == reserved || (live && copied == after.size)),
                         "Source changed size or ended early during acquisition"
                     );
-                    note_reservation_limit(record, item, before.size);
+                    note_reservation_limit(record, item.max_bytes, before.size, copied);
                     return Ok((before, after));
                 }
                 Err(error) if locked_at_start && source.raw_device.is_some() => {
@@ -880,13 +880,15 @@ pub(crate) fn copy_source<W: Write>(
         }
         other => other?,
     };
-    note_reservation_limit(record, item, result.before.size);
+    note_reservation_limit(record, item.max_bytes, result.before.size, result.bytes);
     Ok((result.before, result.after))
 }
 
 /// Record that a live file outgrew the length it reserved for --max-size.
-fn note_reservation_limit(record: &mut Record, item: &PlannedFile, size: u64) {
-    if let Some(reserved) = item.max_bytes.filter(|&n| size > n) {
+/// A file that shrank before the copy reached the reservation is already
+/// reported as a live size change, so it gets no note here.
+fn note_reservation_limit(record: &mut Record, max_bytes: Option<u64>, size: u64, copied: u64) {
+    if let Some(reserved) = max_bytes.filter(|&n| size > n && copied == n) {
         if !record.reason.is_empty() {
             record.reason.push(' ');
         }
@@ -2363,6 +2365,20 @@ mod commit_tests {
             assert_eq!(before.size, initial.len() as u64);
             assert_eq!(after.size, replacement.len() as u64);
         }
+    }
+
+    #[test]
+    fn reservation_notes_only_describe_copies_that_stopped_at_the_reservation() {
+        let note = |max_bytes, size, copied| {
+            let mut record = crate::pagefile::failure("TEST", String::new());
+            super::note_reservation_limit(&mut record, max_bytes, size, copied);
+            record.reason
+        };
+        assert!(note(Some(72), 99, 72).starts_with("Copied the first 72 bytes reserved"));
+        // A live file that shrank during the copy ended before its reservation.
+        assert_eq!(note(Some(72), 99, 60), "");
+        assert_eq!(note(Some(72), 72, 72), "");
+        assert_eq!(note(None, 99, 99), "");
     }
 
     #[test]
