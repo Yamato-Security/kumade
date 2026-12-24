@@ -48,7 +48,8 @@ The built-in catalog now has **816 definitions** across 22 topics. Kumade enable
 
 ### Dependencies and documentation
 
-- Update dependencies for SFTP, S3, ZIP, directory traversal, XML and the 32-bit Windows event log reader. Refresh the [collector comparison](docs/tool-comparison.md) with verified catalog counts, Windows 7 coverage, archive encryption, offline HTML reports and sensitivity filters.
+- Update dependencies for SFTP, S3, ZIP, XML and the 32-bit Windows event log reader. Update directory traversal on Linux and macOS.
+- Refresh the [collector comparison](docs/tool-comparison.md) with verified catalog counts, Windows 7 coverage, archive encryption, offline HTML reports and sensitivity filters.
 
 ## 1.2.0 — Winter Release — 2026-12-19
 

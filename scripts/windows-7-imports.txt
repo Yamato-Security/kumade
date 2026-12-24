@@ -232,8 +232,6 @@ ntdll.dll!NtSetEaFile
 ntdll.dll!NtWriteFile
 ntdll.dll!RtlCaptureContext
 ntdll.dll!RtlDecompressBuffer
-ntdll.dll!RtlDosPathNameToNtPathName_U_WithStatus
-ntdll.dll!RtlFreeUnicodeString
 ntdll.dll!RtlNtStatusToDosError
 ntdll.dll!RtlUnwindEx
 ntdll.dll!RtlVirtualUnwind
