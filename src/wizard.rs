@@ -86,8 +86,9 @@ packed, encrypted or obfuscated, and collect them. It reads many files and can t
 a long time. The results are packing candidates, not malware verdicts.";
     pub const FILE_YARA: &str =
         "After the selected artifacts are saved, scan the files on the selected sources with
-YARA and collect every match, even outside the artifact catalog. Files larger than
-256 MiB are skipped and reported.";
+YARA. Matching files outside the artifact catalog are eligible for collection.
+Exclusions and size budgets still apply. The scan skips and reports files larger
+than 256 MiB by default. Choose the file bundle separately from the process scan.";
     pub const UNSIGNED_PE: &str =
         "Check .exe files for a missing or unverifiable signature, including Windows catalog
 signatures, and collect the candidates for review. An unsigned file is not proof of
@@ -152,6 +153,8 @@ pub struct Choices {
     pub unsigned_pe: bool,
     pub yara: bool,
     pub file_yara: bool,
+    pub no_yara_file_scan: bool,
+    pub file_ruleset: crate::yara_scan::RuleSet,
     /// Hunt persistence and collect the files its entries are or start.
     pub persistence: bool,
     pub yara_ruleset: crate::yara_scan::RuleSet,
@@ -237,6 +240,9 @@ impl Sizes {
         }
         Self(sizes)
     }
+    pub(crate) fn size(&self, file: &crate::model::PlannedFile) -> Option<u64> {
+        self.0.get(&file.id).copied().flatten()
+    }
     pub fn selected(&self, plan: &Plan, ids: &HashSet<String>) -> Result<Estimate> {
         self.with_overlap(plan, ids, &[]).map(|(total, _)| total)
     }
@@ -319,6 +325,7 @@ pub fn build_plan(
         unknown_sizes: 0,
         memory_requested: memory,
         source_volume_used_bytes: None,
+        policy: None,
         live_acquisition: None,
         file_scan: None,
         persistence: None,
@@ -700,7 +707,18 @@ pub fn finish_with_preview<R: BufRead, W: Write>(
         choices.yara = false;
     }
 
-    let plan = preflight(&choices)?;
+    let mut plan = preflight(&choices)?;
+    if let Some(p) = &plan.policy {
+        if !p.limits.is_empty() {
+            prompt.say("Category estimates show matches before size limits. The combined estimate applies your limits.",WHITE)?;
+        }
+        for (id, source) in &p.targets {
+            prompt.say(
+                &format!("Target OS: {id} — {}", source.description()),
+                WHITE,
+            )?;
+        }
+    }
     let sizes = Sizes::discover(&plan);
     let incomplete = incomplete_artifacts(&plan);
     ask_categories(
@@ -740,7 +758,24 @@ pub fn finish_with_preview<R: BufRead, W: Write>(
         _ => {}
     }
     choices.threads = prompt.number("Acquisition workers", choices.threads, 128, help::WORKERS)?;
-    let disk = sizes.selected(&plan, &choices.artifacts.iter().cloned().collect())?;
+    let selected = choices.artifacts.iter().cloned().collect::<HashSet<_>>();
+    if plan.policy.is_some() {
+        // The preview considered optional families so their sizes could be
+        // shown. Only reserve bytes for the choices the examiner accepted.
+        plan.files.retain_mut(|f| {
+            f.artifacts.retain(|id| selected.contains(id));
+            !f.artifacts.is_empty()
+        });
+        plan.known_bytes = plan
+            .files
+            .iter()
+            .filter_map(|f| f.before.as_ref())
+            .map(|b| b.size)
+            .sum();
+        plan.unknown_sizes = plan.files.iter().filter(|f| f.before.is_none()).count() as u64;
+        crate::selection::apply(&mut plan, 0)?;
+    }
+    let disk = sizes.selected(&plan, &selected)?;
     if live_windows && choices.memory {
         let mut total = disk;
         total.add_file(choices.memory_bytes)?;
@@ -859,6 +894,8 @@ pub fn shortcut_choices<R: BufRead, W: Write>(
         yara: false,
         file_yara: false,
         persistence: true,
+        no_yara_file_scan: false,
+        file_ruleset: Default::default(),
         yara_ruleset: crate::yara_scan::RuleSet::default(),
         output: Output::Zip,
         output_explicit: true,
@@ -981,10 +1018,8 @@ fn category_help(rules: &Rules, ids: &[String]) -> String {
         if let Some(flag) = d.activation_hint(rules) {
             text.push_str(&format!("Off by default. Select with {flag}.\n"));
         }
-        let cautions = d.cautions().iter().map(|c| c.label()).collect::<Vec<_>>();
-        if !cautions.is_empty() {
-            text.push_str(&format!("Handling: {}.\n", cautions.join(", ")));
-        }
+        let tags = crate::collection_groups::sensitivity_tags(d.cautions()).collect::<Vec<_>>();
+        text.push_str(&format!("Sensitivity tags: {}.\n", tags.join(", ")));
     }
     text.push_str("This category collects these catalog definitions:");
     for artifact in rules
@@ -994,6 +1029,12 @@ fn category_help(rules: &Rules, ids: &[String]) -> String {
         .filter(|artifact| ids.contains(&artifact.id))
     {
         text.push_str(&format!("\n- {} ({})", artifact.name, artifact.id));
+        if let Some(key) = artifact.selector() {
+            text.push_str(&format!(" [{key}]"));
+        }
+        if let Some(os) = crate::compatibility::requirement(&artifact.id) {
+            text.push_str(&format!(" [{os}]"));
+        }
     }
     if let Some(help) = group.and_then(|g| g.help.as_deref()) {
         text.push('\n');
@@ -1018,13 +1059,14 @@ pub(crate) fn ask_late_scans<R: BufRead, W: Write>(
 ) -> Result<()> {
     if file_scans {
         choices.entropy = prompt.yes("High-entropy PE scan", choices.entropy, help::ENTROPY)?;
-        choices.file_yara = prompt.yes(
-            "Scan files with YARA and collect matches",
-            choices.file_yara,
-            help::FILE_YARA,
-        )?;
-        if choices.file_yara && !choices.yara && !choices.local_yara {
-            ask_ruleset(prompt, choices)?;
+        choices.file_yara = !choices.no_yara_file_scan
+            && prompt.yes(
+                "Scan files with YARA and collect matches",
+                choices.file_yara,
+                help::FILE_YARA,
+            )?;
+        if choices.file_yara && !choices.local_yara {
+            choices.file_ruleset = ask_ruleset(prompt, "File scan", choices.file_ruleset)?;
         }
         if choices.file_yara && estimates {
             prompt.say("Additional YARA matches are unknown until scanning and excluded from the size estimate.", WHITE)?;
@@ -1055,29 +1097,31 @@ fn ask_yara<R: BufRead, W: Write>(prompt: &mut Prompt<R, W>, choices: &mut Choic
         help::PROCESS_YARA,
     )?;
     if choices.yara && !choices.local_yara {
-        ask_ruleset(prompt, choices)?;
+        choices.yara_ruleset = ask_ruleset(prompt, "Process scan", choices.yara_ruleset)?;
     }
     Ok(())
 }
 
 fn ask_ruleset<R: BufRead, W: Write>(
     prompt: &mut Prompt<R, W>,
-    choices: &mut Choices,
-) -> Result<()> {
-    let default = match choices.yara_ruleset {
+    scan: &str,
+    selected: crate::yara_scan::RuleSet,
+) -> Result<crate::yara_scan::RuleSet> {
+    let default = match selected {
         crate::yara_scan::RuleSet::Core => 1,
         crate::yara_scan::RuleSet::Extended => 2,
         crate::yara_scan::RuleSet::Full => 3,
     };
-    choices.yara_ruleset = match prompt.number(
-        "YARA Forge rules (1 Core, 2 Extended, 3 Full)",
-        default,
-        3,
-        help::RULESET,
-    )? {
-        1 => crate::yara_scan::RuleSet::Core,
-        2 => crate::yara_scan::RuleSet::Extended,
-        _ => crate::yara_scan::RuleSet::Full,
-    };
-    Ok(())
+    Ok(
+        match prompt.number(
+            &format!("{scan} YARA Forge rules (1 Core, 2 Extended, 3 Full)"),
+            default,
+            3,
+            help::RULESET,
+        )? {
+            1 => crate::yara_scan::RuleSet::Core,
+            2 => crate::yara_scan::RuleSet::Extended,
+            _ => crate::yara_scan::RuleSet::Full,
+        },
+    )
 }

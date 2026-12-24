@@ -337,7 +337,7 @@ fn selected_file(
     existing: Option<usize>,
     sha256: &str,
     counts: &mut Counts,
-) -> Result<String> {
+) -> Result<Option<String>> {
     if let Some(index) = existing {
         let entry = &mut plan.files[index];
         if entry
@@ -354,10 +354,13 @@ fn selected_file(
         if !entry.artifacts.iter().any(|a| a == ARTIFACT) {
             entry.artifacts.push(ARTIFACT.into());
         }
-        return Ok(entry.id.clone());
+        return Ok(Some(entry.id.clone()));
     }
     file.artifacts = vec![ARTIFACT.into()];
     file.expected_sha256 = Some(sha256.into());
+    if !crate::selection::allow_extra(plan, &mut file)? {
+        return Ok(None);
+    }
     let size = file.before.as_ref().context("Missing PE size")?.size;
     plan.known_bytes = plan
         .known_bytes
@@ -367,7 +370,7 @@ fn selected_file(
     counts.additional_files += 1;
     let id = file.id.clone();
     plan.files.push(file);
-    Ok(id)
+    Ok(Some(id))
 }
 
 pub fn augment_plan(
@@ -550,8 +553,11 @@ pub(crate) fn augment_with_copies(
                     }
                     let index = existing.get(&file.relative_path).copied();
                     row.already_planned = index.is_some();
-                    row.observation_id =
-                        selected_file(plan, file, index, &row.sha256, &mut counts)?;
+                    if let Some(id) = selected_file(plan, file, index, &row.sha256, &mut counts)? {
+                        row.observation_id = id;
+                    } else {
+                        row.collection_status = Some("Excluded".into());
+                    }
                     report.rows.push(row);
                 }
                 Err(error) => {

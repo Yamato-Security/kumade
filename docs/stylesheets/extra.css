@@ -154,3 +154,46 @@
 @media screen and (max-width: 40em) {
   .md-typeset .km-bench table:not([class]) :is(th, td) { padding: .42rem .25rem; }
 }
+
+/* The policy table is usable offline and on narrow screens. */
+.km-policy-controls:not([hidden]) {
+  display: flex; flex-wrap: wrap; align-items: end; gap: .55rem;
+  padding: .7rem; background: var(--md-code-bg-color); border-radius: .4rem .4rem 0 0;
+}
+.km-policy-controls label { font-size: .68rem; font-weight: 600; }
+.km-policy-controls label:first-child { flex: 1 1 10rem; }
+.km-policy-controls :is(input, select, button) {
+  display: block; padding: .35rem .4rem; width: 100%; height: 1.85rem;
+  background: var(--md-default-bg-color); color: var(--md-default-fg-color);
+  border: .05rem solid var(--md-default-fg-color--lighter); border-radius: .2rem;
+  font: inherit; font-weight: 400;
+}
+.km-policy-controls button { width: auto; cursor: pointer; font-size: .7rem; color: var(--md-typeset-a-color); }
+.km-policy-controls output { font-size: .68rem; align-self: end; line-height: 1.85rem; }
+.km-policy-scroll { max-height: 68vh; overflow: auto; overscroll-behavior: contain; }
+.md-typeset .km-matrix {
+  width: 100%; min-width: 35rem; text-align: left; font-size: .68rem;
+  border-spacing: 0; line-height: 1.4; border: .05rem solid var(--md-default-fg-color--lightest);
+}
+.km-matrix :is(td, th) { padding: .5rem .4rem; vertical-align: top; border-bottom: .05rem solid var(--md-default-fg-color--lightest); }
+.km-matrix thead th { position: sticky; top: 0; z-index: 1; color: white; background: #12364a; }
+.km-matrix tbody th { font-weight: 400; min-width: 10rem; max-width: 14rem; }
+.km-matrix tbody tr:hover { background: var(--md-code-bg-color); }
+.km-matrix small { display: block; font-size: .63rem; color: var(--md-default-fg-color); opacity: .78; }
+.km-matrix code { white-space: nowrap; font-weight: 600; }
+.md-typeset .km-matrix details { margin: .2rem 0 0; padding: 0; box-shadow: none; border: 0; font-size: .65rem; overflow-wrap: anywhere; }
+.md-typeset .km-matrix summary { padding: 0 0 0 .9rem; margin: 0; background: none; color: var(--md-typeset-a-color); font-weight: 500; }
+.md-typeset .km-matrix summary::before { display: none; }
+.md-typeset .km-matrix summary::after { left: 0; top: 0; background-color: currentcolor; }
+.km-matrix .km-default { color: #12703d; font-weight: 600; }
+.km-matrix .km-optin { color: #955100; font-weight: 600; white-space: nowrap; }
+[data-md-color-scheme="slate"] .km-matrix .km-default { color: #78e4ac; }
+[data-md-color-scheme="slate"] .km-matrix .km-optin { color: #ffbd74; }
+.km-tag, .km-stage { display: block; }
+.km-stage { white-space: nowrap; }
+.km-tag + .km-tag { margin-top: .15em; }
+@media print {
+  .km-policy-controls, .km-matrix details { display: none !important; }
+  .km-policy-scroll { overflow: visible; max-height: none; }
+  .km-matrix tr { break-inside: avoid; }
+}

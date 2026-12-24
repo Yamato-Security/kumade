@@ -254,6 +254,20 @@ const SYSTEM_PROFILES: &[&str] = &[
     "windows/syswow64/config/systemprofile",
 ];
 
+pub(crate) fn profile_relative(path: &str) -> Option<&str> {
+    for (position, _) in path.match_indices('/') {
+        let base = &path[..position];
+        if SYSTEM_PROFILES.iter().any(|s| base.eq_ignore_ascii_case(s))
+            || base.rsplit_once('/').is_some_and(|(parent, _)| {
+                PROFILE_BASES.iter().any(|s| parent.eq_ignore_ascii_case(s))
+            })
+        {
+            return Some(&path[position + 1..]);
+        }
+    }
+    None
+}
+
 fn record_number(meta: &Fingerprint) -> Result<u64> {
     Ok(meta
         .identity
@@ -471,6 +485,7 @@ impl ImageVolume {
                             app_exec_link: kind == Content::Alias && stream.is_none(),
                             stream,
                             before: Some(meta),
+                            max_bytes: None,
                             expected_sha256: None,
                             artifacts: ids
                                 .into_iter()

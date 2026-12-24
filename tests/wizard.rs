@@ -60,6 +60,8 @@ fn choices() -> Choices {
         entropy: false,
         unsigned_pe: false,
         yara: false,
+        no_yara_file_scan: false,
+        file_ruleset: Default::default(),
         yara_ruleset: kumade::yara_scan::RuleSet::Core,
         output: Output::Directory,
         zip_image: false,
@@ -899,7 +901,7 @@ fn wizard_can_select_only_yara_hits_and_a_forge_tier() {
     let chosen = wizard::run(&mut input, |_| Ok(p.clone()), &r, choices(), false, false).unwrap();
     assert!(chosen.artifacts.is_empty());
     assert!(chosen.file_yara && !chosen.entropy && !chosen.yara && !chosen.persistence);
-    assert_eq!(chosen.yara_ruleset, kumade::yara_scan::RuleSet::Extended);
+    assert_eq!(chosen.file_ruleset, kumade::yara_scan::RuleSet::Extended);
 }
 #[test]
 fn selecting_nothing_never_means_collect_everything() {
@@ -1549,6 +1551,43 @@ fn ordered_fixture() -> (tempfile::TempDir, Plan, Rules) {
 fn position(text: &str, needle: &str) -> usize {
     text.find(needle)
         .unwrap_or_else(|| panic!("missing {needle:?} in:\n{text}"))
+}
+
+#[test]
+fn separate_forge_bundles_in_the_wizard_and_explicit_file_scan_opt_out() {
+    use kumade::yara_scan::RuleSet::{Extended, Full};
+    let (_temp, plan, r) = ordered_fixture();
+    let ask = |skip_files: bool, answers: &str| {
+        let mut c = choices();
+        c.output_explicit = true;
+        c.memory_unavailable = Some("No memory tool".into());
+        c.no_yara_file_scan = skip_files;
+        let mut output = Vec::new();
+        let c = wizard::run(
+            &mut Prompt::new(Cursor::new(answers), &mut output),
+            |_| Ok(plan.clone()),
+            &r,
+            c,
+            true,
+            true,
+        )
+        .unwrap();
+        (c, String::from_utf8(output).unwrap())
+    };
+    // Live inventory, two VSS options, NTFS, events, process scan and bundle,
+    // execution, paging, entropy, file scan and bundle, EXE, hunter, workers, confirm.
+    let (scans, text) = ask(false, "\n\n\n\n\ny\n2\n\n\n\ny\n3\n\n\n\n\n");
+    assert!(scans.yara && scans.file_yara, "{text}");
+    assert_eq!((scans.yara_ruleset, scans.file_ruleset), (Extended, Full));
+    for skip in [false, true] {
+        let (off, text) = ask(skip, &"\n".repeat(20));
+        assert!(!off.yara && !off.file_yara);
+        assert!(!text.contains("YARA Forge rules (1 Core"));
+        assert_eq!(
+            text.contains("Scan files with YARA and collect matches"),
+            !skip
+        );
+    }
 }
 
 #[test]

@@ -4,6 +4,10 @@ DFIR アーティファクトを収集します。
 
 E01 または DD のファイルを直接開くには `--image FILE` を指定します。[ディスクイメージからの収集](../collection/offline.md#disk-images)を参照してください。
 
+[収集方針の一覧](../collection/policy.md)で指定名、取扱区分、対象 OS、サイズの上限を確認できます。`-A` は対象 OS に対応するすべてのカタログ定義を選択します。既定の選択でも全件選択でも、`--include-category` と `--exclude-category` で収集範囲を調整できます。
+
+どちらの YARA スキャンも明示的に有効にするまで実行されません。稼働中の Windows で `-f core -p extended` を指定すると、ファイルには Core、プロセスには Extended が使われます。[YARA Forge のルールセットの選択](../collection/policy.md#choose-yara-forge-bundles)を参照してください。
+
 ライブ収集や NTFS の直接読み取りが必要な証拠には、Windows ネイティブのビルドを管理者として実行してください。収集元を指定しない場合、Kumade は固定ボリュームを検出し、アーティファクトのカタログに従って証拠を選択します。Windows の回復パーティション（WinRE）も含めるには `--include-recovery-partitions` を指定するか、`--volume` で明示的に指定します。オフラインの収集元は `-d` で指定します。ディスク上のアーティファクトを種類ごとに選ぶには、`-a`（`--artifact`）を繰り返し指定します。稼働中の端末では、`-L`（`--no-live-info`）を付けるとライブインベントリの取得を省略できます。稼働中の Windows では、ウィザードは RAM の取得から始まります。パーティション全体のイメージを取得するには、[`forensic-copy`](forensic-copy.md) を使ってください。
 
 ```powershell
@@ -199,6 +203,15 @@ Kumade は署名の整合性をオフラインで検証します。ファイル�
           --minidumps          Include Windows/Minidump files in disk collection (default: on)
           --no-minidumps       Exclude Windows/Minidump files from disk collection
 
+    Collection Policy:
+      -A, --all-artifacts              Select compatible catalog artifacts across all tags. Extra scans still require their own flags
+          --include-category <NAME>    Add categories or subcategories to the starting set (e.g. ServerRoles.IIS,Accounts.DPAPI)
+          --exclude-category <NAME>    Exclude categories or subcategories, including shared paths (repeatable)
+          --include-sensitivity <TAG>  Add definitions tagged Default, Sensitive, PotentiallyMalicious or Large
+          --exclude-sensitivity <TAG>  Veto matching payloads, including scan additions (repeatable)
+          --max-size <NAME=SIZE>       Limit total payload per category or subcategory, e.g. ServerRoles.IIS=512MiB (repeatable)
+          --target-os <OS>             Filter by the source Windows version (Auto, Any, Win7, Win11, Server2022, Client:BUILD, ...) [default: Auto]
+
     Local Output:
       -o, --output <DIR>                 Output parent directory (required unless --zip, --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
       -H, --html-summary <FILENAME>      Write a separate, unencrypted interactive report with paths and live data (new .html file)
@@ -233,16 +246,17 @@ Kumade は署名の整合性をオフラインで検証します。ファイル�
           --vss-timeout <SECONDS>        VSS snapshot creation deadline in seconds
 
     YARA Process Scanning:
-      -p, --scan-processes  Scan live process memory after hot disk artifacts (default: off)
+      -p, --scan-processes [<BUNDLE>]  Scan live process memory after hot disk artifacts with an optional Forge bundle (default: off) [possible values: core, extended, full]
 
     YARA File Scanning:
-      -f, --scan-files                   Scan files after catalog acquisition and collect every matching file (default: off)
+      -f, --scan-files [<BUNDLE>]        Scan files with an optional Forge bundle and collect matching files (default: off) [possible values: core, extended, full]
+      -Y, --no-yara-file-scan            Keep file scanning off and skip its wizard question
           --yara-max-file-mib <MIB>      Skip and report larger files during file scanning (default: 256 MiB)
           --yara-file-timeout <SECONDS>  YARA evaluation deadline per file (default: 60 seconds)
           --yara-exclude <GLOB>          Skip a source-relative path glob during file scanning (repeatable)
 
     YARA Rules:
-      -R, --yara-ruleset <YARA_RULESET>  YARA Forge package for file or process scans (bundled selection by default, otherwise core) [possible values: core, extended, full]
+      -R, --yara-ruleset <YARA_RULESET>  Shared Forge bundle for enabled scans without their own bundle (bundled selection or core) [possible values: core, extended, full]
       -r, --yara-rules <PATH>            Use a local Forge ZIP, YARA file or directory for file or process scans
           --yara-release <YARA_RELEASE>  YARA Forge release tag for file or process scans (default: latest)
 

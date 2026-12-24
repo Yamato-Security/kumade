@@ -143,10 +143,10 @@ fn settings(
     before.push(("Historical VSS snapshots".into(), historical));
 
     let after = [
-        ("Process-memory YARA scan", options.scan_processes),
+        ("Process-memory YARA scan", options.scan_processes.is_some()),
         (
             "Scan files with YARA and collect matches",
-            options.scan_files,
+            options.scan_files.is_some(),
         ),
         (
             "Hunt persistence and collect the files it starts",
@@ -360,7 +360,15 @@ pub fn print_lists(
         }
         let mut line = format!(" - {name} [{id}] ( {summary} )");
         if group == RowGroup::Excluded {
-            let action = if persistence_off {
+            let action = if let Some(gate) = plan.coverage.iter().find(|c| {
+                c.artifact_id == id
+                    && (c.reason.starts_with("Requires ")
+                        || c.reason.starts_with("Collection policy omitted"))
+            }) {
+                gate.reason.clone()
+            } else if plan.policy.as_ref().is_some_and(|p| p.blocked(id)) {
+                "excluded by collection policy".into()
+            } else if persistence_off {
                 "remove -P or --no-persistence-files".to_owned()
             } else if pe_off {
                 "enable with -u or --unsigned-pe".to_owned()

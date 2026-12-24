@@ -27,6 +27,10 @@ Use the native package for the host architecture. See
 '''),
     'collect': ('Collect DFIR artifacts', r'''Pass `--image FILE` to open an E01 or DD file directly. See [collecting from disk images](../collection/offline.md#disk-images).
 
+Use the [collection policy table](../collection/policy.md) to choose selectors, sensitivity tags, source OS and size limits. `-A` starts with all compatible catalogue definitions. Use `--include-category` and `--exclude-category` with either starting set.
+
+Both YARA scans stay off until you enable them. On live Windows, `-f core -p extended` selects Core for files and Extended for processes. See [YARA Forge bundle selection](../collection/policy.md#choose-yara-forge-bundles).
+
 Use an elevated, native Windows build for live/raw evidence. With no source,
 Kumade discovers fixed volumes and uses its artifact catalog to select evidence. Add `--include-recovery-partitions` to include Windows recovery partitions (WinRE), or name one explicitly with `--volume`.
 Use `-d` to specify an offline source. Repeat `-a` (`--artifact`) to select multiple disk artifact families. On a live host, `-L` (`--no-live-info`) skips the live inventory.
@@ -166,6 +170,8 @@ On the endpoint, pass the public key to `collect --zip` with `-Z`. Back on the a
 
 The questions follow the [collection wizard](../collection-wizard.md) in the same order. Then the wizard asks where to save the results and how to start the shortcut. Each question shows its default in capitals, for example `(y/N/?)`. Press Enter to accept the default, enter `?` to explain the question, or enter `q` to cancel. Nothing on the computer that runs `custom-collector` is checked or discovered, so the wizard shows no size estimates. It also runs on Linux and macOS.
 
+File and process scans are optional. The shortcut saves each [YARA Forge bundle choice](../collection/policy.md#choose-yara-forge-bundles). A target with a different embedded pack may need network access to download the selected bundle.
+
 The shortcut runs `collect --no-wizard --pause-on-exit` with the flags for your answers. `--pause-on-exit` keeps the console window open at the end, so the person who opened it can read the results. Before saving the file, `custom-collector` shows the command and checks that it parses.
 
 - **ZIP and directory output** accept a local folder such as `E:\Evidence` or a network share such as `\\server\share\Evidence`. For a directory, specify the full path. For ZIP, press Enter to save in `Kumade-Results` beside the program.
@@ -294,6 +300,8 @@ Kumade selects persistence files before this correlation. A later priority chang
     'list-artifacts': ('List supported DFIR artifacts', r'''Inspect the embedded catalogue before narrowing a collection. This lists
 acquisition definitions, not every matching file on the computer.
 
+Look for a selector such as `ServerRoles.IIS`, its acquisition stage and any source OS requirement. See [collection policy](../collection/policy.md).
+
 ```powershell
 .\kumade.exe list-artifacts --builtin
 .\kumade.exe list-artifacts --catalog .\custom-catalogue.yaml
@@ -303,7 +311,7 @@ Use an explicit `--catalog` to select custom definitions. Kumade does not
 silently load a catalogue found beside the executable. See the
 [generated catalogue reference](../collection/catalogue.md).
 
-Each topic lists the available choices, how to enable them and their IDs. **Default** means included in the normal selection. **Sensitive** warns of possible private data, **Large** of potentially high volume, and **Potentially malicious** of untrusted content. These are handling precautions.
+Each topic lists the available choices, how to enable them and their IDs. **On by default** marks the normal selection. The tags describe how to handle the data. `Default` means no special handling tag applies. `Sensitive` warns of possible private data, `Large` of potentially high volume, and `PotentiallyMalicious` of untrusted content. An opt-in definition can have the `Default` tag.
 
 For built-in IDs, renaming `Category` in a custom catalogue keeps the original opt-in requirement. New custom IDs are generally enabled by default. Giving them the name of a restricted category alone cannot protect them. Review the paths with `collect-test` before acquiring evidence.
 
@@ -337,6 +345,10 @@ are explicit rather than empty success. See [live inventory](../live-info.md)
 and its [generated field reference](../collection/live-datasets.md).
 '''),
     'collect-test': ('Discover files and write a plan without copying evidence', r'''Pass `--image FILE` to open an E01 or DD file directly. See [collecting from disk images](../collection/offline.md#disk-images).
+
+Use the [collection policy table](../collection/policy.md) to choose selectors, sensitivity tags, source OS and size limits. `-A` starts with all compatible catalogue definitions. Use `--include-category` and `--exclude-category` with either starting set.
+
+A plan with `-f core` runs the file scan to estimate the matching files. A plan with `-p extended` records the process-scan choice without reading process memory.
 
 Preview [AI assistant data](../collection/ai-assistants.md) with `--ai` to see the combined scope or `-a windows.ai` for the AI group alone.
 
@@ -532,6 +544,8 @@ Select `-t jsonl` for JSON Lines tables. Exit code `0` means the selected scope 
 
 ## Preserve matching files
 
+Add `-f core` to a collection to scan files. Add `-p extended` for a separate live process scan. See [bundle selection and limits on additional copies](../collection/policy.md#choose-yara-forge-bundles).
+
 ```powershell
 .\kumade.exe collect-test --volume C: --scan-files --yara-rules E:\Rules -o E:\Plans\HOST01
 .\kumade.exe collect -w --volume C: --scan-files --yara-rules E:\Rules -o E:\Evidence
@@ -554,7 +568,7 @@ After confirming which run to skip, add a source-relative exclusion such as `--y
 
 ## Verify the collection
 
-In a collection, hot evidence and ordinary catalog files come first. A combined process and file scan reuses the same compiled rules with separate evaluation settings. Kumade scans available preserved copies and reads other files from the selected source. Each new matching path enters the normal copy, hashing and delivery workflow once, regardless of the number of hits.
+In a collection, hot evidence and ordinary catalog files come first. File and process scans can each use a different YARA Forge bundle. When they share a rule source, Kumade can reuse the compiled rules with separate evaluation settings. Kumade scans available preserved copies and reads other files from the selected source. Each new matching path enters the normal copy, hashing and delivery workflow once, regardless of the number of hits.
 
 Review `YaraFileSummary.json` and `YaraFileDetections.csv` in the collection's `ScanResults` folder. Use `ObservationId` to join the detections to the manifest. Compare `SHA256` with `AcquiredSHA256`. A false `HashMatchesAnalysis` means the bytes differ, for example because the source changed after upload. The collection is partial. A blank comparison means no captured hash was available. Check `DiscoveryIssues.csv` for failures and oversized files. Protect the output and avoid executing recovered files.
 '''),
@@ -576,8 +590,7 @@ chunk boundaries and rule-selection limitations.
 
 YARA detections include `Level`, `Score`, `Quality` and [image metadata](../output/html-summary.md#inspect-a-matched-image) (`Signed`, `OriginalFileName`, `Publisher`, `SHA256` and `ImpHash`). See [how Kumade rates hits](../output/html-summary.md#yara-levels) and [review alerts in the HTML report](../output/html-summary.md#investigate-alerts).
 
-Integrated collection uses `--scan-processes --yara-ruleset full`, not the
-standalone `--ruleset` spelling. Its result files are sealed with the collection.
+Use `--ruleset` with the standalone command. In a collection, use `--scan-processes full` to select Full for processes and optionally `--scan-files core` to select Core for files. The results are sealed with the collection. See [bundle selection](../collection/policy.md#choose-yara-forge-bundles).
 '''),
     'update-rules': ('Download or update a compressed YARA Forge rule package', r'''Download one versioned Core, Extended or Full ZIP and validate its release-asset
 SHA-256 and compilation before saving it. Existing different contents are refused.
@@ -657,6 +670,17 @@ def main():
     def run(*options):
         result = subprocess.run([str(binary), *options], check=True, capture_output=True, encoding="utf-8", env=env)
         return '\n'.join(line.rstrip() for line in result.stdout.splitlines()).strip()+'\n'
+    # Use the same ID-based priority as the wizard. Some paths within a
+    # selector are acquired sooner, e.g. a live DB in a large profile.
+    stages = {}
+    for line in run('list-artifacts','--builtin').splitlines():
+        match = re.search(r'\[([A-Za-z0-9]+\.[A-Za-z0-9]+) · Stage ([0-9]+)(?: · .*)?\]$',line)
+        if match:
+            stages.setdefault(match[1], set()).add(int(match[2]))
+    if not stages:
+        raise SystemExit('No acquisition stages in list-artifacts --builtin')
+    (ROOT/'website/collection-stages.json').write_text('{\n'+',\n'.join(
+        f'  "{selector}": {sorted(values)}' for selector,values in sorted(stages.items()))+'\n}\n')
     version = run('--version').strip()
     destination = ROOT/'docs/commands'
     help_dir = destination/'help'

@@ -50,6 +50,8 @@ Kumade は内蔵の[アーティファクトカタログ](catalogue.md)を使い
 
 ## 収集範囲を絞って計画する { #plan-a-narrower-collection }
 
+[収集方針の一覧](policy.md)では分類、製品名、アーティファクト ID で検索し、既定の収集対象、取扱区分、収集順、対象 OS を確認できます。
+
 ```powershell
 .\kumade.exe collect-test --volume C: --artifact windows.prefetch -o E:\Plans\Prefetch
 .\kumade.exe collect --no-wizard --volume C: --artifact windows.prefetch -o E:\Evidence

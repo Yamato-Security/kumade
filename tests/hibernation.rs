@@ -356,6 +356,8 @@ fn wizard_can_choose_hibernation_without_the_broad_paging_group() {
         entropy: false,
         unsigned_pe: false,
         yara: false,
+        no_yara_file_scan: false,
+        file_ruleset: Default::default(),
         yara_ruleset: kumade::yara_scan::RuleSet::Core,
         output: Output::Directory,
         zip_image: false,

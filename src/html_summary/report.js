@@ -59,8 +59,26 @@ function overview(run, context, system, artifacts, live) {
         }
         return list;
     }
-    $("show-settings").onclick = () => show("Collection settings",states(),el("h3","","Artifact selection"),
-        el("p","note","Each group is a separate choice. A disabled group can share paths with an enabled one. Open a group to inspect its definitions."),categoryList());
+    function policyInfo() {
+        const policy = context.policy;
+        if (!policy) return null;
+        const opts = policy.Options;
+        const pairs = [
+            ["Starting scope",opts.AllArtifacts ? "All compatible catalog entries across all sensitivity tags" : "Defaults or selected artifact IDs"],
+            ...[["IncludeCategory","Included categories"],["ExcludeCategory","Excluded categories"],
+                ["IncludeSensitivity","Included tags"],["ExcludeSensitivity","Excluded tags"]]
+                .filter(([key]) => opts[key]?.length).map(([key,label]) => [label,opts[key].join(", ")]),
+            ...(policy.FileYaraRules ? [["File YARA rules",policy.FileYaraRules]] : []),
+            ...(policy.ProcessYaraRules ? [["Process YARA rules",policy.ProcessYaraRules]] : []),
+            ...Object.entries(policy.Targets).map(([id,t]) => ["Target OS · "+id,
+                [t.Product,t.Build && "build "+t.Build+(t.ThroughBuild ? "+" : ""),t.Origin].filter(Boolean).join(" · ")]),
+            ...Object.entries(policy.Limits).map(([key,b]) => [key,size(b.ReservedBytes)+" of "+size(b.MaxBytes)+" reserved · "+count(b.Omitted)+" omitted"]),
+            ["Policy omissions",count(policy.Omitted)]
+        ];
+        return el("div","",el("h3","","Collection policy"),facts(pairs));
+    }
+    $("show-settings").onclick = () => show("Collection settings",states(),policyInfo(),el("h3","","Artifact selection"),
+        el("p","note","Each group can contain multiple selectors. Open a group for its definitions and source coverage. Explicit exclusions also block shared paths."),categoryList());
 
     const delivered = run.delivery;
     const box = $("run-details");

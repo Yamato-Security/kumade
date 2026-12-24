@@ -14,7 +14,7 @@
 
 YARA の検出結果には `Level`、`Score`、`Quality` と[イメージ情報](../output/html-summary.md#inspect-a-matched-image)（`Signed`、`OriginalFileName`、`Publisher`、`SHA256`、`ImpHash`）が含まれます。[重大度の判定方法](../output/html-summary.md#yara-levels)と [HTML レポートでのアラートの調べ方](../output/html-summary.md#investigate-alerts)を参照してください。
 
-収集に組み込んで実行する場合は、単体実行時の `--ruleset` ではなく、`--scan-processes --yara-ruleset full` のように指定します。その結果ファイルは、収集結果と一緒にシールされます。
+単体実行では `--ruleset` を使います。収集に組み込む場合は `--scan-processes full` でプロセスに Full を指定します。必要に応じて `--scan-files core` を追加すると、ファイルには Core が使われます。結果ファイルは収集結果と一緒にシールされます。[ルールセットの選択](../collection/policy.md#choose-yara-forge-bundles)を参照してください。
 
 ディスク上のファイルには [`scan-files`](scan-files.md) を使います。プロセスとファイルを 1 回の収集で調べるには `collect -w -p --scan-files -o E:\Evidence` を指定します。
 

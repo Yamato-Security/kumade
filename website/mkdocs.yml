@@ -58,6 +58,8 @@ theme:
     - search.share
     - content.code.copy
     - content.tooltips
+extra_javascript:
+  - stylesheets/policy.js
 extra_css:
   - stylesheets/extra.css
 markdown_extensions:
@@ -124,6 +126,7 @@ plugins:
             Command list: コマンド一覧
             Collection: 収集
             Collection guide: 収集ガイド
+            Collection policy: 収集方針と分類一覧
             Artifact catalogue: アーティファクト一覧
             AI assistants: AI アシスタント
             Windows applications: Windows アプリケーション
@@ -229,6 +232,7 @@ nav:
       - verify-s3: commands/verify-s3.md
   - Collection:
       - Collection guide: collection/index.md
+      - Collection policy: collection/policy.md
       - Artifact catalogue: collection/catalogue.md
       - AI assistants: collection/ai-assistants.md
       - Windows applications: collection/apps.md

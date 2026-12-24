@@ -12,9 +12,9 @@
 // PURPOSE, QUIET ENJOYMENT, OR NON-INFRINGEMENT. See the RPL for specific language governing rights
 // and limitations under the RPL.
 
-//! Acquisition groups are choices. Topics and handling cautions are presentation
-//! metadata. Neither controls collection order, which depends on the file and
-//! all of its matching definitions (see ordering::disk_priority).
+//! Acquisition groups are wizard choices. Stable selectors let the CLI address
+//! a topic or part of a choice independently of its display label. Acquisition
+//! order still depends on the file and all its matches (ordering::disk_priority).
 
 use crate::catalog::{Bundle, Catalog, DEFAULT_CATALOG, Definition};
 use serde::{Deserialize, Serialize};
@@ -36,13 +36,31 @@ pub enum Caution {
 }
 
 impl Caution {
-    pub fn label(&self) -> &'static str {
+    pub const fn label(&self) -> &'static str {
         match self {
             Self::Sensitive => "Sensitive",
             Self::Large => "Large",
             Self::PotentiallyMalicious => "Potentially malicious",
         }
     }
+
+    pub const fn tag(&self) -> &'static str {
+        match self {
+            Self::PotentiallyMalicious => "PotentiallyMalicious",
+            _ => self.label(),
+        }
+    }
+}
+
+pub const DEFAULT_TAG: &str = "Default";
+
+/// The Default sensitivity tag describes handling, independently of
+/// whether a definition is included in the normal collection.
+pub fn sensitivity_tags(cautions: &[Caution]) -> impl Iterator<Item = &'static str> + '_ {
+    cautions
+        .iter()
+        .map(Caution::tag)
+        .chain(cautions.is_empty().then_some(DEFAULT_TAG))
 }
 
 /// One independently selectable group. The legacy category is retained as a
@@ -52,6 +70,9 @@ impl Caution {
 pub struct Group {
     pub category: String,
     pub topic: String,
+    selector: Option<String>,
+    #[serde(default)]
+    selectors: HashMap<String, String>,
     pub label: String,
     pub help: Option<String>,
     #[serde(default)]
@@ -64,6 +85,13 @@ pub struct Group {
 }
 
 impl Group {
+    fn selector(&self, id: &str) -> Option<&str> {
+        self.selectors
+            .get(id)
+            .map(String::as_str)
+            .or(self.selector.as_deref())
+    }
+
     fn bundle(&self) -> Option<Bundle> {
         let id = self.opt_in.as_deref()?;
         Bundle::ALL.iter().find(|b| b.id == id).copied()
@@ -181,8 +209,21 @@ impl Definition {
         self.group().map_or(&self.category, |g| &g.topic)
     }
 
+    /// Stable ID mapping, even in a custom catalogue that relabels a built-in.
+    fn policy_group(&self) -> Option<&'static Group> {
+        INDEX
+            .by_id
+            .get(&self.id)
+            .map(|&i| &INDEX.groups[i])
+            .or_else(|| self.group())
+    }
+
+    pub fn selector(&self) -> Option<&'static str> {
+        self.policy_group()?.selector(&self.id)
+    }
+
     pub fn cautions(&self) -> &'static [Caution] {
-        self.group().map_or(&[], |g| &g.cautions)
+        self.policy_group().map_or(&[], |g| &g.cautions)
     }
 }
 
@@ -202,6 +243,18 @@ mod tests {
         for d in defs {
             let g = d.group().unwrap_or_else(|| panic!("unassigned {}", d.id));
             assert_eq!(g.category, d.category, "{}", d.id);
+            let (topic, sub) = d
+                .selector()
+                .expect("Missing category selector")
+                .split_once('.')
+                .unwrap();
+            for name in [topic, sub] {
+                assert!(
+                    name.starts_with(|c: char| c.is_ascii_uppercase())
+                        && name.bytes().all(|b| b.is_ascii_alphanumeric()),
+                    "{name}"
+                );
+            }
             assert!(!g.label.trim().is_empty() && !g.topic.trim().is_empty());
             used.insert(&g.category);
             topics.insert(&g.topic);

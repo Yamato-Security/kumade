@@ -18,6 +18,7 @@ mod app_exec_link;
 pub mod catalog;
 pub mod collect;
 pub mod collection_groups;
+pub mod compatibility;
 mod configured_paths;
 pub mod discovery;
 pub mod disk_image;
@@ -39,6 +40,7 @@ pub mod raw;
 #[cfg(target_pointer_width = "64")]
 mod receiver_image;
 pub mod reduction;
+pub mod selection;
 pub mod shortcut;
 mod source_retry;
 pub mod support;
