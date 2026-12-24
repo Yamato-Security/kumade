@@ -14,8 +14,6 @@ Windows 端末への侵害が疑われるときは、Kumade で[実行中のプ�
 
 出力先の指定に `collect --html-summary report.html` を組み合わせると、[単体で開ける HTML サマリー](docs/output/html-summary.ja.md)でファイルサイズ、パス、プロセス、ネットワーク接続を確認できます。レポートは暗号化されないため、証拠と同様に保護してください。
 
-**v1.2.0 から移行する場合**　v1.2.0 の `-H` は過去の VSS スナップショットを指定します。v1.3.0 では `-H` が HTML レポートの出力、`-s` が過去のスナップショットの指定です。既存のスクリプトでは `--vss-snapshots` を使用してください。HTML レポートを使う前に、`kumade collect --help` に `--html-summary` があることを確認してください。
-
 Kumade は無償のオープンソースツールです。[神社などで授与される縁起物の熊手](https://www.kanpai-japan.com/japan-lifestyle/kumade)が福をかき集めるように、Kumade は調査に必要な証拠をかき集めます。
 
 **[Kumade の詳細ドキュメント](https://yamato-security.github.io/kumade/ja/)** では、インストール方法、コマンド、収集手順、出力形式、ベンチマークを解説しています。
@@ -65,14 +63,6 @@ Kumade の[内蔵カタログ](https://yamato-security.github.io/kumade/ja/colle
 | 収集ツール本体がオープンソース | ○ | ○ | × | ○ | ○ | × |
 | 収集エンジンの公開開発状況 | ○ | △ | × | × | × | ○ |
 | ドキュメント | ◎ | ○ | ○ | △ | △ | ○ |
-
-**収集対象の選択**　既定の対象から始めるか、`-A` で収集元の OS に対応する全定義を選びます。[`--include-sensitivity` と `--exclude-sensitivity`](https://yamato-security.github.io/kumade/ja/collection/policy/) で対象を調整できます。`Large` はグループ単位の指定です。バイト数の上限は `--max-size` で設定します。YARA スキャンは別途指定してください。
-
-**収集結果の保護**　[`-Z`](docs/output/zip.ja.md#post-quantum-encryption) で、ファイル名を含む ZIP 全体を調査担当者の公開鍵で暗号化できます。VHDX や E01 も ZIP にまとめて暗号化できます。[`-H` の HTML レポート](docs/output/html-summary.ja.md) は暗号化されない別ファイルです。アクセスを制限した場所に保存してください。
-
-**Windows 7**　64 ビット OS では `win-x64-legacy` を使ってください。サポート対象は SP1 以降です。収集前に[実機での検証結果と制限事項](docs/testing.ja.md#windows-7-live-validation)を確認してください。
-
-Kumade の [`custom-collector`](docs/commands/custom-collector.ja.md) で作成した Windows ショートカットは、同じ収集設定で繰り返し使えます。ツール B（△）では、GUI で収集コマンドをバッチ処理用のファイルに保存できます。
 
 各評価の内容と根拠は[比較ガイド](https://yamato-security.github.io/kumade/ja/tool-comparison/)、Kumade の実測値は[収集ベンチマーク](https://yamato-security.github.io/kumade/ja/benchmarks/)を参照してください。
 

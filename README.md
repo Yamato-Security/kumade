@@ -14,8 +14,6 @@ For a deeper investigation, [collect forensic artifacts](docs/commands/collect.m
 
 Use `collect --html-summary report.html` with your output options to explore the [standalone HTML summary](docs/output/html-summary.md), including file sizes, paths, processes and connections. Keep this unencrypted report with your protected evidence.
 
-**Upgrading from v1.2.0?** In that release, `-H` selected historical VSS snapshots. In v1.3.0, `-H` writes the HTML report and `-s` selects snapshots. Use `--vss-snapshots` in existing scripts. Check `kumade collect --help` for `--html-summary` before using it.
-
 Kumade is free and open source. Its name (pronounced **Koo**-mah-day) means “rake” in Japanese. The characters 熊手 literally mean “bear’s paw.” Just as [kumade sold at Shinto shrines](https://www.kanpai-japan.com/japan-lifestyle/kumade) are said to rake in good fortune, Kumade gathers evidence for your investigation.
 
 **[Read the detailed Kumade documentation here!](https://yamato-security.github.io/kumade/)** —
@@ -66,14 +64,6 @@ Kumade’s [catalog](https://yamato-security.github.io/kumade/collection/catalog
 | Open-source collector | ○ | ○ | × | ○ | ○ | × |
 | Recent public development of the collector | ○ | △ | × | × | × | ○ |
 | Documentation | ◎ | ○ | ○ | △ | △ | ○ |
-
-**Select evidence.** Start with the defaults or use `-A` for every compatible catalog definition. Use [`--include-sensitivity` and `--exclude-sensitivity`](https://yamato-security.github.io/kumade/collection/policy/) to adjust the selection. `Large` applies to whole groups. Use `--max-size` to limit bytes. YARA scans require separate options.
-
-**Protect the results.** [`-Z`](docs/output/zip.md#post-quantum-encryption) encrypts a ZIP, including a ZIP containing VHDX or E01 evidence, with the analyst’s public key. The [`-H` HTML report](docs/output/html-summary.md) stays separate and unencrypted. Keep it on protected storage.
-
-**Windows 7.** Use `win-x64-legacy` on 64-bit systems. Read the [live test results and limits](docs/testing.md#windows-7-live-validation) before collecting. The supported baseline is SP1.
-
-Kumade’s [`custom-collector`](docs/commands/custom-collector.md) saves your settings in a reusable Windows shortcut. Tool B (△) lets you save collection commands in a file for batch processing.
 
 See the **[comparison guide](https://yamato-security.github.io/kumade/tool-comparison/)**
 for what each rating covers and how it was reviewed, and the **[collection benchmarks](https://yamato-security.github.io/kumade/benchmarks/)**

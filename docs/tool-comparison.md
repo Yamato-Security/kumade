@@ -64,13 +64,13 @@ Use the first row to compare default coverage on the same [64-item checklist](co
 
 ## Select, protect and review evidence
 
-**Tag filters.** The three filter rows count built-in tags that work across the whole catalog. A custom path list, a scanner verdict or a per-file size cutoff serves a different purpose. [Preview a selection](collection/policy.md) with `collect-test` before collecting.
+**Tag filters.** Start with the defaults or use `-A` for every compatible catalog definition. Adjust the selection with `--include-sensitivity` and `--exclude-sensitivity`. The three filter rows count built-in tags that work across the whole catalog. A custom path list, a scanner verdict or a per-file size cutoff serves a different purpose. [Preview a selection](collection/policy.md) with `collect-test` before collecting.
 
 | Tag | What the choice changes |
 |---|---|
 | `Sensitive` | Groups that can contain private data or credentials, including registry hives. Excluding them cannot guarantee that the remaining evidence contains no secrets. |
 | `PotentiallyMalicious` | Groups that may contain payloads, such as Defender quarantine, and extra files selected by scanners. A scan may still record a match without copying the file. |
-| `Large` | Groups likely to consume significant storage. Even small files in the group can be excluded. To set a byte budget, use [`--max-size`](collection/policy.md#limit-the-size). |
+| `Large` | Groups likely to consume significant storage. The tag applies to whole groups, so even small files in the group can be excluded. To set a byte budget, use [`--max-size`](collection/policy.md#limit-the-size). |
 
 The first example previews all compatible definitions except those carrying any of the three tags. The second adds sensitive groups to the defaults and caps IIS evidence at 512 MiB. `--exclude-sensitivity` takes precedence, including on overlapping paths. `-A` leaves YARA scans off.
 
@@ -81,7 +81,7 @@ The first example previews all compatible definitions except those carrying any 
 
 **Encrypted output.** With [`-Z` / `--zip-recipient`](output/zip.md#post-quantum-encryption), Kumade encrypts the entire ZIP, including filenames, using the analyst’s public key. The same option [wraps VHDX or E01 in an encrypted ZIP](output/zip.md#packaging-images). Protect the temporary plaintext image. Tools B and D offer password-protected ZIP files. This row measures protection of the delivered archive. Transport encryption and portal access controls are separate.
 
-**HTML summary.** [`-H` / `--html-summary`](output/html-summary.md) creates one interactive file that opens offline. Compare sizes and counts, inspect the collected paths, and review live inventory, YARA and persistence results when available. The report is **outside the archive and unencrypted**, even with `-Z`. Anyone who can open it may see sensitive paths and command lines. The table counts built-in reports that work offline without a portal or a separate reporting tool.
+**HTML summary.** [`-H` / `--html-summary`](output/html-summary.md) creates one interactive file that opens offline. Compare sizes and counts, inspect the collected paths, and review live inventory, YARA and persistence results when available. The report is **outside the archive and unencrypted**, even with `-Z`. Anyone who can open it may see sensitive paths and command lines. Keep it on protected storage. The table counts built-in reports that work offline without a portal or a separate reporting tool.
 
 ## How we counted artifacts
 
