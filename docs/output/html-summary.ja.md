@@ -2,7 +2,7 @@
 
 [collect](../commands/collect.md) に `-H` または `--html-summary` を追加すると、1 つの HTML ファイルで収集結果を確認できます。JavaScript を有効にした最新版の Edge、Chrome、Firefox、Safari で開いてください。データ、画像、操作に必要なコードはすべてファイルに含まれるため、サーバーやインターネット接続は不要です。
 
-**v1.2.0 から移行する場合**　v1.2.0 の `-H` は過去の VSS スナップショットを指定します。このビルドでは `-H` が HTML レポートの出力、`-s` が過去のスナップショットの指定です。既存のスクリプトでは `--vss-snapshots` を使用してください。HTML レポートを使う前に、`kumade collect --help` に `--html-summary` があることを確認してください。
+**v1.2.0 から移行する場合**　v1.2.0 の `-H` は過去の VSS スナップショットを指定します。v1.3.0 では `-H` が HTML レポートの出力、`-s` が過去のスナップショットの指定です。既存のスクリプトでは `--vss-snapshots` を使用してください。HTML レポートを使う前に、`kumade collect --help` に `--html-summary` があることを確認してください。
 
 ![架空の Windows 端末での収集例。容量、件数、設定を表示](html-summary.png)
 

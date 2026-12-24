@@ -30,7 +30,7 @@ Kumade はショートカットを **読み取り専用** で保存します。�
 
 ## コマンドヘルプ全文 { #full-command-help }
 
-`kumade 1.2.0` 時点のスナップショットです。別のソースやリリースのリビジョンを使う場合は、お使いのバイナリの `--help` を確認してください。
+`kumade 1.3.0` 時点のスナップショットです。別のソースやリリースのリビジョンを使う場合は、お使いのバイナリの `--help` を確認してください。
 
 ??? info "ヘルプ全文を表示"
 
@@ -43,7 +43,7 @@ Kumade はショートカットを **読み取り専用** で保存します。�
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.2.0
+    Version: 1.3.0
 
     Ask the collection questions and save a Windows shortcut that runs them
 

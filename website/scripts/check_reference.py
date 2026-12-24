@@ -97,6 +97,8 @@ def main():
         text = (ROOT / 'docs' / status).read_text(encoding='utf-8')
         overview = set(re.findall(r'^\| \[?`([a-z0-9-]+)`', text, re.M))
         assert overview == set(names), f'{status}: check commands {overview ^ set(names)}'
+    for snapshot in (ROOT / 'docs/commands/help').glob('*.txt'):
+        assert f'Version: {version}' in snapshot.read_text(encoding='utf-8').splitlines(), snapshot
     catalogue = yaml.safe_load((ROOT/'artifacts/default.yaml').read_text())['Artifacts']
     assert len({a['Id']for a in catalogue}) == len(catalogue)
     check_coverage(catalogue)

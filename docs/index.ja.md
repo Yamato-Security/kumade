@@ -5,7 +5,7 @@ hide:
 
 # Kumade { #kumade }
 
-**公開版 [v1.2.0 — 冬リリース](https://github.com/Yamato-Security/kumade/releases/tag/v1.2.0)**
+**v1.3.0 — クリスマスリリース**
 
 <div class="km-hero" markdown>
 

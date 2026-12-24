@@ -14,7 +14,7 @@ Windows 端末への侵害が疑われるときは、Kumade で[実行中のプ�
 
 出力先の指定に `collect --html-summary report.html` を組み合わせると、[単体で開ける HTML サマリー](docs/output/html-summary.ja.md)でファイルサイズ、パス、プロセス、ネットワーク接続を確認できます。レポートは暗号化されないため、証拠と同様に保護してください。
 
-**v1.2.0 から移行する場合**　v1.2.0 の `-H` は過去の VSS スナップショットを指定します。このビルドでは `-H` が HTML レポートの出力、`-s` が過去のスナップショットの指定です。既存のスクリプトでは `--vss-snapshots` を使用してください。HTML レポートを使う前に、`kumade collect --help` に `--html-summary` があることを確認してください。
+**v1.2.0 から移行する場合**　v1.2.0 の `-H` は過去の VSS スナップショットを指定します。v1.3.0 では `-H` が HTML レポートの出力、`-s` が過去のスナップショットの指定です。既存のスクリプトでは `--vss-snapshots` を使用してください。HTML レポートを使う前に、`kumade collect --help` に `--html-summary` があることを確認してください。
 
 Kumade は無償のオープンソースツールです。[神社などで授与される縁起物の熊手](https://www.kanpai-japan.com/japan-lifestyle/kumade)が福をかき集めるように、Kumade は調査に必要な証拠をかき集めます。
 
