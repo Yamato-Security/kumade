@@ -2395,7 +2395,13 @@ mod commit_tests {
             )
             .unwrap();
             selection::apply(&mut plan, 0).unwrap();
-            let item = plan.files.iter().find(|f| f.source_path == path).unwrap();
+            // macOS and Windows canonicalize the source root, so match the
+            // volume-relative name rather than the temporary path.
+            let item = plan
+                .files
+                .iter()
+                .find(|f| f.relative_path.ends_with("u_ex261223.log"))
+                .unwrap();
             assert_eq!(item.max_bytes, Some(planned.len() as u64));
             // IIS writes another line after planning.
             let mut file = fs::OpenOptions::new().append(true).open(&path).unwrap();
