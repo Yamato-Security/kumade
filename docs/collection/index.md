@@ -11,7 +11,9 @@ which also reads active pagefiles and the Windows swapfile during the RAM phase.
 
 **Check scope before collecting.** Use `list-artifacts --builtin` to see the default and optional choices under each topic. Kumade groups related evidence using the [Windows reference at artefacts.sh](https://artefacts.sh/#windows) as a guide. Each group has its own selection policy. File volatility still determines read order.
 
-Turning off a group leaves other matching definitions in effect. For example, the default `windows.developer` definition can include chat history even if you decline additional AI data. Default groups can also include Outlook mailboxes, local chat stores and SSH private keys. Preview the paths with `collect-test` if the investigation has scope restrictions.
+Leaving an optional group off lets other definitions collect the same path. For example, the default `windows.developer` definition can include chat history even if you decline additional AI data. Default groups can also include Outlook mailboxes, local chat stores and SSH private keys. Preview the paths with `collect-test` if the investigation has scope restrictions.
+
+To block a path even when another group would select it, use [`--exclude-category` or `--exclude-sensitivity`](policy.md#combine-selections). For example, excluding `Large` can also exclude small history databases inside full browser profiles. To keep the group and limit its total bytes, use [`--max-size`](policy.md#limit-the-size).
 
 Add `--ai` to include [AI assistant activity and Windows Recall](ai-assistants.md). Use `-a windows.ai` to restrict the disk selection to the AI group.
 

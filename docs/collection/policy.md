@@ -73,6 +73,8 @@ The four selectors above apply to **additional copies** after the catalogue. The
 
 ## Limit the size
 
+Use the `Large` tag to exclude whole groups. A small file can belong to a large group. In the comparison fixture, `--exclude-sensitivity Large` also removed Chrome’s `History` and Firefox’s `places.sqlite` because they matched full browser profiles. Use a size budget to keep the group eligible.
+
 Use `--max-size NAME=SIZE` repeatedly to set per-category and per-subcategory budgets. Give positive whole bytes or use `KiB`, `MiB`, `GiB`, `TiB` or their decimal counterparts. The following example caps all server evidence at 2 GiB, including at most 512 MiB for IIS, and permits up to 100 MiB of additional file-scan matches.
 
 ```powershell
