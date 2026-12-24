@@ -2,7 +2,9 @@
 
 ## リリースパッケージのダウンロード { #download-a-release-package }
 
-この手順は **Kumade v1.2.0 — 冬リリース** を対象としています。[GitHub のリリースページ](https://github.com/Yamato-Security/kumade/releases)で、対応するバージョンを探してください。公開前のビルドを使う場合は、成功した [Release packages ワークフローの実行結果](https://github.com/Yamato-Security/kumade/actions/workflows/release.yml)から使用するプラットフォーム用のアーティファクトをダウンロードし、`kumade --version` でバージョンを確認してください。
+ダウンロード例には **Kumade v1.2.0 — 冬リリース** を使います。本ガイドには開発版の機能も含まれます。[GitHub のリリースページ](https://github.com/Yamato-Security/kumade/releases)で、対応するバージョンを探してください。公開前のビルドを使う場合は、成功した [Release packages ワークフローの実行結果](https://github.com/Yamato-Security/kumade/actions/workflows/release.yml)から使用するプラットフォーム用のアーティファクトをダウンロードし、`kumade --version` でバージョンを確認してください。
+
+**v1.2.0 から移行する場合**　v1.2.0 の `-H` は過去の VSS スナップショットを指定します。このビルドでは `-H` が HTML レポートの出力、`-s` が過去のスナップショットの指定です。既存のスクリプトでは `--vss-snapshots` を使用してください。HTML レポートを使う前に、`kumade collect --help` に `--html-summary` があることを確認してください。
 
 | コンピューター | パッケージ名 |
 |---|---|

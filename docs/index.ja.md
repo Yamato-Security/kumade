@@ -5,7 +5,7 @@ hide:
 
 # Kumade { #kumade }
 
-**v1.2.0 — 冬リリース**
+**公開版 [v1.2.0 — 冬リリース](https://github.com/Yamato-Security/kumade/releases/tag/v1.2.0)**
 
 <div class="km-hero" markdown>
 
@@ -56,7 +56,7 @@ hide:
 
     ---
 
-    ディレクトリ、NTFS 形式の VHDX、圧縮 E01 に保存できます。SFTP で証拠をリモートに送るほか、Amazon S3 で再開可能なハイブリッド転送も行えます。
+    ディレクトリ、[暗号化も可能な ZIP](output/zip.md)、NTFS 形式の VHDX、圧縮 E01 に保存できます。[HTML サマリー](output/html-summary.md)は別ファイルとして保存できます。SFTP で証拠をリモートに送るほか、Amazon S3 で再開可能なハイブリッド転送も行えます。
 
     [出力形式を選ぶ](output/index.md)
 

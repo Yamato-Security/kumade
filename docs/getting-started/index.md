@@ -2,8 +2,10 @@
 
 ## Download a release package
 
-These instructions are for **Kumade v1.2.0 — Winter Release**.
+The download examples use **Kumade v1.2.0 — Winter Release**. This guide also covers features in development builds.
 Look for the matching version on the [GitHub Releases page](https://github.com/Yamato-Security/kumade/releases). For builds awaiting publication, download the artifact for your platform from a successful [Release packages run](https://github.com/Yamato-Security/kumade/actions/workflows/release.yml) and check the version with `kumade --version`.
+
+**Upgrading from v1.2.0?** In that release, `-H` selected historical VSS snapshots. In this build, `-H` writes the HTML report and `-s` selects snapshots. Use `--vss-snapshots` in existing scripts. Check `kumade collect --help` for `--html-summary` before using it.
 
 | Computer | Package name |
 |---|---|

@@ -5,7 +5,7 @@ hide:
 
 # Kumade
 
-**v1.2.0 — Winter Release**
+**Published release [v1.2.0 — Winter Release](https://github.com/Yamato-Security/kumade/releases/tag/v1.2.0)**
 
 <div class="km-hero" markdown>
 
@@ -60,7 +60,7 @@ scan memory and files with YARA, and preserve evidence for further investigation
 
     ---
 
-    Save to a directory, NTFS VHDX or compressed E01. Send evidence remotely
+    Save to a directory, [ZIP with optional encryption](output/zip.md), NTFS VHDX or compressed E01. Create a separate [HTML summary](output/html-summary.md). Send evidence remotely
     with SFTP or use Amazon S3 for resumable hybrid delivery.
 
     [Choose an output](output/index.md)
