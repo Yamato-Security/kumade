@@ -775,17 +775,16 @@ async fn serve(options: &Options) -> Result<u8> {
         "Upload-only access. Each credential is revoked after its final delivery, expiry or Ctrl+C.",
     );
     io::stdout().flush()?;
-    let config = Arc::new(server::Config {
-        keys: vec![key],
-        max_auth_attempts: 3,
-        inactivity_timeout: Some(Duration::from_secs(30)),
-        auth_rejection_time: Duration::from_secs(1),
-        nodelay: true,
-        channel_buffer_size: 8,
-        event_buffer_size: 32,
-        window_size: 1024 * 1024,
-        ..Default::default()
-    });
+    let mut config = server::Config::default();
+    config.keys = vec![key];
+    config.max_auth_attempts = 3;
+    config.inactivity_timeout = Some(Duration::from_secs(30));
+    config.auth_rejection_time = Duration::from_secs(1);
+    config.nodelay = true;
+    config.channel_buffer_size = 8;
+    config.event_buffer_size = 32;
+    config.window_size = 1024 * 1024;
+    let config = Arc::new(config);
     let mut connections = tokio::task::JoinSet::new();
     let mut finalizers = tokio::task::JoinSet::new();
     // Verification can decode large manifests; keep only one readback active.

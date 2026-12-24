@@ -232,16 +232,11 @@ impl Network {
     ) -> Result<Arc<Self>> {
         let (session, raw, resumable) = runtime.block_on(async {
             tokio::time::timeout(timeout, async {
-                let config = client::Config {
-                    keepalive_interval: Some(Duration::from_secs(15)),
-                    keepalive_max: 3,
-                    // russh leaves Nagle's algorithm on by default. Every SFTP
-                    // request is a small trailing segment after its payload, so
-                    // the delayed-ACK interaction costs tens of milliseconds per
-                    // request; OpenSSH's own clients disable it as well.
-                    nodelay: true,
-                    ..Default::default()
-                };
+                let mut config = client::Config::default();
+                config.keepalive_interval = Some(Duration::from_secs(15));
+                config.keepalive_max = 3;
+                // Avoid a delayed ACK for the small trailing segment of each SFTP request.
+                config.nodelay = true;
                 let address = (
                     args.sftp.as_deref().context("Missing SFTP host")?,
                     args.sftp_port.unwrap_or(22),
