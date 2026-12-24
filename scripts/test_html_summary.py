@@ -84,13 +84,15 @@ def alert_tables(report, review_only=False, offline=False):
     tables = {
         "files": [dict(
             Computer="Acquisition17" if offline else "HOST01", SourceId="C", FilePath="windows/example.exe",
-            Signed="Yes", Publisher="Example", SignerGroup="Other",
+            Signed="Yes", Publisher="Example", SignerGroup="Other", ForgeTier="Core", ScanPackage="Full",
             Rule="DiskRule", Level="High", Score="80", Quality="80", SHA256="abc123",
             ObservationId=read("rows-0")[0]["ObservationId"], Metadata="{}", MatchLocations="[]",
         )],
         "process": [
-            dict(hit, Computer="host01", Signed="Yes", OriginalFileName="Genuine.exe", Publisher="Microsoft Corporation", SHA256="c"*64, ImpHash="1"*32, SignerGroup="Microsoft"),
-            dict(hit, Computer="HOST02", PID="404", Metadata="{}", Level="Unrated", Score="", Quality=""),
+            dict(hit, Computer="host01", Signed="Yes", OriginalFileName="Genuine.exe", Publisher="Microsoft Corporation",
+                 SHA256="c"*64, ImpHash="1"*32, SignerGroup="Microsoft", ForgeTier="Extended", ScanPackage="Full"),
+            dict(hit, Computer="HOST02", PID="404", Metadata="{}", Level="Unrated", Score="", Quality="",
+                 ForgeTier="Full", ScanPackage="Full"),
         ],
         "persistence": [dict(
             Comp="HOST01", CheckID="test", Technique="Startup",
@@ -253,7 +255,8 @@ def exercise(report, directory):
                     get("#close-drawer").click();
                     const headings=[...document.querySelectorAll("#alert-rows th")].map(x=>x.textContent);
                     check(headings[headings.findIndex(h=>h.includes("Quality"))+1].includes("Signed"),"signature column");
-                    check(["OriginalFileName","Publisher","SHA256","ImpHash"].every((s,i)=>headings[i+7].includes(s)),
+                    const signed = headings.findIndex(h=>h.includes("Signed"));
+                    check(["OriginalFileName","Publisher","SHA256","ImpHash"].every((s,i)=>headings[i+signed+1].includes(s)),
                         "PE columns");
                     check(get("#alert-rows").textContent.includes("Genuine.exe") &&
                         get("#alert-rows").textContent.includes("1".repeat(32)),"PE metadata");
@@ -265,6 +268,28 @@ def exercise(report, directory):
                     check(panel.scrollLeft>0,"scroll to hashes");
                     get(".columns-nav button:first-child").click();
                     check(panel.scrollLeft===0,"scroll back to rules");
+                    const tier = t => get("#show-tier-"+t);
+                    check(headings.some(h=>h.includes("Forge tier")) &&
+                        ["Core","Extended","Full"].every(t=>get("#alert-rows .tier-"+t) &&
+                            tier(t.toLowerCase()).checked),"show all three tiers");
+                    tier("full").click();
+                    check(rows()===3 && !get("#alert-rows").textContent.includes("404") &&
+                        get(".alert-ring strong").textContent==="3" && get("#alert-count").textContent==="4" &&
+                        get("#forge-filters small").textContent.includes("1 hidden"),"hide Full additions only");
+                    get("#hide-microsoft-signed").click();
+                    check(rows()===2 && get("#alert-rows .tier-Core") &&
+                        !get("#alert-rules").textContent.includes("MemoryRule"),"intersect signer and tier filters");
+                    get("#hide-microsoft-signed").click();
+                    get("#forge-filters button:first-of-type").click();
+                    check(rows()===2 && get("#alert-rows").textContent.includes("Startup") &&
+                        !tier("extended").checked && !tier("full").checked,"Core only retains persistence");
+                    tier("core").click();
+                    check(rows()===1 && get("#alert-rows").textContent.includes("Startup"),"hide every YARA tier");
+                    get("#forge-filters button:last-of-type").click();
+                    check(rows()===4,"show all tiers");
+                    tier("extended").click();
+                    get("#alert-tools .reset").click();
+                    check(rows()===4 && tier("extended").checked,"reset tiers");
                     get("#hide-microsoft-signed").click();
                     check(rows()===3 && !get("#alert-rows").textContent.includes("PID 202") &&
                         get(".alert-ring strong").textContent==="3","hide Microsoft");
@@ -285,12 +310,15 @@ def exercise(report, directory):
                         [...document.querySelectorAll("#drawer-body a.web-reference")].every(n=>n.href===link.href),
                         "safe rule references");
                     check(body.includes("severity = critical") && body.includes("-9"),"rule rating");
+                    check(get("#drawer-body .tier-Extended") && body.includes("Scanned package") &&
+                        body.includes("Full"),"rule tier and scanned package");
                     check(body.includes("0xFEED") && body.includes("<img") && !get("img") && !window.injected,"safe details");
                     get("#close-drawer").click();
                     get("#alert-paths button").click();
                     check(rows()===3 && !get("#alert-rows").textContent.includes("404"),"cross-scan path, same host only");
                     get("#alert-sources button:nth-child(4)").click();
-                    check(rows()===1 && get("#alert-rows").textContent.includes("T0000"),"hunter records");
+                    check(rows()===1 && get("#alert-rows").textContent.includes("T0000") &&
+                        get("#forge-filters").hidden,"hunter records");
                     get("#alert-rows .linktext").click();
                     check(!get("img") && !window.injected,"unsafe persistence data");
                     get("#close-drawer").click();

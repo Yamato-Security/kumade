@@ -13,6 +13,7 @@ use crate::{
     collect, live_info,
     model::{FamilyCoverage, Issue, Plan, Record, Summary},
     paths, platform, reduction,
+    yara_rules::forge,
 };
 use anyhow::{Context, Result, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -180,7 +181,12 @@ impl Snapshot {
         inventory.capture_alerts(
             root,
             seals,
-            plan.file_scan.as_ref().map(|f| f.detections),
+            plan.file_scan.as_ref().map(|f| {
+                (
+                    f.detections,
+                    forge::Source::from_rules(f.rule_source.as_ref()),
+                )
+            }),
             plan.persistence.as_ref().map(|p| p.findings),
         );
         let scans = json!({

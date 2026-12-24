@@ -105,6 +105,24 @@
 #alert-chips button { overflow-wrap:anywhere }
 #alert-summary { color:var(--muted); font-size:13px; margin-top:15px }
 .alert-print { display:none }
+#forge-filters {
+  display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center;
+  margin-top:14px; font-size:13px;
+}
+.forge-tag {
+  display:inline-flex; align-items:center; gap:6px; border-radius:6px; padding:3px 9px;
+  font-size:12px; font-weight:650; color:var(--muted); background:var(--shade);
+}
+.tier-Core { color:var(--good); background:var(--green-bg) }
+.tier-Extended { color:var(--blue); background:var(--blue-bg) }
+.tier-Full { color:var(--warn); background:var(--orange-bg) }
+#forge-filters label { cursor:pointer; padding:5px 10px; border:1px solid transparent }
+#forge-filters label:has(input:not(:checked)) {
+  border-color:var(--line); background:var(--paper); color:var(--muted);
+}
+#forge-filters input { margin:0; accent-color:currentColor; cursor:pointer; color:inherit }
+#forge-filters label span { font-weight:500; font-variant-numeric:tabular-nums }
+#forge-filters small { color:var(--muted); font-size:12px }
 #signer-filters {
   display:flex; flex-wrap:wrap; align-items:center; gap:9px 20px; color:var(--ink);
   padding:10px 13px; margin-top:10px; border-radius:10px; background:var(--shade); font-size:13px;

@@ -70,6 +70,22 @@ Each YARA rule match on a file or process counts once, regardless of how many st
 
 Select **Suspicious**, **Needs review**, **Inventory** or **All entries** under Persistence Hunter. **Group by target** combines registrations with the same computer, source, resolved path, SHA-256 and disposition. The group displays the highest severity. Open it to inspect each registration, or uncheck the box to see every row. Charts and counts use the underlying entries. The original `ScanResults/Persistence.csv` keeps them all. A startup entry alone does not prove execution.
 
+### Filter by YARA Forge tier
+
+After a Full scan, choose **Core only** in **Alerts** to start with the rules [YARA Forge](https://yarahq.github.io/) selects for fewer false positives. To include more hunting rules, check **Extended** too. Choose **All tiers** to restore the wider view. Every tier is visible when the report opens.
+
+| Forge tier | Which matches it shows |
+|---|---|
+| **Core** | Rules in Core, including when the scan used Extended or Full |
+| **Extended** | Additional rules in Extended that Core omits |
+| **Full** | Additional rules found only in Full |
+| **Custom** | Local rules outside a recognized Forge package |
+| **Unknown** | Matches with insufficient information to determine the tier |
+
+The packages overlap, so each rule gets one tag for the smallest package expected to contain it. Open a match to see **Scanned package**, which can differ between file and process scans. Kumade infers membership offline from the package header, creation date and rule metadata using [Forge’s selection criteria](https://github.com/YARAHQ/yara-forge/blob/master/main/rule_output.py). If the package policy is unfamiliar, Kumade leaves uncertain tiers as **Unknown**.
+
+Tier filters work together with the signature filters, search and charts. They change the YARA rows and charts while preserving Persistence Hunter results, scan totals and the original evidence. A rule in any tier can detect a real threat. Review hidden matches before closing the investigation.
+
 ### YARA levels
 
 Both standalone and integrated YARA scans add `Level`, `Score` and `Quality` to detection rows. Kumade prefers a recognized `severity`, then `level` in the rule metadata. Names and values are case-insensitive. `info` also means Informational. Without a recognized label Kumade uses these score ranges.

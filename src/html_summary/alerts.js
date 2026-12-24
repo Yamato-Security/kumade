@@ -2,6 +2,19 @@
 // independent of the number of sampled YARA strings or collected files.
 async function alertExplorer(run, context, manifest, artifacts) {
     const levels = ["Critical","High","Medium","Low","Informational","Unrated"];
+    const tierHints = new Map([
+        ["Core","Core rules, including matches from wider scans"],
+        ["Extended","Rules added in Extended, also available in Full"],
+        ["Full","Rules available only in Full"],
+        ["Custom","Local rules outside a recognized Forge package"],
+        ["Unknown","Insufficient information to infer this rule’s tier"]
+    ]);
+    const tiers = [...tierHints.keys()];
+    function tierBadge(tier) {
+        const tag = el("span","forge-tag tier-"+tier,tier);
+        tag.title = tierHints.get(tier);
+        return tag;
+    }
     const sources = [
         {key:"files",label:"File YARA",icon:"file",option:"Scan files with YARA"},
         {key:"process",label:"Process YARA",icon:"pulse",option:"Process-memory YARA"},
@@ -64,7 +77,8 @@ async function alertExplorer(run, context, manifest, artifacts) {
         const path = target(source,r,hunter ? r.Comp : r.Computer);
         const disposition = hunter ? r.Disposition : "Alert";
         if (disposition === "Alert") path.sources.add(source);
-        all.push({source,r,level,rule,name,path,disposition});
+        const tier = hunter ? null : tierHints.has(r.ForgeTier) ? r.ForgeTier : "Unknown";
+        all.push({source,r,level,rule,name,path,disposition,tier});
     }
 
     for (const s of sources) {
@@ -90,6 +104,10 @@ async function alertExplorer(run, context, manifest, artifacts) {
         el("p","note","Kumade uses a recognized severity or level from rule metadata first. Otherwise it groups scores from 0 to 100 into these triage levels. Quality is a separate rule metric and can be negative."),
         facts([["Critical","90–100"],["High","80–89"],["Medium","60–79"],["Low","40–59"],
             ["Informational","0–39"],["Unrated","No recognized level or usable score"]]),
+        el("h3","","YARA Forge tiers"),
+        el("p","note","Each tag shows the smallest package expected to include the rule. A Full scan can match all three tiers. Open a match to see the package actually scanned. Kumade uses the package date and rule metadata to infer the tier offline."),
+        el("p","note","Start with Core for fewer false positives. Extended adds hunting rules and Full adds the broadest coverage. Tier and severity answer different questions. Any tier can produce a false positive or a genuine finding."),
+        el("p","note","Custom identifies local rules outside a recognized Forge package. Unknown means the tier could not be determined. Tier filters affect only YARA. Choose All tiers to restore hidden matches."),
         el("h3","","Signed binaries"),
         el("p","note","Yes means the PE image matched a verified embedded signature or an authenticated Windows catalog entry. No means no match was found with the available catalogs. Unknown includes incomplete evidence. N/A means the file was not recognized as a PE image."),
         el("p","note","OriginalFileName comes from the PE version resource and can be changed by the author. Publisher comes from the signing certificate. SHA256 covers the complete file. ImpHash groups similar imports using YARA’s pe.imphash() convention. A shared ImpHash does not prove files are identical."),
@@ -182,7 +200,7 @@ async function alertExplorer(run, context, manifest, artifacts) {
     const signerFilters = new Map();
     const signerNote = el("small","");
     if (hasYara) {
-        signerTools.append(el("strong","","YARA filters"));
+        signerTools.append(el("strong","","Signatures"));
         for (const [key,label] of [["Microsoft","Hide Microsoft-signed"],["Other","Hide other signed"]]) {
             const input = el("input");
             input.type = "checkbox";
@@ -195,12 +213,39 @@ async function alertExplorer(run, context, manifest, artifacts) {
         }
         signerTools.append(signerNote);
     }
-    function clearSigners() {
+    const tierTools = $("forge-filters");
+    const tierFilters = new Map();
+    const tierNote = el("small","");
+    function selectTiers(only = null) {
+        for (const [tier,{input}] of tierFilters) input.checked = !only || only === tier;
+    }
+    if (hasYara) {
+        tierTools.append(el("strong","","YARA Forge tier"));
+        for (const tier of tiers) {
+            if (!alerts.some(a => a.tier === tier)) continue;
+            const input = el("input"), hits = el("span");
+            input.type = "checkbox";
+            input.id = "show-tier-"+tier.toLowerCase();
+            input.autocomplete = "off";
+            input.checked = true;
+            input.onchange = () => render();
+            tierFilters.set(tier,{input,hits});
+            const label = el("label","forge-tag tier-"+tier,input,tier,hits);
+            label.title = tierHints.get(tier);
+            tierTools.append(label);
+        }
+        if (tierFilters.has("Core") && tierFilters.size > 1) {
+            tierTools.append(button("jump",() => { selectTiers("Core"); render(); },"Core only"));
+        }
+        tierTools.append(button("jump",() => { selectTiers(); render(); },"All tiers"),tierNote);
+    }
+    function clearYaraFilters() {
+        selectTiers();
         for (const input of signerFilters.values()) input.checked = false;
     }
     const result = el("span","muted");
     result.setAttribute("role","status");
-    $("alert-tools").append(search,result,button("reset",() => { clearSigners(); reset(); },"Reset filters"));
+    $("alert-tools").append(search,result,button("reset",() => { clearYaraFilters(); reset(); },"Reset filters"));
 
     function distribution(rows) {
         const legend = el("div","alert-key");
@@ -279,7 +324,7 @@ async function alertExplorer(run, context, manifest, artifacts) {
         if (!rows.length) for (const panel of [list,box]) panel.append(el("p","note","No matching "+noun()));
     }
 
-    function inspect({r,source,name,path,level}, back = null) {
+    function inspect({r,source,name,path,level,tier}, back = null) {
         const hunter = source.key === "persistence";
         const process = source.key === "process";
         const pairs = [["Level",badge(level)],["Source",source.label],["Computer",hunter ? r.Comp : r.Computer],
@@ -296,7 +341,8 @@ async function alertExplorer(run, context, manifest, artifacts) {
             parts.push(el("p","note text",webReferences(r.Description)));
             if (r.PolicyReason) parts.push(el("p","note text",r.PolicyReason));
         } else {
-            pairs.push(["Score",r.Score],["Quality",r.Quality],["Signed",r.Signed || "Unknown"],
+            pairs.push(["Forge tier",tierBadge(tier)],["Scanned package",r.ScanPackage || "Unknown"],
+                ["Score",r.Score],["Quality",r.Quality],["Signed",r.Signed || "Unknown"],
                 ["OriginalFileName",r.OriginalFileName],["Publisher",r.Publisher],
                 ["SHA256",r.SHA256],["ImpHash",r.ImpHash],["Publisher group",r.SignerGroup || "Unknown"],
                 ["Signature evidence",r.SignatureEvidence || "No signature information"],
@@ -346,7 +392,7 @@ async function alertExplorer(run, context, manifest, artifacts) {
         const hits = view.filter(a => a.path === path).length;
         const pivot = hits > 1 ? jump("Show all "+count(hits)+" "+noun()+" for this target",() => {
             $("drawer").close();
-            clearSigners();
+            clearYaraFilters();
             reset(path);
             $("alerts").scrollIntoView();
         }) : null;
@@ -407,6 +453,7 @@ async function alertExplorer(run, context, manifest, artifacts) {
         ["Target",a => a.path.location,(v,a) => el("div","wrap-text",
             (a.r.ProcessName || basename(v))+(a.r.PID ? " · PID "+a.r.PID : ""),
             el("small","path",v))],
+        ["Forge tier",a => a.tier ? tiers.indexOf(a.tier) : null,(_,a) => a.tier ? tierBadge(a.tier) : "—"],
         ...["Score","Quality"].map(k => [k,a => a.r[k] ? Number(a.r[k]) : null,null,"num"]),
         ["Signed",a => a.source === hunter ? null : a.r.Signed || "Unknown"],
         ...["OriginalFileName","Publisher"].map(k => [k,a => a.r[k],v => el("div","wrap-text",text(v))]),
@@ -453,11 +500,28 @@ async function alertExplorer(run, context, manifest, artifacts) {
             (!filter.level || filter.level === a.level) && (!filter.rule || filter.rule === a.rule) &&
             (!filter.path || filter.path === a.path) &&
             (!needle || matchesAny([a.source.label,a.path.location,a.level,...Object.values(a.r)],needle)));
-        signerTools.hidden = !hasYara || !isAlerts() || filter.source === hunter;
-        const rows = matches.filter(a => !signerFilters.get(signedGroup(a))?.checked);
+        tierTools.hidden = signerTools.hidden = !hasYara || !isAlerts() || filter.source === hunter;
+        // Count the available matches even when a tier is unchecked.
+        let hiddenSigned = 0, hiddenTiers = 0;
+        for (const item of tierFilters.values()) item.count = 0;
+        const rows = matches.filter(a => {
+            if (!a.tier) return true;
+            if (signerFilters.get(signedGroup(a))?.checked) {
+                hiddenSigned++;
+                return false;
+            }
+            const item = tierFilters.get(a.tier);
+            item.count++;
+            if (item.input.checked) return true;
+            hiddenTiers++;
+            return false;
+        });
+        for (const item of tierFilters.values()) item.hits.textContent = count(item.count);
         signerNote.textContent = [...signerFilters.values()].some(input => input.checked) ?
-            count(matches.length-rows.length)+" hidden · A signed image can host malicious code." :
+            count(hiddenSigned)+" hidden · A signed image can host malicious code." :
             "Process signatures apply to the image on disk.";
+        tierNote.textContent = hiddenTiers ? count(hiddenTiers)+" hidden by tier" :
+            "Smallest expected package for each rule.";
         const chips = $("alert-chips");
         chips.replaceChildren();
         for (const [key,label] of [["source",filter.source?.label],["level",filter.level],

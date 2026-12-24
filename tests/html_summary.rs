@@ -402,6 +402,8 @@ fn late_scan_matches_share_a_manifest_row_and_failures_keep_the_partial_report()
             assert_eq!(scan["matches"], 2);
             for row in alerts.as_array().unwrap() {
                 assert_eq!(row["Rule"], "Sample");
+                assert_eq!(row["ForgeTier"], "Custom");
+                assert_eq!(row["ScanPackage"], "Custom");
                 assert_eq!(row["Level"], "High");
                 assert_eq!(row["Score"], "84");
                 assert_eq!(row["Quality"], "66");

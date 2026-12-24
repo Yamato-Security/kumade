@@ -11,6 +11,9 @@ use std::{
     time::Duration,
 };
 
+pub(crate) mod forge;
+pub use forge::ForgePackage;
+
 const MAX_ARCHIVE: u64 = 64 * 1024 * 1024;
 const MAX_RULES: u64 = 128 * 1024 * 1024;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum, Serialize, Deserialize)]
@@ -54,7 +57,12 @@ pub struct Provenance {
     pub archive_sha256: Option<String>,
     #[serde(rename = "RulesSHA256")]
     pub rules_sha256: String,
+    // Local ZIPs have no release tag. Retain the package's own date so a
+    // report made offline never ages a rule relative to the scan clock.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forge_package: Option<ForgePackage>,
 }
+
 pub struct Loaded {
     pub source: String,
     pub provenance: Provenance,
@@ -244,6 +252,7 @@ fn from_archive(
             origin,
             archive_sha256: Some(crate::model::sha256(bytes)),
             rules_sha256: crate::model::sha256(source.as_bytes()),
+            forge_package: ForgePackage::read(&source, Some(set)),
         },
         source,
     })
@@ -342,6 +351,11 @@ fn local_directory(root: &Path) -> Result<Loaded> {
             origin: root.display().to_string(),
             archive_sha256: None,
             rules_sha256: crate::model::sha256(source.as_bytes()),
+            forge_package: if local_paths.len() == 1 {
+                ForgePackage::read(&source, None)
+            } else {
+                None
+            },
         },
         source,
         local_paths,
@@ -382,6 +396,7 @@ pub fn load(path: Option<&Path>, set: RuleSet, release: &str) -> Result<Loaded> 
                 origin: path.display().to_string(),
                 archive_sha256: None,
                 rules_sha256: crate::model::sha256(source.as_bytes()),
+                forge_package: ForgePackage::read(&source, None),
             },
             source,
         });
@@ -524,6 +539,9 @@ mod tests {
         let loaded = load(Some(&zip), RuleSet::Core, "latest").unwrap();
         assert_eq!(loaded.provenance.kind, "LocalZip");
         assert_eq!(loaded.provenance.ruleset, "full");
+        let source = forge::Source::from_rules(Some(&loaded.provenance));
+        assert_eq!(source.package(), "Full");
+        assert_eq!(source.tier("{}"), "Unknown");
         assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 1);
         let scanner = crate::yara_scan::compile(&loaded.source, 1, 1).unwrap();
         assert_eq!(
