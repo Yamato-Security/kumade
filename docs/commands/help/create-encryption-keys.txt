@@ -6,7 +6,7 @@
 ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
     by Yamato Security
 
-Version: 1.2.0
+Version: 1.3.0
 
 Generate a post-quantum key pair for encrypted ZIP collections
 

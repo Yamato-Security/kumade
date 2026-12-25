@@ -16,6 +16,8 @@
 
 `--zip` と一緒に `-Z` または `--zip-recipient` を指定すると、ファイル名、マニフェスト、レポートを含む ZIP 全体が暗号化されます。ML-KEM-768 と X25519 を組み合わせたハイブリッド方式の公開鍵を 1 つ指定します。既定では ZIP は暗号化されません。
 
+**[HTML サマリー](html-summary.md)は別途保護してください。** `--zip-recipient` を指定しても、`--html-summary` は ZIP の外に暗号化されていないファイルを作成します。アクセスを制限した場所に保存してください。
+
 **1. 分析用の端末で鍵を作成します。** 信頼できる暗号化済みの作業ディレクトリで [`create-encryption-keys`](../commands/create-encryption-keys.md) を実行します。鍵の作成、暗号化、復号はすべて Kumade だけで行えます。ファイル形式は [age](https://github.com/FiloSottile/age) 1.4 と互換性があります。
 
 ```powershell

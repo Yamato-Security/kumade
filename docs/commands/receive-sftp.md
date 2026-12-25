@@ -22,7 +22,7 @@ Keep both the collector and receiver running for automatic reconnect after a net
 
 ## Full command help
 
-Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a different source/release revision.
+Snapshot from `kumade 1.3.0`. Check your binary's `--help` when using a different source/release revision.
 
 ??? info "Show full help"
 
@@ -35,7 +35,7 @@ Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a differen
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.2.0
+    Version: 1.3.0
 
     Receive evidence through a temporary upload-only SFTP account
 

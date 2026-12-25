@@ -12,7 +12,7 @@ If you suspect a Windows machine may be compromised, use Kumade to [review runni
 
 For a deeper investigation, [collect forensic artifacts](docs/commands/collect.md) and analyze them with [Juntei](https://yamato-security.github.io/juntei/) and [Hayabusa](https://yamato-security.github.io/hayabusa/).
 
-Use `collect -H report.html` with your output options to explore the [standalone HTML summary](docs/output/html-summary.md), including file sizes, paths, processes and connections. Keep this unencrypted report with your protected evidence.
+Use `collect --html-summary report.html` with your output options to explore the [standalone HTML summary](docs/output/html-summary.md), including file sizes, paths, processes and connections. Keep this unencrypted report with your protected evidence.
 
 Kumade is free and open source. Its name (pronounced **Koo**-mah-day) means “rake” in Japanese. The characters 熊手 literally mean “bear’s paw.” Just as [kumade sold at Shinto shrines](https://www.kanpai-japan.com/japan-lifestyle/kumade) are said to rake in good fortune, Kumade gathers evidence for your investigation.
 
@@ -21,18 +21,23 @@ installation, command reference, collection guides, output formats and benchmark
 
 ## Collector comparison
 
-Kumade’s [built-in catalog](https://yamato-security.github.io/kumade/collection/catalogue/) has **816 collection definitions**. The first row counts the disk artifact types on our [comparison checklist](docs/collector-artifact-coverage.csv) that each tool collects by default. One definition can cover more than one type. For example, `windows.recent` covers both shortcuts and Jump Lists.
+Kumade’s [catalog](https://yamato-security.github.io/kumade/collection/catalogue/) contains **816 collection definitions** across 22 topics. Kumade enables **59 by default** and offers **757 opt-in definitions**. Use the first row to compare the tools on the same [64-item checklist](docs/collector-artifact-coverage.csv). Each tool counts its own definitions differently.
 
 **◎ Excellent · ○ Good · △ Partial or indirect · × Unavailable · — Unverified**
 
 | Capability | Kumade | Tool A | Tool B | Tool C | Tool D | MS Defender for Endpoint |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Default disk artifact types | 62 | 20 | 37 | 13 | 23 | 4 |
+| Default disk artifact types (out of 64) | 62 | 20 | 37 | 13 | 23 | 4 |
+| Catalog size (units vary) | 816 definitions | 40 core + 15 examples | 432 targets | 9 groups | 42 paths + USN | Fixed package |
 | Automatic collection in order of volatility across RAM, live system state, and disk artifacts | ◎ | △ | △ | △ | × | △ |
 | Single-file Windows collector | ○ | ○ | △ | × | △ | × |
 | Native Linux binary for collecting evidence to a Linux machine | ◎ | × | × | × | ○ | × |
-| Windows 7 / 8.1 and Server 2008 R2 / 2012 R2 support | ○ | × | △ | ○ | ○ | △ |
+| Windows 7 SP1 (legacy builds) | ○ | × | △ | ○ | ○ | × |
+| Windows 8.1 and Server 2008 R2 / 2012 R2 | ○ | × | △ | ○ | ○ | △ |
 | Customize collection without rebuilding | ○ | ○ | ◎ | △ | ○ | ○ |
+| Filter sensitive data by tag (`Sensitive`) | ◎ | × | × | × | × | × |
+| Filter potential threats by tag (`PotentiallyMalicious`) | ◎ | × | × | × | × | × |
+| Filter bulky evidence by tag (`Large`) | ◎ | × | × | × | × | × |
 | Create Windows shortcuts (`.lnk`) for custom collections | ◎ | × | △ | × | × | × |
 | Locked-file collection / raw NTFS reads | ○ | ○ | ○ | ○ | ○ | △ |
 | Native WOF decompression in DD and E01 images | ◎ | — | — | — | — | — |
@@ -53,12 +58,12 @@ Kumade’s [built-in catalog](https://yamato-security.github.io/kumade/collectio
 | Built-in SFTP receiver | ◎ | × | ◎ | × | × | × |
 | NTFS VHDX output container | ○ | × | ○ | × | × | × |
 | Compressed E01 output container | ○ | × | × | × | × | × |
+| Encrypt the output archive with a key or password | ◎ | × | ○ | × | ○ | × |
+| Standalone interactive HTML collection report | ◎ | × | × | × | × | × |
 | Free for commercial engagements | ○ | ○ | × | ○ | ○ | × |
 | Open-source collector | ○ | ○ | × | ○ | ○ | × |
 | Recent public development of the collector | ○ | △ | × | × | × | ○ |
 | Documentation | ◎ | ○ | ○ | △ | △ | ○ |
-
-Kumade’s [`custom-collector`](docs/commands/custom-collector.md) saves your settings in a reusable Windows shortcut. Tool B (△) lets you save collection commands in a file for batch processing.
 
 See the **[comparison guide](https://yamato-security.github.io/kumade/tool-comparison/)**
 for what each rating covers and how it was reviewed, and the **[collection benchmarks](https://yamato-security.github.io/kumade/benchmarks/)**

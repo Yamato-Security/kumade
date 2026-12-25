@@ -1,65 +1,56 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 — Christmas Release — 2026-12-25
+
+The built-in catalog now has **816 definitions** across 22 topics. Kumade enables 59 by default and offers 757 more as opt-ins. Use `kumade collect-test -A -o E:\Plan` to preview all compatible definitions before narrowing the scope.
+
+**Upgrading from v1.2.0?** Use `--vss-snapshots` or `-s` for historical snapshots. On `collect`, `-H` now writes a separate, unencrypted HTML report.
+
+### Collection policy and reporting
 
 - Select catalogue evidence by category, subcategory or sensitivity with `collect` and `collect-test`. Start with the normal selection or use `-A` to include all four tags (`Default`, `Sensitive`, `PotentiallyMalicious` and `Large`). Set cumulative limits with `--max-size` and review the selected source OS and omissions in the plan and HTML report. The [collection policy table](docs/collection/policy.md) links each selector to its definitions.
 - Keep both YARA scans opt-in. Choose file and process bundles independently, for example `-f core -p extended`, or share a bundle with `-f -p -R full`.
-
+- Group the [catalogue](docs/collection/index.md) by investigation topic. Keep sensitive opt-ins separate when labels change. Preview extra bytes for overlapping groups and inspect shared files in the HTML report. Use explicit flags for scripted runs because the wizard questions have changed.
+- Add `collect --html-summary <FILENAME>` (`-H`) for a [standalone HTML report](docs/output/html-summary.md) with interactive size and file counts, artifact and file details, host information, live inventory and collection results.
+- Add an interactive [Alerts section](docs/output/html-summary.md#investigate-alerts) to the standalone HTML report. Filter file and process YARA matches and Persistence Hunter alerts by severity, rule or target. YARA detections now include `Level`, `Score` and `Quality` in CSV and JSONL.
 - Add `Signed`, `OriginalFileName`, `Publisher`, `SHA256` and `ImpHash` to YARA results. Scroll across the table, follow rule references and temporarily hide Microsoft-signed or other signed images.
-
+- Separate suspicious persistence alerts from registrations needing review and routine inventory. Recognize legacy task caches and specific Windows components, group repeated targets, and raise priority when independent evidence agrees. Keep the profile severity and triage reason in each record.
 - Check SYSVOL startup policies, suspicious ASP.NET pages and compilation evidence, and short-lived service registrations in System event 7045 and deleted registry keys.
 
-- Add an interactive [Alerts section](docs/output/html-summary.md#investigate-alerts) to the standalone HTML report. Filter file and process YARA matches and Persistence Hunter alerts by severity, rule or target. YARA detections now include `Level`, `Score` and `Quality` in CSV and JSONL.
-
-- Separate suspicious persistence alerts from registrations needing review and routine inventory. Recognize legacy task caches and specific Windows components, group repeated targets, and raise priority when independent evidence agrees. Keep the profile severity and triage reason in each record.
+### Acquisition and Windows compatibility
 
 - Warn when a 32-bit collector runs on 64-bit Windows. WOW64 can hide native event logs, registry hives and scheduled tasks from live discovery. The warning recommends the matching native package, including `win-x64-legacy` on Windows 7.
-
-- On Windows, retry alternate data stream discovery through the same raw NTFS volume or snapshot when Windows refuses access or reports a lock. A repeated failure appears once even if Persistence Hunter revisits the file.
-
 - Fix Windows 7 live source discovery failing with `Cannot size ProfileImagePath: Windows error 87` before collection, persistence hunting, YARA file scans or IIS log discovery could start.
-
 - Fix SFTP uploads from legacy Windows builds failing with socket error 10041 on Windows 7 before SP1. SSH host-key verification and the connection timeout still apply.
-
 - Fix Windows 7 rejecting readable VSS snapshots during path validation. Kumade checks the opened handle against the requested snapshot device and never switches to live data.
-
-- Group the [catalogue](docs/collection/index.md) by investigation topic. Keep sensitive opt-ins separate when labels change. Preview extra bytes for overlapping groups and inspect shared files in the HTML report. Default file selectors and acquisition order are unchanged. Use explicit flags for scripted runs because the wizard questions have changed.
-
-- Add `collect -H, --html-summary <FILENAME>` for a [standalone HTML report](docs/output/html-summary.md) with interactive size and file counts, artifact and file details, host information, live inventory and collection results. The local report is unencrypted and separate from the evidence. The historical VSS shortcut changes from `-H` to `-s` on `collect` and `collect-test`. The long option `--vss-snapshots` is unchanged.
-
-- `--remote-logs` also collects Atera's agent package logs (`Packages\AgentPackage*\log.txt`), where the console terminal records every command and its output. `--remote-profiles` also collects a ScreenConnect client's `user.config` from user and system profiles.
-
-- Add 23 optional [execution and command history definitions](docs/collection/execution.md). Choose application traces (`--execution-traces`), shell histories (`--command-history`), transcripts and job results (`--command-output`) or saved clipboard files (`--clipboard`) independently.
-
-- Add 35 optional [file and transfer definitions](docs/collection/files.md). Select file history (`--file-activity`), transfer client history (`--transfer-history`), documents and screen clips (`--file-content`) and local sync content (`--sync-content`) independently.
-
-- Add 15 optional [persistence evidence definitions](docs/collection/persistence.md). Persistence Hunter also inventories classic Outlook VBA projects, reviews the Safe Mode alternate shell and recognizes 32-bit PowerShell profiles under `Program Files (x86)`.
-
-- Add 17 optional [Windows account activity definitions](docs/collection/accounts.md). Choose diagnostic logs (`--account-logs`), profile settings (`--account-profiles`) and command history (`--account-history`) independently. DPAPI stays separate.
-
-- Add 14 optional [Windows log definitions](docs/collection/logs.md) for management and diagnostic logs (`--system-logs`), existing ETW and performance traces (`--system-traces`) and WER attachments (`--wer-content`). Standard event logs and WER summaries keep their defaults.
-
-- Add 196 optional [Windows remote access definitions](docs/collection/remote.md). Choose logs and session databases (`--remote-logs`), saved connections (`--remote-profiles`), session content (`--remote-content`) and program files (`--remote-binaries`) independently in `collect`, `collect-test` and `custom-collector`. Defaults stay the same.
-
-- Add 27 optional [Windows network definitions](docs/collection/network.md). Choose network and VPN logs (`--network-logs`), profiles (`--network-profiles`), print queue files (`--print-jobs`) and Apple MobileSync backups (`--mobile-backups`) independently in `collect`, `collect-test` and `custom-collector`. Defaults stay the same.
-
-- Add 47 optional [Windows security definitions](docs/collection/security.md). `--security-logs` adds endpoint logs, scan databases and application control policies. `--security-content` adds quarantine stores, analysis queues, files with known indicator names and selected settings. Both work with `collect`, `collect-test` and `custom-collector`. Default collection stays the same.
-
-- Add 15 optional [Windows storage definitions](docs/collection/storage.md). Use `--storage` for the MFT mirror, exported NTFS records, boot and package hives, settings and sync records. Select `--storage-content`, `--wsl` and `--vss-store-files` separately for larger files. All four work in `collect`, `collect-test` and `custom-collector`.
+- On Windows, retry alternate data stream discovery through the same raw NTFS volume or snapshot when Windows refuses access or reports a lock. A repeated failure appears once even if Persistence Hunter revisits the file.
 - Retire pre-Vista and pre-Server 2008 acquisition paths, including the `windows.software.help-center` ID, old profile and Recycle Bin layouts, `.evt` logs and the old WMI repository. Custom catalogs can use `ExcludePatterns` to exclude a volume-relative path from a single definition.
 
+### Windows artifact coverage
+
+- Add 23 optional [execution and command history definitions](docs/collection/execution.md). Choose application traces (`--execution-traces`), shell histories (`--command-history`), transcripts and job results (`--command-output`) or saved clipboard files (`--clipboard`) independently.
+- Add 35 optional [file and transfer definitions](docs/collection/files.md). Select file history (`--file-activity`), transfer client history (`--transfer-history`), documents and screen clips (`--file-content`) and local sync content (`--sync-content`) independently.
+- Add 15 optional [persistence evidence definitions](docs/collection/persistence.md). Persistence Hunter also inventories classic Outlook VBA projects, reviews the Safe Mode alternate shell and recognizes 32-bit PowerShell profiles under `Program Files (x86)`.
+- Add 17 optional [Windows account activity definitions](docs/collection/accounts.md). Choose diagnostic logs (`--account-logs`), profile settings (`--account-profiles`) and command history (`--account-history`) independently. DPAPI stays separate.
+- Add 14 optional [Windows log definitions](docs/collection/logs.md) for management and diagnostic logs (`--system-logs`), existing ETW and performance traces (`--system-traces`) and WER attachments (`--wer-content`). Standard event logs and WER summaries keep their defaults.
+- Add 196 optional [Windows remote access definitions](docs/collection/remote.md). Choose logs and session databases (`--remote-logs`), saved connections (`--remote-profiles`), session content (`--remote-content`) and program files (`--remote-binaries`) independently in `collect`, `collect-test` and `custom-collector`. Defaults stay the same.
+- `--remote-logs` also collects Atera's agent package logs (`Packages\AgentPackage*\log.txt`), where the console terminal records every command and its output. `--remote-profiles` also collects a ScreenConnect client's `user.config` from user and system profiles.
+- Add 27 optional [Windows network definitions](docs/collection/network.md). Choose network and VPN logs (`--network-logs`), profiles (`--network-profiles`), print queue files (`--print-jobs`) and Apple MobileSync backups (`--mobile-backups`) independently in `collect`, `collect-test` and `custom-collector`. Defaults stay the same.
+- Add 47 optional [Windows security definitions](docs/collection/security.md). `--security-logs` adds endpoint logs, scan databases and application control policies. `--security-content` adds quarantine stores, analysis queues, files with known indicator names and selected settings. Both work with `collect`, `collect-test` and `custom-collector`. Default collection stays the same.
+- Add 15 optional [Windows storage definitions](docs/collection/storage.md). Use `--storage` for the MFT mirror, exported NTFS records, boot and package hives, settings and sync records. Select `--storage-content`, `--wsl` and `--vss-store-files` separately for larger files. All four work in `collect`, `collect-test` and `custom-collector`.
 - Add 26 optional [Windows software definitions](docs/collection/software.md). Use `--software` for installation, update and package records, `--software-content` for selected caches and larger stores, and `--appx-packages` for recursive package trees. All three work in `collect`, `collect-test` and `custom-collector` and leave the existing defaults unchanged.
-
 - Add 47 optional Windows server definitions. Use `--server-logs` for application and audit logs or `--server-content` for selected settings, web files and larger stores. Both choices work in `collect`, `collect-test` and `custom-collector`. Existing server role defaults stay the same.
-
 - Narrow the three default browser definitions to browsing and download history, including Firefox bookmarks, legacy WebCache databases and recovery files. Keep Outlook attachment copies (`Content.Outlook`) in `windows.outlook` and Office and Word files (`Content.MSO` and `Content.Word`) in `windows.office-cache` by default. Scripts that need the previous full profiles must now select them explicitly. Add separate `--browser-activity`, `--browser-content` and `--browser-profiles` choices for 51 Windows browser layouts in `collect`, `collect-test` and `custom-collector`. See the [browser collection guide](docs/collection/browsers.md) for migration examples.
-
 - Add optional collection for 19 Windows communication clients and services. Use `--comms` for activity and `--comms-content` for larger files, or select one client with an ID such as `-a windows.comms.zoom`. Both groups default to off. The wizard shows their estimated sizes separately and counts overlapping files once in the total. Signal collection includes its sensitive `config.json` alongside the message database.
 - Make full Thunderbird profiles (`windows.thunderbird`) opt-in. The wizard asks separately from Mail. The two communication groups can collect Thunderbird history or mail without including the profile's saved logins and key database.
-
 - Add optional Windows application collection for 82 products. Use `--apps` for history, logs, databases and settings, and `--app-content` for selected backups, recordings, synchronized documents and caches. Both are off by default. The wizard and `custom-collector` offer separate choices. Use an individual ID such as `-a windows.apps.teracopy` to narrow the selection. Catalog patterns are checked at startup and compiled on first use.
-
 - Add optional collection for 12 AI applications and Windows features. Use `--ai` to include their local data in a normal collection, `-a windows.ai` to select the group, or an application ID such as `-a windows.ai.codex`. The wizard and `custom-collector` offer the same opt-in. Existing developer and registry selections are unchanged. VS Code coverage includes `state.vscdb` chat indexes and legacy chat history, database companions, workspace metadata and separate GitHub Copilot transcripts.
+
+### Dependencies and documentation
+
+- Update dependencies for SFTP, S3, ZIP, XML and the 32-bit Windows event log reader. Update directory traversal on Linux and macOS.
+- Update the IIS rules to [iis-sigma-rules 1.0.1](https://github.com/Yamato-Security/iis-sigma-rules/blob/v1.0.1/CHANGELOG.md), which renames the broad NemesIIS URI alert to `IIS Path Traversal or Suspicious ASP.NET URI`. Its rule ID, severity and matching logic are unchanged.
+- Refresh the [collector comparison](docs/tool-comparison.md) with verified catalog counts, Windows 7 coverage, archive encryption, offline HTML reports and sensitivity filters.
 
 ## 1.2.0 — Winter Release — 2026-12-19
 
