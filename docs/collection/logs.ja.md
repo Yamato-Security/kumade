@@ -14,7 +14,7 @@
 
 通常の収集には `windows.eventlogs`、システムのレジストリハイブ、`windows.logs` のセットアップログ、検索データ、WER のレポートとミニダンプ（`windows.wer`）が含まれます。一部のファイルは追加グループにも一致します。Windows Update の履歴データベースとトランザクションログには [`--software`](software.md) を追加します。Windows XP と Server 2003 で使われていた `.evt` は対象外です。
 
-Windows Search のログは収集中にローテーションすることがあります。`GatherLogs` は、プロセスのスキャンより先に、使用中のデータベースと同じ段階でコピーします。既定の端末全体の Search データと `--system-logs` で追加したログの両方が対象です。ログが見つからなくなった場合は、`Manifest.csv` の[再試行回数と結果](../output/verification.md#source-read-retries-and-file-errors)を確認してください。
+Windows Search のログは収集中にローテーションすることがあります。`GatherLogs` は USN ジャーナルと同じく、ディスクの収集を開始した直後に取得します。既定の端末全体の Search データと `--system-logs` で追加したログの両方が対象です。ログが見つからなくなった場合は、`Manifest.csv` の[再試行回数と結果](../output/verification.md#source-read-retries-and-file-errors)を確認してください。
 
 ## 予期しない再起動の調査 { #investigate-an-unexpected-restart }
 

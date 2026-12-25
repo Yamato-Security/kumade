@@ -14,7 +14,7 @@ These groups are off by default. `--system-logs` adds to the usual disk selectio
 
 Standard collection already covers `windows.eventlogs`, system registry hives, setup logs under `windows.logs`, Search data and WER reports and minidumps (`windows.wer`). A group can match some of the same files. For the Windows Update history database and its transaction logs, add [`--software`](software.md). The catalog excludes the old Windows XP and Server 2003 `.evt` logs.
 
-Windows Search can rotate its logs while a collection runs. Kumade copies `GatherLogs` with active databases, before the process scan. This applies both to the default machine Search tree and to additional logs selected with `--system-logs`. If a log vanishes, check the [retry count and outcome](../output/verification.md#source-read-retries-and-file-errors) in `Manifest.csv`.
+Windows Search can rotate its logs while a collection runs. Kumade queues `GatherLogs` at the front of the first disk batch alongside the USN journal. This applies both to the default machine Search tree and to additional logs selected with `--system-logs`. If a log vanishes, check the [retry count and outcome](../output/verification.md#source-read-retries-and-file-errors) in `Manifest.csv`.
 
 ## Investigate an unexpected restart
 

@@ -2359,7 +2359,7 @@ mod commit_tests {
         source.live = true;
         let plan = discovery::build_plan(vec![source.clone()], &rules, &[], false).unwrap();
         let mut item = plan.files[0].clone();
-        assert_eq!(crate::ordering::disk_priority(&item), 5);
+        assert_eq!(crate::ordering::disk_priority(&item), 0);
         // Rotation has already finished. The next log must not be substituted.
         fs::rename(&path, input.join("archived")).unwrap();
         fs::write(input.join("SystemIndex.4.gthr"), "new log").unwrap();

@@ -144,8 +144,8 @@ def selection_table(lang):
         *(f'<th scope="col">{label}</th>' for label in texts),
         '</tr></thead><tbody>',
     ]
-    stage_labels = ['USN', 'LogFile', 'MFT', 'EVTX', 'レジストリ', 'データベース', '実行履歴', 'その他', '大容量データ', 'ダンプ等'] if ja else [
-        'USN', 'LogFile', 'MFT', 'EVTX', 'Registry', 'Databases', 'Execution', 'Other', 'Bulk data', 'Dumps']
+    stage_labels = ['USN / 検索ログ', 'LogFile', 'MFT', 'EVTX', 'レジストリ', 'データベース', '実行履歴', 'その他', '大容量データ', 'ダンプ等'] if ja else [
+        'USN / Search logs', 'LogFile', 'MFT', 'EVTX', 'Registry', 'Databases', 'Execution', 'Other', 'Bulk data', 'Dumps']
     for selector,items in sorted(selectors.items()):
         group = groups[items[0]['Category']]
         topic = TOPICS_JA[group['Topic']] if ja else group['Topic']

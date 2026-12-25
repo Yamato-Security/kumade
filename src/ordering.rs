@@ -18,7 +18,7 @@
 use crate::model::*;
 use std::collections::{BTreeMap, HashMap};
 pub const LABELS: [&str; 10] = [
-    "USN journal",
+    "USN journal and rotating Windows Search logs",
     "NTFS transaction log",
     "MFT and mirror",
     "Windows event logs",
@@ -52,7 +52,7 @@ pub(crate) fn search_log(path: &str, artifacts: &[String]) -> bool {
         id == "windows.system-logs.search"
             || (id == "windows.search"
                 && path
-                    .split('/')
+                    .split(['/', '\\'])
                     .any(|part| part.eq_ignore_ascii_case("GatherLogs")))
     })
 }
@@ -60,7 +60,11 @@ pub(crate) fn search_log(path: &str, artifacts: &[String]) -> bool {
 fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
     let name = path.rsplit('/').next().unwrap_or("");
     let has = |id: &str| artifacts.iter().any(|a| a == id);
-    if has("windows.ntfs.usn") || has("windows.storage.usn-exports") || usn_journal {
+    if has("windows.ntfs.usn")
+        || has("windows.storage.usn-exports")
+        || usn_journal
+        || search_log(path, artifacts)
+    {
         0
     } else if has("windows.ntfs.logfile") || name == "$logfile" {
         1
@@ -102,7 +106,6 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
     ]
     .iter()
     .any(|id| has(id))
-        || search_log(path, artifacts)
         || artifacts.iter().any(|a| {
             a.starts_with("windows.browsers.") || a.starts_with("windows.browser-activity.")
         })
@@ -387,7 +390,18 @@ pub fn batches(files: &[PlannedFile], native: bool) -> Vec<(usize, Vec<&PlannedF
             .or_insert_with(Vec::new)
             .push(f);
     }
-    groups.into_iter().map(|((p, _), v)| (p, v)).collect()
+    groups
+        .into_iter()
+        .map(|((p, _), mut batch)| {
+            if p == 0 {
+                // Even on a single worker, do not wait for a multi-GiB journal
+                // before opening small Search logs that can rotate in seconds.
+                batch
+                    .sort_by_key(|f| !search_log(&f.relative_path.to_string_lossy(), &f.artifacts));
+            }
+            (p, batch)
+        })
+        .collect()
 }
 pub fn live_priority(name: &str) -> u8 {
     match name {

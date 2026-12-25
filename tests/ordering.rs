@@ -147,21 +147,33 @@ fn native_base_and_ads_are_promoted_together_ahead_of_bulk_files() {
     );
 }
 #[test]
-fn search_log_rotation_is_handled_before_process_scanning_even_by_default() {
+fn search_logs_lead_the_first_disk_batch_even_with_a_single_worker() {
     let (_t, mut plan) = fixture();
-    let item = &mut plan.files[0];
+    let mut item = plan.files[0].clone();
     item.relative_path = PathBuf::from(
         "ProgramData/Microsoft/Search/Data/Applications/Windows/GatherLogs/SystemIndex/SystemIndex.3.gthr",
     );
     item.artifacts = vec!["windows.search".into()];
-    assert_eq!(ordering::disk_priority(item), 5);
+    assert_eq!(ordering::disk_priority(&item), 0);
+    plan.files.push(item.clone());
+    for native in [false, true] {
+        let batches = ordering::batches(&plan.files, native);
+        assert_eq!(batches[0].0, 0);
+        assert_eq!(batches[0].1[0].relative_path, item.relative_path);
+        assert!(
+            batches[0]
+                .1
+                .iter()
+                .any(|f| f.artifacts == ["windows.ntfs.usn"])
+        );
+    }
     item.artifacts.push("windows.system-logs.search".into());
-    assert_eq!(ordering::disk_priority(item), 5);
+    assert_eq!(ordering::disk_priority(&item), 0);
     item.artifacts = vec!["windows.system-logs.search".into()];
-    assert_eq!(ordering::disk_priority(item), 5);
+    assert_eq!(ordering::disk_priority(&item), 0);
     item.artifacts = vec!["windows.search".into()];
     item.relative_path = PathBuf::from("ProgramData/Microsoft/Search/Data/Temp/other");
-    assert_eq!(ordering::disk_priority(item), 7);
+    assert_eq!(ordering::disk_priority(&item), 7);
 }
 
 #[test]

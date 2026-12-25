@@ -33,6 +33,13 @@ confirm the layout, review `Errors.csv`. Kumade leaves the boot configuration
 and the volume mount points unchanged. The fallback never substitutes live
 data for an offline image or a shadow copy.
 
+When a ZIP, VHDX or E01 collection includes the metadata inventory,
+the `CaptureStatus` column of `NTFS-Metadata.csv` shows `FAT32Basic` for FAT32
+files. The inventory includes file times, attributes and identity. FAT32
+has no alternate data streams,
+persistent access control lists or extended attributes to copy. Kumade
+checks the filesystem on the open handle before skipping those checks.
+
 ## NTFS metadata
 
 The catalogue includes `$MFT`, `$LogFile`, USN `$J`/`$Max`, `$Secure:$SDS`, `$Boot`
