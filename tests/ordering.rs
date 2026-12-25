@@ -147,6 +147,73 @@ fn native_base_and_ads_are_promoted_together_ahead_of_bulk_files() {
     );
 }
 #[test]
+fn search_logs_lead_the_first_disk_batch_even_with_a_single_worker() {
+    let (_t, mut plan) = fixture();
+    let mut item = plan.files[0].clone();
+    item.relative_path = PathBuf::from(
+        "ProgramData/Microsoft/Search/Data/Applications/Windows/GatherLogs/SystemIndex/SystemIndex.3.gthr",
+    );
+    item.artifacts = vec!["windows.search".into()];
+    assert_eq!(ordering::disk_priority(&item), 0);
+    plan.files.push(item.clone());
+    for native in [false, true] {
+        let batches = ordering::batches(&plan.files, native);
+        assert_eq!(batches[0].0, 0);
+        assert_eq!(batches[0].1[0].relative_path, item.relative_path);
+        assert!(
+            batches[0]
+                .1
+                .iter()
+                .any(|f| f.artifacts == ["windows.ntfs.usn"])
+        );
+    }
+    item.artifacts.push("windows.system-logs.search".into());
+    assert_eq!(ordering::disk_priority(&item), 0);
+    item.artifacts = vec!["windows.system-logs.search".into()];
+    assert_eq!(ordering::disk_priority(&item), 0);
+    item.artifacts = vec!["windows.search".into()];
+    item.relative_path = PathBuf::from("ProgramData/Microsoft/Search/Data/Temp/other");
+    assert_eq!(ordering::disk_priority(&item), 7);
+}
+
+#[test]
+fn only_small_selected_windows_delivery_cache_files_move_out_of_bulk() {
+    let (_t, mut plan) = fixture();
+    let mut item = plan.files[0].clone();
+    let cache = "Users/Alice/AppData/Local/Packages/Microsoft.Windows.ContentDeliveryManager_cw5n1h2txyewy/LocalState/TargetedContentCache/v3/42/content";
+    item.relative_path = cache.into();
+    item.artifacts = vec!["windows.appx-packages.user".into()];
+    item.before = Some(Fingerprint {
+        size: 1024 * 1024,
+        ..Default::default()
+    });
+    assert_eq!(ordering::disk_priority(&item), 0);
+    plan.files.push(item.clone());
+    assert_eq!(
+        ordering::batches(&plan.files, false)[0].1[0].relative_path,
+        item.relative_path
+    );
+    item.relative_path = cache.replace('/', "\\").to_ascii_uppercase().into();
+    assert_eq!(ordering::disk_priority(&item), 0);
+    for path in [
+        cache.replace("ContentDeliveryManager", "AnotherPackage"),
+        cache.replace("TargetedContentCache", "TargetedContentCacheOld"),
+        cache.replace("/LocalState/", "/Documents/"),
+    ] {
+        item.relative_path = path.into();
+        assert_eq!(ordering::disk_priority(&item), 8);
+    }
+    item.relative_path = cache.into();
+    item.before.as_mut().unwrap().size += 1;
+    assert_eq!(ordering::disk_priority(&item), 8);
+    item.before = None;
+    assert_eq!(ordering::disk_priority(&item), 8);
+    item.artifacts = vec!["windows.other".into()];
+    item.before = Some(Fingerprint::default());
+    assert_eq!(ordering::disk_priority(&item), 7);
+}
+
+#[test]
 fn volatile_provider_classes_precede_slow_inventory() {
     assert!(ordering::live_priority("Processes") < ordering::live_priority("TcpConnections"));
     assert!(ordering::live_priority("DnsCache") < ordering::live_priority("HostInfo"));
@@ -578,6 +645,13 @@ fn application_databases_and_journals_precede_bulk_content() {
         ("Users/Alice/Downloads/Telegram Desktop/document.db".into(),8),
         ("Users/Alice/Documents/Outlook Files/mail.pst".into(),8),
         ("Users/Alice/AppData/Local/Chromium/User Data/Profile 1/History-journal".into(), 5),
+        ("Users/Alice/AppData/Local/BraveSoftware/Brave-Browser/User Data/Local State".into(), 5),
+        ("Users/Alice/AppData/Local/BraveSoftware/Brave-Browser/User Data/Safe Browsing/UrlSoceng.store".into(), 5),
+        ("Users/Alice/AppData/Local/BraveSoftware/Brave-Browser/User Data/Safe Browsing/UrlSoceng.store.4_123456789".into(), 5),
+        ("Users/Alice/AppData/Local/Google/Chrome/User Data/Safe Browsing/ChromeExtMalware.store.32_987".into(), 5),
+        ("Users/Alice/AppData/Local/Google/Chrome/User Data/Safe Browsing/other.bin".into(), 8),
+        ("Users/Alice/AppData/Local/Google/Chrome/User Data/Default/Cache/Safe Browsing/UrlSoceng.store.4_123".into(), 8),
+        ("Users/Alice/AppData/Local/Google/Chrome/User Data/Default/test.store".into(), 8),
         ("Users/Alice/AppData/Roaming/Mozilla/Firefox/Profiles/secondary/places.sqlite-wal".into(), 5),
         ("Users/Alice/AppData/Local/Google/Chrome/User Data/Default/IndexedDB/test/CURRENT".into(),5),
         ("Users/Alice/AppData/Local/Google/Chrome/User Data/Default/Cache/Cache_Data/content.db".into(),8),

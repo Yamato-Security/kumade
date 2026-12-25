@@ -47,7 +47,7 @@ For a custom WSL import, point `-d` at the directory containing `ext4.vhdx` or `
 |---|---|
 | `windows.ntfs.mirror` | `$MFTMirr` duplicates the first MFT records. It cannot replace the full `$MFT`. Only this storage definition applies to secondary volumes restricted to NTFS metadata. |
 | `windows.storage.usn-exports`, `windows.storage.ntfs-exports` | Ordinary files exported as `$Extend\$J`, `$Extend\$Max`, `$Secure_$SDS` or `$Extend\$RmMetadata\$TxfLog\$T`. The existing NTFS definitions read the native named streams. |
-| `windows.storage.bcd`, `windows.storage.package-hives` | Boot stores and user package hives with their transaction logs. For a separate FAT32 EFI partition, supply a read-only mounted directory. Image discovery reads NTFS. |
+| `windows.storage.bcd`, `windows.storage.package-hives` | Boot stores and user package hives with their transaction logs. On live Windows, Kumade can read [locked FAT32 boot stores](locked-files.md#locked-boot-files-on-fat32). For offline FAT32 data, supply a read-only mounted directory. Image discovery reads NTFS. |
 | `windows.storage.encryption` | VeraCrypt and TrueCrypt `Configuration.xml` settings. Check other evidence before concluding that someone mounted a volume. |
 | `windows.storage.synctrayzor`, `windows.storage.megacmd` | SyncTrayzor configuration, backups and logs, plus MEGAcmd server logs, sync and backup records and settings. Check timestamps and logs to establish actual transfers. |
 | `windows.storage.wsl-config` | The user's `.wslconfig`, collected independently of distribution contents. |

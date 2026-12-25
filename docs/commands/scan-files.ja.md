@@ -72,7 +72,7 @@ YARA の検出結果には `Level`、`Score`、`Quality` と[イメージ情報]
 
 ## コマンドヘルプ全文 { #full-command-help }
 
-`kumade 1.2.0` 時点のスナップショットです。別のバージョンでは、お使いのバイナリの `--help` を確認してください。
+`kumade 1.3.0` 時点のスナップショットです。別のバージョンでは、お使いのバイナリの `--help` を確認してください。
 
 ??? info "Windows 版のヘルプを表示"
 
@@ -85,7 +85,7 @@ YARA の検出結果には `Level`、`Score`、`Quality` と[イメージ情報]
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.2.0
+    Version: 1.3.0
 
     Scan live Windows volumes, a directory or a file with YARA
 

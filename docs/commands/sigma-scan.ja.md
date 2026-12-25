@@ -77,7 +77,7 @@ IIS2heal を基にしたルールでは、次の 3 種類のリクエストに�
 
 ## コマンドヘルプ全文 { #full-command-help }
 
-`kumade 1.2.0` 時点のスナップショットです。別のソースやリリースのリビジョンを使う場合は、お使いのバイナリの `--help` を確認してください。
+`kumade 1.3.0` 時点のスナップショットです。別のソースやリリースのリビジョンを使う場合は、お使いのバイナリの `--help` を確認してください。
 
 ??? info "ヘルプ全文を表示"
 
@@ -90,7 +90,7 @@ IIS2heal を基にしたルールでは、次の 3 種類のリクエストに�
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.2.0
+    Version: 1.3.0
 
     Scan IIS web logs with Sigma rules, live or from offline evidence
 

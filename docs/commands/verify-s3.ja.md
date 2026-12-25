@@ -6,7 +6,7 @@ S3 上の収集結果を転送時のハッシュで検証し、必要に応じ�
 
 ## コマンドヘルプ全文 { #full-command-help }
 
-`kumade 1.2.0` 時点のスナップショットです。別のソースやリリースのリビジョンを使う場合は、お使いのバイナリの `--help` を確認してください。
+`kumade 1.3.0` 時点のスナップショットです。別のソースやリリースのリビジョンを使う場合は、お使いのバイナリの `--help` を確認してください。
 
 ??? info "ヘルプ全文を表示"
 
@@ -19,7 +19,7 @@ S3 上の収集結果を転送時のハッシュで検証し、必要に応じ�
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.2.0
+    Version: 1.3.0
 
     Verify an S3 collection against its delivery hash and optionally restore it
 

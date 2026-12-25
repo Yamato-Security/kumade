@@ -12,7 +12,7 @@ If you are investigating a request to a SharePoint server, start with the IIS ac
 
 Each switch adds to the normal selection independently. The [collection wizard](../collection-wizard.md) shows file counts and estimated sizes when it finds matches. Type `?` to see the definitions in a group. [Custom collector](../commands/custom-collector.md) saves the same choices in a shortcut without examining the target.
 
-A file can match multiple definitions. For example, a Delinea log under `inetpub` can already be covered by IIS. Turning off an additional group leaves the other selections intact. The total estimate and payload count each file once. Check `ArtifactIds` in `Manifest.jsonl` to see why Kumade copied it.
+A file can match multiple definitions. For example, a Delinea log under `inetpub` can already be covered by IIS. Leaving the additional group off allows IIS to select that file. An [explicit exclusion](policy.md#combine-selections) blocks the overlapping path. The total estimate and payload count each file once. Check `ArtifactIds` in `Manifest.jsonl` to see why Kumade copied it.
 
 ## Examples
 

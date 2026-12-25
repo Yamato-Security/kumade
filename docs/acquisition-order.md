@@ -22,7 +22,9 @@ After scope confirmation:
    initialization follow. VSS freezes a crash-consistent filesystem view; it
    does not freeze RAM or coordinate application writers.
 4. **Hot disk artifacts**, with a completion barrier between these groups:
-   - USN journal, including `$J` and `$Max`.
+   - USN journal, including `$J` and `$Max`, and Windows Search gather and crawl logs.
+     Search logs can rotate in seconds, so even a single worker opens them before the journal.
+     If selected, [small Windows content delivery cache entries](collection/software.md#interpretation-and-limits) join this batch.
    - NTFS `$LogFile`.
    - `$MFT` and, with [`--storage`](collection/storage.md), `$MFTMirr`.
    - Windows event logs.

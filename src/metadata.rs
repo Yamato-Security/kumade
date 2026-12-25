@@ -325,8 +325,10 @@ pub(crate) fn prepare(plan: &Plan, files: &[&PlannedFile]) -> Vec<Snapshot> {
                 ..Default::default()
             };
             #[cfg(windows)]
-            match windows::capture(&target.source, &mut record) {
-                Ok(()) => record.capture_status = "Captured".into(),
+            // A raw device here already identifies an NTFS volume. Avoid an
+            // extra filesystem query for every file in the common live case.
+            match windows::capture(&target.source, &mut record, target.device.is_none()) {
+                Ok(status) => record.capture_status = status.into(),
                 Err(error) => capture_failed(&mut record, target.raw_only, &error, |record| {
                     target
                         .device
@@ -1197,7 +1199,8 @@ mod tests {
     fn windows_capture_tags_metadata_open_failures() {
         let temp = tempfile::tempdir().unwrap();
         let mut snapshot = Snapshot::default();
-        let error = windows::capture(&temp.path().join("not-present"), &mut snapshot).unwrap_err();
+        let error =
+            windows::capture(&temp.path().join("not-present"), &mut snapshot, true).unwrap_err();
         assert!(error.is::<MetadataOpenFailed>());
         assert!(snapshot.attributes.is_none());
     }

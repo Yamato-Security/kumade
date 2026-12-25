@@ -80,7 +80,7 @@ Run キーとサービスなど、異なる種類の疑わしい登録が同じ�
 
 ## コマンドヘルプ全文 { #full-command-help }
 
-`kumade 1.2.0` 時点のスナップショットです。別のバージョンでは、お使いのバイナリの `--help` を確認してください。
+`kumade 1.3.0` 時点のスナップショットです。別のバージョンでは、お使いのバイナリの `--help` を確認してください。
 
 ??? info "Windows 版のヘルプを表示"
 
@@ -93,7 +93,7 @@ Run キーとサービスなど、異なる種類の疑わしい登録が同じ�
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.2.0
+    Version: 1.3.0
 
     Find persistence entries, rate how suspicious they are and save them as CSV
 

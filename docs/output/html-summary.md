@@ -2,6 +2,8 @@
 
 Add `-H` or `--html-summary` to [collect](../commands/collect.md) to review a collection in one HTML file. Open it in a current version of Edge, Chrome, Firefox or Safari with JavaScript enabled. All data, graphics and controls are embedded. No server or internet connection is required.
 
+**Upgrading from v1.2.0?** In that release, `-H` selected historical VSS snapshots. In v1.3.0, `-H` writes the HTML report and `-s` selects snapshots. Use `--vss-snapshots` in existing scripts. Check `kumade collect --help` for `--html-summary` before using it.
+
 ![Example collection on a fictional Windows computer, with sizes, counts and settings](html-summary.png)
 
 ## Save a report

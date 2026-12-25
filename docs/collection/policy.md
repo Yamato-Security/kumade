@@ -73,6 +73,8 @@ The four selectors above apply to **additional copies** after the catalogue. The
 
 ## Limit the size
 
+Use the `Large` tag to exclude whole groups. A small file can belong to a large group. In the comparison fixture, `--exclude-sensitivity Large` also removed Chrome’s `History` and Firefox’s `places.sqlite` because they matched full browser profiles. Use a size budget to keep the group eligible.
+
 Use `--max-size NAME=SIZE` repeatedly to set per-category and per-subcategory budgets. Give positive whole bytes or use `KiB`, `MiB`, `GiB`, `TiB` or their decimal counterparts. The following example caps all server evidence at 2 GiB, including at most 512 MiB for IIS, and permits up to 100 MiB of additional file-scan matches.
 
 ```powershell
@@ -89,7 +91,7 @@ RAM and early volatile queries run first when enabled. On disk, lower numbers ru
 
 | Stage | Evidence |
 | --- | --- |
-| 1–3 | USN journal, NTFS transaction log, then MFT and mirror |
+| 1–3 | USN journal, Windows Search logs and small content delivery cache files, then the NTFS transaction log, then MFT and mirror |
 | 4–6 | Windows event logs, registry and recovery logs, then active databases and queues |
 | 7–8 | Execution traces, then other forensic artifacts |
 | 9–10 | Bulk content and caches, then paging files, hibernation and existing dumps |

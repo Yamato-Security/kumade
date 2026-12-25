@@ -2,8 +2,10 @@
 
 ## Download a release package
 
-These instructions are for **Kumade v1.2.0 — Winter Release**.
+These instructions are for **Kumade v1.3.0 — Christmas Release**.
 Look for the matching version on the [GitHub Releases page](https://github.com/Yamato-Security/kumade/releases). For builds awaiting publication, download the artifact for your platform from a successful [Release packages run](https://github.com/Yamato-Security/kumade/actions/workflows/release.yml) and check the version with `kumade --version`.
+
+**Upgrading from v1.2.0?** In that release, `-H` selected historical VSS snapshots. In v1.3.0, `-H` writes the HTML report and `-s` selects snapshots. Use `--vss-snapshots` in existing scripts. Check `kumade collect --help` for `--html-summary` before using it.
 
 | Computer | Package name |
 |---|---|
@@ -25,7 +27,7 @@ Native 32-bit live acquisition requires further testing even when a package buil
 Optional: check the downloaded file against its entry in `SHA256SUMS.txt`:
 
 ```powershell
-Get-FileHash .\kumade-1.2.0-win-x64.exe -Algorithm SHA256
+Get-FileHash .\kumade-1.3.0-win-x64.exe -Algorithm SHA256
 ```
 
 Rename your executable to `kumade.exe` for the examples in this site.
@@ -39,7 +41,7 @@ Use `win-x64-legacy` on 64-bit Windows 7. On our test VM, the x86 build running 
 If PowerShell lacks `Get-FileHash`, compare the SHA-256 printed by this command with the matching entry in `SHA256SUMS.txt` before running the collector.
 
 ```powershell
-certutil.exe -hashfile .\kumade-1.2.0-win-x64-legacy.exe SHA256
+certutil.exe -hashfile .\kumade-1.3.0-win-x64-legacy.exe SHA256
 ```
 
 Rust's standard Windows targets require Windows 10, so Kumade builds the `win-x64-legacy` and `win-x86-legacy` packages from the same source with Rust's Windows 7 targets. The supported targets are Windows 7 SP1, Windows 8.1, Windows Server 2008 R2 and Windows Server 2012 R2. Windows refuses to start a program that imports a missing function, so the release build fails if either executable imports a Windows function that hasn't been reviewed for Windows 7.
@@ -61,9 +63,9 @@ collection, and for the [SFTP receiver](../commands/receive-sftp.md) and S3
 verification. Live Windows acquisition, raw NTFS access to a live Windows volume, VSS and direct collection into VHDX/E01 require Windows. A Linux receiver can [export a verified SFTP delivery to VHDX](../SFTP-Receiver.md#export-a-verified-delivery-to-vhdx) or [E01](../SFTP-Receiver.md#export-a-verified-delivery-to-e01).
 
 ```sh
-sha256sum kumade-1.2.0-linux-x64-musl
-chmod +x kumade-1.2.0-linux-x64-musl
-mv kumade-1.2.0-linux-x64-musl kumade
+sha256sum kumade-1.3.0-linux-x64-musl
+chmod +x kumade-1.3.0-linux-x64-musl
+mv kumade-1.3.0-linux-x64-musl kumade
 ./kumade --version
 ```
 
@@ -73,8 +75,8 @@ Download the ZIP for your Mac and extract it to keep the executable permission.
 For example, on Apple Silicon:
 
 ```sh
-unzip kumade-1.2.0-macos-aarch64.zip
-./kumade-1.2.0-macos-aarch64 --version
+unzip kumade-1.3.0-macos-aarch64.zip
+./kumade-1.3.0-macos-aarch64 --version
 ```
 
 For a standalone download, run `chmod +x` on the executable first. To check its

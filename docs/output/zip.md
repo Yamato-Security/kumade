@@ -16,6 +16,8 @@ A bare `--zip` uses `Kumade-Results` beside the executable. Choose an external e
 
 Use `-Z` or `--zip-recipient` with `--zip` to encrypt the entire archive, including its filenames, manifests and reports. Kumade accepts one hybrid ML-KEM-768 + X25519 public key. The default ZIP is unencrypted.
 
+**Protect the separate [HTML summary](html-summary.md).** `--html-summary` writes an unencrypted file outside the archive, even when `--zip-recipient` is set. Store it in a restricted location.
+
 **1. Create the keys on the analyst workstation.** Run [`create-encryption-keys`](../commands/create-encryption-keys.md) in a trusted, encrypted working directory. Kumade handles generation, encryption and decryption without a separate installation. The format is compatible with [age](https://github.com/FiloSottile/age) 1.4.
 
 ```powershell

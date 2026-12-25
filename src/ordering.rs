@@ -18,7 +18,7 @@
 use crate::model::*;
 use std::collections::{BTreeMap, HashMap};
 pub const LABELS: [&str; 10] = [
-    "USN journal",
+    "USN journal and rapidly rotating Windows files",
     "NTFS transaction log",
     "MFT and mirror",
     "Windows event logs",
@@ -36,19 +36,66 @@ pub fn disk_priority(item: &PlannedFile) -> usize {
         .replace('\\', "/")
         .to_ascii_lowercase();
     let usn = crate::metadata::is_usn_journal(&item.relative_path, item.stream.as_deref());
-    priority(&path, &item.artifacts, usn)
+    priority(&path, &item.artifacts, usn, item.before.as_ref())
 }
 
 /// The group an artifact definition's files are acquired in, judged from its ID alone.
 /// The collection wizard asks about categories in this order.
 pub fn artifact_priority(id: &str) -> usize {
-    priority("", std::slice::from_ref(&id.to_owned()), false)
+    priority("", std::slice::from_ref(&id.to_owned()), false, None)
 }
 
-fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
+/// These files can be replaced within seconds. Never promote the rest of a
+/// profile or package cache ahead of the journal, even with --all-artifacts.
+pub(crate) fn rotating_file(
+    path: &str,
+    artifacts: &[String],
+    before: Option<&Fingerprint>,
+) -> bool {
+    artifacts.iter().any(|id| {
+        id == "windows.system-logs.search"
+            || (id == "windows.search"
+                && path
+                    .split(['/', '\\'])
+                    .any(|part| part.eq_ignore_ascii_case("GatherLogs")))
+            || (id == "windows.appx-packages.user"
+                && before.is_some_and(|f| f.size <= 1024 * 1024)
+                && delivery_cache(path))
+    })
+}
+
+fn delivery_cache(path: &str) -> bool {
+    let mut components = path.split(['/', '\\']);
+    components.any(|part| part.eq_ignore_ascii_case("AppData"))
+        && [
+            "Local",
+            "Packages",
+            "Microsoft.Windows.ContentDeliveryManager_cw5n1h2txyewy",
+            "LocalState",
+            "TargetedContentCache",
+        ]
+        .iter()
+        .all(|name| {
+            components
+                .next()
+                .is_some_and(|part| part.eq_ignore_ascii_case(name))
+        })
+        && components.next().is_some()
+}
+
+fn priority(
+    path: &str,
+    artifacts: &[String],
+    usn_journal: bool,
+    before: Option<&Fingerprint>,
+) -> usize {
     let name = path.rsplit('/').next().unwrap_or("");
     let has = |id: &str| artifacts.iter().any(|a| a == id);
-    if has("windows.ntfs.usn") || has("windows.storage.usn-exports") || usn_journal {
+    if has("windows.ntfs.usn")
+        || has("windows.storage.usn-exports")
+        || usn_journal
+        || rotating_file(path, artifacts, before)
+    {
         0
     } else if has("windows.ntfs.logfile") || name == "$logfile" {
         1
@@ -317,6 +364,11 @@ fn browser_database(path: &str, name: &str) -> bool {
         return false;
     }
     application_database(path, name)
+        // Chromium updates its Safe Browsing store and replaces its numbered
+        // data files together. A later profile pass can miss that generation.
+        || path.ends_with("/user data/local state")
+        || (path.rsplit_once('/').is_some_and(|(dir, _)| dir.ends_with("/safe browsing"))
+            && (name.ends_with(".store") || name.contains(".store.")))
         || path.contains("/webcache/")
         || path.contains("/indexeddb/")
         || path.contains("/session storage/")
@@ -374,7 +426,23 @@ pub fn batches(files: &[PlannedFile], native: bool) -> Vec<(usize, Vec<&PlannedF
             .or_insert_with(Vec::new)
             .push(f);
     }
-    groups.into_iter().map(|((p, _), v)| (p, v)).collect()
+    groups
+        .into_iter()
+        .map(|((p, _), mut batch)| {
+            if p == 0 {
+                // Even on a single worker, do not wait for a multi-GiB journal
+                // before opening the small files that can rotate in seconds.
+                batch.sort_by_key(|f| {
+                    !rotating_file(
+                        &f.relative_path.to_string_lossy(),
+                        &f.artifacts,
+                        f.before.as_ref(),
+                    )
+                });
+            }
+            (p, batch)
+        })
+        .collect()
 }
 pub fn live_priority(name: &str) -> u8 {
     match name {

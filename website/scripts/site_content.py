@@ -144,8 +144,8 @@ def selection_table(lang):
         *(f'<th scope="col">{label}</th>' for label in texts),
         '</tr></thead><tbody>',
     ]
-    stage_labels = ['USN', 'LogFile', 'MFT', 'EVTX', 'レジストリ', 'データベース', '実行履歴', 'その他', '大容量データ', 'ダンプ等'] if ja else [
-        'USN', 'LogFile', 'MFT', 'EVTX', 'Registry', 'Databases', 'Execution', 'Other', 'Bulk data', 'Dumps']
+    stage_labels = ['USN / 高頻度で更新されるファイル', 'LogFile', 'MFT', 'EVTX', 'レジストリ', 'データベース', '実行履歴', 'その他', '大容量データ', 'ダンプ等'] if ja else [
+        'USN / Rotating files', 'LogFile', 'MFT', 'EVTX', 'Registry', 'Databases', 'Execution', 'Other', 'Bulk data', 'Dumps']
     for selector,items in sorted(selectors.items()):
         group = groups[items[0]['Category']]
         topic = TOPICS_JA[group['Topic']] if ja else group['Topic']
@@ -188,12 +188,13 @@ def catalogue(lang='en'):
     if len(keys) != len(groups) or set(keys) != set(groups):
         raise ValueError('Every catalogue category needs exactly one selection policy')
     defaults = sum(len(g.get('Default', [])) for g in policy)
+    opt_in = len(data['Artifacts']) - defaults
     topics = len({g['Topic'] for g in policy})
     if lang == 'ja':
         lines = ['# アーティファクト一覧', '',
                  f"Kumade の内蔵カタログには **{len(data['Artifacts'])} 個の収集定義**があります。このページは、ドキュメントをビルドするたびに"
                  '[組み込みのカタログ](https://github.com/Yamato-Security/kumade/blob/main/artifacts/default.yaml)から生成されます。', '',
-                 f'収集定義は、1 つの ID にまとめたパスの検索条件です。**{defaults} 個**が既定で有効です。'
+                 f'収集定義は、1 つの ID にまとめたパスの検索条件です。**{defaults} 個**が既定で有効で、残りの **{opt_in} 個**は任意で追加できます。'
                  f'[グループ一覧](https://github.com/Yamato-Security/kumade/blob/main/artifacts/groups.yaml)に従い、'
                  f'{len(policy)} 個の選択項目を {topics} 分類に整理しています。'
                  '同じ分類でも収集の設定は個別です。たとえば、Web ブラウザーの履歴は既定で有効ですが、'
@@ -217,7 +218,7 @@ def catalogue(lang='en'):
         lines = ['# Artifact catalogue', '',
                  f"Kumade ships **{len(data['Artifacts'])} collection definitions** in its built-in catalog. This reference is generated from "
                  '[the embedded catalogue](https://github.com/Yamato-Security/kumade/blob/main/artifacts/default.yaml) on every documentation build.', '',
-                 f'Each definition groups path patterns under one ID. **{defaults} definitions** are on by default. '
+                 f'Each definition groups path patterns under one ID. **{defaults} definitions** are on by default and **{opt_in}** are opt-in. '
                  f'The [collection groups](https://github.com/Yamato-Security/kumade/blob/main/artifacts/groups.yaml) '
                  f'give you {len(policy)} independent choices across {topics} topics. For example, browser history is on by default. '
                  'Collecting full profiles under the same topic requires `--browser-profiles`.', '',
