@@ -364,6 +364,11 @@ fn browser_database(path: &str, name: &str) -> bool {
         return false;
     }
     application_database(path, name)
+        // Chromium updates its Safe Browsing store and replaces its numbered
+        // data files together. A later profile pass can miss that generation.
+        || path.ends_with("/user data/local state")
+        || (path.rsplit_once('/').is_some_and(|(dir, _)| dir.ends_with("/safe browsing"))
+            && (name.ends_with(".store") || name.contains(".store.")))
         || path.contains("/webcache/")
         || path.contains("/indexeddb/")
         || path.contains("/session storage/")

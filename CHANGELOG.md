@@ -13,7 +13,7 @@
 
 - Separate suspicious persistence alerts from registrations needing review and routine inventory. Recognize legacy task caches and specific Windows components, group repeated targets, and raise priority when independent evidence agrees. Keep the profile severity and triage reason in each record.
 
-- Recover sharing-locked Windows boot stores and their transaction logs from live FAT32 volumes. Collect Windows Search gather and crawl logs and small Windows content delivery cache files in the first disk batch, retry previously observed live files that briefly disappear, and flag confirmed log replacements. Record the basic metadata available on FAT32 without reporting missing NTFS features as collection errors.
+- Recover sharing-locked Windows boot stores and their transaction logs from live FAT32 volumes. Collect Windows Search gather and crawl logs and small Windows content delivery cache files in the first disk batch, retry previously observed live files that briefly disappear, and flag confirmed log replacements. Copy rotating Chromium Safe Browsing stores with active databases when collecting full profiles. Record the basic metadata available on FAT32 without reporting missing NTFS features as collection errors.
 
 - Warn when a 32-bit collector runs on 64-bit Windows. WOW64 can hide native event logs, registry hives and scheduled tasks from live discovery. The warning recommends the matching native package, including `win-x64-legacy` on Windows 7.
 
