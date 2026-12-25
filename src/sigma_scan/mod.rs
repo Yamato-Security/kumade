@@ -7,6 +7,7 @@
 //! engine are ported from Juntei's `parse-file iis --sigma`.
 
 mod kept_rows;
+pub(crate) mod report;
 mod sigma;
 mod w3c;
 
@@ -100,6 +101,9 @@ pub struct Options {
         required_unless_present = "rule_notices"
     )]
     pub output: Option<PathBuf>,
+    /// Save a standalone, filterable HTML report of the Sigma results
+    #[arg(help_heading = "Output", short = 'H', long, value_name = "FILE")]
+    pub html_summary: Option<PathBuf>,
     /// Result table format
     #[arg(help_heading = "Output", short = 't', long, value_enum, default_value_t = Format::Csv)]
     pub format: Format,
@@ -135,21 +139,26 @@ fn has_log_suffix(name: &std::ffi::OsStr) -> bool {
 }
 
 /// The nearest IIS site folder. A service name without an ID denotes its central log.
-fn log_folder(path: &Path) -> Option<(&str, w3c::Service)> {
+fn service_folder(path: &Path) -> Option<(&str, w3c::Service)> {
     path.ancestors()
-        .skip(1)
         .filter_map(|p| p.file_name()?.to_str())
         .find_map(|name| Some((name, w3c::site_service(name)?)))
 }
 
 fn site(path: &Path) -> Option<&str> {
-    log_folder(path)
+    path.parent()
+        .and_then(service_folder)
         .filter(|(_, service)| *service == w3c::Service::Web)
         .map(|(name, _)| name)
 }
 
+/// Discovery failures can name the service folder itself, not just a log in it.
+pub(crate) fn non_web_tree(path: &Path) -> bool {
+    service_folder(path).is_some_and(|(_, service)| service == w3c::Service::Other)
+}
+
 fn in_non_web_folder(path: &Path) -> bool {
-    log_folder(path).is_some_and(|(_, service)| service == w3c::Service::Other)
+    path.parent().is_some_and(non_web_tree)
 }
 
 /// A web site's log folder or a standard IIS log name. Other `.log` files are read
@@ -161,7 +170,7 @@ fn is_log_path(path: &Path) -> bool {
     if !has_log_suffix(name) {
         return false;
     }
-    match log_folder(path) {
+    match path.parent().and_then(service_folder) {
         Some((_, service)) => service == w3c::Service::Web,
         None => {
             let name = name.as_encoded_bytes();
@@ -195,6 +204,10 @@ fn encoding(code_page: u16) -> Result<&'static encoding_rs::Encoding> {
 }
 
 enum Location {
+    Collected {
+        observation: String,
+        snapshot: Option<String>,
+    },
     File(PathBuf),
     Planned {
         source: usize,
@@ -404,11 +417,13 @@ const LOG_COLUMNS: &[&str] = &[
 enum Writer {
     Csv(Box<csv::Writer<File>>),
     Jsonl(BufWriter<File>),
+    Report,
 }
 
 struct Table {
     writer: Writer,
     columns: &'static [&'static str],
+    report: Option<report::Rows>,
 }
 
 impl Table {
@@ -430,7 +445,11 @@ impl Table {
             }
             Format::Jsonl => Writer::Jsonl(BufWriter::new(file)),
         };
-        Ok(Self { writer, columns })
+        Ok(Self {
+            writer,
+            columns,
+            report: None,
+        })
     }
 
     fn row(&mut self, row: &Map<String, Value>) -> Result<()> {
@@ -449,6 +468,15 @@ impl Table {
                 serde_json::to_writer(&mut *w, &ordered)?;
                 w.write_all(b"\n")?;
             }
+            Writer::Report => {}
+        }
+        Ok(())
+    }
+
+    fn alert(&mut self, row: Map<String, Value>, index: usize) -> Result<()> {
+        self.row(&row)?;
+        if let Some(report) = self.report.as_mut() {
+            report.push(row, index)?;
         }
         Ok(())
     }
@@ -460,6 +488,7 @@ impl Table {
                 w.into_inner()?.sync_all()?;
             }
             Writer::Jsonl(w) => w.into_inner()?.sync_all()?,
+            Writer::Report => {}
         }
         Ok(())
     }
@@ -487,31 +516,41 @@ struct Scan<'a> {
 }
 
 impl<'a> Scan<'a> {
-    fn alert(
-        &mut self,
-        mut row: Map<String, Value>,
-        rule: &sigma_rust::Rule,
-        level: &str,
-        source: &str,
-    ) -> Result<()> {
+    fn alert(&mut self, mut row: Map<String, Value>, i: usize) -> Result<()> {
+        let (rule, d) = self.detections[i];
         for (key, v) in [
             ("RuleTitle", json!(rule.title)),
             ("RuleID", json!(rule.id)),
-            ("Level", json!(level)),
+            ("Level", json!(d.level)),
             ("RuleAuthor", json!(rule.author)),
-            ("RuleSource", json!(source)),
+            ("RuleSource", json!(d.source)),
         ] {
             row.insert(key.into(), v);
         }
-        self.alerts.row(&row)?;
+        self.alerts.alert(row, i)?;
         *self
             .hits
-            .entry((level.to_owned(), rule.title.clone()))
+            .entry((d.level.clone(), rule.title.clone()))
             .or_default() += 1;
         Ok(())
     }
 
     fn request(&mut self, r: w3c::Record<'_>, log: &Candidate) -> Result<()> {
+        let event = r.event();
+        let hits = matching(&self.detections, &event);
+        if hits.is_empty() {
+            return Ok(());
+        }
+        self.matches(r, log, event, &hits)
+    }
+
+    fn matches(
+        &mut self,
+        r: w3c::Record<'_>,
+        log: &Candidate,
+        event: sigma_rust::Event,
+        hits: &[usize],
+    ) -> Result<()> {
         let web_site = site(&log.scope);
         let mut row = Map::new();
         for (out, key) in [
@@ -539,22 +578,20 @@ impl<'a> Scan<'a> {
             .or(log.computer.as_deref());
         // An anonymous offline volume still has a display label. Do not use
         // that placeholder as evidence that two logs came from the same host.
-        let display_comp = comp.or_else(|| {
-            matches!(log.location, Location::Planned { .. }).then_some(OFFLINE_COMPUTER)
-        });
+        let display_comp = comp
+            .or_else(|| (!matches!(log.location, Location::File(_))).then_some(OFFLINE_COMPUTER));
         row.insert("Comp".into(), json!(display_comp));
         row.insert("Timestamp".into(), json!(r.timestamp()));
         row.insert("SourceFile".into(), json!(log.display));
         row.insert("SourceLine".into(), json!(r.line));
-        let event = r.event();
+        if let Location::Collected { observation, .. } = &log.location {
+            row.insert("ObservationId".into(), json!(observation));
+        }
         // Every base-rule hit for this physical source line shares one identity,
         // even if another line has identical content and time.
         let mut request = None;
-        for i in 0..self.detections.len() {
+        for &i in hits {
             let (rule, d) = self.detections[i];
-            if !rule.is_match(&event) {
-                continue;
-            }
             // HTTP.sys errors can describe connections that never reached a site.
             // Do not turn them into stages of an IIS request correlation.
             if r.is_http_error() {
@@ -570,6 +607,13 @@ impl<'a> Scan<'a> {
                 if d.correlation_fields.iter().any(|f| f == sigma::LOG_SCOPE)
                     && let Some(scope) = sigma::log_scope(&r, comp, web_site, &log.scope)?
                 {
+                    // Never assemble an incident from different points in time.
+                    let scope = match &log.location {
+                        Location::Collected {
+                            snapshot: Some(id), ..
+                        } => json!([id, scope]).to_string(),
+                        _ => scope,
+                    };
                     kept.insert(sigma::LOG_SCOPE, scope);
                 }
                 kept.insert(sigma::REQUEST_ID, id as i64);
@@ -580,7 +624,7 @@ impl<'a> Scan<'a> {
                 });
             }
             if d.standalone {
-                self.alert(row.clone(), rule, &d.level, &d.source)?;
+                self.alert(row.clone(), i)?;
             }
         }
         Ok(())
@@ -589,10 +633,33 @@ impl<'a> Scan<'a> {
     /// One alert per request that took part in a correlation, in request order.
     fn correlations(&mut self) -> Result<()> {
         let rules = self.rules;
-        for (i, c) in rules
-            .fired(&self.kept, |i| self.kept_rows.stem(i))
-            .context("Evaluating Sigma correlations")?
-        {
+        if self.kept.is_empty() || rules.correlations.is_empty() {
+            return Ok(());
+        }
+        let evaluate = || rules.fired(&self.kept, |i| self.kept_rows.stem(i));
+        let fired = if rayon::current_thread_index().is_some() {
+            // collect -H already runs this step in the acquisition pool.
+            evaluate()
+        } else {
+            // Standalone scans have no acquisition pool. Avoid Rayon's infallible
+            // global initialization and retry with one worker on constrained hosts.
+            let threads = std::thread::available_parallelism()
+                .map_or(1, usize::from)
+                .min(rules.correlations.len());
+            let build = |n| rayon::ThreadPoolBuilder::new().num_threads(n).build();
+            let pool = build(threads)
+                .or_else(|_| {
+                    // A partial pool releases its OS thread slots asynchronously.
+                    std::thread::sleep(std::time::Duration::from_millis(25));
+                    build(1)
+                })
+                .map_err(|e| {
+                    anyhow::anyhow!("Could not start a worker for Sigma correlations: {e}")
+                })?;
+            pool.install(evaluate)
+        }
+        .context("Evaluating Sigma correlations")?;
+        for (i, c) in fired {
             let correlation = &rules.correlations[c];
             let mut row = self.kept_rows.row(i)?;
             for (key, v) in [
@@ -604,7 +671,7 @@ impl<'a> Scan<'a> {
             ] {
                 row.insert(key.into(), v);
             }
-            self.alerts.row(&row)?;
+            self.alerts.alert(row, self.detections.len() + c)?;
             let level = correlation
                 .rule
                 .level
@@ -618,6 +685,17 @@ impl<'a> Scan<'a> {
         }
         Ok(())
     }
+}
+
+fn matching(
+    detections: &[(&sigma_rust::Rule, &sigma::Detection)],
+    event: &sigma_rust::Event,
+) -> Vec<usize> {
+    detections
+        .iter()
+        .enumerate()
+        .filter_map(|(i, (rule, _))| rule.is_match(event).then_some(i))
+        .collect()
 }
 
 struct Outcome {
@@ -636,6 +714,7 @@ struct Totals {
     rejected: u64,
     non_web: u64,
     read_errors: u64,
+    unsupported: u64,
 }
 
 fn scan_log(
@@ -669,6 +748,7 @@ fn scan_log(
         lines.require_field_header(SNIFF_BYTES);
     }
     let read = match &log.location {
+        Location::Collected { .. } => bail!("A collected log must never be reopened"),
         Location::File(path) => File::open(path)
             .map_err(anyhow::Error::from)
             .and_then(|mut f| Ok(io::copy(&mut f, &mut lines).map(drop)?)),
@@ -739,6 +819,12 @@ pub fn run(options: &Options) -> Result<u8> {
         .as_deref()
         .context("Missing result directory")?;
     let encoding = encoding(options.code_page)?;
+    let html = options
+        .html_summary
+        .as_deref()
+        .map(crate::html_summary::output_path)
+        .transpose()?;
+    let started = crate::model::utc_now();
     // Compile every rule before discovery so that a rule error leaves nothing behind.
     let rules = sigma::load(options.rules.as_deref())?;
     if !options.quiet {
@@ -771,6 +857,7 @@ pub fn run(options: &Options) -> Result<u8> {
         kept: Vec::new(),
         kept_rows: kept_rows::KeptRows::new(output),
     };
+    scan.alerts.report = html.as_ref().map(|_| report::Rows::default());
     let mut logs = Table::create(output, "ScannedLogs", options.format, LOG_COLUMNS)?;
     let mut totals = Totals::default();
     let mut raw_cache = HashMap::new();
@@ -796,6 +883,9 @@ pub fn run(options: &Options) -> Result<u8> {
             && !is_log_path(&log.scope)
         {
             continue;
+        }
+        if outcome.status == "UnsupportedFormat" {
+            totals.unsupported += 1;
         }
         if matches!(outcome.status, "ReadError" | "Partial") {
             crate::ui::diagnostic_field(
@@ -826,14 +916,26 @@ pub fn run(options: &Options) -> Result<u8> {
             ("Reason".into(), json!(issue.reason)),
         ]))?;
     }
-    if let Some(warning) = scan.excluded.warning() {
-        crate::ui::diagnostic_field("Warning", &warning);
+    let correlation_warning = scan.excluded.warning();
+    if let Some(warning) = &correlation_warning {
+        crate::ui::diagnostic_field("Warning", warning);
     }
     scan.correlations()?;
-    let Scan { alerts, hits, .. } = scan;
+    let Scan {
+        mut alerts, hits, ..
+    } = scan;
+    let rows = alerts.report.take();
     alerts.finish()?;
     logs.finish()?;
     let matches: u64 = hits.values().sum();
+    if let (Some(path), Some(rows)) = (html.as_deref(), rows) {
+        let mut summary = report::Summary::new(&totals, &rules, issues.len(), rows);
+        summary.correlation_warning = correlation_warning;
+        crate::html_summary::publish_sigma(path, &started, &summary)?;
+        if !options.quiet {
+            crate::ui::field("HTML summary", path.display());
+        }
+    }
     if !options.quiet {
         crate::ui::blank_line();
         crate::ui::heading("Results Summary:");

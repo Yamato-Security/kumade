@@ -46,6 +46,8 @@ On live Windows, the wizard starts with RAM capture. To image an entire partitio
 
 Add `-H E:\Reports\HOST01.html` or `--html-summary E:\Reports\HOST01.html` to write a [standalone HTML summary](../output/html-summary.md) alongside the collection. The report is a separate local file. It contains paths and any captured live inventory in plaintext, even with encrypted ZIP output. For historical VSS snapshots use `-s` or `--vss-snapshots`.
 
+When the collection includes IIS W3C or HTTPERR logs, the report also shows [Sigma alerts](../output/html-summary.md#review-sigma-alerts). The report can contain sensitive request URIs and query strings.
+
 Write to a separate volume whenever possible. `-X` (`--allow-same-volume-output`) permits writing to a source volume, which can overwrite recoverable evidence. Even with space left on the drive, Windows can [delete older snapshots](../benchmarks/windows-11.md#snapshot-history) when the shadow storage quota fills. Live S3 recovery still requires a separate volume.
 
 `-w` (`--no-wizard`) skips the questions and uses your explicit flags alongside the defaults.
@@ -503,6 +505,16 @@ The result directory holds two tables:
 - `2` indicates an error such as an invalid input path, or a completed search that found no IIS web logs.
 
 A match is a lead to investigate, not proof of compromise. To keep the logs as evidence, collect them with `collect` (the `windows.iis` artifact family).
+
+## Review Sigma alerts
+
+```powershell
+.\kumade.exe sigma-scan --logs E:\Case\IISLogs -o E:\SigmaScan -H E:\Reports\Sigma.html
+```
+
+Add `-H` (`--html-summary`) to save a standalone HTML report alongside the CSV or JSONL tables. Use **All levels** to select a severity and **All log types** to switch between IIS and HTTPERR. Choose **Open rule** for the bundled YAML and **Upstream** for the detection it was based on.
+
+Treat this unencrypted report as evidence. URLs and query strings may contain sensitive information. See [automatic analysis during collection and report limits](../output/html-summary.md#review-sigma-alerts).
 '''),
     'scan-files': ('Scan live Windows volumes, a directory or a file with YARA', r'''Use `scan-files` for a report without copying the matches. Use [`collect --scan-files`](collect.md) to preserve matching files alongside the normal evidence. Both use Boreal, the same Rust YARA engine as Juntei. [`scan-processes`](scan-processes.md) examines live process memory separately.
 

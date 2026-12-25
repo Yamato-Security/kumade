@@ -65,6 +65,16 @@ The result directory holds two tables:
 
 A match is a lead to investigate, not proof of compromise. To keep the logs as evidence, collect them with `collect` (the `windows.iis` artifact family).
 
+## Review Sigma alerts
+
+```powershell
+.\kumade.exe sigma-scan --logs E:\Case\IISLogs -o E:\SigmaScan -H E:\Reports\Sigma.html
+```
+
+Add `-H` (`--html-summary`) to save a standalone HTML report alongside the CSV or JSONL tables. Use **All levels** to select a severity and **All log types** to switch between IIS and HTTPERR. Choose **Open rule** for the bundled YAML and **Upstream** for the detection it was based on.
+
+Treat this unencrypted report as evidence. URLs and query strings may contain sensitive information. See [automatic analysis during collection and report limits](../output/html-summary.md#review-sigma-alerts).
+
 ## Full command help
 
 Snapshot from `kumade 1.3.0`. Check your binary's `--help` when using a different source/release revision.
@@ -104,8 +114,9 @@ Snapshot from `kumade 1.3.0`. Check your binary's `--help` when using a differen
           --rule-notices  Print the sources and licenses of the built-in rules
 
     Output:
-      -o, --output <DIR>     New result directory (existing directories are refused)
-      -t, --format <FORMAT>  Result table format [default: csv] [possible values: csv, jsonl]
+      -o, --output <DIR>         New result directory (existing directories are refused)
+      -H, --html-summary <FILE>  Save a standalone, filterable HTML report of the Sigma results
+      -t, --format <FORMAT>      Result table format [default: csv] [possible values: csv, jsonl]
     ```
 
 [Download plain-text help](help/sigma-scan.txt).

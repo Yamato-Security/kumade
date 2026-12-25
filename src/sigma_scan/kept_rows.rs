@@ -12,6 +12,9 @@ use std::{
 };
 
 pub(super) struct KeptRows {
+    // The optional collection report has a bounded, in-memory input. Never
+    // spill a second plaintext copy of a request to disk while acquiring it.
+    memory: Option<Vec<Vec<u8>>>,
     dir: PathBuf,
     file: Option<BufWriter<File>>,
     /// Whether a read moved the file position away from the end.
@@ -27,6 +30,7 @@ impl KeptRows {
     /// has no name; on Windows it is visible until then.
     pub fn new(dir: &Path) -> Self {
         Self {
+            memory: None,
             dir: dir.to_owned(),
             file: None,
             reading: false,
@@ -35,30 +39,45 @@ impl KeptRows {
         }
     }
 
-    pub fn push(&mut self, row: &Map<String, Value>) -> Result<usize> {
-        let file = match &mut self.file {
-            Some(file) => file,
-            None => self.file.insert(BufWriter::new(
-                tempfile::tempfile_in(&self.dir)
-                    .context("Creating a temporary file for Sigma correlations")?,
-            )),
-        };
-        if self.reading {
-            file.get_mut().seek(SeekFrom::End(0))?;
-            self.reading = false;
+    pub fn in_memory() -> Self {
+        Self {
+            memory: Some(Vec::new()),
+            ..Self::new(Path::new(""))
         }
+    }
+
+    pub fn push(&mut self, row: &Map<String, Value>) -> Result<usize> {
         let data = serde_json::to_vec(row)?;
-        file.write_all(&data)
-            .context("Writing a temporary file for Sigma correlations")?;
-        self.ends
-            .push(self.ends.last().copied().unwrap_or(0) + data.len() as u64);
+        let end = self.ends.last().copied().unwrap_or(0) + data.len() as u64;
+        if let Some(memory) = &mut self.memory {
+            anyhow::ensure!(
+                end <= super::report::MAX_BYTES as u64,
+                "Sigma correlation limit reached. Run sigma-scan on the saved logs."
+            );
+            memory.push(data);
+        } else {
+            let file = match &mut self.file {
+                Some(file) => file,
+                None => self.file.insert(BufWriter::new(
+                    tempfile::tempfile_in(&self.dir)
+                        .context("Creating a temporary file for Sigma correlations")?,
+                )),
+            };
+            if self.reading {
+                file.get_mut().seek(SeekFrom::End(0))?;
+                self.reading = false;
+            }
+            file.write_all(&data)
+                .context("Writing a temporary file for Sigma correlations")?;
+        }
+        self.ends.push(end);
         self.stems.push(
             row.get("URIStem")
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .into(),
         );
-        Ok(self.ends.len() - 1)
+        Ok(self.stems.len() - 1)
     }
 
     pub fn stem(&self, row: usize) -> &str {
@@ -67,6 +86,9 @@ impl KeptRows {
 
     /// Read back one row. Reading rows in increasing order reads the file once.
     pub fn row(&mut self, row: usize) -> Result<Map<String, Value>> {
+        if let Some(memory) = &self.memory {
+            return Ok(serde_json::from_slice(&memory[row])?);
+        }
         let start = row.checked_sub(1).map_or(0, |i| self.ends[i]);
         let file = self
             .file

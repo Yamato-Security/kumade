@@ -320,6 +320,7 @@ pub fn build_plan(
         sources,
         files: vec![],
         coverage,
+        iis_discovery_issues: 0,
         issues: vec![],
         known_bytes: 0,
         unknown_sizes: 0,
@@ -575,8 +576,8 @@ pub fn ordered_categories(rules: &Rules, include: impl Fn(&str) -> bool) -> Vec<
             .or_insert_with(|| {
                 let label = match d.id.as_str() {
                     "windows.paging" => "Custom paging artifacts",
-                    _ => group.map_or_else(
-                        || match key {
+                    _ => group.map_or(
+                        match key {
                             "Memory" => "Other memory artifacts",
                             "CrashDumps" => "Existing Windows crash dumps and minidumps",
                             _ => key,

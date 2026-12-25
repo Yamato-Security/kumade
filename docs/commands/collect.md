@@ -23,6 +23,8 @@ On live Windows, the wizard starts with RAM capture. To image an entire partitio
 
 Add `-H E:\Reports\HOST01.html` or `--html-summary E:\Reports\HOST01.html` to write a [standalone HTML summary](../output/html-summary.md) alongside the collection. The report is a separate local file. It contains paths and any captured live inventory in plaintext, even with encrypted ZIP output. For historical VSS snapshots use `-s` or `--vss-snapshots`.
 
+When the collection includes IIS W3C or HTTPERR logs, the report also shows [Sigma alerts](../output/html-summary.md#review-sigma-alerts). The report can contain sensitive request URIs and query strings.
+
 Write to a separate volume whenever possible. `-X` (`--allow-same-volume-output`) permits writing to a source volume, which can overwrite recoverable evidence. Even with space left on the drive, Windows can [delete older snapshots](../benchmarks/windows-11.md#snapshot-history) when the shadow storage quota fills. Live S3 recovery still requires a separate volume.
 
 `-w` (`--no-wizard`) skips the questions and uses your explicit flags alongside the defaults.

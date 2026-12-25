@@ -63,7 +63,7 @@ To include both YARA scans, run the following on a live Windows host. Persistenc
 
 ![Illustrative alerts with severity, top rules and paths shared by scans](html-alerts.png)
 
-1. Open **Alerts** and check the status of each scan. Select **File YARA**, **Process YARA** or **Suspicious persistence** to focus on one source. A partial scan may have missed evidence.
+1. Open **Alerts** and check the status of each scan. Select **File YARA**, **Process YARA**, **Suspicious persistence** or **Sigma · IIS** to focus on one source. A partial scan may have missed evidence.
 2. Select a severity, rule, check or path to narrow the results. Select it again to undo that filter. Search for a PID, path, hash, technique or rule metadata. **Reset filters** restores the full list.
 3. Open a row. YARA details include the rule metadata and sample locations. Use **View file in manifest** when available to compare the scanned and collected file hashes. For a process, check its PID and creation time against **Live info**. Antivirus processes can contain signatures or copies of suspicious content.
 4. **Paths to review** ranks targets seen by multiple scans first. A disk match, a process match and a startup entry at the same path deserve a closer look. Check times and hashes because the file at a path can change. Paths can link across scans on the same live computer or within a single offline source.
@@ -71,6 +71,37 @@ To include both YARA scans, run the following on a live Windows host. Persistenc
 Each YARA rule match on a file or process counts once, regardless of how many strings matched. Only [Persistence Hunter](../commands/hunt-persistence.md#how-entries-are-rated) rows with `Disposition` set to `Alert` add to the alert count. For example, an unfamiliar program can have Medium severity and still belong in **Needs review**.
 
 Select **Suspicious**, **Needs review**, **Inventory** or **All entries** under Persistence Hunter. **Group by target** combines registrations with the same computer, source, resolved path, SHA-256 and disposition. The group displays the highest severity. Open it to inspect each registration, or uncheck the box to see every row. Charts and counts use the underlying entries. The original `ScanResults/Persistence.csv` keeps them all. A startup entry alone does not prove execution.
+
+### Review Sigma alerts
+
+When `collect -H` acquires IIS W3C or HTTPERR logs under `windows.iis`, Kumade checks the bytes as it copies them. It uses the bundled Sigma rules without reopening the live logs. All logs share up to `--threads` additional workers for rule matching. If Kumade cannot start those workers, the copy workers perform the checks themselves. Large IIS logs can take longer to copy with `-H`. Only completed logs with a matching manifest SHA-256 contribute to the results. **Not run** means no logs were analyzed.
+
+1. In **Alerts**, select **Sigma · IIS**. **Sigma summary** shows logs scanned, IIS requests, HTTPERR records, rules loaded and matches.
+2. Choose **All levels** or click a severity in the chart. Narrow the results by log type, rule, IP address, URI or log file. **Reset filters** restores the full view.
+3. Open a row to review the log line, request and response. **View log in manifest** opens the collected file’s details. HTTPERR may show requests that HTTP.sys rejected before they reached IIS.
+4. Use **Open rule** for the exact bundled YAML and **Upstream** for the detection it was based on. YARA sources, Persistence Hunter check definitions and MITRE ATT&CK references also open in a separate tab when available. The report contacts no external sites until you follow a link. Treat URLs in evidence as untrusted.
+
+**Partial** means coverage is incomplete. Check the warning for unreadable IIS folders, missing logs or malformed rows. A discovery failure outside the IIS locations does not affect the Sigma status. HTTPERR records are excluded from IIS correlations. The standalone report warns when that exclusion affects a custom rule.
+
+Sigma levels come from the rules. One request can match several rules. A correlation lists each participating request. Check other evidence before concluding that an attack succeeded.
+
+The HTML table is limited to 100,000 matches or 64 MiB of uncompressed JSON. During collection, Kumade also limits candidate requests to 100,000 or 64 MiB and correlation rows to 64 MiB. If a limit is exceeded, the report marks the table **Unavailable**. To see all rows or add local rules, run [`sigma-scan`](../commands/sigma-scan.md) on the saved logs and use its CSV or JSONL tables.
+
+### Filter by YARA Forge tier
+
+After a Full scan, choose **Core only** in **Alerts** to start with the rules [YARA Forge](https://yarahq.github.io/) selects for fewer false positives. To include more hunting rules, check **Extended** too. Choose **All tiers** to restore the wider view. Every tier is visible when the report opens.
+
+| Forge tier | Which matches it shows |
+|---|---|
+| **Core** | Rules in Core, including when the scan used Extended or Full |
+| **Extended** | Additional rules in Extended that Core omits |
+| **Full** | Additional rules found only in Full |
+| **Custom** | Local rules outside a recognized Forge package |
+| **Unknown** | Matches with insufficient information to determine the tier |
+
+The packages overlap, so each rule gets one tag for the smallest package expected to contain it. Open a match to see **Scanned package**, which can differ between file and process scans. Kumade infers membership offline from the package header, creation date and rule metadata using [Forge’s selection criteria](https://github.com/YARAHQ/yara-forge/blob/master/main/rule_output.py). If the package policy is unfamiliar, Kumade leaves uncertain tiers as **Unknown**.
+
+Tier filters work together with the signature filters, search and charts. They change the YARA rows and charts while preserving Persistence Hunter results, scan totals and the original evidence. A rule in any tier can detect a real threat. Review hidden matches before closing the investigation.
 
 ### YARA levels
 

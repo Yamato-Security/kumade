@@ -2,13 +2,28 @@
 // independent of the number of sampled YARA strings or collected files.
 async function alertExplorer(run, context, manifest, artifacts) {
     const levels = ["Critical","High","Medium","Low","Informational","Unrated"];
-    const sources = [
+    const tierHints = new Map([
+        ["Core","Core rules, including matches from wider scans"],
+        ["Extended","Rules added in Extended, also available in Full"],
+        ["Full","Rules available only in Full"],
+        ["Custom","Local rules outside a recognized Forge package"],
+        ["Unknown","Insufficient information to infer this rule’s tier"]
+    ]);
+    const tiers = [...tierHints.keys()];
+    function tierBadge(tier) {
+        const tag = el("span","forge-tag tier-"+tier,tier);
+        tag.title = tierHints.get(tier);
+        return tag;
+    }
+    const sigma = {key:"sigma",label:"Sigma · IIS",icon:"list"};
+    const sources = run.sigmaOnly ? [sigma] : [
         {key:"files",label:"File YARA",icon:"file",option:"Scan files with YARA"},
         {key:"process",label:"Process YARA",icon:"pulse",option:"Process-memory YARA"},
-        {key:"persistence",label:"Persistence Hunter",icon:"shield",option:"Hunt persistence"}
+        {key:"persistence",label:"Persistence Hunter",icon:"shield",option:"Hunt persistence"},
+        sigma
     ];
     const all = [], paths = new Map();
-    const filter = {source:null,level:null,rule:null,path:null};
+    const filter = {source:null,level:null,rule:null,path:null,log:null};
     let needle = "";
     const badge = level => el("span","severity sev-"+levels.indexOf(level),level);
     const basename = p => p.split(/[\\/]/).pop() || p;
@@ -17,6 +32,42 @@ async function alertExplorer(run, context, manifest, artifacts) {
     const totals = items => levels.map(l => items.filter(r => r.level === l).length);
     const settingFor = source => run.settings.find(([k]) => k.startsWith(source.option))?.[1];
     const files = new Map(context.sources.map(s => [s.id,s]));
+    const sigmaScan = context.scans.sigma;
+    function sigmaInfo(r) {
+        const key = r.ReportRuleKey || r.RuleID;
+        return Object.hasOwn(sigmaScan?.directory || {},key) ? sigmaScan.directory[key] : {};
+    }
+    const yara = s => s.key === "files" || s.key === "process";
+    const observation = id => id && manifest.find(row => row.ObservationId === id);
+    function sourceURL(source,r) {
+        if (source === sigma) return sigmaInfo(r).url;
+        if (source.key === "persistence") {
+            const checks = context.scans.persistence?.directory;
+            return checks && Object.hasOwn(checks,r.CheckID) ? checks[r.CheckID] : null;
+        }
+        if (!yara(source)) return null;
+        let metadata;
+        try { metadata = JSON.parse(r.Metadata); } catch { return null; }
+        // A paper cited by a YARA rule is not necessarily the source of the rule.
+        for (const key of ["source_url","rule_url","source","url","reference"]) {
+            const href = safeWebURL(metadata?.[key]);
+            if (href && (key === "source_url" || key === "rule_url" || /\.yar(a)?($|[?#])/i.test(href))) return href;
+        }
+        return null;
+    }
+    function ruleLink(a) {
+        const link = webLink(a.url,a.source?.key === "persistence" ? "Open check ↗" : "Open rule ↗");
+        if (link) link.classList.add("open-rule");
+        return link;
+    }
+    function ruleLinks(a) {
+        if (a.members?.length > 1) return null;
+        const link = ruleLink(a);
+        if (a.source !== sigma) return link;
+        const {original,url} = sigmaInfo(a.r);
+        const upstream = original !== url ? webLink(original,"Upstream ↗") : null;
+        return upstream ? el("div","rule-links",link,upstream) : link;
+    }
     // A live drive path can join different scans. An offline path is
     // meaningful only within the same source. Never join by basename.
     function target(source, r, computer) {
@@ -34,7 +85,11 @@ async function alertExplorer(run, context, manifest, artifacts) {
         const root = normal(volume?.root || "");
         const relative = normal((hunter ? r.ResolvedPath : r.FilePath) || "");
         let location, key;
-        if (memory) {
+        if (source === sigma) {
+            // Never join a user-supplied HTTP request path to a disk executable.
+            location = r.SourceFile;
+            key = ["sigma",computer,r.ObservationId,location];
+        } else if (memory) {
             location = normal(r.ImagePath || r.ProcessName || "");
             if (computer && absolute(location)) key = ["live",host,location.toLowerCase()];
         } else if (id && label && expected === host && relative) {
@@ -59,12 +114,14 @@ async function alertExplorer(run, context, manifest, artifacts) {
         const hunter = source.key === "persistence";
         const rank = String(hunter ? r.Severity : r.Level).toLowerCase();
         const level = rank === "info" ? "Informational" : levels.find(l => l.toLowerCase() === rank) || "Unrated";
-        const name = hunter ? r.Technique || r.CheckID : r.Rule;
-        const rule = JSON.stringify(hunter ? ["check",r.CheckID] : ["yara",r.Namespace,r.Rule]);
-        const path = target(source,r,hunter ? r.Comp : r.Computer);
+        const name = hunter ? r.Technique || r.CheckID : source === sigma ? r.RuleTitle : r.Rule;
+        const rule = JSON.stringify(hunter ? ["check",r.CheckID] : source === sigma ?
+            ["sigma",r.ReportRuleKey || r.RuleID,r.RuleSource,name] : ["yara",r.Namespace,r.Rule]);
+        const path = target(source,r,yara(source) ? r.Computer : r.Comp);
         const disposition = hunter ? r.Disposition : "Alert";
         if (disposition === "Alert") path.sources.add(source);
-        all.push({source,r,level,rule,name,path,disposition});
+        const tier = !yara(source) ? null : tierHints.has(r.ForgeTier) ? r.ForgeTier : "Unknown";
+        all.push({source,r,level,rule,name,path,disposition,tier,url:sourceURL(source,r)});
     }
 
     for (const s of sources) {
@@ -72,6 +129,18 @@ async function alertExplorer(run, context, manifest, artifacts) {
         const id = "alerts-"+s.key;
         const table = $(id) ? await block(id,true) : null;
         const status = scan?.status ?? (s.key === "process" ? run.summary.ProcessScanStatus : null);
+        if (s === sigma) {
+            s.state = scan ? status : "Not run";
+            s.hits = scan?.logs ? table?.length : null;
+            if (table) for (const r of table) {
+                // An internal key for ID-less rules must not appear in the evidence or search.
+                if (r.ReportRuleKey) Object.defineProperty(r,"ReportRuleKey",{enumerable:false});
+                add(s,r);
+            }
+            const matched = Object.keys(scan?.directory || {}).length;
+            s.note = s.hits == null ? "" : count(matched)+(matched === 1 ? " matched rule" : " matched rules");
+            continue;
+        }
         const missing = !table && (scan || status || (s.key === "process" && context.omissions.some(o => o.file.endsWith("/YaraScan/Summary.json"))));
         s.state = status === "Failed" ? "Failed" : missing ? "Unavailable" : status ||
             (settingFor(s) === "Disabled" ? "Disabled" : "Not run");
@@ -84,12 +153,22 @@ async function alertExplorer(run, context, manifest, artifacts) {
                 (scan.matches === 1 ? " process" : " processes"));
     }
 
-    $("alert-guide").onclick = () => show("How to interpret alerts",
+    const sigmaGuide = () => [
+        el("h3","","Sigma · IIS and HTTPERR"),
+        el("p","note","Levels come from the Sigma rules. A request can match several rules. A correlation lists each participating request under its own source log and line. HTTPERR records cannot trigger IIS correlations."),
+        el("p","note","Open rule shows the bundled YAML. Upstream opens the source it was based on. Local rules show their file name and any references. A hit alone does not establish that an attack succeeded. Review the response, nearby requests and host evidence.")
+    ];
+    $("alert-guide").onclick = () => run.sigmaOnly ? show("How to interpret alerts",...sigmaGuide()) : show("How to interpret alerts",
+        ...sigmaGuide(),
         el("h3","","YARA matches"),
         el("p","note","Each rule match on a file or process counts once. Multiple string locations can explain one match. Security software can hold signatures or copies of suspicious content in memory. Check the path, process identity and surrounding activity."),
         el("p","note","Kumade uses a recognized severity or level from rule metadata first. Otherwise it groups scores from 0 to 100 into these triage levels. Quality is a separate rule metric and can be negative."),
         facts([["Critical","90–100"],["High","80–89"],["Medium","60–79"],["Low","40–59"],
             ["Informational","0–39"],["Unrated","No recognized level or usable score"]]),
+        el("h3","","YARA Forge tiers"),
+        el("p","note","Each tag shows the smallest package expected to include the rule. A Full scan can match all three tiers. Open a match to see the package actually scanned. Kumade uses the package date and rule metadata to infer the tier offline."),
+        el("p","note","Start with Core for fewer false positives. Extended adds hunting rules and Full adds the broadest coverage. Tier and severity answer different questions. Any tier can produce a false positive or a genuine finding."),
+        el("p","note","Custom identifies local rules outside a recognized Forge package. Unknown means the tier could not be determined. Tier filters affect only YARA. Choose All tiers to restore hidden matches."),
         el("h3","","Signed binaries"),
         el("p","note","Yes means the PE image matched a verified embedded signature or an authenticated Windows catalog entry. No means no match was found with the available catalogs. Unknown includes incomplete evidence. N/A means the file was not recognized as a PE image."),
         el("p","note","OriginalFileName comes from the PE version resource and can be changed by the author. Publisher comes from the signing certificate. SHA256 covers the complete file. ImpHash groups similar imports using YARA’s pe.imphash() convention. A shared ImpHash does not prove files are identical."),
@@ -139,10 +218,11 @@ async function alertExplorer(run, context, manifest, artifacts) {
     const total = metric(null,"All alerts","layers",available || alerts.length ? alerts.length : null,
         alerts.length ? count(new Set(alerts.map(a => a.rule)).size)+" rules & checks" : "Available results");
     for (const s of sources) s.tile = metric(s,s === hunter ? "Suspicious persistence" : s.label,s.icon,s.hits,s.note,s.state);
+    sigmaCoverage(sigmaScan,run.sigmaOnly);
     if (!all.length) return;
     $("alert-content").hidden = false;
     summary.className = "alert-print";
-    const search = searchField("Search rules, paths, PIDs, hashes or metadata",v => {needle = v; render();});
+    const search = searchField("Search rules, paths, IPs, PIDs or hashes",v => {needle = v; render();});
     const controls = $("hunter-queues");
     const grouping = el("input");
     grouping.type = "checkbox";
@@ -167,22 +247,23 @@ async function alertExplorer(run, context, manifest, artifacts) {
     }
     function reset(path = null, source = null) {
         needle = search.querySelector("input").value = "";
-        Object.assign(filter,{source,level:null,rule:null,path});
+        Object.assign(filter,{source,level:null,rule:null,path,log:null});
         render();
     }
     function toggle(key, value) {
         filter[key] = filter[key] === value ? null : value;
+        if (key === "source") filter.log = null;
         render();
     }
     // Apply these filters only to YARA hits with explicit, recognized
     // publisher evidence. Never infer a publisher from a path or description.
-    const signedGroup = a => a.source !== hunter && a.r.Signed === "Yes" ? a.r.SignerGroup : null;
+    const signedGroup = a => yara(a.source) && a.r.Signed === "Yes" ? a.r.SignerGroup : null;
     const signerTools = $("signer-filters");
-    const hasYara = alerts.some(a => a.source !== hunter);
+    const hasYara = alerts.some(a => yara(a.source));
     const signerFilters = new Map();
     const signerNote = el("small","");
     if (hasYara) {
-        signerTools.append(el("strong","","YARA filters"));
+        signerTools.append(el("strong","","Signatures"));
         for (const [key,label] of [["Microsoft","Hide Microsoft-signed"],["Other","Hide other signed"]]) {
             const input = el("input");
             input.type = "checkbox";
@@ -195,12 +276,47 @@ async function alertExplorer(run, context, manifest, artifacts) {
         }
         signerTools.append(signerNote);
     }
-    function clearSigners() {
+    const tierTools = $("forge-filters");
+    const tierFilters = new Map();
+    const tierNote = el("small","");
+    function selectTiers(only = null) {
+        for (const [tier,{input}] of tierFilters) input.checked = !only || only === tier;
+    }
+    if (hasYara) {
+        tierTools.append(el("strong","","YARA Forge tier"));
+        for (const tier of tiers) {
+            if (!alerts.some(a => a.tier === tier)) continue;
+            const input = el("input"), hits = el("span");
+            input.type = "checkbox";
+            input.id = "show-tier-"+tier.toLowerCase();
+            input.autocomplete = "off";
+            input.checked = true;
+            input.onchange = () => render();
+            tierFilters.set(tier,{input,hits});
+            const label = el("label","forge-tag tier-"+tier,input,tier,hits);
+            label.title = tierHints.get(tier);
+            tierTools.append(label);
+        }
+        if (tierFilters.has("Core") && tierFilters.size > 1) {
+            tierTools.append(button("jump",() => { selectTiers("Core"); render(); },"Core only"));
+        }
+        tierTools.append(button("jump",() => { selectTiers(); render(); },"All tiers"),tierNote);
+    }
+    function clearYaraFilters() {
+        selectTiers();
         for (const input of signerFilters.values()) input.checked = false;
     }
     const result = el("span","muted");
     result.setAttribute("role","status");
-    $("alert-tools").append(search,result,button("reset",() => { clearSigners(); reset(); },"Reset filters"));
+    const severity = el("select"), logType = el("select");
+    severity.id = "alert-level";
+    severity.setAttribute("aria-label","Filter by level");
+    severity.onchange = () => {filter.level = severity.value || null; render();};
+    logType.id = "sigma-log-type";
+    logType.setAttribute("aria-label","Filter Sigma by log type");
+    selectOptions(logType,"All log types",[["IIS","IIS"],["HTTPERR","HTTPERR"]]);
+    logType.onchange = () => {filter.log = logType.value || null; render();};
+    $("alert-tools").append(search,severity,logType,result,button("reset",() => { clearYaraFilters(); reset(); },"Reset filters"));
 
     function distribution(rows) {
         const legend = el("div","alert-key");
@@ -279,24 +395,38 @@ async function alertExplorer(run, context, manifest, artifacts) {
         if (!rows.length) for (const panel of [list,box]) panel.append(el("p","note","No matching "+noun()));
     }
 
-    function inspect({r,source,name,path,level}, back = null) {
+    function inspect({r,source,name,path,level,tier}, back = null) {
         const hunter = source.key === "persistence";
         const process = source.key === "process";
-        const pairs = [["Level",badge(level)],["Source",source.label],["Computer",hunter ? r.Comp : r.Computer],
-            ["Target",path.location]];
+        const pairs = [["Level",badge(level)],["Source",source.label],["Computer",yara(source) ? r.Computer : r.Comp],
+            [source === sigma ? "Log file" : "Target",path.location]];
         const parts = [];
-        if (hunter) {
+        if (source === sigma) {
+            sigmaDetails(r,sigmaInfo(r),parts,pairs);
+            const row = observation(r.ObservationId);
+            if (row && artifacts) parts.push(button("jump view-manifest",() => artifacts.fileDetail(row),
+                icon("file"),"View log in manifest",icon("arrow")));
+        } else if (hunter) {
+            const check = ruleLink({source,url:sourceURL(source,r)});
+            if (check) pairs.push(["Check definition",check]);
             const label = files.get(r.TargetSourceId)?.computer;
             if (label && label.toLowerCase() !== r.Comp?.toLowerCase()) pairs.push(["Source label",label]);
+            const technique = /^(T\d{4})(?:\.(\d{3}))?$/.exec(r.MitreID);
+            const mitre = technique && webLink("https://attack.mitre.org/techniques/"+technique[1]+"/"+
+                (technique[2] ? technique[2]+"/" : ""),r.MitreID+" ↗");
             pairs.push(["Triage",triageLabel(r.Disposition)],["Reason",r.TriageReason],
                 ["Profile severity",r.ProfileSeverity],["Target source",r.TargetSourceId],
-                ["Check",r.CheckID],["MITRE ATT&CK",r.MitreID],["Location",r.Path],
+                ["Check",r.CheckID],["MITRE ATT&CK",mitre || r.MitreID],["Location",r.Path],
                 ["Value",r.Value],["Source file",r.SourceFile],["Record status",r.RecordStatus],
                 ["SHA-256",r.SHA256],["Signer status",r.SignerStatus]);
             parts.push(el("p","note text",webReferences(r.Description)));
-            if (r.PolicyReason) parts.push(el("p","note text",r.PolicyReason));
+            if (r.References) pairs.push(["References",r.References]);
+            if (r.PolicyReason) parts.push(el("p","note text",webReferences(r.PolicyReason)));
         } else {
-            pairs.push(["Score",r.Score],["Quality",r.Quality],["Signed",r.Signed || "Unknown"],
+            const rule = ruleLink({url:sourceURL(source,r)});
+            if (rule) pairs.push(["Original rule",rule]);
+            pairs.push(["Forge tier",tierBadge(tier)],["Scanned package",r.ScanPackage || "Unknown"],
+                ["Score",r.Score],["Quality",r.Quality],["Signed",r.Signed || "Unknown"],
                 ["OriginalFileName",r.OriginalFileName],["Publisher",r.Publisher],
                 ["SHA256",r.SHA256],["ImpHash",r.ImpHash],["Publisher group",r.SignerGroup || "Unknown"],
                 ["Signature evidence",r.SignatureEvidence || "No signature information"],
@@ -313,7 +443,7 @@ async function alertExplorer(run, context, manifest, artifacts) {
                 pairs.push(["Source ID",r.SourceId],["Size",size(r.Size)],
                     ["Collection",r.CollectionStatus],["Acquired SHA-256",r.AcquiredSHA256],
                     ["Acquired hash matches",r.HashMatchesAnalysis]);
-                const row = r.ObservationId && manifest.find(f => f.ObservationId === r.ObservationId);
+                const row = observation(r.ObservationId);
                 if (row) parts.push(button("jump view-manifest",() => artifacts.fileDetail(row),
                     icon("file"),"View file in manifest",icon("arrow")));
             }
@@ -346,7 +476,7 @@ async function alertExplorer(run, context, manifest, artifacts) {
         const hits = view.filter(a => a.path === path).length;
         const pivot = hits > 1 ? jump("Show all "+count(hits)+" "+noun()+" for this target",() => {
             $("drawer").close();
-            clearSigners();
+            clearYaraFilters();
             reset(path);
             $("alerts").scrollIntoView();
         }) : null;
@@ -396,21 +526,35 @@ async function alertExplorer(run, context, manifest, artifacts) {
         back();
     }
 
-    const order = {index:0,sign:1}, hunterOrder = {index:0,sign:1};
+    const order = {index:0,sign:1}, hunterOrder = {index:0,sign:1}, sigmaOrder = {index:0,sign:1};
     const columns = [
         ["Level",a => levels.indexOf(a.level),(_,a) => badge(a.level)],
         ["Rule or check",a => a.members?.length > 1 ? count(a.members.length)+" entries" : a.name,
-            (name,a) => el("div","wrap-text",name,a.members?.length > 1 ?
+            (name,a) => el("div","wrap-text",webReferences(name),ruleLinks(a),a.members?.length > 1 ?
                 el("small","",[...new Set(a.members.map(x => x.name))].join(", ")) :
                 a.r.MitreID && el("small","",a.r.MitreID))],
         ["Source",a => a.source.label,(v,a) => el("span","source-label",icon(a.source.icon),v)],
         ["Target",a => a.path.location,(v,a) => el("div","wrap-text",
             (a.r.ProcessName || basename(v))+(a.r.PID ? " · PID "+a.r.PID : ""),
-            el("small","path",v))],
+            el("small","path",webReferences(v)))],
+        ["Forge tier",a => a.tier ? tiers.indexOf(a.tier) : null,(_,a) => a.tier ? tierBadge(a.tier) : "—"],
         ...["Score","Quality"].map(k => [k,a => a.r[k] ? Number(a.r[k]) : null,null,"num"]),
-        ["Signed",a => a.source === hunter ? null : a.r.Signed || "Unknown"],
+        ["Signed",a => yara(a.source) ? a.r.Signed || "Unknown" : null],
         ...["OriginalFileName","Publisher"].map(k => [k,a => a.r[k],v => el("div","wrap-text",text(v))]),
         ...["SHA256","ImpHash"].map(k => [k,a => a.r[k],null,"digest"])
+    ];
+    const sigmaColumns = [
+        columns[0],["Rule",...columns[1].slice(1)],["Time (UTC)",a => a.r.Timestamp,v => text(v).replace("T"," ").replace(/Z$/,"")],
+        ["Client IP",a => a.r.ClientIP],["Method",a => a.r.Method],
+        ["URI stem",a => a.r.URIStem,v => el("div","wrap-text",webReferences(v))],
+        ["Status",a => a.r.Status],["Log type",a => a.r.LogType],
+        ["Site",a => a.r.Site || a.r.SiteID],["Server IP",a => a.r.ServerIP],
+        ["Computer",a => a.r.Comp],["Log file",a => a.r.SourceFile,v => {
+            const label = el("div","path",basename(v));
+            label.title = v;
+            return label;
+        }],
+        ["Line",a => a.r.SourceLine,null,"num"],["Rule ID",a => a.r.RuleID,null,"digest"]
     ];
     const hunterColumns = [columns[0],columns[1],columns[3],
         ["Triage",a => triageLabel(a.disposition)],
@@ -449,18 +593,48 @@ async function alertExplorer(run, context, manifest, artifacts) {
         for (const [b,rows] of queues) b.setAttribute("aria-pressed",rows === view && (!isAlerts() || filter.source === hunter));
         const focus = document.activeElement;
         const group = focus.closest(".alert-chart");
+        const sigmaOnly = isAlerts() && (run.sigmaOnly || filter.source === sigma ||
+            (!filter.source && alerts.length && alerts.every(a => a.source === sigma)));
+        const hint = sigmaOnly ? "Search rules, IPs, URIs or log files" : "Search rules, paths, IPs, PIDs or hashes";
+        const input = search.querySelector("input");
+        input.placeholder = hint;
+        input.setAttribute("aria-label",hint);
+        logType.hidden = !sigmaOnly;
+        logType.value = filter.log || "";
         const matches = view.filter(a => (!filter.source || filter.source === a.source) &&
-            (!filter.level || filter.level === a.level) && (!filter.rule || filter.rule === a.rule) &&
+            (!filter.log || a.r.LogType === filter.log) && (!filter.rule || filter.rule === a.rule) &&
             (!filter.path || filter.path === a.path) &&
             (!needle || matchesAny([a.source.label,a.path.location,a.level,...Object.values(a.r)],needle)));
-        signerTools.hidden = !hasYara || !isAlerts() || filter.source === hunter;
-        const rows = matches.filter(a => !signerFilters.get(signedGroup(a))?.checked);
+        tierTools.hidden = signerTools.hidden = !hasYara || !isAlerts() || filter.source === hunter || sigmaOnly;
+        // Count the available matches even when a tier is unchecked.
+        let hiddenSigned = 0, hiddenTiers = 0;
+        for (const item of tierFilters.values()) item.count = 0;
+        const byLevel = matches.filter(a => {
+            if (!a.tier) return true;
+            if (signerFilters.get(signedGroup(a))?.checked) {
+                hiddenSigned++;
+                return false;
+            }
+            const item = tierFilters.get(a.tier);
+            item.count++;
+            if (item.input.checked) return true;
+            hiddenTiers++;
+            return false;
+        });
+        const availableLevels = totals(byLevel);
+        selectOptions(severity,"All levels",levels.map((name,i) =>
+            [name,name+" ("+count(availableLevels[i])+")"]).filter(([name],i) => availableLevels[i] || name === filter.level));
+        severity.value = filter.level || "";
+        const rows = filter.level ? byLevel.filter(a => a.level === filter.level) : byLevel;
+        for (const item of tierFilters.values()) item.hits.textContent = count(item.count);
         signerNote.textContent = [...signerFilters.values()].some(input => input.checked) ?
-            count(matches.length-rows.length)+" hidden · A signed image can host malicious code." :
+            count(hiddenSigned)+" hidden · A signed image can host malicious code." :
             "Process signatures apply to the image on disk.";
+        tierNote.textContent = hiddenTiers ? count(hiddenTiers)+" hidden by tier" :
+            "Smallest expected package for each rule.";
         const chips = $("alert-chips");
         chips.replaceChildren();
-        for (const [key,label] of [["source",filter.source?.label],["level",filter.level],
+        for (const [key,label] of [["source",filter.source?.label],["level",filter.level],["log",filter.log],
             ["rule",filter.rule && all.find(a => a.rule === filter.rule).name],["path",filter.path?.location]]) {
             if (label) chips.append(button("chip",() => toggle(key,null),label,icon("close")));
         }
@@ -475,12 +649,15 @@ async function alertExplorer(run, context, manifest, artifacts) {
             (same || items[0] || search.querySelector("input")).focus({preventScroll:true});
         }
         const hunterOnly = !isAlerts() || filter.source === hunter;
+        document.querySelector("#alerts .pivots h3").textContent = sigmaOnly ? "Logs to review" : "Paths to review";
+        tableBox.classList.toggle("sigma",Boolean(sigmaOnly));
         const previous = tableBox.querySelector(".grid");
         const offset = previous && tableBox.classList.contains("hunter") === hunterOnly ? previous.scrollLeft : 0;
         tableBox.classList.toggle("hunter",hunterOnly);
         resize.disconnect();
-        grid(tableBox,display,hunterOnly ? hunterColumns : columns,
-            {open:openRow,order:hunterOnly ? hunterOrder : order,title:hunterOnly ? "Persistence Hunter" : "Alerts"});
+        grid(tableBox,display,hunterOnly ? hunterColumns : sigmaOnly ? sigmaColumns : columns,
+            {open:openRow,order:hunterOnly ? hunterOrder : sigmaOnly ? sigmaOrder : order,
+                title:hunterOnly ? "Persistence Hunter" : sigmaOnly ? "Sigma alerts" : "Alerts"});
         const node = tableBox.querySelector(".grid");
         if (node) {
             node.scrollLeft = offset;

@@ -30,5 +30,6 @@ Sigma Rules:
       --rule-notices  Print the sources and licenses of the built-in rules
 
 Output:
-  -o, --output <DIR>     New result directory (existing directories are refused)
-  -t, --format <FORMAT>  Result table format [default: csv] [possible values: csv, jsonl]
+  -o, --output <DIR>         New result directory (existing directories are refused)
+  -H, --html-summary <FILE>  Save a standalone, filterable HTML report of the Sigma results
+  -t, --format <FORMAT>      Result table format [default: csv] [possible values: csv, jsonl]

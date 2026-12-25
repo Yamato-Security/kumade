@@ -8,6 +8,8 @@ The built-in catalog now has **816 definitions** across 22 topics. Kumade enable
 
 ### Collection policy and reporting
 
+- Add [Sigma alerts](docs/output/html-summary.md#review-sigma-alerts) to the standalone HTML report. `collect -H` checks collected IIS W3C and HTTPERR logs with the bundled rules as it copies them, and `sigma-scan -H` writes a filterable report alongside its CSV or JSONL. Each alert links to the bundled rule and to the original detection it was based on. Persistence Hunter alerts link to their check definitions.
+- Tag file and process YARA matches with their [YARA Forge tier](docs/output/html-summary.md#filter-by-yara-forge-tier) and choose **Core only** in the HTML report to review the narrower rule set first after a Full or Extended scan. Kumade infers the tier offline from each rule's metadata. The CSV and JSONL results are unchanged.
 - Select catalogue evidence by category, subcategory or sensitivity with `collect` and `collect-test`. Start with the normal selection or use `-A` to include all four tags (`Default`, `Sensitive`, `PotentiallyMalicious` and `Large`). Set cumulative limits with `--max-size` and review the selected source OS and omissions in the plan and HTML report. The [collection policy table](docs/collection/policy.md) links each selector to its definitions.
 - Keep both YARA scans opt-in. Choose file and process bundles independently, for example `-f core -p extended`, or share a bundle with `-f -p -R full`.
 - Group the [catalogue](docs/collection/index.md) by investigation topic. Keep sensitive opt-ins separate when labels change. Preview extra bytes for overlapping groups and inspect shared files in the HTML report. Use explicit flags for scripted runs because the wizard questions have changed.
@@ -51,6 +53,7 @@ The built-in catalog now has **816 definitions** across 22 topics. Kumade enable
 
 - Update dependencies for SFTP, S3, ZIP, XML and the 32-bit Windows event log reader. Update directory traversal on Linux and macOS.
 - Update the IIS rules to [iis-sigma-rules 1.0.1](https://github.com/Yamato-Security/iis-sigma-rules/blob/v1.0.1/CHANGELOG.md), which renames the broad NemesIIS URI alert to `IIS Path Traversal or Suspicious ASP.NET URI`. Its rule ID, severity and matching logic are unchanged.
+- Update the Sigma engine to [sigma-rust 0.7.5](https://github.com/Yamato-Security/sigma-rust/releases/tag/v0.7.5). `sigma-scan` checks large IIS logs about ten times faster, and `collect -H` adds about a second per 20 MB of IIS logs. The alerts are unchanged.
 - Refresh the [collector comparison](docs/tool-comparison.md) with verified catalog counts, Windows 7 coverage, archive encryption, offline HTML reports and sensitivity filters.
 
 ## 1.2.0 — Winter Release — 2026-12-19

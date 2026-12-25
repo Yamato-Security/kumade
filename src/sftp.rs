@@ -1253,6 +1253,7 @@ pub(crate) fn acquire(
     item: &PlannedFile,
     cache: &mut HashMap<PathBuf, RawVolume>,
     target: &Arc<Target>,
+    report: Option<&crate::html_summary::Report>,
 ) -> Record {
     let result = (|| -> Result<()> {
         let relative = relative_payload(item)?;
@@ -1260,7 +1261,8 @@ pub(crate) fn acquire(
         let remote_name = format!("{}-{suffix}", target.id);
         target.event(&serde_json::json!({"Event":"BeginPayload","RemoteName":remote_name,"ObservationId":item.id,"SourceId":source.id,"SourcePath":record.source_path,"StreamName":item.stream,"RelativePath":relative}))?;
         let mut upload = target.begin(suffix, relative.clone(), target.gzip)?;
-        let copied = collect::copy_source(
+        let copied = crate::sigma_scan::report::copy(
+            report,
             source,
             item,
             cache,

@@ -3,7 +3,7 @@
 
 //! Normalize the provider's three output formats to the same table. Only
 //! explicitly registered, sealed outputs are eligible. Never walk the target.
-use super::{Block, Omission};
+use super::{Block, Omission, forge};
 use crate::{live_info, model::sha256, paths, platform};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
@@ -34,12 +34,16 @@ pub(super) fn checked_bytes(file: File, digest: &str, limit: u64) -> Result<Vec<
     Ok(data)
 }
 
-fn process_summary(data: &[u8]) -> Result<Value> {
-    let summary: Value = serde_json::from_slice(data)?;
-    Ok(
+fn process_summary(data: &[u8]) -> Result<(Value, forge::Source)> {
+    let mut summary: Value = serde_json::from_slice(data)?;
+    let rules = summary
+        .get_mut("RuleSource")
+        .and_then(|v| serde_json::from_value(v.take()).ok());
+    Ok((
         json!({"scanned":summary["Scanned"], "incomplete":summary["Incomplete"],
         "detections":summary["Detections"],"matches":summary["MatchedProcesses"]}),
-    )
+        forge::Source::from_rules(rules.as_ref()),
+    ))
 }
 
 fn cells(row: &Value, fields: &[String]) -> Result<Vec<String>> {
@@ -95,6 +99,7 @@ pub(super) struct Inventory {
     // into the wrong provider's slot.
     pub tables: Vec<(usize, Block)>,
     pub process: Option<Value>,
+    pub process_rules: forge::Source,
     pub alerts: Vec<(&'static str, Block)>,
     pub omissions: Vec<Omission>,
 }
@@ -132,7 +137,10 @@ impl Inventory {
         let summary = paths::scan_result("YaraScan/Summary.json");
         if let Some(hash) = seals.get(&summary) {
             let bytes = read_checked(root, &summary, hash, 16 * 1024 * 1024);
-            result.process = result.include(&summary, bytes, process_summary);
+            if let Some((stats, rules)) = result.include(&summary, bytes, process_summary) {
+                result.process = Some(stats);
+                result.process_rules = rules;
+            }
         }
         if entries.is_empty() {
             return result;

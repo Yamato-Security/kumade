@@ -104,6 +104,7 @@ impl Disk {
         source: &Source,
         item: &PlannedFile,
         raw_cache: &mut HashMap<PathBuf, RawVolume>,
+        report: Option<&crate::html_summary::Report>,
     ) -> Record {
         let result = (|| -> Result<()> {
             let mut path = sftp::relative_payload(item)?;
@@ -115,7 +116,8 @@ impl Disk {
                 bytes: 0,
                 write_failed: false,
             };
-            let copied = collect::copy_source(
+            let copied = crate::sigma_scan::report::copy(
+                report,
                 source,
                 item,
                 raw_cache,

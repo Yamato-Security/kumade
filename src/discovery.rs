@@ -400,6 +400,7 @@ pub fn build_plan_scoped(
         }
         _ => BTreeMap::new(),
     };
+    let mut iis_config_end = 0;
     if unscoped || !configured_ids.is_empty() {
         crate::iis::configured_rules(
             rules,
@@ -408,6 +409,7 @@ pub fn build_plan_scoped(
             &mut configured,
             &mut configured_issues,
         )?;
+        iis_config_end = configured_issues.len();
         crate::ntds::configured_rules(
             rules,
             &sources,
@@ -429,6 +431,7 @@ pub fn build_plan_scoped(
         files: Vec::new(),
         coverage: Vec::new(),
         issues: configured_issues,
+        iis_discovery_issues: 0,
         known_bytes: 0,
         unknown_sizes: 0,
         memory_requested: memory,
@@ -459,6 +462,7 @@ pub fn build_plan_scoped(
             .iter()
             .any(|&i| !rules.profiles[i].is_empty());
         let mut counts = vec![0_u64; rules.catalog.artifacts.len()];
+        let first_issue = plan.issues.len();
         if source_selection.is_empty() {
             // No eligible IDs. Do not touch the directory or enumerate the image.
         } else if let Some(volume) = &source.image {
@@ -497,7 +501,6 @@ pub fn build_plan_scoped(
                 (profiles_enabled && source.profile_roots.iter().any(|r| r.starts_with(path)))
                     || rules.can_descend_in(&text, p.as_deref(), source_selection.iter().copied())
             };
-            let first_issue = plan.issues.len();
             let issues = walk_selected_files(source, should_descend, |path, entry| {
                 let relative = path.strip_prefix(&source.root)?;
                 let text = match paths::relative_text(relative) {
@@ -624,6 +627,33 @@ pub fn build_plan_scoped(
                     }
                 }
             }
+        }
+        // Attribute gaps before discarding the configured log folders. A
+        // failure in another family must not turn a complete IIS scan partial.
+        if let Some(&iis) = source_selection
+            .iter()
+            .find(|&&i| rules.catalog.artifacts[i].id == crate::iis::FAMILY)
+        {
+            let failed = |i: &&Issue| matches!(i.status.as_str(), "Failed" | "Unsupported");
+            plan.iis_discovery_issues += plan.issues[..iis_config_end]
+                .iter()
+                .filter(failed)
+                .filter(|i| i.source_id == source.id)
+                .count();
+            plan.iis_discovery_issues += plan.issues[first_issue..]
+                .iter()
+                .filter(failed)
+                .filter(|i| {
+                    // Directory walks use absolute paths, image walks use relative paths.
+                    let path = Path::new(&i.path);
+                    let relative = path.strip_prefix(&source.root).unwrap_or(path);
+                    let text = relative.to_string_lossy().replace('\\', "/");
+                    !crate::sigma_scan::non_web_tree(Path::new(&text))
+                        && rules.files[iis]
+                            .iter()
+                            .any(|p| p.can_descend(&text) || p.matches(&text))
+                })
+                .count();
         }
         let enumeration_incomplete = plan.issues.iter().any(|i| {
             i.source_id == source.id && (i.status == "Failed" || i.status == "Unsupported")

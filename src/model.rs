@@ -195,6 +195,10 @@ pub struct Plan {
     pub files: Vec<PlannedFile>,
     pub coverage: Vec<Coverage>,
     pub issues: Vec<Issue>,
+    // Counted while the source-specific IIS patterns are available. The
+    // original issues, not this report-only subtotal, belong in the plan.
+    #[serde(skip)]
+    pub(crate) iis_discovery_issues: usize,
     pub known_bytes: u64,
     pub unknown_sizes: u64,
     pub memory_requested: bool,

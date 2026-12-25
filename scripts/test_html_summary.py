@@ -84,13 +84,15 @@ def alert_tables(report, review_only=False, offline=False):
     tables = {
         "files": [dict(
             Computer="Acquisition17" if offline else "HOST01", SourceId="C", FilePath="windows/example.exe",
-            Signed="Yes", Publisher="Example", SignerGroup="Other",
+            Signed="Yes", Publisher="Example", SignerGroup="Other", ForgeTier="Core", ScanPackage="Full",
             Rule="DiskRule", Level="High", Score="80", Quality="80", SHA256="abc123",
             ObservationId=read("rows-0")[0]["ObservationId"], Metadata="{}", MatchLocations="[]",
         )],
         "process": [
-            dict(hit, Computer="host01", Signed="Yes", OriginalFileName="Genuine.exe", Publisher="Microsoft Corporation", SHA256="c"*64, ImpHash="1"*32, SignerGroup="Microsoft"),
-            dict(hit, Computer="HOST02", PID="404", Metadata="{}", Level="Unrated", Score="", Quality=""),
+            dict(hit, Computer="host01", Signed="Yes", OriginalFileName="Genuine.exe", Publisher="Microsoft Corporation",
+                 SHA256="c"*64, ImpHash="1"*32, SignerGroup="Microsoft", ForgeTier="Extended", ScanPackage="Full"),
+            dict(hit, Computer="HOST02", PID="404", Metadata="{}", Level="Unrated", Score="", Quality="",
+                 ForgeTier="Full", ScanPackage="Full"),
         ],
         "persistence": [dict(
             Comp="HOST01", CheckID="test", Technique="Startup",
@@ -119,7 +121,87 @@ def alert_tables(report, review_only=False, offline=False):
     return output
 
 
-def exercise(report, directory):
+def sigma_reports(binary, root):
+    """Use the actual parser and bundled rules for both entry points."""
+    web = root / "web"
+    site = web / "inetpub/logs/LogFiles/W3SVC1"
+    http = web / "Windows/System32/LogFiles/HTTPERR"
+    for folder in (site, http):
+        folder.mkdir(parents=True)
+    (site / "u_ex261225.log").write_text(
+        "#Fields: date time c-ip cs-method cs-uri-stem cs-uri-query cs(User-Agent) sc-status\n"
+        "2026-12-25 00:01:02 192.0.2.5 GET /test/.git/config - browser 200\n"
+        "2026-12-25 00:02:03 192.0.2.6 GET /.env - browser 404\n",
+        encoding="utf-8")
+    (http / "httperr1.log").write_text(
+        "#Fields: date time c-ip c-port s-ip s-port cs-version cs-method cs-uri sc-status s-siteid s-reason s-queuename\n"
+        "2026-12-25 00:05:01 192.0.2.7 53311 192.0.2.1 80 HTTP/1.1 GET /.git/config 400 1 BadRequest -\n",
+        encoding="utf-8")
+    for standalone, command in [(True, ["sigma-scan", "-q"]), (False, [
+            "collect", "-b", "-X", "-P", "-a", "windows.iis", "--reserve-mib", "0"])]:
+        out = root / command[0]
+        report = out.with_suffix(".html")
+        subprocess.run([binary, *command, "-c", "WEB01", "-d", web, "-o", out, "-H", report], check=True)
+        yield standalone, report if standalone else alert_tables(report)
+
+
+def check_sigma(send, standalone, report):
+    send("/url", {"url": report.as_uri()})
+    result = send("/execute/async", {"args": [standalone], "script": r"""
+        const [standalone, done] = arguments;
+        const get = s => document.querySelector(s), all = s => [...document.querySelectorAll(s)];
+        const check = (ok, why) => {if (!ok) throw new Error(why);};
+        const rows = () => all("#alert-rows tbody tr");
+        const choose = (id,value) => { get(id).value=value; get(id).dispatchEvent(new Event("change")); };
+        const safe = a => a.target==="_blank" && a.relList.contains("noopener") &&
+            a.relList.contains("noreferrer") && a.referrerPolicy==="no-referrer" && /^https?:$/.test(a.protocol);
+        (async () => {
+            for (let i=0; i<400 && get("main").hidden; i++) await new Promise(r => setTimeout(r,30));
+            check(!get("main").hidden,get("#notice").textContent);
+            if (standalone) {
+                check(!get("#artifacts") && !get("#live") && get("#totals").textContent.includes("Matched rules"),
+                    "standalone report should have only scan data");
+            } else {
+                check(rows().length===8 && get("#sigma-summary").textContent.includes("Matches 4"),"mixed results");
+                get("#alert-sources button:last-child").click();
+                check(get("#forge-filters").hidden && get("#signer-filters").hidden,"YARA controls on Sigma");
+            }
+            check(rows().length===4 && all("#alert-rows a.open-rule").length===4 &&
+                get("#alert-rows").textContent.includes("Client IP"), "Sigma table");
+            check(all("a[href]:not([href^='#'])").every(safe),"unsafe anchors");
+            choose("#alert-level","High");
+            check(rows().length===1 && get(".alert-ring strong").textContent==="1","filter high");
+            choose("#alert-level","Medium");
+            check(rows().length===2,"switch level directly");
+            choose("#sigma-log-type","HTTPERR");
+            check(rows().length===1 && rows()[0].textContent.includes("192.0.2.7"),"level and log type");
+            const a = get("#alert-rows a.open-rule");
+            check(/\/iis-sigma-rules\/blob\/v[^/]+\/rules\/sigmahq\/web_source_code_enumeration\.yml$/.test(a.href),
+                "bundled YAML");
+            a.addEventListener("click",e=>e.preventDefault(),{once:true});
+            a.click();
+            check(!get("#drawer").open && rows().length===1,"rule click also selected row");
+            get("#alert-rows .linktext").click();
+            check(get("#drawer").open && get("#drawer-body").textContent.includes("BadRequest"),"request context");
+            const links = all("#drawer-body a");
+            check(links.some(a => a.href.includes("/SigmaHQ/sigma/blob/") &&
+                a.href.endsWith("web_source_code_enumeration.yml")) && links.every(safe),"original rule");
+            check(!!get("#drawer .view-manifest")!==standalone,"manifest link");
+            if (!standalone) {
+                get("#drawer .view-manifest").click();
+                check(get("#drawer").textContent.includes("httperr1.log"),"corresponding manifest row");
+            }
+            get("#close-drawer").click();
+            get("#alert-tools .reset").click();
+            check(rows().length===(standalone ? 4 : 8) && !get("#alert-level").value &&
+                !get("#sigma-log-type").value, "clear all Sigma filters");
+            check(!performance.getEntriesByType("resource").some(e=>/^https?:/.test(e.name)),"unexpected request");
+        })().then(() => done("ok"), e => done(String(e)));
+    """})
+    assert result == "ok", result
+
+
+def exercise(report, directory, sigma):
     # Use the WebDriver HTTP API directly. No browser packages or downloaded drivers.
     with subprocess.Popen(
         ["chromedriver", "--port=0"], stdout=subprocess.PIPE, text=True
@@ -253,7 +335,8 @@ def exercise(report, directory):
                     get("#close-drawer").click();
                     const headings=[...document.querySelectorAll("#alert-rows th")].map(x=>x.textContent);
                     check(headings[headings.findIndex(h=>h.includes("Quality"))+1].includes("Signed"),"signature column");
-                    check(["OriginalFileName","Publisher","SHA256","ImpHash"].every((s,i)=>headings[i+7].includes(s)),
+                    const signed = headings.findIndex(h=>h.includes("Signed"));
+                    check(["OriginalFileName","Publisher","SHA256","ImpHash"].every((s,i)=>headings[i+signed+1].includes(s)),
                         "PE columns");
                     check(get("#alert-rows").textContent.includes("Genuine.exe") &&
                         get("#alert-rows").textContent.includes("1".repeat(32)),"PE metadata");
@@ -265,6 +348,28 @@ def exercise(report, directory):
                     check(panel.scrollLeft>0,"scroll to hashes");
                     get(".columns-nav button:first-child").click();
                     check(panel.scrollLeft===0,"scroll back to rules");
+                    const tier = t => get("#show-tier-"+t);
+                    check(headings.some(h=>h.includes("Forge tier")) &&
+                        ["Core","Extended","Full"].every(t=>get("#alert-rows .tier-"+t) &&
+                            tier(t.toLowerCase()).checked),"show all three tiers");
+                    tier("full").click();
+                    check(rows()===3 && !get("#alert-rows").textContent.includes("404") &&
+                        get(".alert-ring strong").textContent==="3" && get("#alert-count").textContent==="4" &&
+                        get("#forge-filters small").textContent.includes("1 hidden"),"hide Full additions only");
+                    get("#hide-microsoft-signed").click();
+                    check(rows()===2 && get("#alert-rows .tier-Core") &&
+                        !get("#alert-rules").textContent.includes("MemoryRule"),"intersect signer and tier filters");
+                    get("#hide-microsoft-signed").click();
+                    get("#forge-filters button:first-of-type").click();
+                    check(rows()===2 && get("#alert-rows").textContent.includes("Startup") &&
+                        !tier("extended").checked && !tier("full").checked,"Core only retains persistence");
+                    tier("core").click();
+                    check(rows()===1 && get("#alert-rows").textContent.includes("Startup"),"hide every YARA tier");
+                    get("#forge-filters button:last-of-type").click();
+                    check(rows()===4,"show all tiers");
+                    tier("extended").click();
+                    get("#alert-tools .reset").click();
+                    check(rows()===4 && tier("extended").checked,"reset tiers");
                     get("#hide-microsoft-signed").click();
                     check(rows()===3 && !get("#alert-rows").textContent.includes("PID 202") &&
                         get(".alert-ring strong").textContent==="3","hide Microsoft");
@@ -285,12 +390,15 @@ def exercise(report, directory):
                         [...document.querySelectorAll("#drawer-body a.web-reference")].every(n=>n.href===link.href),
                         "safe rule references");
                     check(body.includes("severity = critical") && body.includes("-9"),"rule rating");
+                    check(get("#drawer-body .tier-Extended") && body.includes("Scanned package") &&
+                        body.includes("Full"),"rule tier and scanned package");
                     check(body.includes("0xFEED") && body.includes("<img") && !get("img") && !window.injected,"safe details");
                     get("#close-drawer").click();
                     get("#alert-paths button").click();
                     check(rows()===3 && !get("#alert-rows").textContent.includes("404"),"cross-scan path, same host only");
                     get("#alert-sources button:nth-child(4)").click();
-                    check(rows()===1 && get("#alert-rows").textContent.includes("T0000"),"hunter records");
+                    check(rows()===1 && get("#alert-rows").textContent.includes("T0000") &&
+                        get("#forge-filters").hidden,"hunter records");
                     get("#alert-rows .linktext").click();
                     check(!get("img") && !window.injected,"unsafe persistence data");
                     get("#close-drawer").click();
@@ -372,6 +480,8 @@ def exercise(report, directory):
                 })().then(() => done("ok"), e => done(String(e)));
             """})
             assert result == "ok", result
+            for standalone, page in sigma:
+                check_sigma(send, standalone, page)
         finally:
             try:
                 if session:
@@ -412,7 +522,7 @@ Artifacts:
              "-d", source, "-C", catalog, "-o", root / "case", "-H", report, "--reserve-mib", "0"],
             check=True,
         )
-        exercise(report, root)
+        exercise(report, root, sigma_reports(args.binary.resolve(), root))
     print("Standalone HTML summary opened and filtered successfully")
 
 

@@ -8811,7 +8811,7 @@ SOFTWARE.
 MIT License (MIT)
 
 Used by:
-- sigma-rust 0.7.4 (https://github.com/jopohl/sigma-rust)
+- sigma-rust 0.7.5 (https://github.com/jopohl/sigma-rust)
 
 MIT License
 
