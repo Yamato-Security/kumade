@@ -15,6 +15,8 @@ These switches add to the normal selection. Full profiles already include the ma
 
 **Privacy.** Even a small history database can contain private URLs, search terms and local paths. Sessions and site storage can contain private account data. Check authorization before broadening the scope and protect the output. Kumade copies the files as evidence. It does not decrypt browser data.
 
+With `--browser-profiles`, Kumade copies Chromium’s `User Data/Local State` and the `.store` and numbered `.store.*` files in `Safe Browsing` alongside active databases. Browser updates can replace those files before the rest of the profile is copied. Ordinary caches stay in the bulk stage. If a file disappears before Kumade can read it, the report identifies the missing file.
+
 ## What the core selection includes
 
 | Existing ID | Locations and files |

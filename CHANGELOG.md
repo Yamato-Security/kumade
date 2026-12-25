@@ -19,6 +19,7 @@ The built-in catalog now has **816 definitions** across 22 topics. Kumade enable
 
 ### Acquisition and Windows compatibility
 
+- Recover sharing-locked Windows boot stores and their transaction logs from live FAT32 volumes. Collect Windows Search gather and crawl logs and small Windows content delivery cache files in the first disk batch, retry previously observed live files that briefly disappear, and flag confirmed log replacements. Copy rotating Chromium Safe Browsing stores with active databases when collecting full profiles. Record the basic metadata available on FAT32 without reporting missing NTFS features as collection errors.
 - Warn when a 32-bit collector runs on 64-bit Windows. WOW64 can hide native event logs, registry hives and scheduled tasks from live discovery. The warning recommends the matching native package, including `win-x64-legacy` on Windows 7.
 - Fix Windows 7 live source discovery failing with `Cannot size ProfileImagePath: Windows error 87` before collection, persistence hunting, YARA file scans or IIS log discovery could start.
 - Fix SFTP uploads from legacy Windows builds failing with socket error 10041 on Windows 7 before SP1. SSH host-key verification and the connection timeout still apply.

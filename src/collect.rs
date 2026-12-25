@@ -758,9 +758,14 @@ pub(crate) fn copy_source<W: Write>(
         item.source_path.clone()
     };
     let retries = &mut record.source_read_retries;
-    let (native_error, expected_identity) = match crate::source_retry::read(retries, |_| {
-        platform::open_source(&native_path)
-    }) {
+    let seen_live = source.is_live_read() && item.before.is_some();
+    let capture_identity =
+        capture_identity || item.before.as_ref().is_some_and(|f| f.identity.is_some());
+    let (native_error, expected_identity) = match crate::source_retry::open(
+        retries,
+        seen_live,
+        |_| platform::open_source(&native_path),
+    ) {
         Ok(mut input) => {
             platform::validate_open_file(&input, &source.root)?;
             let before = crate::source_retry::read(retries, |_| {
@@ -829,7 +834,7 @@ pub(crate) fn copy_source<W: Write>(
                     note_reservation_limit(record, item.max_bytes, before.size, copied);
                     return Ok((before, after));
                 }
-                Err(error) if locked_at_start && source.raw_device.is_some() => {
+                Err(error) if locked_at_start => {
                     #[cfg(windows)]
                     {
                         (error, Some(metadata::volume_file_reference(&input)?))
@@ -844,7 +849,39 @@ pub(crate) fn copy_source<W: Write>(
         }
         Err(error) => (error, None),
     };
+    #[cfg(windows)]
+    if item.stream.is_none()
+        && crate::boot_store::eligible(source, &native_path, &item.relative_path, &native_error)
+    {
+        record.method = "RawFAT32".into();
+        let payload = crate::source_retry::read(retries, |_| {
+            crate::boot_store::read(source, &native_path, &item.relative_path, item.max_bytes)
+        })
+        .with_context(|| {
+            format!("Locked boot store ({native_error:#}). Raw FAT32 acquisition failed")
+        })?;
+        if let Some((serial, reference)) = expected_identity {
+            ensure!(
+                payload.before.identity == Some(format!("win:{serial:08x}:{reference:016x}")),
+                "FAT32 file identity differs from the locked Windows handle"
+            );
+        } else {
+            attributes(payload.attributes, writer)?;
+        }
+        writer.write_all(&payload.data)?;
+        note_reservation_limit(
+            record,
+            item.max_bytes,
+            payload.before.size,
+            payload.data.len() as u64,
+        );
+        return Ok((payload.before, payload.after));
+    }
+    let disappeared = seen_live && crate::source_retry::not_found(&native_error);
     let Some(device) = &source.raw_device else {
+        if disappeared {
+            return Err(native_error).context(LIVE_SOURCE_MISSING);
+        }
         return Err(native_error).context("Native read failed; source has no raw NTFS provider");
     };
     record.method = if source.snapshot.is_some() {
@@ -875,6 +912,9 @@ pub(crate) fn copy_source<W: Write>(
             },
         );
     let result = match result {
+        Err(e) if disappeared && crate::raw::is_missing(&e) => {
+            return Err(e).context(LIVE_SOURCE_MISSING);
+        }
         Err(e) if expected_identity.is_some() && crate::raw::is_missing(&e) => {
             bail!("Locked file disappeared before raw acquisition: {e:#}");
         }
@@ -2116,6 +2156,9 @@ fn record_changed_uploads(plan: &mut Plan, records: &[Record]) {
     }
 }
 
+const LIVE_SOURCE_MISSING: &str =
+    "Live file no longer present after discovery (possibly rotated or removed)";
+
 fn file_error_groups(records: &[Record]) -> Vec<FileErrorGroup> {
     let mut groups = HashMap::<&str, FileErrorGroup>::new();
     for row in records
@@ -2123,7 +2166,9 @@ fn file_error_groups(records: &[Record]) -> Vec<FileErrorGroup> {
         .filter(|r| matches!(r.status.as_str(), "Partial" | "Failed"))
     {
         let detail = row.reason.as_str();
-        let reason = if cfg!(windows)
+        let reason = if detail.contains(LIVE_SOURCE_MISSING) {
+            LIVE_SOURCE_MISSING
+        } else if cfg!(windows)
             && (detail.contains("(os error 32)") || detail.contains("(os error 33)"))
         {
             "File locked or in use"
@@ -2300,6 +2345,73 @@ fn process_scan(
 mod commit_tests {
     use super::commit_payload;
     use std::fs;
+
+    #[test]
+    fn missing_after_discovery_is_retried_only_for_a_known_live_file() {
+        use crate::{catalog::Rules, discovery};
+        let tmp = tempfile::tempdir().unwrap();
+        let input = tmp.path().join("input");
+        fs::create_dir(&input).unwrap();
+        let path = input.join("SystemIndex.3.gthr");
+        fs::write(&path, "old log").unwrap();
+        let rules = Rules::load("SchemaVersion: 1\nArtifacts:\n - {Id: windows.system-logs.search, Name: File, Category: Test, Patterns: ['*.gthr']}").unwrap();
+        let mut source = discovery::directory_source(&input, "C", "TEST").unwrap();
+        source.live = true;
+        let plan = discovery::build_plan(vec![source.clone()], &rules, &[], false).unwrap();
+        let mut item = plan.files[0].clone();
+        assert_eq!(crate::ordering::disk_priority(&item), 0);
+        // Rotation has already finished. The next log must not be substituted.
+        fs::rename(&path, input.join("archived")).unwrap();
+        fs::write(input.join("SystemIndex.4.gthr"), "new log").unwrap();
+        for (name, live, retries) in [
+            ("live", true, 2),
+            ("frozen", false, 0),
+            ("optional", true, 0),
+        ] {
+            source.live = live;
+            if name == "optional" {
+                item.before = None;
+            }
+            let dest = tmp.path().join(name);
+            fs::create_dir(&dest).unwrap();
+            let r = super::acquire_one(&dest, &source, &item, 0, &mut Default::default());
+            assert_eq!(r.source_read_retries, retries);
+            assert_eq!(r.bytes_read, 0);
+            if name == "live" {
+                assert_eq!(r.status, "Failed");
+                assert_eq!(
+                    super::file_error_groups(&[r])[0].reason,
+                    super::LIVE_SOURCE_MISSING
+                );
+            }
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn reused_gather_log_name_does_not_hide_the_loss_of_the_original() {
+        use crate::{catalog::Rules, discovery};
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("SystemIndex.2.gthr");
+        fs::write(&path, "old").unwrap();
+        let mut source = discovery::directory_source(tmp.path(), "C", "TEST").unwrap();
+        source.live = true;
+        let rules = Rules::load("SchemaVersion: 1\nArtifacts:\n - {Id: windows.system-logs.search, Name: File, Category: Test, Patterns: ['*.gthr']}").unwrap();
+        let plan = discovery::build_plan(vec![source.clone()], &rules, &[], false).unwrap();
+        fs::rename(&path, tmp.path().join("old")).unwrap();
+        fs::write(&path, "new").unwrap();
+        let dest = tempfile::tempdir().unwrap();
+        let r = super::acquire_one(
+            dest.path(),
+            &source,
+            &plan.files[0],
+            0,
+            &mut Default::default(),
+        );
+        assert_eq!(r.status, "Partial", "{}", r.reason);
+        assert!(r.reason.contains("identity changed"));
+        assert_eq!(r.bytes_read, 3);
+    }
 
     #[test]
     fn file_error_groups_count_remaining_observations_and_name_the_stream() {

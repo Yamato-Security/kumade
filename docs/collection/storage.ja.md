@@ -47,7 +47,7 @@ Windows での通常の収集にメタデータを追加します。
 |---|---|
 | `windows.ntfs.mirror` | `$MFTMirr` は MFT の先頭部分のレコードを複製したものです。`$MFT` 全体の代わりにはなりません。NTFS メタデータだけを収集する追加ボリュームでは、このグループのうち本定義だけが対象になります。 |
 | `windows.storage.usn-exports`、`windows.storage.ntfs-exports` | `$Extend\$J`、`$Extend\$Max`、`$Secure_$SDS`、`$Extend\$RmMetadata\$TxfLog\$T` という名前でエクスポートされた通常のファイルです。元の名前付きストリームは既存の NTFS 定義で読み取ります。 |
-| `windows.storage.bcd`、`windows.storage.package-hives` | ブート構成データ、ユーザー別のパッケージハイブとそのトランザクションログです。FAT32 の EFI パーティションが別にある場合は、読み取り専用でマウントしたディレクトリを指定します。イメージ内の検索対象は NTFS です。 |
+| `windows.storage.bcd`、`windows.storage.package-hives` | ブート構成データ、ユーザー別のパッケージハイブとそのトランザクションログです。稼働中の Windows では [FAT32 上でロックされたブートファイル](locked-files.md#locked-boot-files-on-fat32) も読み取れます。オフラインの FAT32 は読み取り専用でマウントしたディレクトリを指定します。イメージ内の検索対象は NTFS です。 |
 | `windows.storage.encryption` | VeraCrypt と TrueCrypt の `Configuration.xml` に保存された設定です。ボリュームが実際にマウントされたかどうかは、他の証拠と照合して判断します。 |
 | `windows.storage.synctrayzor`、`windows.storage.megacmd` | SyncTrayzor の設定、バックアップ、ログと、MEGAcmd のサーバーログ、同期記録、バックアップ記録、設定です。実際の転送の有無はタイムスタンプとログで確認します。 |
 | `windows.storage.wsl-config` | ユーザーの `.wslconfig` です。ディストリビューションの内容とは別に収集できます。 |

@@ -58,12 +58,14 @@ Windows での通常の収集にソフトウェアの利用状況を追加しま
 
 ## 分析上の注意点と制限 { #interpretation-and-limits }
 
+- **入れ替わりの早いキャッシュ。** `windows.appx-packages.user` を選択した場合、Windows のコンテンツ配信マネージャーの `LocalState/TargetedContentCache` にある 1 MiB 以下のファイルは、ディスクの収集開始時に取得します。数秒で入れ替わることがあるためです。これより大きなファイルや他のパッケージのキャッシュは通常の順序で収集します。最初の読み取り前に削除されたファイルは取得できない場合があります。
+
 - **重複するファイル。** [ストレージ](storage.md)でもブート構成データとユーザー別の Helium ハイブが対象になります。両方を選択してもファイルは 1 回だけ保存されます。
 
 - **パッケージのハイブ**　パッケージの全データをコピーせずにハイブを収集するには、`windows.software.package-registry` を指定します。`--appx-packages` だけを選んだ場合も、ハイブとログはレジストリの段階で収集します。パッケージ全体を追加しても、すでに選択していたメモ帳のタブの状態や Windows Search のファイルの収集順序は遅くなりません。
 - **データベースの関連ファイル**　[ESE のログとチェックポイント](https://learn.microsoft.com/en-us/windows/win32/extensible-storage-engine/extensible-storage-engine-files)は `secedit.sdb` と一緒に保管してください。フラッシュマップの `secedit.jfm` と `catdb.jfm` がある場合は、対応するデータベースと一緒に保管します。
 - **レジストリ**　参照資料にある 210 件のうち、207 件は既定で収集する `SOFTWARE`、`SYSTEM`、`NTUSER.DAT` の各ハイブに対応し、2 件はブート構成データに関するものです。`Volatile Environment` はセッション中の一時的な情報であり、ディスクのコピーから復元できるとは限りません。実際にキーや値が残っているかどうかは、レジストリパーサーで確認してください。
-- **ブートファイル**　`windows.software.bcd` は、指定されたボリュームの `Boot\BCD` と `EFI` 配下の Microsoft の起動用・回復用ストアを検索します。隠しシステムパーティションの自動マウントは行いません。イメージから直接読み取れるのは NTFS です。FAT32 の EFI システムパーティションにストアがある場合は、別途読み取り専用でマウントしたルートを `-d` で指定してください。
+- **ブートファイル**　`windows.software.bcd` は `Boot\BCD` と `EFI` 配下の Microsoft の起動用・回復用ストアを検索します。稼働中の Windows では、ドライブ文字を割り当てずに [FAT32 上でロックされたブートファイル](locked-files.md#locked-boot-files-on-fat32) を読み取れます。イメージから直接読み取れるのは NTFS です。オフラインの FAT32 は読み取り専用でマウントしたルートを `-d` で指定してください。
 - **収集範囲**　標準のディレクトリと検出したプロファイルを検索します。保存場所を変更した場合は[カスタムカタログ](../commands/list-artifacts.md)を使います。`Coverage.csv` と `DiscoveryIssues.csv` で収集漏れを確認してください。データベースのジャーナルは本体と一緒に保管します。稼働中の端末では収集中にファイルが変わる場合があります。
 
 ## 参考資料 { #references }

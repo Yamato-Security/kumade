@@ -37,7 +37,8 @@ use windows_sys::Win32::{
             FSCTL_QUERY_USN_JOURNAL, FSCTL_SET_COMPRESSION, FSCTL_SET_SPARSE, USN_JOURNAL_DATA_V0,
         },
         SystemServices::{
-            ACCESS_FILTER_SECURITY_INFORMATION, ACCESS_SYSTEM_SECURITY,
+            ACCESS_FILTER_SECURITY_INFORMATION, ACCESS_SYSTEM_SECURITY, FILE_NAMED_STREAMS,
+            FILE_PERSISTENT_ACLS, FILE_SUPPORTS_EXTENDED_ATTRIBUTES,
             PROCESS_TRUST_LABEL_SECURITY_INFORMATION,
         },
         Threading::{GetCurrentProcess, OpenProcessToken},
@@ -410,7 +411,37 @@ pub(crate) fn volume_file_reference(file: &File) -> Result<(u32, u64)> {
     ))
 }
 
-pub fn capture(path: &Path, snapshot: &mut Snapshot) -> Result<()> {
+fn basic_fat32(fs: &[u16], flags: u32) -> bool {
+    flags & (FILE_NAMED_STREAMS | FILE_PERSISTENT_ACLS | FILE_SUPPORTS_EXTENDED_ATTRIBUTES) == 0
+        && fs
+            .split(|&c| c == 0)
+            .next()
+            .is_some_and(|name| name.iter().copied().eq("FAT32".encode_utf16()))
+}
+
+/// Only skip NTFS-specific checks on a positively identified FAT32 handle.
+/// An unsupported API or a failed query must not hide a real inventory error.
+fn has_fat32_metadata(file: &File) -> bool {
+    let mut flags = 0;
+    let mut fs = [0u16; 32];
+    // SAFETY: the file handle stays open, flags and the filesystem name are
+    // writable, and the name buffer length is specified in UTF-16 units.
+    let ok = unsafe {
+        GetVolumeInformationByHandleW(
+            file.as_raw_handle(),
+            ptr::null_mut(),
+            0,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            &mut flags,
+            fs.as_mut_ptr(),
+            fs.len() as u32,
+        )
+    };
+    ok != 0 && basic_fat32(&fs, flags)
+}
+
+pub fn capture(path: &Path, snapshot: &mut Snapshot, check_fs: bool) -> Result<&'static str> {
     let file = open_metadata(path, false).context(super::MetadataOpenFailed)?;
     let info = basic(
         &file,
@@ -422,6 +453,13 @@ pub fn capture(path: &Path, snapshot: &mut Snapshot) -> Result<()> {
     snapshot.change_filetime = Some(info.ChangeTime);
     snapshot.attributes = Some(info.FileAttributes);
     snapshot.source_file_id = Some(file_identity(&file)?);
+    if check_fs && has_fat32_metadata(&file) {
+        note(
+            snapshot,
+            "FAT32 stores basic file times and attributes. Named streams, persistent ACLs and extended attributes are unavailable.",
+        );
+        return Ok("FAT32Basic");
+    }
     let mut errors = Vec::new();
     match descriptor(&file) {
         Ok((data, mask)) => {
@@ -438,7 +476,7 @@ pub fn capture(path: &Path, snapshot: &mut Snapshot) -> Result<()> {
         Err(e) => errors.push(format!("extended attributes: {e:#}")),
     }
     ensure!(errors.is_empty(), "{}", errors.join("; "));
-    Ok(())
+    Ok("Captured")
 }
 
 pub fn restore(path: &Path, snapshot: &mut Snapshot) -> Result<()> {
@@ -484,9 +522,9 @@ pub fn restore(path: &Path, snapshot: &mut Snapshot) -> Result<()> {
     if original & FILE_ATTRIBUTE_ENCRYPTED != 0 {
         errors.push("Original EFS encryption cannot be reproduced with the source key".into());
     }
-    if snapshot.capture_status == "RawBasic" {
-        // NTFS system files: Windows exposes neither their security nor their
-        // extended attributes, so only times and attributes can be reproduced.
+    if matches!(snapshot.capture_status.as_str(), "RawBasic" | "FAT32Basic") {
+        // Raw NTFS system records and FAT32 files supply only basic attributes
+        // and times. Keep inherited destination security in both cases.
         ensure!(errors.is_empty(), "{}", errors.join("; "));
         return Ok(());
     }
@@ -678,6 +716,15 @@ fn enumerate_streams(source: &Path, streams: &mut Vec<(String, u64)>) -> Result<
         if error.raw_os_error() == Some(ERROR_HANDLE_EOF as i32) {
             return Ok(());
         }
+        if matches!(
+            error.raw_os_error().map(|code| code as u32),
+            Some(ERROR_INVALID_PARAMETER | ERROR_NOT_SUPPORTED | ERROR_INVALID_FUNCTION)
+        ) && source.parent().is_some_and(|parent| {
+            crate::platform::open_source_attributes(source, parent)
+                .is_ok_and(|file| has_fat32_metadata(&file))
+        }) {
+            return Ok(());
+        }
         return Err(error.into());
     }
     let result = (|| -> Result<()> {
@@ -722,6 +769,22 @@ fn enumerate_streams(source: &Path, streams: &mut Vec<(String, u64)>) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_confirmed_fat32_without_ntfs_features_uses_basic_inventory() {
+        let name: Vec<_> = "FAT32\0".encode_utf16().collect();
+        assert!(basic_fat32(&name, 0x0002_0206));
+        for flag in [
+            FILE_NAMED_STREAMS,
+            FILE_PERSISTENT_ACLS,
+            FILE_SUPPORTS_EXTENDED_ATTRIBUTES,
+        ] {
+            assert!(!basic_fat32(&name, flag));
+        }
+        for other in ["", "NTFS", "exFAT", "FAT32-test"] {
+            assert!(!basic_fat32(&other.encode_utf16().collect::<Vec<_>>(), 0));
+        }
+    }
 
     #[test]
     fn security_requests_keep_both_acls_and_stop_at_each_supported_mask() {

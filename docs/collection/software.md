@@ -58,12 +58,14 @@ Append a suffix from the table to the group ID. For example, `-a windows.softwar
 
 ## Interpretation and limits
 
+- **Rotating cache files.** With `windows.appx-packages.user` selected, Kumade queues files of up to 1 MiB in the Windows Content Delivery Manager's `LocalState/TargetedContentCache` at the start of disk acquisition. Windows may replace them within seconds. Larger files and unrelated package caches keep their regular priority. A file that disappears before the first read can still be lost.
+
 - **Shared files.** [Storage](storage.md) also selects the boot stores and per-user Helium hives. Selecting both groups keeps one copy per file.
 
 - **Package hives.** Select `windows.software.package-registry` to collect these hives without the full package contents. Even with only `--appx-packages` selected, the hives and their logs are acquired in the registry stage. Adding the package tree keeps previously selected Notepad tab data and Windows Search files in their earlier stage.
 - **Database companions.** Keep the selected [ESE logs and checkpoints](https://learn.microsoft.com/en-us/windows/win32/extensible-storage-engine/extensible-storage-engine-files) alongside `secedit.sdb`. Preserve the flush maps `secedit.jfm` and `catdb.jfm` with their respective databases when present.
 - **Registry references.** The reference lists 210 registry locations. The default `SOFTWARE`, `SYSTEM` and `NTUSER.DAT` hives correspond to 207 of them. Two refer to the boot store. `Volatile Environment` is session state. A disk copy cannot guarantee recovery of that state. Check the actual keys and values in a registry parser.
-- **Boot files.** `windows.software.bcd` looks for `Boot\BCD` and the Microsoft boot and recovery stores under `EFI` on supplied volumes. It does not mount a hidden system partition. The image reader handles NTFS. If the store is on a FAT32 EFI system partition, supply its separately mounted read-only root with `-d`.
+- **Boot files.** `windows.software.bcd` looks for `Boot\BCD` and the Microsoft boot and recovery stores under `EFI`. On live Windows, it can read [locked boot files on FAT32](locked-files.md#locked-boot-files-on-fat32) without assigning a drive letter. The image reader handles NTFS. For offline FAT32, supply a separately mounted read-only root with `-d`.
 - **Scope.** The selectors use standard directories and discovered profiles. For custom locations, use a [custom catalog](../commands/list-artifacts.md). Review `Coverage.csv` and `DiscoveryIssues.csv` for omissions. Keep database journals alongside the primary files. Live files can change during collection.
 
 ## References

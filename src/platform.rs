@@ -53,6 +53,23 @@ pub(crate) fn volume_identity(path: &Path) -> Result<Option<String>> {
     windows::volume_for_path(path)
 }
 
+/// Bind a live file handle to its original volume and exact relative path
+/// before using file extents as offsets on a separately opened device.
+#[cfg(windows)]
+pub(crate) fn checked_file_volume(file: &File, root: &Path, relative: &Path) -> Result<String> {
+    use windows_sys::Win32::Storage::FileSystem::VOLUME_NAME_GUID;
+    let volume =
+        volume_identity(root)?.ok_or_else(|| anyhow::anyhow!("Expected a local volume"))?;
+    let actual = windows::final_path(file, VOLUME_NAME_GUID)?;
+    if !actual
+        .as_os_str()
+        .eq_ignore_ascii_case(Path::new(&volume).join(relative).as_os_str())
+    {
+        bail!("Opened file does not match the planned volume and path");
+    }
+    Ok(volume)
+}
+
 /// A shortcut can move after creation, and a drive letter can be mapped to
 /// a share. Check on the collecting machine before staging volatile evidence.
 #[cfg(windows)]
@@ -395,6 +412,21 @@ pub fn open_source(path: &Path) -> Result<File> {
             .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS);
     }
     Ok(options.open(path)?)
+}
+
+/// A metadata-only handle can still be available when a service denies
+/// shared data reads. Never follow a replacement reparse point.
+#[cfg(windows)]
+pub(crate) fn open_source_attributes(path: &Path, root: &Path) -> Result<File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::*;
+    let input = OpenOptions::new()
+        .access_mode(FILE_READ_ATTRIBUTES)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
+        .open(path)?;
+    validate_open_file(&input, root)?;
+    Ok(input)
 }
 
 pub(crate) fn is_reparse_point(metadata: &std::fs::Metadata) -> bool {

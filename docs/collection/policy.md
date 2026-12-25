@@ -91,7 +91,7 @@ RAM and early volatile queries run first when enabled. On disk, lower numbers ru
 
 | Stage | Evidence |
 | --- | --- |
-| 1–3 | USN journal, NTFS transaction log, then MFT and mirror |
+| 1–3 | USN journal, Windows Search logs and small content delivery cache files, then the NTFS transaction log, then MFT and mirror |
 | 4–6 | Windows event logs, registry and recovery logs, then active databases and queues |
 | 7–8 | Execution traces, then other forensic artifacts |
 | 9–10 | Bulk content and caches, then paging files, hibernation and existing dumps |
