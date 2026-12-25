@@ -74,12 +74,14 @@ Select **Suspicious**, **Needs review**, **Inventory** or **All entries** under 
 
 ### Review Sigma alerts
 
-When `collect -H` acquires IIS W3C or HTTPERR logs under `windows.iis`, Kumade checks the bytes as it copies them. It uses the bundled Sigma rules without reopening the live logs. Matching runs on up to `--threads` threads, so large IIS logs take longer to copy than without `-H`. Only completed logs with a matching manifest SHA-256 contribute to the results. **Not run** means no logs were analyzed.
+When `collect -H` acquires IIS W3C or HTTPERR logs under `windows.iis`, Kumade checks the bytes as it copies them. It uses the bundled Sigma rules without reopening the live logs. All logs share up to `--threads` additional workers for rule matching. If Kumade cannot start those workers, the copy workers perform the checks themselves. Large IIS logs can take longer to copy with `-H`. Only completed logs with a matching manifest SHA-256 contribute to the results. **Not run** means no logs were analyzed.
 
 1. In **Alerts**, select **Sigma · IIS**. **Sigma summary** shows logs scanned, IIS requests, HTTPERR records, rules loaded and matches.
 2. Choose **All levels** or click a severity in the chart. Narrow the results by log type, rule, IP address, URI or log file. **Reset filters** restores the full view.
 3. Open a row to review the log line, request and response. **View log in manifest** opens the collected file’s details. HTTPERR may show requests that HTTP.sys rejected before they reached IIS.
 4. Use **Open rule** for the exact bundled YAML and **Upstream** for the detection it was based on. YARA sources, Persistence Hunter check definitions and MITRE ATT&CK references also open in a separate tab when available. The report contacts no external sites until you follow a link. Treat URLs in evidence as untrusted.
+
+**Partial** means coverage is incomplete. Check the warning for unreadable IIS folders, missing logs or malformed rows. A discovery failure outside the IIS locations does not affect the Sigma status. HTTPERR records are excluded from IIS correlations. The standalone report warns when that exclusion affects a custom rule.
 
 Sigma levels come from the rules. One request can match several rules. A correlation lists each participating request. Check other evidence before concluding that an attack succeeded.
 
