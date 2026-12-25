@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add [Sigma alerts](docs/output/html-summary.md#review-sigma-alerts) to the standalone HTML report. `collect -H` checks collected IIS W3C and HTTPERR logs with the bundled rules as it copies them, and `sigma-scan -H` writes a filterable report alongside its CSV or JSONL. Each alert links to the bundled rule and to the original detection it was based on. Persistence Hunter alerts link to their check definitions.
+- Tag file and process YARA matches with their [YARA Forge tier](docs/output/html-summary.md#filter-by-yara-forge-tier) and choose **Core only** in the HTML report to review the narrower rule set first after a Full or Extended scan. Kumade infers the tier offline from each rule's metadata. The CSV and JSONL results are unchanged.
 - Select catalogue evidence by category, subcategory or sensitivity with `collect` and `collect-test`. Start with the normal selection or use `-A` to include all four tags (`Default`, `Sensitive`, `PotentiallyMalicious` and `Large`). Set cumulative limits with `--max-size` and review the selected source OS and omissions in the plan and HTML report. The [collection policy table](docs/collection/policy.md) links each selector to its definitions.
 - Keep both YARA scans opt-in. Choose file and process bundles independently, for example `-f core -p extended`, or share a bundle with `-f -p -R full`.
 
