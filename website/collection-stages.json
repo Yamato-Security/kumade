@@ -101,7 +101,7 @@
   "Storage.WSL": [9],
   "SuspiciousFiles.Ransomware": [8],
   "SuspiciousFiles.Staging": [8],
-  "SystemLogs.Other": [8],
+  "SystemLogs.Other": [6, 8],
   "SystemLogs.Traces": [8],
   "SystemLogs.WER": [9],
   "SystemLogs.Windows": [8]

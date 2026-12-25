@@ -147,6 +147,24 @@ fn native_base_and_ads_are_promoted_together_ahead_of_bulk_files() {
     );
 }
 #[test]
+fn search_log_rotation_is_handled_before_process_scanning_even_by_default() {
+    let (_t, mut plan) = fixture();
+    let item = &mut plan.files[0];
+    item.relative_path = PathBuf::from(
+        "ProgramData/Microsoft/Search/Data/Applications/Windows/GatherLogs/SystemIndex/SystemIndex.3.gthr",
+    );
+    item.artifacts = vec!["windows.search".into()];
+    assert_eq!(ordering::disk_priority(item), 5);
+    item.artifacts.push("windows.system-logs.search".into());
+    assert_eq!(ordering::disk_priority(item), 5);
+    item.artifacts = vec!["windows.system-logs.search".into()];
+    assert_eq!(ordering::disk_priority(item), 5);
+    item.artifacts = vec!["windows.search".into()];
+    item.relative_path = PathBuf::from("ProgramData/Microsoft/Search/Data/Temp/other");
+    assert_eq!(ordering::disk_priority(item), 7);
+}
+
+#[test]
 fn volatile_provider_classes_precede_slow_inventory() {
     assert!(ordering::live_priority("Processes") < ordering::live_priority("TcpConnections"));
     assert!(ordering::live_priority("DnsCache") < ordering::live_priority("HostInfo"));

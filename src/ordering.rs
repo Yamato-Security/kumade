@@ -45,6 +45,18 @@ pub fn artifact_priority(id: &str) -> usize {
     priority("", std::slice::from_ref(&id.to_owned()), false)
 }
 
+/// The default Search tree also includes machine GatherLogs. Keep their
+/// handling independent of whether the optional System logs group is enabled.
+pub(crate) fn search_log(path: &str, artifacts: &[String]) -> bool {
+    artifacts.iter().any(|id| {
+        id == "windows.system-logs.search"
+            || (id == "windows.search"
+                && path
+                    .split('/')
+                    .any(|part| part.eq_ignore_ascii_case("GatherLogs")))
+    })
+}
+
 fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
     let name = path.rsplit('/').next().unwrap_or("");
     let has = |id: &str| artifacts.iter().any(|a| a == id);
@@ -90,6 +102,7 @@ fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
     ]
     .iter()
     .any(|id| has(id))
+        || search_log(path, artifacts)
         || artifacts.iter().any(|a| {
             a.starts_with("windows.browsers.") || a.starts_with("windows.browser-activity.")
         })

@@ -13,6 +13,7 @@
 
 - Separate suspicious persistence alerts from registrations needing review and routine inventory. Recognize legacy task caches and specific Windows components, group repeated targets, and raise priority when independent evidence agrees. Keep the profile severity and triage reason in each record.
 
+- Recover sharing-locked Windows boot stores and their transaction logs from live FAT32 volumes. Collect Windows Search gather and crawl logs before process scanning, retry previously observed live files that briefly disappear, and flag confirmed log replacements.
 - Warn when a 32-bit collector runs on 64-bit Windows. WOW64 can hide native event logs, registry hives and scheduled tasks from live discovery. The warning recommends the matching native package, including `win-x64-legacy` on Windows 7.
 
 - On Windows, retry alternate data stream discovery through the same raw NTFS volume or snapshot when Windows refuses access or reports a lock. A repeated failure appears once even if Persistence Hunter revisits the file.

@@ -36,6 +36,8 @@ After scope confirmation:
      Selected [endpoint security databases](collection/security.md) and their journals
      also belong to this stage. Additional quarantine files normally follow other
      forensic artifacts. An earlier match keeps its priority.
+     Windows Search gather and crawl logs join this stage because the indexer can rotate them during a process scan.
+
      Selected [print jobs](collection/network.md) join the active queues because the spooler can delete files as jobs finish.
      Apple device backups run in the bulk stage.
      Selected [remote session databases](collection/remote.md) and their journals are copied in this stage.

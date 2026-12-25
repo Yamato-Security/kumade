@@ -57,6 +57,15 @@ pub(crate) fn inspect_file<T>(
     match normal {
         Ok(v) => Ok(v),
         Err(error) => {
+            #[cfg(windows)]
+            if crate::boot_store::eligible(source, path, relative, &error) {
+                let store =
+                    crate::boot_store::read(source, path, relative, None).with_context(|| {
+                        format!("Locked boot store ({error:#}). Raw FAT32 inspection failed")
+                    })?;
+                let result = analyze(&mut std::io::Cursor::new(store.data), store.before.size)?;
+                return Ok((result, store.before, "RawFAT32".into()));
+            }
             // Do not mask analysis or changed-content failures by reading another version.
             let is_io = error
                 .chain()
@@ -525,13 +534,29 @@ pub fn build_plan_scoped(
                     }
                 };
                 let key = (source.id.clone(), relative.to_owned(), None);
-                let ids = indexes
+                let ids: Vec<_> = indexes
                     .iter()
                     .map(|&i| {
                         counts[i] += 1;
                         rules.catalog.artifacts[i].id.clone()
                     })
                     .collect();
+                // Search cycles through a small set of log names. Record their
+                // IDs during planning so a reuse is visible even in directory
+                // output. Failure here must not prevent a later acquisition.
+                #[cfg(windows)]
+                let meta = if source.is_live_read() && crate::ordering::search_log(&text, &ids) {
+                    crate::platform::open_source_attributes(path, &source.root)
+                        .and_then(|file| {
+                            let mut fp = fingerprint(&file.metadata()?);
+                            fp.identity = Some(crate::metadata::file_identity(&file)?);
+                            Ok(fp)
+                        })
+                        .ok()
+                        .or(meta)
+                } else {
+                    meta
+                };
                 files.insert(
                     key,
                     PlannedFile {
