@@ -6,11 +6,13 @@
 //! reopens a live file, stages a log, or changes the result of a copy.
 use super::*;
 use crate::model::{Plan, Record, hex};
+use rayon::prelude::*;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
     collections::HashSet,
-    sync::{Mutex, OnceLock},
+    panic::{AssertUnwindSafe, catch_unwind},
+    sync::{Arc, Mutex, OnceLock, mpsc},
 };
 
 pub(super) const MAX_BYTES: usize = 64 * 1024 * 1024;
@@ -26,12 +28,13 @@ impl std::fmt::Display for IntegrityError {
 }
 impl std::error::Error for IntegrityError {}
 
-// Rule IDs are optional in local packs. Use the same fallback as the
-// report viewer, without changing the original CSV and JSONL fields.
-fn rule_key(id: Option<&str>, source: &str, title: &str) -> String {
+// A local multi-document file can have repeated titles and no IDs. Use
+// the load order (detections, then correlations) only inside this report.
+// Reserve '@' so a custom ID cannot collide with a generated key.
+fn rule_key(id: Option<&str>, index: usize) -> String {
     match id {
-        Some(id) if !id.is_empty() => id.to_owned(),
-        _ => json!([source, title]).to_string(),
+        Some(id) if !id.is_empty() && !id.starts_with('@') => id.to_owned(),
+        _ => format!("@{index}"),
     }
 }
 
@@ -46,12 +49,17 @@ pub(super) struct Rows {
 }
 
 impl Rows {
-    pub(super) fn push(&mut self, row: &Map<String, Value>) -> Result<()> {
+    pub(super) fn push(&mut self, mut row: Map<String, Value>, index: usize) -> Result<()> {
         self.count += 1;
         if self.limited {
             return Ok(());
         }
-        let data = serde_json::to_vec(row)?;
+        let id = row.get("RuleID").and_then(Value::as_str);
+        let key = rule_key(id, index);
+        if Some(key.as_str()) != id {
+            row.insert("ReportRuleKey".into(), json!(key));
+        }
+        let data = serde_json::to_vec(&row)?;
         if self.count > MAX_ROWS || self.json.len() + data.len() + 2 > MAX_BYTES {
             self.limited = true;
             self.json.clear();
@@ -59,15 +67,7 @@ impl Rows {
         }
         self.json.push(if self.count == 1 { b'[' } else { b',' });
         self.json.extend(data);
-        self.matched.insert(rule_key(
-            row.get("RuleID").and_then(Value::as_str),
-            row.get("RuleSource")
-                .and_then(Value::as_str)
-                .unwrap_or_default(),
-            row.get("RuleTitle")
-                .and_then(Value::as_str)
-                .unwrap_or_default(),
-        ));
+        self.matched.insert(key);
         Ok(())
     }
 }
@@ -87,6 +87,8 @@ pub(crate) struct Summary {
     detections: usize,
     directory: BTreeMap<String, Value>,
     warning: Option<String>,
+    #[serde(rename = "correlationWarning", skip_serializing_if = "Option::is_none")]
+    pub(super) correlation_warning: Option<String>,
     #[serde(skip)]
     pub json: Option<Vec<u8>>,
 }
@@ -116,11 +118,11 @@ impl Summary {
         let mut directory = BTreeMap::new();
         let mut describe = |id: &Option<String>,
                             source: &str,
-                            title: &str,
+                            index: usize,
                             description: &Option<String>,
                             references: &Option<Vec<String>>,
                             correlation: bool| {
-            let key = rule_key(id.as_deref(), source, title);
+            let key = rule_key(id.as_deref(), index);
             if rows.limited || !rows.matched.contains(&key) {
                 return;
             }
@@ -131,26 +133,14 @@ impl Summary {
                 "description":description, "references":references, "correlation":correlation,
             }));
         };
-        for (r, d) in rules.detections() {
-            describe(
-                &r.id,
-                &d.source,
-                &r.title,
-                &r.description,
-                &r.references,
-                false,
-            );
+        let bases = rules.detections();
+        let n = bases.len();
+        for (i, (r, d)) in bases.into_iter().enumerate() {
+            describe(&r.id, &d.source, i, &r.description, &r.references, false);
         }
-        for c in &rules.correlations {
+        for (i, c) in rules.correlations.iter().enumerate() {
             let r = &c.rule;
-            describe(
-                &r.id,
-                &c.source,
-                &r.title,
-                &r.description,
-                &r.references,
-                true,
-            );
+            describe(&r.id, &c.source, n + i, &r.description, &r.references, true);
         }
         if rows.json.is_empty() {
             rows.json.push(b'[');
@@ -176,6 +166,7 @@ impl Summary {
             rules: rules.len(),
             detections: rows.count,
             directory,
+            correlation_warning: None,
             warning: rows.limited.then(|| {
                 "Sigma hit table exceeded the HTML limit. Use sigma-scan CSV or JSONL for all matches.".into()
             }),
@@ -197,23 +188,47 @@ struct Captured {
 
 #[derive(Default)]
 pub(crate) struct Collection {
-    rules: OnceLock<Result<sigma::RuleSet>>,
+    rules: OnceLock<Result<Arc<sigma::RuleSet>>>,
+    workers: OnceLock<Option<rayon::ThreadPool>>,
     files: Mutex<HashMap<String, Result<Captured>>>,
     budget: Mutex<Budget>,
-    /// The collection's --threads. Rule matching is far slower than copying, and with
-    /// --zip the other acquisition workers wait on the archive lock meanwhile.
+    /// Maximum matching workers shared by all simultaneous copies.
     threads: usize,
 }
 
-/// Requests parsed during the copy and matched together, in parallel.
+// A long URI can expand into several fields when converted to a Sigma event.
+// Limit both rows and bytes *before* matching, even when none of them match.
 const MATCH_BATCH: usize = 2048;
+const BATCH_BYTES: usize = 1024 * 1024;
+const ALL_BATCH_BYTES: usize = 8 * BATCH_BYTES;
 
 struct Parsed {
-    event: sigma_rust::Event,
     fields: Map<String, Value>,
     raw: String,
     line: u64,
     ansi_c1: bool,
+}
+
+fn match_rows(rules: &sigma::RuleSet, rows: Vec<Parsed>, parallel: bool) -> Result<Vec<Vec<u8>>> {
+    let detections = rules.detections();
+    let check = |p: Parsed| {
+        // Generate expanded and decoded fields only on the worker.
+        let r = w3c::Record {
+            fields: p.fields,
+            raw: &p.raw,
+            line: p.line,
+            ansi_c1: p.ansi_c1,
+        };
+        let ids = matching(&detections, &r.event());
+        (!ids.is_empty()).then(|| {
+            serde_json::to_vec(&(&r.fields, r.raw, r.line, r.ansi_c1, ids)).map_err(Into::into)
+        })
+    };
+    if parallel {
+        rows.into_par_iter().filter_map(check).collect()
+    } else {
+        rows.into_iter().filter_map(check).collect()
+    }
 }
 
 #[derive(Default)]
@@ -253,58 +268,70 @@ impl Collection {
         }
     }
 
-    /// Match a batch on up to --threads threads and keep its hits in request order, as
-    /// if each request had been matched as it was parsed. Use scoped threads, not rayon:
-    /// a rayon worker that waits for another pool runs queued jobs of its own pool, and
-    /// with --zip such a job would wait for the archive lock that this worker holds.
+    fn batch_limit(&self) -> usize {
+        BATCH_BYTES.min(ALL_BATCH_BYTES / self.threads.max(1))
+    }
+
+    fn workers(&self) -> Option<&rayon::ThreadPool> {
+        self.workers
+            .get_or_init(|| {
+                if self.threads <= 1 {
+                    return None;
+                }
+                // Resource pressure must never turn an optional report into a
+                // failed acquisition. Fall back to the existing copy workers.
+                rayon::ThreadPoolBuilder::new()
+                    .num_threads(self.threads)
+                    .thread_name(|i| format!("kumade-sigma-{i}"))
+                    .build()
+                    .ok()
+            })
+            .as_ref()
+    }
+
     fn match_batch(
         &self,
-        detections: &[(&sigma_rust::Rule, &sigma::Detection)],
+        rules: &Arc<sigma::RuleSet>,
         batch: &mut Vec<Parsed>,
         matches: &mut Vec<Vec<u8>>,
     ) -> Result<()> {
-        let threads = match self.threads {
-            0 => std::thread::available_parallelism().map_or(1, |n| n.get()),
-            n => n,
+        if batch.is_empty() {
+            return Ok(());
+        }
+        let rows = std::mem::take(batch);
+        // A single request cannot benefit from parallel matching.
+        let pool = if rows.len() > 1 { self.workers() } else { None };
+        let parallel = pool.is_some();
+        let rules = Arc::clone(rules);
+        let work = move || {
+            // A failure in the optional matcher must not abort the copy, even
+            // on a detached worker where an uncaught panic terminates Rayon.
+            catch_unwind(AssertUnwindSafe(|| match_rows(&rules, rows, parallel)))
+                .map_err(|_| anyhow::anyhow!("Sigma matching failed"))?
         };
-        let match_part = |part: &[Parsed]| -> Vec<Vec<usize>> {
-            part.iter()
-                .map(|p| matching(detections, &p.event))
-                .collect()
-        };
-        let ids: Vec<Vec<usize>> = if threads > 1 && batch.len() > 1 {
-            std::thread::scope(|s| {
-                let parts: Vec<_> = batch
-                    .chunks(batch.len().div_ceil(threads))
-                    .map(|part| s.spawn(move || match_part(part)))
-                    .collect();
-                parts
-                    .into_iter()
-                    .flat_map(|part| {
-                        part.join()
-                            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-                    })
-                    .collect()
-            })
+        let hits = if let Some(pool) = pool {
+            // A copying worker may hold the ZIP writer lock. pool.install()
+            // would let it run another copy while waiting, reentering that lock.
+            // Block on a channel instead.
+            let (tx, rx) = mpsc::sync_channel(1);
+            pool.spawn(move || {
+                let _ = tx.send(work());
+            });
+            rx.recv().context("Sigma worker stopped")??
         } else {
-            match_part(batch)
+            work()?
         };
-        for (p, ids) in batch.drain(..).zip(ids) {
-            if !ids.is_empty() {
-                let data = serde_json::to_vec(&(&p.fields, &p.raw, p.line, p.ansi_c1, ids))?;
-                self.budget
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .reserve(data.len())?;
-                matches.push(data);
-            }
+        let mut budget = self.budget.lock().unwrap_or_else(|e| e.into_inner());
+        for data in hits {
+            budget.reserve(data.len())?;
+            matches.push(data);
         }
         Ok(())
     }
 
-    fn rules(&self) -> Result<&sigma::RuleSet> {
+    fn rules(&self) -> Result<&Arc<sigma::RuleSet>> {
         self.rules
-            .get_or_init(|| sigma::load(None))
+            .get_or_init(|| sigma::load(None).map(Arc::new))
             .as_ref()
             .map_err(|e| anyhow::anyhow!("{e:#}"))
     }
@@ -335,19 +362,36 @@ impl Collection {
             encoding_rs::WINDOWS_1252,
             site(&item.relative_path).is_some(),
         );
-        let detections = rules.detections();
-        let mut batch = Vec::with_capacity(MATCH_BATCH);
+        let mut batch = Vec::new();
+        let mut bytes = 0;
+        let limit = self.batch_limit();
         let mut lines = w3c::Lines::new(|line, valid| {
             parser.line(line, valid, &mut stats, &mut |r| {
+                // Include the copied header names as well as the field values.
+                // A single large line is permitted, but always matched alone.
+                let size = r.raw.len()
+                    + r.fields
+                        .iter()
+                        .map(|(k, v)| {
+                            k.len()
+                                + v.as_str().map_or(0, str::len)
+                                + std::mem::size_of::<(String, Value)>()
+                        })
+                        .sum::<usize>();
+                if bytes + size > limit && !batch.is_empty() {
+                    self.match_batch(rules, &mut batch, &mut matches)?;
+                    bytes = 0;
+                }
                 batch.push(Parsed {
-                    event: r.event(),
                     fields: r.fields,
                     raw: r.raw.to_owned(),
                     line: r.line,
                     ansi_c1: r.ansi_c1,
                 });
-                if batch.len() == MATCH_BATCH {
-                    self.match_batch(&detections, &mut batch, &mut matches)?;
+                bytes += size;
+                if batch.len() == MATCH_BATCH || bytes >= limit {
+                    self.match_batch(rules, &mut batch, &mut matches)?;
+                    bytes = 0;
                 }
                 Ok(())
             })
@@ -368,7 +412,7 @@ impl Collection {
             .as_ref()
             .err()
             .is_none_or(|e| e.is::<UnsupportedFormat>())
-            && let Err(e) = self.match_batch(&detections, &mut batch, &mut matches)
+            && let Err(e) = self.match_batch(rules, &mut batch, &mut matches)
         {
             finished = Err(e);
         }
@@ -397,7 +441,7 @@ impl Collection {
 
     pub(crate) fn finish(&self, plan: &Plan, records: &[Record]) -> Result<Option<Summary>> {
         let mut logs = plan.files.iter().filter(|p| candidate(p)).peekable();
-        if logs.peek().is_none() {
+        if logs.peek().is_none() && plan.iis_discovery_issues == 0 {
             return Ok(None);
         }
         let rules = self.rules()?;
@@ -470,13 +514,10 @@ impl Collection {
             }
         }
         scan.correlations()?;
-        // A failure in another collection category (for example, a locked
-        // browser database) is not an IIS scan failure. Overall discovery
-        // coverage is reported separately in the collection's Run details.
         Ok(Some(Summary::new(
             &t,
             rules,
-            0,
+            plan.iis_discovery_issues,
             scan.alerts.report.context("Missing Sigma results")?,
         )))
     }
@@ -586,7 +627,7 @@ mod tests {
     fn report_correlates_only_final_verified_bytes_without_reopening_source() {
         // The fixture directory no longer exists. A retry must not duplicate a hit.
         let (plan, mut record) = fixture();
-        let c = Collection::default();
+        let c = Collection::new(4);
         for _ in 0..2 {
             c.capture(&plan.files[0], |w| {
                 for bytes in WEB.chunks(5) {
@@ -596,6 +637,7 @@ mod tests {
             })
             .unwrap();
         }
+        assert!(c.workers.get().is_none());
         assert_eq!(c.budget.lock().unwrap().requests, 1);
         let result = c
             .finish(&plan, std::slice::from_ref(&record))
@@ -619,6 +661,84 @@ mod tests {
             .unwrap();
         assert_eq!(partial.status, "Partial");
         assert_eq!((partial.detections, partial.unreadable), (0, 1));
+    }
+
+    #[test]
+    fn concurrent_logs_share_match_workers_and_keep_order_on_fallback() {
+        let (plan, _) = fixture();
+        let header = "#Fields: cs-method cs-uri-stem sc-status\n";
+        let mut data = String::from(header);
+        // A full row batch, followed by a partial batch without a final newline.
+        for i in 0..=MATCH_BATCH {
+            data.push_str(if i == 0 || (MATCH_BATCH - 2..MATCH_BATCH).contains(&i) {
+                "GET /.git/config 200\n"
+            } else if i == MATCH_BATCH {
+                "GET /.git/config 200"
+            } else {
+                "GET /home 200\n"
+            });
+        }
+        let run = |report: &Collection| {
+            std::thread::scope(|scope| {
+                for id in ["one", "two", "three"] {
+                    let mut item = plan.files[0].clone();
+                    item.id = id.into();
+                    let bytes = data.as_bytes();
+                    scope.spawn(move || {
+                        report
+                            .capture(&item, |out| Ok(out.write_all(bytes)?))
+                            .unwrap()
+                    });
+                }
+            });
+            let files = report.files.lock().unwrap();
+            assert_eq!(files.len(), 3);
+            for file in files.values() {
+                let capture = file.as_ref().unwrap();
+                assert_eq!(capture.stats.requests, MATCH_BATCH as u64 + 1);
+                let lines: Vec<_> = capture
+                    .matches
+                    .iter()
+                    .map(|row| serde_json::from_slice::<Request>(row).unwrap().2)
+                    .collect();
+                let end = MATCH_BATCH as u64;
+                assert_eq!(lines, [2, end, end + 1, end + 2]);
+            }
+        };
+        let parallel = Collection::new(2);
+        run(&parallel);
+        assert_eq!(
+            parallel
+                .workers
+                .get()
+                .and_then(Option::as_ref)
+                .unwrap()
+                .current_num_threads(),
+            2
+        );
+        let fallback = Collection::new(2);
+        // Simulate the cached result of a rejected thread creation.
+        fallback.workers.set(None).unwrap();
+        run(&fallback);
+        assert!(fallback.workers().is_none());
+    }
+
+    #[test]
+    fn large_requests_flush_by_bytes_before_the_row_limit() {
+        let (plan, _) = fixture();
+        let report = Collection::new(1);
+        let big = format!("GET /{} 200\n", "x".repeat(BATCH_BYTES / 3));
+        report
+            .capture(&plan.files[0], |out| {
+                out.write_all(b"#Fields: cs-method cs-uri-stem sc-status\nGET /.git/config 200\n")?;
+                out.write_all(big.as_bytes())?;
+                out.write_all(big.as_bytes())?;
+                // Still inside the copy, well below 2,048 lines and before EOF.
+                assert_eq!(report.budget.lock().unwrap().requests, 1);
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(report.budget.lock().unwrap().requests, 1);
     }
 
     #[test]
@@ -649,7 +769,7 @@ mod tests {
             count: MAX_ROWS,
             ..Rows::default()
         };
-        rows.push(&Map::new()).unwrap();
+        rows.push(Map::new(), 0).unwrap();
         let s = Summary::new(&Totals::default(), c.rules().unwrap(), 0, rows);
         assert_eq!(s.status, "Unavailable");
         assert_eq!(s.detections, MAX_ROWS + 1);

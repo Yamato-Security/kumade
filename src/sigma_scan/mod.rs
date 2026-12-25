@@ -139,21 +139,26 @@ fn has_log_suffix(name: &std::ffi::OsStr) -> bool {
 }
 
 /// The nearest IIS site folder. A service name without an ID denotes its central log.
-fn log_folder(path: &Path) -> Option<(&str, w3c::Service)> {
+fn service_folder(path: &Path) -> Option<(&str, w3c::Service)> {
     path.ancestors()
-        .skip(1)
         .filter_map(|p| p.file_name()?.to_str())
         .find_map(|name| Some((name, w3c::site_service(name)?)))
 }
 
 fn site(path: &Path) -> Option<&str> {
-    log_folder(path)
+    path.parent()
+        .and_then(service_folder)
         .filter(|(_, service)| *service == w3c::Service::Web)
         .map(|(name, _)| name)
 }
 
+/// Discovery failures can name the service folder itself, not just a log in it.
+pub(crate) fn non_web_tree(path: &Path) -> bool {
+    service_folder(path).is_some_and(|(_, service)| service == w3c::Service::Other)
+}
+
 fn in_non_web_folder(path: &Path) -> bool {
-    log_folder(path).is_some_and(|(_, service)| service == w3c::Service::Other)
+    path.parent().is_some_and(non_web_tree)
 }
 
 /// A web site's log folder or a standard IIS log name. Other `.log` files are read
@@ -165,7 +170,7 @@ fn is_log_path(path: &Path) -> bool {
     if !has_log_suffix(name) {
         return false;
     }
-    match log_folder(path) {
+    match path.parent().and_then(service_folder) {
         Some((_, service)) => service == w3c::Service::Web,
         None => {
             let name = name.as_encoded_bytes();
@@ -465,8 +470,13 @@ impl Table {
             }
             Writer::Report => {}
         }
+        Ok(())
+    }
+
+    fn alert(&mut self, row: Map<String, Value>, index: usize) -> Result<()> {
+        self.row(&row)?;
         if let Some(report) = self.report.as_mut() {
-            report.push(row)?;
+            report.push(row, index)?;
         }
         Ok(())
     }
@@ -506,26 +516,21 @@ struct Scan<'a> {
 }
 
 impl<'a> Scan<'a> {
-    fn alert(
-        &mut self,
-        mut row: Map<String, Value>,
-        rule: &sigma_rust::Rule,
-        level: &str,
-        source: &str,
-    ) -> Result<()> {
+    fn alert(&mut self, mut row: Map<String, Value>, i: usize) -> Result<()> {
+        let (rule, d) = self.detections[i];
         for (key, v) in [
             ("RuleTitle", json!(rule.title)),
             ("RuleID", json!(rule.id)),
-            ("Level", json!(level)),
+            ("Level", json!(d.level)),
             ("RuleAuthor", json!(rule.author)),
-            ("RuleSource", json!(source)),
+            ("RuleSource", json!(d.source)),
         ] {
             row.insert(key.into(), v);
         }
-        self.alerts.row(&row)?;
+        self.alerts.alert(row, i)?;
         *self
             .hits
-            .entry((level.to_owned(), rule.title.clone()))
+            .entry((d.level.clone(), rule.title.clone()))
             .or_default() += 1;
         Ok(())
     }
@@ -619,7 +624,7 @@ impl<'a> Scan<'a> {
                 });
             }
             if d.standalone {
-                self.alert(row.clone(), rule, &d.level, &d.source)?;
+                self.alert(row.clone(), i)?;
             }
         }
         Ok(())
@@ -628,10 +633,33 @@ impl<'a> Scan<'a> {
     /// One alert per request that took part in a correlation, in request order.
     fn correlations(&mut self) -> Result<()> {
         let rules = self.rules;
-        for (i, c) in rules
-            .fired(&self.kept, |i| self.kept_rows.stem(i))
-            .context("Evaluating Sigma correlations")?
-        {
+        if self.kept.is_empty() || rules.correlations.is_empty() {
+            return Ok(());
+        }
+        let evaluate = || rules.fired(&self.kept, |i| self.kept_rows.stem(i));
+        let fired = if rayon::current_thread_index().is_some() {
+            // collect -H already runs this step in the acquisition pool.
+            evaluate()
+        } else {
+            // Standalone scans have no acquisition pool. Avoid Rayon's infallible
+            // global initialization and retry with one worker on constrained hosts.
+            let threads = std::thread::available_parallelism()
+                .map_or(1, usize::from)
+                .min(rules.correlations.len());
+            let build = |n| rayon::ThreadPoolBuilder::new().num_threads(n).build();
+            let pool = build(threads)
+                .or_else(|_| {
+                    // A partial pool releases its OS thread slots asynchronously.
+                    std::thread::sleep(std::time::Duration::from_millis(25));
+                    build(1)
+                })
+                .map_err(|e| {
+                    anyhow::anyhow!("Could not start a worker for Sigma correlations: {e}")
+                })?;
+            pool.install(evaluate)
+        }
+        .context("Evaluating Sigma correlations")?;
+        for (i, c) in fired {
             let correlation = &rules.correlations[c];
             let mut row = self.kept_rows.row(i)?;
             for (key, v) in [
@@ -643,7 +671,7 @@ impl<'a> Scan<'a> {
             ] {
                 row.insert(key.into(), v);
             }
-            self.alerts.row(&row)?;
+            self.alerts.alert(row, self.detections.len() + c)?;
             let level = correlation
                 .rule
                 .level
@@ -888,8 +916,9 @@ pub fn run(options: &Options) -> Result<u8> {
             ("Reason".into(), json!(issue.reason)),
         ]))?;
     }
-    if let Some(warning) = scan.excluded.warning() {
-        crate::ui::diagnostic_field("Warning", &warning);
+    let correlation_warning = scan.excluded.warning();
+    if let Some(warning) = &correlation_warning {
+        crate::ui::diagnostic_field("Warning", warning);
     }
     scan.correlations()?;
     let Scan {
@@ -900,7 +929,8 @@ pub fn run(options: &Options) -> Result<u8> {
     logs.finish()?;
     let matches: u64 = hits.values().sum();
     if let (Some(path), Some(rows)) = (html.as_deref(), rows) {
-        let summary = report::Summary::new(&totals, &rules, issues.len(), rows);
+        let mut summary = report::Summary::new(&totals, &rules, issues.len(), rows);
+        summary.correlation_warning = correlation_warning;
         crate::html_summary::publish_sigma(path, &started, &summary)?;
         if !options.quiet {
             crate::ui::field("HTML summary", path.display());

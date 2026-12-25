@@ -580,6 +580,7 @@ mod tests {
                 make("ads", r"C:\pagefile.sys", Some("other")),
             ],
             coverage: vec![],
+            iis_discovery_issues: 0,
             issues: vec![],
             known_bytes: 300,
             unknown_sizes: 0,

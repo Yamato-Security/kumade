@@ -1989,14 +1989,19 @@ fn collect_inner(
     if let Some(report) = &options.html_summary {
         // The final plan includes late scan matches. Capture the sealed inventory
         // before the ZIP workspace or mounted evidence disk goes away.
-        report.capture(
-            &root,
-            plan,
-            &records,
-            &report_coverage,
-            live_info.as_ref(),
-            &metadata,
-        );
+        // All copies have finished and released their writer locks. Reuse the
+        // acquisition pool here so Sigma correlations respect -T and never
+        // initialize a second, machine-wide Rayon pool after sealing.
+        pool.install(|| {
+            report.capture(
+                &root,
+                plan,
+                &records,
+                &report_coverage,
+                live_info.as_ref(),
+                &metadata,
+            );
+        });
     }
     let report_directory =
         !options.ntfs_metadata && options.remote.is_none() && phases.is_none() && zip.is_none();

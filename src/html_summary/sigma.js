@@ -73,5 +73,6 @@ function sigmaCoverage(scan, standalone) {
         }
     }
     if (warning) box.append(el("span","sigma-warning","Coverage limited · "+warning));
+    if (scan.correlationWarning) box.append(el("span","sigma-warning",scan.correlationWarning));
     box.hidden = !box.childElementCount;
 }

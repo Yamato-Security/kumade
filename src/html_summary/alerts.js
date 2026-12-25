@@ -34,7 +34,7 @@ async function alertExplorer(run, context, manifest, artifacts) {
     const files = new Map(context.sources.map(s => [s.id,s]));
     const sigmaScan = context.scans.sigma;
     function sigmaInfo(r) {
-        const key = r.RuleID || JSON.stringify([r.RuleSource,r.RuleTitle]);
+        const key = r.ReportRuleKey || r.RuleID;
         return Object.hasOwn(sigmaScan?.directory || {},key) ? sigmaScan.directory[key] : {};
     }
     const yara = s => s.key === "files" || s.key === "process";
@@ -116,7 +116,7 @@ async function alertExplorer(run, context, manifest, artifacts) {
         const level = rank === "info" ? "Informational" : levels.find(l => l.toLowerCase() === rank) || "Unrated";
         const name = hunter ? r.Technique || r.CheckID : source === sigma ? r.RuleTitle : r.Rule;
         const rule = JSON.stringify(hunter ? ["check",r.CheckID] : source === sigma ?
-            ["sigma",r.RuleID,r.RuleSource,name] : ["yara",r.Namespace,r.Rule]);
+            ["sigma",r.ReportRuleKey || r.RuleID,r.RuleSource,name] : ["yara",r.Namespace,r.Rule]);
         const path = target(source,r,yara(source) ? r.Computer : r.Comp);
         const disposition = hunter ? r.Disposition : "Alert";
         if (disposition === "Alert") path.sources.add(source);
@@ -132,7 +132,11 @@ async function alertExplorer(run, context, manifest, artifacts) {
         if (s === sigma) {
             s.state = scan ? status : "Not run";
             s.hits = scan?.logs ? table?.length : null;
-            if (table) for (const r of table) add(s,r);
+            if (table) for (const r of table) {
+                // An internal key for ID-less rules must not appear in the evidence or search.
+                if (r.ReportRuleKey) Object.defineProperty(r,"ReportRuleKey",{enumerable:false});
+                add(s,r);
+            }
             const matched = Object.keys(scan?.directory || {}).length;
             s.note = s.hits == null ? "" : count(matched)+(matched === 1 ? " matched rule" : " matched rules");
             continue;
