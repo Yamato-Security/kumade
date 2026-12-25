@@ -71,6 +71,16 @@ pub struct Report {
     delivery: OnceLock<Delivery>,
 }
 
+impl Report {
+    /// A report for a collection with `threads` acquisition workers.
+    pub fn new(threads: usize) -> Self {
+        Self {
+            sigma: crate::sigma_scan::report::Collection::new(threads),
+            ..Self::default()
+        }
+    }
+}
+
 /// A dataset excluded from the HTML report. Never include its row contents.
 #[derive(Serialize)]
 pub struct Omission {

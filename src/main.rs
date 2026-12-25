@@ -2421,7 +2421,7 @@ fn run_collection(
     }
     let report = html_path
         .as_ref()
-        .map(|_| std::sync::Arc::new(html_summary::Report::default()));
+        .map(|_| std::sync::Arc::new(html_summary::Report::new(options.threads)));
     let collect_options = Options {
         html_summary: report.clone(),
         remote: remote.clone(),

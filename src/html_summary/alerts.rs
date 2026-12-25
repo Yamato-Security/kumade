@@ -29,9 +29,13 @@ const MAX_TABLE: u64 = 64 * 1024 * 1024;
 /// send a check ID, case name or evidence path to a search service.
 pub(super) fn hunter_links() -> BTreeMap<&'static str, String> {
     let catalogue = include_str!("../persistence/engine/catalogue.json");
-    // Release builds have the workflow revision. For local builds only
-    // use the pinned revision when the compiled catalogue still matches.
-    let revision = match (option_env!("GITHUB_REPOSITORY"), option_env!("GITHUB_SHA")) {
+    // Release builds record the revision they compiled, which can differ from
+    // the workflow commit. For other builds only use the pinned revision when
+    // the compiled catalogue still matches.
+    let revision = match (
+        option_env!("GITHUB_REPOSITORY"),
+        option_env!("KUMADE_SOURCE_SHA"),
+    ) {
         (Some("Yamato-Security/kumade"), Some(rev))
             if rev.len() == 40 && rev.bytes().all(|b| b.is_ascii_hexdigit()) =>
         {

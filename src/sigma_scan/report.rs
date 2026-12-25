@@ -200,6 +200,20 @@ pub(crate) struct Collection {
     rules: OnceLock<Result<sigma::RuleSet>>,
     files: Mutex<HashMap<String, Result<Captured>>>,
     budget: Mutex<Budget>,
+    /// The collection's --threads. Rule matching is far slower than copying, and with
+    /// --zip the other acquisition workers wait on the archive lock meanwhile.
+    threads: usize,
+}
+
+/// Requests parsed during the copy and matched together, in parallel.
+const MATCH_BATCH: usize = 2048;
+
+struct Parsed {
+    event: sigma_rust::Event,
+    fields: Map<String, Value>,
+    raw: String,
+    line: u64,
+    ansi_c1: bool,
 }
 
 #[derive(Default)]
@@ -232,6 +246,62 @@ fn candidate(file: &PlannedFile) -> bool {
 }
 
 impl Collection {
+    pub(crate) fn new(threads: usize) -> Self {
+        Self {
+            threads,
+            ..Self::default()
+        }
+    }
+
+    /// Match a batch on up to --threads threads and keep its hits in request order, as
+    /// if each request had been matched as it was parsed. Use scoped threads, not rayon:
+    /// a rayon worker that waits for another pool runs queued jobs of its own pool, and
+    /// with --zip such a job would wait for the archive lock that this worker holds.
+    fn match_batch(
+        &self,
+        detections: &[(&sigma_rust::Rule, &sigma::Detection)],
+        batch: &mut Vec<Parsed>,
+        matches: &mut Vec<Vec<u8>>,
+    ) -> Result<()> {
+        let threads = match self.threads {
+            0 => std::thread::available_parallelism().map_or(1, |n| n.get()),
+            n => n,
+        };
+        let match_part = |part: &[Parsed]| -> Vec<Vec<usize>> {
+            part.iter()
+                .map(|p| matching(detections, &p.event))
+                .collect()
+        };
+        let ids: Vec<Vec<usize>> = if threads > 1 && batch.len() > 1 {
+            std::thread::scope(|s| {
+                let parts: Vec<_> = batch
+                    .chunks(batch.len().div_ceil(threads))
+                    .map(|part| s.spawn(move || match_part(part)))
+                    .collect();
+                parts
+                    .into_iter()
+                    .flat_map(|part| {
+                        part.join()
+                            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+                    })
+                    .collect()
+            })
+        } else {
+            match_part(batch)
+        };
+        for (p, ids) in batch.drain(..).zip(ids) {
+            if !ids.is_empty() {
+                let data = serde_json::to_vec(&(&p.fields, &p.raw, p.line, p.ansi_c1, ids))?;
+                self.budget
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .reserve(data.len())?;
+                matches.push(data);
+            }
+        }
+        Ok(())
+    }
+
     fn rules(&self) -> Result<&sigma::RuleSet> {
         self.rules
             .get_or_init(|| sigma::load(None))
@@ -266,16 +336,18 @@ impl Collection {
             site(&item.relative_path).is_some(),
         );
         let detections = rules.detections();
+        let mut batch = Vec::with_capacity(MATCH_BATCH);
         let mut lines = w3c::Lines::new(|line, valid| {
             parser.line(line, valid, &mut stats, &mut |r| {
-                let ids = matching(&detections, &r.event());
-                if !ids.is_empty() {
-                    let data = serde_json::to_vec(&(&r.fields, r.raw, r.line, r.ansi_c1, ids))?;
-                    self.budget
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .reserve(data.len())?;
-                    matches.push(data);
+                batch.push(Parsed {
+                    event: r.event(),
+                    fields: r.fields,
+                    raw: r.raw.to_owned(),
+                    line: r.line,
+                    ansi_c1: r.ansi_c1,
+                });
+                if batch.len() == MATCH_BATCH {
+                    self.match_batch(&detections, &mut batch, &mut matches)?;
                 }
                 Ok(())
             })
@@ -290,7 +362,16 @@ impl Collection {
         };
         let result = copy(&mut observed);
         let hash = hex(&observed.hash.finalize());
-        let finished = lines.finish(result.is_ok());
+        let mut finished = lines.finish(result.is_ok());
+        // Match the requests that did not fill a batch, unless the scan already failed.
+        if finished
+            .as_ref()
+            .err()
+            .is_none_or(|e| e.is::<UnsupportedFormat>())
+            && let Err(e) = self.match_batch(&detections, &mut batch, &mut matches)
+        {
+            finished = Err(e);
+        }
         let web = parser.is_web_log();
         let saved = match finished {
             Err(e) if !e.is::<UnsupportedFormat>() => {

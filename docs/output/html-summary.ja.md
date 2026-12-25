@@ -72,7 +72,7 @@ Persistence Hunter で **Suspicious**（疑わしい）、**Needs review**（要
 
 ### Sigma アラートを確認する { #review-sigma-alerts }
 
-`collect -H` で `windows.iis` の IIS W3C ログや HTTPERR ログを収集すると、Kumade はコピー中のデータを同梱の Sigma ルールと照合します。元のログは読み直しません。収集が完了し、マニフェストの SHA-256 と一致したログを解析結果に含めます。**Not run** はログを解析していない状態です。
+`collect -H` で `windows.iis` の IIS W3C ログや HTTPERR ログを収集すると、Kumade はコピー中のデータを同梱の Sigma ルールと照合します。元のログは読み直しません。照合には最大で `--threads` 個のスレッドを使うため、大きな IIS ログは `-H` を指定しない場合よりコピーに時間がかかります。収集が完了し、マニフェストの SHA-256 と一致したログを解析結果に含めます。**Not run** はログを解析していない状態です。
 
 1. **Alerts** で **Sigma · IIS** を選びます。**Sigma summary** に、解析したログ数、IIS リクエスト数、HTTPERR レコード数、読み込んだルール数、一致件数が表示されます。
 2. **All levels** またはグラフから重要度を選びます。**All log types** でログの種類を絞り込み、IP アドレスや URI、ルール名で検索します。**Reset filters** で全件表示に戻ります。

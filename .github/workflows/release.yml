@@ -91,6 +91,11 @@ jobs:
         with:
           ref: ${{ inputs.source_ref || github.sha }}
           persist-credentials: false
+      # GITHUB_SHA is the workflow commit, which differs from the build when source_ref is set.
+      # The HTML report links Persistence Hunter checks to the catalogue of this revision.
+      - name: Record the source revision
+        shell: bash
+        run: echo "KUMADE_SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
           toolchain: ${{ matrix.toolchain || '1.100.0' }}
