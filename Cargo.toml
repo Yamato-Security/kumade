@@ -54,7 +54,7 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 serde_yaml_ng = "0.10"
 # Sigma rules and correlations for `sigma-scan`, shared with Juntei.
-sigma-rust = { git = "https://github.com/Yamato-Security/sigma-rust", tag = "v0.7.4" }
+sigma-rust = { git = "https://github.com/Yamato-Security/sigma-rust", tag = "v0.7.5" }
 # The IIS Sigma rules shared with Juntei.
 iis-sigma-rules = { git = "https://github.com/Yamato-Security/iis-sigma-rules", tag = "v1.0.1" }
 # ANSI code pages of IIS W3C logs.

@@ -53,6 +53,7 @@ The built-in catalog now has **816 definitions** across 22 topics. Kumade enable
 
 - Update dependencies for SFTP, S3, ZIP, XML and the 32-bit Windows event log reader. Update directory traversal on Linux and macOS.
 - Update the IIS rules to [iis-sigma-rules 1.0.1](https://github.com/Yamato-Security/iis-sigma-rules/blob/v1.0.1/CHANGELOG.md), which renames the broad NemesIIS URI alert to `IIS Path Traversal or Suspicious ASP.NET URI`. Its rule ID, severity and matching logic are unchanged.
+- Update the Sigma engine to [sigma-rust 0.7.5](https://github.com/Yamato-Security/sigma-rust/releases/tag/v0.7.5). `sigma-scan` checks large IIS logs about ten times faster, and `collect -H` adds about a second per 20 MB of IIS logs. The alerts are unchanged.
 - Refresh the [collector comparison](docs/tool-comparison.md) with verified catalog counts, Windows 7 coverage, archive encryption, offline HTML reports and sensitivity filters.
 
 ## 1.2.0 — Winter Release — 2026-12-19
