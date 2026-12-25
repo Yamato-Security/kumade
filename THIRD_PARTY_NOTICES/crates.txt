@@ -229,7 +229,7 @@ Used by:
 Apache License 2.0 (Apache-2.0)
 
 Used by:
-- iis-sigma-rules 1.0.0 (https://github.com/Yamato-Security/iis-sigma-rules)
+- iis-sigma-rules 1.0.1 (https://github.com/Yamato-Security/iis-sigma-rules)
 - ys-vhdx-parser 1.5.0 (https://github.com/Yamato-Security/ys-vhdx-parser)
 - flagset 0.4.7 (https://github.com/enarx/flagset)
 - forensicnomicon-core 1.7.0 (https://github.com/SecurityRonin/forensicnomicon)
@@ -3199,8 +3199,8 @@ insights.
 Detection Rule License 1.1 (DRL-1.1)
 
 Used by:
-- iis-sigma-rules 1.0.0 (https://github.com/Yamato-Security/iis-sigma-rules)
-- iis-sigma-rules 1.0.0 (https://github.com/Yamato-Security/iis-sigma-rules)
+- iis-sigma-rules 1.0.1 (https://github.com/Yamato-Security/iis-sigma-rules)
+- iis-sigma-rules 1.0.1 (https://github.com/Yamato-Security/iis-sigma-rules)
 
 # Detection Rule License (DRL) 1.1
 
@@ -8868,7 +8868,7 @@ SOFTWARE.
 MIT License (MIT)
 
 Used by:
-- iis-sigma-rules 1.0.0 (https://github.com/Yamato-Security/iis-sigma-rules)
+- iis-sigma-rules 1.0.1 (https://github.com/Yamato-Security/iis-sigma-rules)
 
 MIT License
 
@@ -8990,7 +8990,7 @@ THE SOFTWARE.
 MIT License (MIT)
 
 Used by:
-- iis-sigma-rules 1.0.0 (https://github.com/Yamato-Security/iis-sigma-rules)
+- iis-sigma-rules 1.0.1 (https://github.com/Yamato-Security/iis-sigma-rules)
 
 MIT License
 
@@ -9019,7 +9019,7 @@ SOFTWARE.
 MIT License (MIT)
 
 Used by:
-- iis-sigma-rules 1.0.0 (https://github.com/Yamato-Security/iis-sigma-rules)
+- iis-sigma-rules 1.0.1 (https://github.com/Yamato-Security/iis-sigma-rules)
 
 MIT License
 
