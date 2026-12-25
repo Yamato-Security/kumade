@@ -18,7 +18,7 @@
 use crate::model::*;
 use std::collections::{BTreeMap, HashMap};
 pub const LABELS: [&str; 10] = [
-    "USN journal and rotating Windows Search logs",
+    "USN journal and rapidly rotating Windows files",
     "NTFS transaction log",
     "MFT and mirror",
     "Windows event logs",
@@ -36,34 +36,65 @@ pub fn disk_priority(item: &PlannedFile) -> usize {
         .replace('\\', "/")
         .to_ascii_lowercase();
     let usn = crate::metadata::is_usn_journal(&item.relative_path, item.stream.as_deref());
-    priority(&path, &item.artifacts, usn)
+    priority(&path, &item.artifacts, usn, item.before.as_ref())
 }
 
 /// The group an artifact definition's files are acquired in, judged from its ID alone.
 /// The collection wizard asks about categories in this order.
 pub fn artifact_priority(id: &str) -> usize {
-    priority("", std::slice::from_ref(&id.to_owned()), false)
+    priority("", std::slice::from_ref(&id.to_owned()), false, None)
 }
 
-/// The default Search tree also includes machine GatherLogs. Keep their
-/// handling independent of whether the optional System logs group is enabled.
-pub(crate) fn search_log(path: &str, artifacts: &[String]) -> bool {
+/// These files can be replaced within seconds. Never promote the rest of a
+/// profile or package cache ahead of the journal, even with --all-artifacts.
+pub(crate) fn rotating_file(
+    path: &str,
+    artifacts: &[String],
+    before: Option<&Fingerprint>,
+) -> bool {
     artifacts.iter().any(|id| {
         id == "windows.system-logs.search"
             || (id == "windows.search"
                 && path
                     .split(['/', '\\'])
                     .any(|part| part.eq_ignore_ascii_case("GatherLogs")))
+            || (id == "windows.appx-packages.user"
+                && before.is_some_and(|f| f.size <= 1024 * 1024)
+                && delivery_cache(path))
     })
 }
 
-fn priority(path: &str, artifacts: &[String], usn_journal: bool) -> usize {
+fn delivery_cache(path: &str) -> bool {
+    let mut components = path.split(['/', '\\']);
+    components.any(|part| part.eq_ignore_ascii_case("AppData"))
+        && [
+            "Local",
+            "Packages",
+            "Microsoft.Windows.ContentDeliveryManager_cw5n1h2txyewy",
+            "LocalState",
+            "TargetedContentCache",
+        ]
+        .iter()
+        .all(|name| {
+            components
+                .next()
+                .is_some_and(|part| part.eq_ignore_ascii_case(name))
+        })
+        && components.next().is_some()
+}
+
+fn priority(
+    path: &str,
+    artifacts: &[String],
+    usn_journal: bool,
+    before: Option<&Fingerprint>,
+) -> usize {
     let name = path.rsplit('/').next().unwrap_or("");
     let has = |id: &str| artifacts.iter().any(|a| a == id);
     if has("windows.ntfs.usn")
         || has("windows.storage.usn-exports")
         || usn_journal
-        || search_log(path, artifacts)
+        || rotating_file(path, artifacts, before)
     {
         0
     } else if has("windows.ntfs.logfile") || name == "$logfile" {
@@ -395,9 +426,14 @@ pub fn batches(files: &[PlannedFile], native: bool) -> Vec<(usize, Vec<&PlannedF
         .map(|((p, _), mut batch)| {
             if p == 0 {
                 // Even on a single worker, do not wait for a multi-GiB journal
-                // before opening small Search logs that can rotate in seconds.
-                batch
-                    .sort_by_key(|f| !search_log(&f.relative_path.to_string_lossy(), &f.artifacts));
+                // before opening the small files that can rotate in seconds.
+                batch.sort_by_key(|f| {
+                    !rotating_file(
+                        &f.relative_path.to_string_lossy(),
+                        &f.artifacts,
+                        f.before.as_ref(),
+                    )
+                });
             }
             (p, batch)
         })

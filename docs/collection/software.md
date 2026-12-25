@@ -58,6 +58,8 @@ Append a suffix from the table to the group ID. For example, `-a windows.softwar
 
 ## Interpretation and limits
 
+- **Rotating cache files.** With `windows.appx-packages.user` selected, Kumade queues files of up to 1 MiB in the Windows Content Delivery Manager's `LocalState/TargetedContentCache` at the start of disk acquisition. Windows may replace them within seconds. Larger files and unrelated package caches keep their regular priority. A file that disappears before the first read can still be lost.
+
 - **Shared files.** [Storage](storage.md) also selects the boot stores and per-user Helium hives. Selecting both groups keeps one copy per file.
 
 - **Package hives.** Select `windows.software.package-registry` to collect these hives without the full package contents. Even with only `--appx-packages` selected, the hives and their logs are acquired in the registry stage. Adding the package tree keeps previously selected Notepad tab data and Windows Search files in their earlier stage.

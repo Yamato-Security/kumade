@@ -541,11 +541,13 @@ pub fn build_plan_scoped(
                         rules.catalog.artifacts[i].id.clone()
                     })
                     .collect();
-                // Search cycles through a small set of log names. Record their
+                // Rapidly rotating files can reuse the same name. Record their
                 // IDs during planning so a reuse is visible even in directory
                 // output. Failure here must not prevent a later acquisition.
                 #[cfg(windows)]
-                let meta = if source.is_live_read() && crate::ordering::search_log(&text, &ids) {
+                let meta = if source.is_live_read()
+                    && crate::ordering::rotating_file(&text, &ids, meta.as_ref())
+                {
                     crate::platform::open_source_attributes(path, &source.root)
                         .and_then(|file| {
                             let mut fp = fingerprint(&file.metadata()?);
