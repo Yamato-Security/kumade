@@ -298,7 +298,7 @@ pub(super) struct Record<'a> {
     pub fields: Map<String, Value>,
     pub raw: &'a str,
     pub line: u64,
-    ansi_c1: bool,
+    pub ansi_c1: bool,
 }
 impl Record<'_> {
     pub fn get(&self, s: &str) -> &str {

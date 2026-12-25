@@ -41,6 +41,180 @@ fn collect(case: &Path) -> Command {
     cmd
 }
 
+#[test]
+fn sigma_report_matches_the_scan_including_rotated_logs_and_httperr() {
+    let case = fixture();
+    let root = case.path();
+    let site = root.join("source/inetpub/logs/LogFiles/W3SVC1");
+    let errors = root.join("source/Windows/System32/LogFiles/HTTPERR");
+    fs::create_dir_all(&site).unwrap();
+    fs::create_dir_all(&errors).unwrap();
+    let header = "#Fields: date time c-ip cs-method cs-uri-stem sc-status sc-win32-status\n";
+    for (name, line) in [
+        (
+            "u_ex01.log",
+            "2026-12-10 09:30:00 192.0.2.1 GET /WEB~1.CON 404 0\n",
+        ),
+        (
+            "u_ex02.log",
+            "2026-12-10 09:30:02 192.0.2.1 GET /movie 206 0",
+        ),
+    ] {
+        fs::write(site.join(name), format!("{header}{line}")).unwrap();
+    }
+    fs::write(errors.join("httperr1.log"),concat!(
+        "#Fields: date time c-ip c-port s-ip s-port cs-version cs-method cs-uri sc-status s-siteid s-reason s-queuename\n",
+        "2026-12-10 09:31:00 192.0.2.1 53311 192.0.2.2 80 HTTP/1.1 GET /.git/config 400 1 BadRequest -\n",
+    )).unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_kumade"))
+        .current_dir(root)
+        .args([
+            "sigma-scan",
+            "-d",
+            "source",
+            "-c",
+            "TEST01",
+            "-t",
+            "jsonl",
+            "-o",
+            "results",
+            "-H",
+            "sigma.html",
+        ])
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+    let standalone = fs::read_to_string(root.join("sigma.html")).unwrap();
+    let stats = &block(&standalone, "context")["scans"]["sigma"];
+    assert_eq!(stats["status"], "Success");
+    assert_eq!(stats["logs"], 3);
+    assert_eq!(stats["requests"], 2);
+    assert_eq!(stats["httpErrors"], 1);
+    let rows = block(&standalone, "alerts-sigma");
+    let rows = rows.as_array().unwrap();
+    let full = fs::read_to_string(root.join("results/SigmaAlerts.jsonl")).unwrap();
+    assert_eq!(rows.len(), full.lines().count());
+    assert!(rows.iter().any(|r| r["LogType"] == "HTTPERR"));
+    assert_eq!(
+        rows.iter()
+            .filter(|r| stats["directory"][r["RuleID"].as_str().unwrap()]["correlation"] == true)
+            .count(),
+        2
+    );
+    for (row, line) in rows.iter().zip(full.lines()) {
+        let json: Value = serde_json::from_str(line).unwrap();
+        assert_eq!(row["Comp"], "TEST01");
+        assert!(
+            row.as_object()
+                .unwrap()
+                .iter()
+                .all(|(key, v)| &json[key] == v)
+        );
+        let source = &stats["directory"][row["RuleID"].as_str().unwrap()];
+        assert!(
+            source["url"]
+                .as_str()
+                .unwrap()
+                .starts_with("https://github.com/Yamato-Security/iis-sigma-rules/blob/v")
+        );
+        assert!(source["url"].as_str().unwrap().ends_with(".yml"));
+        if row["LogType"] == "HTTPERR" {
+            assert!(
+                source["original"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("https://github.com/SigmaHQ/sigma/blob/")
+            );
+        }
+    }
+    for (flag, path, report) in [
+        ("-o", "dir", "folder.html"),
+        ("--zip", "case.zip", "zipped.html"),
+    ] {
+        let result = collect(root)
+            .args(["-b", "-a", "windows.iis", flag, path, "-H", report])
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+        let html = fs::read_to_string(root.join(report)).unwrap();
+        assert_eq!(&block(&html, "context")["scans"]["sigma"], stats);
+        let manifest = block(&html, "rows-0");
+        let summary = block(&html, "alerts-sigma");
+        let summary = summary.as_array().unwrap();
+        assert_eq!(summary.len(), rows.len());
+        for r in summary {
+            let matched = manifest
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|m| m["ObservationId"] == r["ObservationId"])
+                .unwrap();
+            assert_eq!(matched["SourcePath"], r["SourceFile"]);
+            assert!(rows.iter().any(|original| {
+                original
+                    .as_object()
+                    .unwrap()
+                    .iter()
+                    .all(|(k, v)| r[k] == *v)
+            }));
+        }
+    }
+}
+
+#[test]
+fn sigma_preserves_local_rule_without_id_and_never_overwrites_a_report() {
+    let case = fixture();
+    let root = case.path();
+    fs::write(
+        root.join("web.log"),
+        concat!(
+            "#Fields: date time c-ip cs-method cs-uri-stem sc-status\n",
+            "2026-12-10 09:30:00 192.0.2.1 GET /index.aspx 200\n",
+            "invalid\n",
+        ),
+    )
+    .unwrap();
+    fs::write(root.join("private.yml"),concat!(
+        "title: Local index\n",
+        "description: '</script><img src=x onerror=alert(1)>'\n",
+        "references: ['https://example.org/docs', 'file:///local']\n",
+        "logsource:\n  category: webserver\n",
+        "detection:\n  selection:\n    cs-uri-stem: /index.aspx\n  condition: selection\nlevel: low\n",
+    )).unwrap();
+    let scan = |out: &str| {
+        Command::new(env!("CARGO_BIN_EXE_kumade"))
+            .current_dir(root)
+            .args([
+                "sigma-scan",
+                "-q",
+                "-l",
+                "web.log",
+                "-r",
+                "private.yml",
+                "-o",
+                out,
+                "--html-summary",
+                "local.htm",
+            ])
+            .output()
+            .unwrap()
+    };
+    let result = scan("results");
+    assert!(result.status.success(), "{result:?}");
+    let html = fs::read_to_string(root.join("local.htm")).unwrap();
+    assert!(!html.contains("<img src=x"));
+    let stats = &block(&html, "context")["scans"]["sigma"];
+    assert_eq!(stats["status"], "Partial");
+    assert_eq!(stats["malformed"], 1);
+    let info = &stats["directory"][r#"["private.yml","Local index"]"#];
+    assert_eq!(info["references"][0], "https://example.org/docs");
+    assert!(info["url"].is_null());
+    assert_eq!(block(&html, "alerts-sigma")[0]["RuleSource"], "private.yml");
+    assert!(!scan("second").status.success());
+    assert!(!root.join("second").exists());
+    assert_eq!(fs::read_to_string(root.join("local.htm")).unwrap(), html);
+}
+
 // Check the user SID explicitly. An elevated test runner can read an
 // Administrators-owned file even when the same user's browser cannot.
 #[cfg(windows)]

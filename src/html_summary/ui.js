@@ -58,28 +58,44 @@ const empty = (heading, message) => el("div","empty",el("strong","",heading),el(
 const jump = (name, fn) => button("jump", fn, name, icon("arrow"));
 const setting = (name, value) => el("div","setting",name,": ",el("strong",color(value),value));
 
-// Never parse HTML or load a resource while opening a report. Keep the original
-// reference visible and let the analyst choose whether to leave the report.
+// Never let evidence select a browser scheme, executable, file or target.
+// Opening an external source is always a separate user action.
+function safeWebURL(raw) {
+    if (typeof raw !== "string" || raw.length > 8192 ||
+        !/^https?:\/\/[^/\\]/i.test(raw) || /[\s<>"\\\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(raw)) return null;
+    let url;
+    try { url = new URL(raw); } catch { return null; }
+    if (!["http:","https:"].includes(url.protocol) || !url.hostname || url.username || url.password) return null;
+    // YARA Forge can export a duplicate slash before the GitHub blob path.
+    if (url.hostname === "github.com")
+        url.pathname = url.pathname.replace(/^(\/[^/]+\/[^/]+)\/\/+blob\//, "$1/blob/");
+    return url.href;
+}
+
+function webLink(raw, label) {
+    const href = safeWebURL(raw);
+    if (!href) return null;
+    const link = el("a","web-reference",label || raw);
+    link.href = href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer nofollow";
+    link.referrerPolicy = "no-referrer";
+    link.title = href;
+    if (label) link.setAttribute("aria-label",label+" (opens in a new tab)");
+    return link;
+}
+
+// Keep the original reference visible and never interpret the input as markup.
 function webReferences(value) {
     if (typeof value !== "string" || !/https?:\/\//i.test(value)) return text(value);
     const out = document.createDocumentFragment();
     let start = 0;
-    for (const m of value.matchAll(/https?:\/\/[^\s<>"'\x00-\x1f]+/gi)) {
-        if (m.index && !/[\s([={|,"']/.test(value[m.index-1])) continue;
+    for (const m of value.matchAll(/https?:\/\/(?:(?![,;]https?:\/\/)[^\s<>"'|\x00-\x1f])+/gi)) {
+        if (m.index && !/[\s([={|,;"']/.test(value[m.index-1])) continue;
         let raw = m[0].replace(/[.,;!\]}]+$/, "");
         if (raw.endsWith(")") && !raw.includes("(")) raw = raw.slice(0,-1);
-        if (/[\\\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(raw) || raw.length > 8192) continue;
-        let url;
-        try { url = new URL(raw); } catch { continue; }
-        if (!["http:","https:"].includes(url.protocol) || !url.hostname || url.username || url.password) continue;
-        // Some rule packs export a duplicate slash before GitHub's blob path.
-        if (url.hostname === "github.com")
-            url.pathname = url.pathname.replace(/^(\/[^/]+\/[^/]+)\/\/+blob\//, "$1/blob/");
-        const link = el("a","web-reference",raw);
-        link.href = url.href;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer nofollow";
-        link.referrerPolicy = "no-referrer";
+        const link = webLink(raw);
+        if (!link) continue;
         out.append(value.slice(start,m.index),link);
         start = m.index+raw.length;
     }
@@ -173,14 +189,16 @@ function grid(host, data, columns, {open, live, title = "Results", order = {}} =
             const row = rows[i], tr = el("tr",open ? "actionable" : "");
             const inspect = () => open(row);
             if (open) tr.onclick = ev => {
-                if (!ev.target.closest("button") && !window.getSelection().toString()) inspect();
+                if (!ev.target.closest("button,a") && !window.getSelection().toString()) inspect();
             };
             columns.forEach(([,get,format,css],index) => {
                 const value = get(row);
-                const content = format ? format(value,row) : text(value);
+                const content = format ? format(value,row) : webReferences(value);
                 const cell = el("td",css);
                 if (!index && open) {
-                    cell.append(button("linktext",inspect,content));
+                    if (content instanceof Node && (content.matches?.("a") || content.querySelector?.("a"))) {
+                        cell.append(content,button("linktext",inspect,"Details"));
+                    } else cell.append(button("linktext",inspect,content));
                 } else {
                     cell.append(live ? el("div","",content) : content);
                 }

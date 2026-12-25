@@ -66,6 +66,7 @@ struct Delivery {
 /// have been safely committed, never in place of an acquisition failure.
 #[derive(Default)]
 pub struct Report {
+    pub(crate) sigma: crate::sigma_scan::report::Collection,
     snapshot: OnceLock<Result<Snapshot>>,
     delivery: OnceLock<Delivery>,
 }
@@ -88,6 +89,12 @@ struct Snapshot {
 struct Block(Vec<u8>);
 
 impl Block {
+    fn json(bytes: &[u8]) -> Result<Self> {
+        let mut gzip = GzEncoder::new(Vec::new(), Compression::fast());
+        gzip.write_all(bytes)?;
+        Ok(Self(gzip.finish()?))
+    }
+
     fn encode(data: &(impl Serialize + ?Sized)) -> Result<Self> {
         let mut gzip = GzEncoder::new(Vec::new(), Compression::fast());
         serde_json::to_writer(&mut gzip, data)?;
@@ -140,6 +147,7 @@ impl Snapshot {
         coverage: &[FamilyCoverage],
         providers: &[live_info::Entry],
         seals: &BTreeMap<String, String>,
+        sigma: Result<Option<crate::sigma_scan::report::Summary>>,
     ) -> Result<Self> {
         let files: HashMap<_, _> = plan
             .files
@@ -189,8 +197,28 @@ impl Snapshot {
             }),
             plan.persistence.as_ref().map(|p| p.findings),
         );
+        let sigma = match sigma {
+            Ok(Some(scan)) => {
+                if let Some(data) = &scan.json {
+                    inventory.alerts.push(("alerts-sigma", Block::json(data)?));
+                }
+                json!(scan)
+            }
+            Ok(None) => Value::Null,
+            Err(error) => {
+                let reason = error.to_string();
+                inventory.omissions.push(Omission {
+                    file: "Sigma analysis".into(),
+                    unverified: error.is::<crate::sigma_scan::report::IntegrityError>(),
+                    reason: reason.clone(),
+                });
+                json!({"status":"Unavailable","warning":reason})
+            }
+        };
         let scans = json!({
+            "sigma":sigma,
             "persistence": plan.persistence.as_ref().map(|p| json!({
+                "directory": alerts::hunter_links(),
                 "computer":p.computer, "status":p.status, "alerts":p.alerts, "needsReview":p.needs_review,
                 "inventory":p.inventory, "findings":p.findings,
                 "added":p.selected_new, "error":p.error, "severity":p.by_severity,
@@ -241,8 +269,17 @@ impl Report {
         seals: &BTreeMap<String, String>,
     ) {
         let providers = live.map_or(&[][..], |o| o.entries.as_slice());
-        self.snapshot
-            .get_or_init(|| Snapshot::capture(root, plan, records, coverage, providers, seals));
+        self.snapshot.get_or_init(|| {
+            Snapshot::capture(
+                root,
+                plan,
+                records,
+                coverage,
+                providers,
+                seals,
+                self.sigma.finish(plan, records),
+            )
+        });
     }
 
     /// Count the final delivered objects, never temporary staging files.
@@ -302,61 +339,96 @@ impl Report {
             "builtin":rules.sha256 == crate::model::sha256(crate::catalog::DEFAULT_CATALOG.as_bytes()),
             "chunks":snapshot.manifest.len(),
         }))?;
-        let parts = std::iter::once(&head)
-            .chain([&snapshot.context])
-            .chain(&snapshot.manifest)
-            .chain(snapshot.inventory.tables.iter().map(|(_, block)| block))
-            .chain(snapshot.inventory.alerts.iter().map(|(_, block)| block));
-        let estimate = parts.fold(STATIC_BYTES as u64, |n, part| {
-            n.saturating_add(128 + (part.0.len() as u64).div_ceil(3) * 4)
-        });
-        let parent = output.parent().context("Missing HTML summary directory")?;
-        ensure!(
-            output_path(output)? == output,
-            "HTML summary directory changed during collection"
+        let mut blocks = vec![
+            ("run".to_owned(), &head),
+            ("context".to_owned(), &snapshot.context),
+        ];
+        blocks.extend(
+            snapshot
+                .manifest
+                .iter()
+                .enumerate()
+                .map(|(i, b)| (format!("rows-{i}"), b)),
         );
-        collect::check_destination_space(parent, estimate, reserve)?;
-        fs::create_dir_all(parent)?;
-        ensure!(
-            platform::canonicalize(parent)? == parent,
-            "HTML summary directory changed during collection"
+        blocks.extend(
+            snapshot
+                .inventory
+                .tables
+                .iter()
+                .map(|(i, b)| (format!("live-{i}"), b)),
         );
-        let mut pending = tempfile::Builder::new()
-            .prefix(".kumade-report-")
-            .tempfile_in(parent)?;
-        #[cfg(windows)]
-        platform::protect_html_report(pending.path())?;
-        {
-            let mut out = BufWriter::new(pending.as_file_mut());
-            let script = SCRIPT.replace("\r\n", "\n");
-            let digest = STANDARD.encode(Sha256::digest(script.as_bytes()));
-            write!(
-                out,
-                r#"<!doctype html>
+        blocks.extend(
+            snapshot
+                .inventory
+                .alerts
+                .iter()
+                .map(|(i, b)| (i.to_string(), b)),
+        );
+        publish_document(output, reserve, &blocks)
+    }
+}
+
+/// Use the same offline shell, CSP and permission checks for the independent
+/// Sigma command without pretending a filesystem collection took place.
+pub(crate) fn publish_sigma(
+    output: &Path,
+    started: &str,
+    summary: &crate::sigma_scan::report::Summary,
+) -> Result<()> {
+    let head = Block::encode(
+        &json!({"sigmaOnly":true,"summary":{"StartedUtc":started,"FinishedUtc":crate::model::utc_now(),"Version":env!("CARGO_PKG_VERSION")},"settings":[],"chunks":0}),
+    )?;
+    let context = Block::encode(&json!({"sources":[],"omissions":[],"scans":{"sigma":summary}}))?;
+    let hits = summary.json.as_deref().map(Block::json).transpose()?;
+    let mut blocks = vec![("run".to_owned(), &head), ("context".to_owned(), &context)];
+    if let Some(data) = &hits {
+        blocks.push(("alerts-sigma".to_owned(), data));
+    }
+    publish_document(output, 0, &blocks)
+}
+
+fn publish_document(output: &Path, reserve: u64, blocks: &[(String, &Block)]) -> Result<()> {
+    let estimate = blocks.iter().fold(STATIC_BYTES as u64, |n, (_, part)| {
+        n.saturating_add(128 + (part.0.len() as u64).div_ceil(3) * 4)
+    });
+    let parent = output.parent().context("Missing HTML summary directory")?;
+    ensure!(
+        output_path(output)? == output,
+        "HTML summary directory changed during collection"
+    );
+    collect::check_destination_space(parent, estimate, reserve)?;
+    fs::create_dir_all(parent)?;
+    ensure!(
+        platform::canonicalize(parent)? == parent,
+        "HTML summary directory changed during collection"
+    );
+    let mut pending = tempfile::Builder::new()
+        .prefix(".kumade-report-")
+        .tempfile_in(parent)?;
+    #[cfg(windows)]
+    platform::protect_html_report(pending.path())?;
+    {
+        let mut out = BufWriter::new(pending.as_file_mut());
+        let script = SCRIPT.replace("\r\n", "\n");
+        let digest = STANDARD.encode(Sha256::digest(script.as_bytes()));
+        write!(
+            out,
+            r#"<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'sha256-{digest}'; style-src 'unsafe-inline'; img-src data:">
 <meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kumade · Collection summary</title><style>{STYLE}</style></head>
 <body>{PAGE}"#
-            )?;
-            head.write(&mut out, "run")?;
-            snapshot.context.write(&mut out, "context")?;
-            for (i, block) in snapshot.manifest.iter().enumerate() {
-                block.write(&mut out, &format!("rows-{i}"))?;
-            }
-            for (i, block) in &snapshot.inventory.tables {
-                block.write(&mut out, &format!("live-{i}"))?;
-            }
-            for (id, block) in &snapshot.inventory.alerts {
-                block.write(&mut out, id)?;
-            }
-            write!(out, "<script>{script}</script></body></html>")?;
-            out.flush()?;
+        )?;
+        for (id, block) in blocks {
+            block.write(&mut out, id)?;
         }
-        pending.as_file().sync_all()?;
-        pending.persist_noclobber(output)?;
-        Ok(())
+        write!(out, "<script>{script}</script></body></html>")?;
+        out.flush()?;
     }
+    pending.as_file().sync_all()?;
+    pending.persist_noclobber(output)?;
+    Ok(())
 }
 
 const PAGE: &str = include_str!("report.html");
@@ -370,6 +442,8 @@ const SCRIPT: &str = concat!(
     include_str!("artifacts.js"),
     "\n",
     include_str!("live.js"),
+    "\n",
+    include_str!("sigma.js"),
     "\n",
     include_str!("alerts.js"),
     "\n",

@@ -7,6 +7,7 @@
 //! engine are ported from Juntei's `parse-file iis --sigma`.
 
 mod kept_rows;
+pub(crate) mod report;
 mod sigma;
 mod w3c;
 
@@ -100,6 +101,9 @@ pub struct Options {
         required_unless_present = "rule_notices"
     )]
     pub output: Option<PathBuf>,
+    /// Save a standalone, filterable HTML report of the Sigma results
+    #[arg(help_heading = "Output", short = 'H', long, value_name = "FILE")]
+    pub html_summary: Option<PathBuf>,
     /// Result table format
     #[arg(help_heading = "Output", short = 't', long, value_enum, default_value_t = Format::Csv)]
     pub format: Format,
@@ -195,6 +199,10 @@ fn encoding(code_page: u16) -> Result<&'static encoding_rs::Encoding> {
 }
 
 enum Location {
+    Collected {
+        observation: String,
+        snapshot: Option<String>,
+    },
     File(PathBuf),
     Planned {
         source: usize,
@@ -404,11 +412,13 @@ const LOG_COLUMNS: &[&str] = &[
 enum Writer {
     Csv(Box<csv::Writer<File>>),
     Jsonl(BufWriter<File>),
+    Report,
 }
 
 struct Table {
     writer: Writer,
     columns: &'static [&'static str],
+    report: Option<report::Rows>,
 }
 
 impl Table {
@@ -430,7 +440,11 @@ impl Table {
             }
             Format::Jsonl => Writer::Jsonl(BufWriter::new(file)),
         };
-        Ok(Self { writer, columns })
+        Ok(Self {
+            writer,
+            columns,
+            report: None,
+        })
     }
 
     fn row(&mut self, row: &Map<String, Value>) -> Result<()> {
@@ -449,6 +463,10 @@ impl Table {
                 serde_json::to_writer(&mut *w, &ordered)?;
                 w.write_all(b"\n")?;
             }
+            Writer::Report => {}
+        }
+        if let Some(report) = self.report.as_mut() {
+            report.push(row)?;
         }
         Ok(())
     }
@@ -460,6 +478,7 @@ impl Table {
                 w.into_inner()?.sync_all()?;
             }
             Writer::Jsonl(w) => w.into_inner()?.sync_all()?,
+            Writer::Report => {}
         }
         Ok(())
     }
@@ -512,6 +531,21 @@ impl<'a> Scan<'a> {
     }
 
     fn request(&mut self, r: w3c::Record<'_>, log: &Candidate) -> Result<()> {
+        let event = r.event();
+        let hits = matching(&self.detections, &event);
+        if hits.is_empty() {
+            return Ok(());
+        }
+        self.matches(r, log, event, &hits)
+    }
+
+    fn matches(
+        &mut self,
+        r: w3c::Record<'_>,
+        log: &Candidate,
+        event: sigma_rust::Event,
+        hits: &[usize],
+    ) -> Result<()> {
         let web_site = site(&log.scope);
         let mut row = Map::new();
         for (out, key) in [
@@ -539,22 +573,20 @@ impl<'a> Scan<'a> {
             .or(log.computer.as_deref());
         // An anonymous offline volume still has a display label. Do not use
         // that placeholder as evidence that two logs came from the same host.
-        let display_comp = comp.or_else(|| {
-            matches!(log.location, Location::Planned { .. }).then_some(OFFLINE_COMPUTER)
-        });
+        let display_comp = comp
+            .or_else(|| (!matches!(log.location, Location::File(_))).then_some(OFFLINE_COMPUTER));
         row.insert("Comp".into(), json!(display_comp));
         row.insert("Timestamp".into(), json!(r.timestamp()));
         row.insert("SourceFile".into(), json!(log.display));
         row.insert("SourceLine".into(), json!(r.line));
-        let event = r.event();
+        if let Location::Collected { observation, .. } = &log.location {
+            row.insert("ObservationId".into(), json!(observation));
+        }
         // Every base-rule hit for this physical source line shares one identity,
         // even if another line has identical content and time.
         let mut request = None;
-        for i in 0..self.detections.len() {
+        for &i in hits {
             let (rule, d) = self.detections[i];
-            if !rule.is_match(&event) {
-                continue;
-            }
             // HTTP.sys errors can describe connections that never reached a site.
             // Do not turn them into stages of an IIS request correlation.
             if r.is_http_error() {
@@ -570,6 +602,13 @@ impl<'a> Scan<'a> {
                 if d.correlation_fields.iter().any(|f| f == sigma::LOG_SCOPE)
                     && let Some(scope) = sigma::log_scope(&r, comp, web_site, &log.scope)?
                 {
+                    // Never assemble an incident from different points in time.
+                    let scope = match &log.location {
+                        Location::Collected {
+                            snapshot: Some(id), ..
+                        } => json!([id, scope]).to_string(),
+                        _ => scope,
+                    };
                     kept.insert(sigma::LOG_SCOPE, scope);
                 }
                 kept.insert(sigma::REQUEST_ID, id as i64);
@@ -620,6 +659,17 @@ impl<'a> Scan<'a> {
     }
 }
 
+fn matching(
+    detections: &[(&sigma_rust::Rule, &sigma::Detection)],
+    event: &sigma_rust::Event,
+) -> Vec<usize> {
+    detections
+        .iter()
+        .enumerate()
+        .filter_map(|(i, (rule, _))| rule.is_match(event).then_some(i))
+        .collect()
+}
+
 struct Outcome {
     status: &'static str,
     requests: u64,
@@ -636,6 +686,7 @@ struct Totals {
     rejected: u64,
     non_web: u64,
     read_errors: u64,
+    unsupported: u64,
 }
 
 fn scan_log(
@@ -669,6 +720,7 @@ fn scan_log(
         lines.require_field_header(SNIFF_BYTES);
     }
     let read = match &log.location {
+        Location::Collected { .. } => bail!("A collected log must never be reopened"),
         Location::File(path) => File::open(path)
             .map_err(anyhow::Error::from)
             .and_then(|mut f| Ok(io::copy(&mut f, &mut lines).map(drop)?)),
@@ -739,6 +791,12 @@ pub fn run(options: &Options) -> Result<u8> {
         .as_deref()
         .context("Missing result directory")?;
     let encoding = encoding(options.code_page)?;
+    let html = options
+        .html_summary
+        .as_deref()
+        .map(crate::html_summary::output_path)
+        .transpose()?;
+    let started = crate::model::utc_now();
     // Compile every rule before discovery so that a rule error leaves nothing behind.
     let rules = sigma::load(options.rules.as_deref())?;
     if !options.quiet {
@@ -771,6 +829,7 @@ pub fn run(options: &Options) -> Result<u8> {
         kept: Vec::new(),
         kept_rows: kept_rows::KeptRows::new(output),
     };
+    scan.alerts.report = html.as_ref().map(|_| report::Rows::default());
     let mut logs = Table::create(output, "ScannedLogs", options.format, LOG_COLUMNS)?;
     let mut totals = Totals::default();
     let mut raw_cache = HashMap::new();
@@ -796,6 +855,9 @@ pub fn run(options: &Options) -> Result<u8> {
             && !is_log_path(&log.scope)
         {
             continue;
+        }
+        if outcome.status == "UnsupportedFormat" {
+            totals.unsupported += 1;
         }
         if matches!(outcome.status, "ReadError" | "Partial") {
             crate::ui::diagnostic_field(
@@ -830,10 +892,20 @@ pub fn run(options: &Options) -> Result<u8> {
         crate::ui::diagnostic_field("Warning", &warning);
     }
     scan.correlations()?;
-    let Scan { alerts, hits, .. } = scan;
+    let Scan {
+        mut alerts, hits, ..
+    } = scan;
+    let rows = alerts.report.take();
     alerts.finish()?;
     logs.finish()?;
     let matches: u64 = hits.values().sum();
+    if let (Some(path), Some(rows)) = (html.as_deref(), rows) {
+        let summary = report::Summary::new(&totals, &rules, issues.len(), rows);
+        crate::html_summary::publish_sigma(path, &started, &summary)?;
+        if !options.quiet {
+            crate::ui::field("HTML summary", path.display());
+        }
+    }
     if !options.quiet {
         crate::ui::blank_line();
         crate::ui::heading("Results Summary:");

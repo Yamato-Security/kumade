@@ -25,6 +25,42 @@ const PERSISTENCE: &str = "alerts-persistence";
 // not an integrity failure. Retain it in the evidence and verify it as a stream.
 const MAX_TABLE: u64 = 64 * 1024 * 1024;
 
+/// Use the exact published catalogue that ships with this build. Do not
+/// send a check ID, case name or evidence path to a search service.
+pub(super) fn hunter_links() -> BTreeMap<&'static str, String> {
+    let catalogue = include_str!("../persistence/engine/catalogue.json");
+    // Release builds have the workflow revision. For local builds only
+    // use the pinned revision when the compiled catalogue still matches.
+    let revision = match (option_env!("GITHUB_REPOSITORY"), option_env!("GITHUB_SHA")) {
+        (Some("Yamato-Security/kumade"), Some(rev))
+            if rev.len() == 40 && rev.bytes().all(|b| b.is_ascii_hexdigit()) =>
+        {
+            rev
+        }
+        _ if crate::model::sha256(catalogue.replace("\r\n", "\n").as_bytes())
+            == "6d24c6c80d8ee2b0bac16dbe65dc759ba06d5aa42a91f6784e618799721b13ad" =>
+        {
+            "5dcc4ed1f2e8a4b780dfec761435194838729538"
+        }
+        _ => return BTreeMap::new(),
+    };
+    check_links_at(catalogue, revision)
+}
+
+fn check_links_at(catalogue: &'static str, revision: &str) -> BTreeMap<&'static str, String> {
+    let url = format!(
+        "https://github.com/Yamato-Security/kumade/blob/{revision}/src/persistence/engine/catalogue.json"
+    );
+    catalogue
+        .lines()
+        .enumerate()
+        .filter_map(|(i, line)| {
+            let id = line.strip_prefix("    \"id\": \"")?.strip_suffix("\",")?;
+            Some((id, format!("{url}#L{}", i + 1)))
+        })
+        .collect()
+}
+
 fn read_table(root: &Path, name: &str, digest: &str, limit: u64) -> Result<Option<Vec<u8>>> {
     let file = open_table(root, name)?;
     let length = file.metadata()?.len();
@@ -36,7 +72,7 @@ fn read_table(root: &Path, name: &str, digest: &str, limit: u64) -> Result<Optio
     Ok(Some(checked_bytes(file, digest, length)?))
 }
 
-/// All three integrated scans write CSV. Stream the original records into the
+/// Both YARA scans and Persistence Hunter write CSV. Stream those records into the
 /// compressed block so we don't hold another copy of every field in memory.
 fn encode(data: &[u8], id: &str, expected: u64, rules: forge::Source) -> Result<Block> {
     let mut reader = csv::Reader::from_reader(data);
@@ -160,6 +196,23 @@ mod tests {
     use flate2::read::GzDecoder;
     use serde_json::{Value, json};
     use std::fs;
+
+    #[test]
+    fn hunter_links_point_to_the_named_definition() {
+        let raw = include_str!("../persistence/engine/catalogue.json");
+        let links = check_links_at(raw, "test");
+        let lines: Vec<_> = raw.lines().collect();
+        let definitions: Vec<Value> = serde_json::from_str(raw).unwrap();
+        assert_eq!(links.len(), definitions.len());
+        for (id, link) in links {
+            let (path, line) = link.rsplit_once("#L").unwrap();
+            assert!(path.ends_with("/src/persistence/engine/catalogue.json"));
+            assert_eq!(
+                lines[line.parse::<usize>().unwrap() - 1].trim(),
+                format!(r#""id": "{id}","#)
+            );
+        }
+    }
 
     fn unpack(block: &Block) -> Value {
         serde_json::from_reader(GzDecoder::new(&block.0[..])).unwrap()

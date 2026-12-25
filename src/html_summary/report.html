@@ -167,6 +167,7 @@
       <button type="button" id="alert-guide" class="jump">How to interpret alerts <svg><use href="#arrow"/></svg></button>
     </div>
     <div id="alert-sources" role="group" aria-label="Filter by alert source"></div>
+    <div id="sigma-summary" aria-label="Sigma summary" hidden></div>
     <div id="alert-content" hidden>
       <div id="hunter-queues" role="group" aria-label="Browse persistence entries" hidden></div>
       <div id="forge-filters" role="group" aria-label="Show YARA matches by YARA Forge tier" hidden></div>
@@ -188,7 +189,7 @@
       <div id="alert-tools" class="filters"></div>
       <div id="alert-chips"></div>
       <div id="alert-rows"></div>
-      <p class="footnote">Charts count individual records. Select a chart entry to filter, then open a target to inspect its records. A startup entry alone does not prove execution.</p>
+      <p class="footnote">Charts count individual records. Select a chart entry to filter, then open a row for details. Check the surrounding evidence before concluding that an attack succeeded.</p>
     </div>
     <div id="alert-summary"></div>
   </section>
@@ -220,7 +221,7 @@
     <div id="run-details"></div>
   </section>
   <footer><div><strong>Yamato Security</strong> <span id="version"></span></div>
-    <div>Artifact notes adapted from Michael Abbassat’s <a href="https://artefacts.sh/#windows" rel="noopener noreferrer" target="_blank">artefacts.sh</a> under <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener noreferrer" target="_blank">CC BY 4.0</a>.</div>
+    <div>Artifact notes adapted from Michael Abbassat’s <a href="https://artefacts.sh/#windows" rel="noopener noreferrer nofollow" referrerpolicy="no-referrer" target="_blank">artefacts.sh</a> under <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener noreferrer nofollow" referrerpolicy="no-referrer" target="_blank">CC BY 4.0</a>.</div>
     <div>Sensitive data · Store securely</div>
   </footer>
 </main>

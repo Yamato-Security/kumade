@@ -103,7 +103,7 @@ function overview(run, context, system, artifacts, live) {
     if (delivered.files == null) box.append(el("p","details","Remote delivery requires separate server-side readback verification. Keep the original delivery receipt."));
     const scans = el("div","run-grid");
     for (const [key,label] of [["persistence","Persistence hunt"],["unsigned","EXE signature scan"],["process","Process YARA scan"],
-        ["files","File YARA scan"],["entropy","High-entropy scan"]]) {
+        ["files","File YARA scan"],["sigma","Sigma · IIS and HTTPERR"],["entropy","High-entropy scan"]]) {
         const scan = context.scans[key];
         if (key === "process" && context.omissions.some(item => item.file.endsWith("/YaraScan/Summary.json"))) {
             scans.append(el("div","",el("h3","",label),pill("Unavailable")));
@@ -114,7 +114,7 @@ function overview(run, context, system, artifacts, live) {
             ["detections","Detections"],["matches",key === "process" ? "Matched processes" : "Matched files"],["review","Signatures to review"],
             ["candidates","Candidates"],["scanned","Scanned"],["errors","Errors"],["incomplete","Incomplete"],["error","Error"]]);
         const summary = key === "process" ? {status:s.ProcessScanStatus,...scan} : scan;
-        const pairs = Object.entries(summary).filter(([,v]) => v != null && v !== "").map(([k,v]) =>
+        const pairs = Object.entries(summary).filter(([k,v]) => k !== "directory" && v != null && v !== "").map(([k,v]) =>
             [display.get(k) || words(k),typeof v === "object" ? fields(v) : typeof v === "number" ? count(v) : v]);
         scans.append(el("div","",el("h3","",label),facts(pairs)));
     }
@@ -186,10 +186,15 @@ try {
         rows.push(...batch);
         if (run.chunks > 1) $("notice").textContent = "Reading the manifest… "+count(rows.length)+" records";
     }
-    const live = inventory(context);
-    const system = await systemInfo(context,live);
-    const artifacts = explorer(run,context,rows);
-    overview(run,context,system,artifacts,live);
+    let artifacts;
+    if (run.sigmaOnly) {
+        sigmaOverview(run,context);
+    } else {
+        const live = inventory(context);
+        const system = await systemInfo(context,live);
+        artifacts = explorer(run,context,rows);
+        overview(run,context,system,artifacts,live);
+    }
     await alertExplorer(run,context,rows,artifacts);
     $("notice").hidden = true;
     document.querySelector("main").hidden = false;

@@ -395,6 +395,7 @@ pub fn acquire_one(
 
 #[derive(Default)]
 struct DestinationPolicy<'a> {
+    html_summary: Option<&'a crate::html_summary::Report>,
     remote: Option<&'a Arc<crate::sftp::Target>>,
     native_ntfs: bool,
     phased_s3: bool,
@@ -475,13 +476,20 @@ fn acquire_one_inner(
         return record;
     }
     if let Some(zip) = destination.zip {
-        return zip.acquire(record, source, item, raw_cache);
+        return zip.acquire(record, source, item, raw_cache, destination.html_summary);
     }
     if let Some(disk) = destination.hybrid {
-        return disk.acquire(record, source, item, raw_cache);
+        return disk.acquire(record, source, item, raw_cache, destination.html_summary);
     }
     if let Some(target) = destination.remote {
-        return crate::sftp::acquire(record, source, item, raw_cache, target);
+        return crate::sftp::acquire(
+            record,
+            source,
+            item,
+            raw_cache,
+            target,
+            destination.html_summary,
+        );
     }
     let outcome = (|| -> Result<()> {
         // Keep explicitly requested streams on reparse records in the same
@@ -556,7 +564,8 @@ fn acquire_one_inner(
             sparse,
             host_reserve,
         };
-        let copied = copy_source(
+        let copied = crate::sigma_scan::report::copy(
+            destination.html_summary,
             source,
             item,
             raw_cache,
@@ -1496,6 +1505,7 @@ fn collect_inner(
                             reserve,
                             raw_cache,
                             DestinationPolicy {
+                                html_summary: options.html_summary.as_deref(),
                                 remote: options.remote.as_ref(),
                                 native_ntfs: options.ntfs_metadata,
                                 phased_s3: phases.is_some(),
