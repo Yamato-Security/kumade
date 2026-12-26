@@ -18,6 +18,17 @@ Kumade は無償のオープンソースツールです。[神社などで授与
 
 **[Kumade の詳細ドキュメント](https://yamato-security.github.io/kumade/ja/)** では、インストール方法、コマンド、収集手順、出力形式、ベンチマークを解説しています。
 
+**[サンプルレポートを開く](https://yamato-security.github.io/kumade/output/sample-report.html)**
+
+架空の Windows 端末で検出した `DemoSync.exe` のアラートから、実行中のプロセスや通信先をたどれます。
+
+<a href="https://yamato-security.github.io/kumade/output/sample-report.html">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/output/html-summary.png">
+    <img src="docs/output/html-summary.gif" alt="Kumade の操作例。イベントログを絞り込み、アラートからプロセスと TCP 接続を確認する" width="1200">
+  </picture>
+</a>
+
 ## 証拠収集ツールの比較
 
 Kumade の[内蔵カタログ](https://yamato-security.github.io/kumade/ja/collection/catalogue/)には、22 分野にわたる **816 個の収集定義**があります。**既定で 59 個**が有効で、**757 個は任意**で追加できます。製品ごとに定義の単位が異なるため、収集範囲の比較には、共通の[チェックリスト 64 項目](docs/collector-artifact-coverage.csv)に基づく 1 行目を参照してください。

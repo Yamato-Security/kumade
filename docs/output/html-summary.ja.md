@@ -2,6 +2,11 @@
 
 [collect](../commands/collect.md) に `-H` または `--html-summary` を追加すると、1 つの HTML ファイルで収集結果を確認できます。JavaScript を有効にした最新版の Edge、Chrome、Firefox、Safari で開いてください。データ、画像、操作に必要なコードはすべてファイルに含まれるため、サーバーやインターネット接続は不要です。
 
+[サンプルレポートを開く（英語）](sample-report.html){ .md-button .md-button--primary target="_blank" rel="noopener" }
+[HTML をダウンロード](sample-report.html){ .md-button download="Kumade-Sample.html" }
+
+サンプルには架空のデータを使用しています。**Alerts** の **Paths to review** で `DemoSync.exe` を選ぶと、ファイル、プロセス、自動起動に関するアラートをまとめて確認できます。**Live info** で `DemoSync.exe` を開き、**TCP Connections · PID 4716** を選ぶと、接続先の IP アドレスがわかります。[操作例を見る（GIF）](html-summary.gif)
+
 **v1.2.0 から移行する場合**　v1.2.0 の `-H` は過去の VSS スナップショットを指定します。v1.3.0 では `-H` が HTML レポートの出力、`-s` が過去のスナップショットの指定です。既存のスクリプトでは `--vss-snapshots` を使用してください。HTML レポートを使う前に、`kumade collect --help` に `--html-summary` があることを確認してください。
 
 ![架空の Windows 端末での収集例。容量、件数、設定を表示](html-summary.png)

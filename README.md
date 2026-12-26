@@ -19,6 +19,17 @@ Kumade is free and open source. Its name (pronounced **Koo**-mah-day) means “r
 **[Read the detailed Kumade documentation here!](https://yamato-security.github.io/kumade/)** —
 installation, command reference, collection guides, output formats and benchmarks.
 
+**[Explore the interactive sample report](https://yamato-security.github.io/kumade/output/sample-report.html)**
+
+Follow `DemoSync.exe` from its alerts to the running process and its network connection on a fictional Windows PC.
+
+<a href="https://yamato-security.github.io/kumade/output/sample-report.html">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/output/html-summary.png">
+    <img src="docs/output/html-summary.gif" alt="Kumade walkthrough showing an event log filter, three related alerts and the TCP connection for PID 4716" width="1200">
+  </picture>
+</a>
+
 ## Collector comparison
 
 Kumade’s [catalog](https://yamato-security.github.io/kumade/collection/catalogue/) contains **816 collection definitions** across 22 topics. Kumade enables **59 by default** and offers **757 opt-in definitions**. Use the first row to compare the tools on the same [64-item checklist](docs/collector-artifact-coverage.csv). Each tool counts its own definitions differently.

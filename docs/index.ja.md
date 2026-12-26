@@ -17,6 +17,7 @@ hide:
 <div class="km-cta" markdown>
 [はじめに](getting-started/index.md){ .md-button .md-button--primary }
 [よくある使い方](getting-started/common-use-cases.md){ .md-button }
+[サンプルレポート（英語）](output/sample-report.html){ .md-button target="_blank" rel="noopener" }
 [コマンドリファレンス](commands/index.md){ .md-button }
 [ベンチマーク](benchmarks/index.md){ .md-button }
 [収集ツールの比較](tool-comparison.md){ .md-button }
