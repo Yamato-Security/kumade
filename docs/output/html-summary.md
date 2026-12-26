@@ -2,6 +2,11 @@
 
 Add `-H` or `--html-summary` to [collect](../commands/collect.md) to review a collection in one HTML file. Open it in a current version of Edge, Chrome, Firefox or Safari with JavaScript enabled. All data, graphics and controls are embedded. No server or internet connection is required.
 
+[Open the sample report](sample-report.html){ .md-button .md-button--primary target="_blank" rel="noopener" }
+[Download HTML](sample-report.html){ .md-button download="Kumade-Sample.html" }
+
+The sample uses fictional data. In **Alerts**, select `DemoSync.exe` under **Paths to review** to see the file, process and startup alerts together. In **Live info**, open `DemoSync.exe` and select **TCP Connections · PID 4716** to find its remote address. [Watch the walkthrough (GIF)](html-summary.gif).
+
 **Upgrading from v1.2.0?** In that release, `-H` selected historical VSS snapshots. In v1.3.0, `-H` writes the HTML report and `-s` selects snapshots. Use `--vss-snapshots` in existing scripts. Check `kumade collect --help` for `--html-summary` before using it.
 
 ![Example collection on a fictional Windows computer, with sizes, counts and settings](html-summary.png)

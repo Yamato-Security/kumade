@@ -18,6 +18,7 @@ scan memory and files with YARA, and preserve evidence for further investigation
 <div class="km-cta" markdown>
 [Get started](getting-started/index.md){ .md-button .md-button--primary }
 [Common use cases](getting-started/common-use-cases.md){ .md-button }
+[Try a sample report](output/sample-report.html){ .md-button target="_blank" rel="noopener" }
 [Command reference](commands/index.md){ .md-button }
 [Benchmarks](benchmarks/index.md){ .md-button }
 [Compare collectors](tool-comparison.md){ .md-button }
