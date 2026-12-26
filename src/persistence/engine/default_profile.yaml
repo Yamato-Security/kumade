@@ -5,6 +5,11 @@ allow: []
 block: []
 
 checks:
+  safe_mode_alternate_shell:
+    allow:
+      - reason: 'Default Safe Mode shell setting. No assessment of the binary itself.'
+        value_matches: '(?i)^cmd\.exe$'
+
   # T1053 - Scheduled Tasks
   ghost_task:
     allow:
@@ -70,6 +75,12 @@ checks:
         signer: 'Microsoft'
 
   # T1137 - Office Application Startup
+  # The project file is evidence for review. No VBA content is parsed here.
+  outlook_vba:
+    allow:
+      - reason: 'Inventory only. Inspect the project before attributing any startup behavior.'
+        path_matches: '(?i)\\AppData\\Roaming\\Microsoft\\Outlook\\VbaProject\.otm$'
+
   office_addins:
     allow:
       - reason: 'Microsoft-signed OneDrive Office integration add-in'

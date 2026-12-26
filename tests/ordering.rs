@@ -60,6 +60,7 @@ fn options() -> Options {
         ntfs_metadata: false,
         host_reserve: None,
         live_info: None,
+        html_summary: None,
         process_scan: None,
         early: None,
         file_scan: None,
@@ -145,6 +146,73 @@ fn native_base_and_ads_are_promoted_together_ahead_of_bulk_files() {
             .all(|(priority, _)| *priority == 0)
     );
 }
+#[test]
+fn search_logs_lead_the_first_disk_batch_even_with_a_single_worker() {
+    let (_t, mut plan) = fixture();
+    let mut item = plan.files[0].clone();
+    item.relative_path = PathBuf::from(
+        "ProgramData/Microsoft/Search/Data/Applications/Windows/GatherLogs/SystemIndex/SystemIndex.3.gthr",
+    );
+    item.artifacts = vec!["windows.search".into()];
+    assert_eq!(ordering::disk_priority(&item), 0);
+    plan.files.push(item.clone());
+    for native in [false, true] {
+        let batches = ordering::batches(&plan.files, native);
+        assert_eq!(batches[0].0, 0);
+        assert_eq!(batches[0].1[0].relative_path, item.relative_path);
+        assert!(
+            batches[0]
+                .1
+                .iter()
+                .any(|f| f.artifacts == ["windows.ntfs.usn"])
+        );
+    }
+    item.artifacts.push("windows.system-logs.search".into());
+    assert_eq!(ordering::disk_priority(&item), 0);
+    item.artifacts = vec!["windows.system-logs.search".into()];
+    assert_eq!(ordering::disk_priority(&item), 0);
+    item.artifacts = vec!["windows.search".into()];
+    item.relative_path = PathBuf::from("ProgramData/Microsoft/Search/Data/Temp/other");
+    assert_eq!(ordering::disk_priority(&item), 7);
+}
+
+#[test]
+fn only_small_selected_windows_delivery_cache_files_move_out_of_bulk() {
+    let (_t, mut plan) = fixture();
+    let mut item = plan.files[0].clone();
+    let cache = "Users/Alice/AppData/Local/Packages/Microsoft.Windows.ContentDeliveryManager_cw5n1h2txyewy/LocalState/TargetedContentCache/v3/42/content";
+    item.relative_path = cache.into();
+    item.artifacts = vec!["windows.appx-packages.user".into()];
+    item.before = Some(Fingerprint {
+        size: 1024 * 1024,
+        ..Default::default()
+    });
+    assert_eq!(ordering::disk_priority(&item), 0);
+    plan.files.push(item.clone());
+    assert_eq!(
+        ordering::batches(&plan.files, false)[0].1[0].relative_path,
+        item.relative_path
+    );
+    item.relative_path = cache.replace('/', "\\").to_ascii_uppercase().into();
+    assert_eq!(ordering::disk_priority(&item), 0);
+    for path in [
+        cache.replace("ContentDeliveryManager", "AnotherPackage"),
+        cache.replace("TargetedContentCache", "TargetedContentCacheOld"),
+        cache.replace("/LocalState/", "/Documents/"),
+    ] {
+        item.relative_path = path.into();
+        assert_eq!(ordering::disk_priority(&item), 8);
+    }
+    item.relative_path = cache.into();
+    item.before.as_mut().unwrap().size += 1;
+    assert_eq!(ordering::disk_priority(&item), 8);
+    item.before = None;
+    assert_eq!(ordering::disk_priority(&item), 8);
+    item.artifacts = vec!["windows.other".into()];
+    item.before = Some(Fingerprint::default());
+    assert_eq!(ordering::disk_priority(&item), 7);
+}
+
 #[test]
 fn volatile_provider_classes_precede_slow_inventory() {
     assert!(ordering::live_priority("Processes") < ordering::live_priority("TcpConnections"));
@@ -531,4 +599,639 @@ fn server_databases_join_active_databases_but_role_logs_do_not() {
     // The wizard asks about server roles with the families acquired after YARA.
     assert_eq!(ordering::artifact_priority("windows.sql"), 7);
     assert_eq!(ordering::artifact_priority("windows.adcs"), 7);
+}
+
+#[test]
+fn application_databases_and_journals_precede_bulk_content() {
+    assert_eq!(ordering::artifact_priority("windows.outlook"), 8);
+    assert_eq!(ordering::artifact_priority("windows.office-cache"), 8);
+    let root = tempfile::tempdir().unwrap();
+    let recall = "Users/Alice/AppData/Local/CoreAIPlatform.00/UKP/id";
+    let expected = [
+        ("Boot/BCD.LOG1".into(), 4),
+        ("Windows/security/Database/edbres00001.jrs".into(), 5),
+        ("Windows/security/Database/secedit.jfm".into(), 5),
+        ("Windows/System32/catroot2/{F750E6C3-38EE-11D1-85E5-00C04FC295EE}/catdb.jfm".into(), 5),
+        ("Users/Alice/NTUSER.MAN.LOG1".into(), 4),
+        ("Windows/SystemApps/Example/Registry.dat".into(), 4),
+        ("Users/Alice/AppData/Local/Packages/Demo/Settings/settings.dat.LOG2".into(), 4),
+        ("ProgramData/Microsoft/Windows/AppRepository/StateRepository-Machine.srd-shm".into(), 5),
+        ("Windows/SoftwareDistribution/DataStore/Logs/edb.log".into(), 5),
+        ("ProgramData/USOPrivate/UpdateStore/store.db-wal".into(), 5),
+        ("Users/Alice/AppData/Local/Packages/Demo/AppData/CacheStorage/CacheStorage.edb".into(), 5),
+        ("Users/Alice/AppData/Local/Packages/Demo/Downloads/photo.db".into(), 8),
+        ("Users/Alice/AppData/Roaming/npm-cache/_cacache/content".into(), 8),
+        ("Users/Alice/AppData/Local/Packages/MicrosoftCorporationII.WindowsSubsystemForAndroid_8wekyb3d8bbwe/LocalCache/userdata.vhdx".into(), 8),
+        ("ProgramData/chocolatey/logs/install.log".into(), 7),
+        ("data/db/collection-2.wt".into(), 5),
+        ("data/db/journal/WiredTigerLog.0000000002".into(), 5),
+        ("Oracle/admin/DEV/dpdump/export.log".into(), 7),
+        ("Oracle/admin/DEV/dpdump/export.dmp".into(), 8),
+        ("Users/Alice/.BuildServer/system/artifacts/build/result.zip".into(), 8),
+        ("Users/Alice/AppData/Roaming/TeraCopy/History/job.db-journal".into(), 5),
+        ("Users/Alice/AppData/Local/Proton/Proton Drive/SyncEngine.sqlite-shm".into(), 5),
+        ("Users/Alice/AppData/Local/Evernote/Evernote/Databases/user.exb-wal".into(), 5),
+        ("ProgramData/IDrive/IBCOMMON/account/LDBNEW/user/job.ibds".into(), 5),
+        ("Users/Alice/AppData/Local/TechSmith/Snagit/DataStore/index.db".into(), 5),
+        ("Users/Alice/AppData/Local/TechSmith/Snagit/DataStore/photo.snagx".into(),8),
+        ("Users/Alice/AppData/Roaming/Notepad++/session.xml".into(),7),
+        ("Users/Alice/AppData/Roaming/Notepad++/backup/unsaved".into(),8),
+        ("Users/Alice/Videos/vlc-example.avi".into(),8),
+        ("Users/Alice/AppData/Roaming/Signal/sql/db.sqlite-wal".into(),5),
+        ("Users/Alice/AppData/Roaming/Signal/config.json".into(),5),
+        ("Users/Alice/AppData/Roaming/Slack/IndexedDB/store.leveldb/CURRENT".into(),5),
+        ("Users/Alice/AppData/Local/Microsoft/Olk/EBWebView/Default/IndexedDB/store.leveldb/LOG".into(),5),
+        ("ProgramData/Microsoft/SmsRouter/MessageStore/SmsInterceptStore.db-shm".into(),5),
+        ("Users/Alice/Downloads/Telegram Desktop/document.db".into(),8),
+        ("Users/Alice/Documents/Outlook Files/mail.pst".into(),8),
+        ("Users/Alice/AppData/Local/Chromium/User Data/Profile 1/History-journal".into(), 5),
+        ("Users/Alice/AppData/Local/BraveSoftware/Brave-Browser/User Data/Local State".into(), 5),
+        ("Users/Alice/AppData/Local/BraveSoftware/Brave-Browser/User Data/Safe Browsing/UrlSoceng.store".into(), 5),
+        ("Users/Alice/AppData/Local/BraveSoftware/Brave-Browser/User Data/Safe Browsing/UrlSoceng.store.4_123456789".into(), 5),
+        ("Users/Alice/AppData/Local/Google/Chrome/User Data/Safe Browsing/ChromeExtMalware.store.32_987".into(), 5),
+        ("Users/Alice/AppData/Local/Google/Chrome/User Data/Safe Browsing/other.bin".into(), 8),
+        ("Users/Alice/AppData/Local/Google/Chrome/User Data/Default/Cache/Safe Browsing/UrlSoceng.store.4_123".into(), 8),
+        ("Users/Alice/AppData/Local/Google/Chrome/User Data/Default/test.store".into(), 8),
+        ("Users/Alice/AppData/Roaming/Mozilla/Firefox/Profiles/secondary/places.sqlite-wal".into(), 5),
+        ("Users/Alice/AppData/Local/Google/Chrome/User Data/Default/IndexedDB/test/CURRENT".into(),5),
+        ("Users/Alice/AppData/Local/Google/Chrome/User Data/Default/Cache/Cache_Data/content.db".into(),8),
+        ("Users/Alice/AppData/Local/Google/Chrome/User Data/Default/Extensions/abc/123/picture.png".into(),8),
+        (format!("{recall}/ukg.db"), 5),
+        (format!("{recall}/ukg.db-wal"), 5),
+        (format!("{recall}/ImageStore/one/image"), 8),
+        ("Users/Alice/.codex/state_5.sqlite-shm".into(), 5),
+        ("Users/Alice/.codex/sessions/session.jsonl".into(), 7),
+        ("Users/Alice/AppData/Roaming/Code/User/workspaceStorage/one/state.vscdb-wal".into(), 5),
+        ("Users/Alice/AppData/Roaming/Code/User/globalStorage/state.vscdb".into(), 5),
+        ("Users/Alice/AppData/Roaming/Cursor/User/globalStorage/state.vscdb-journal".into(), 5),
+        ("Users/Alice/AppData/Local/Packages/OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0/LocalCache/Roaming/ChatGPT/Local Storage/leveldb/CURRENT".into(), 5),
+    ];
+    for (relative, _) in &expected {
+        let file = root.path().join(relative);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, b"test").unwrap();
+    }
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    let ids = rules.expand_selection(&[
+        "windows.ai".into(),
+        "windows.apps".into(),
+        "windows.app-content".into(),
+        "windows.comms".into(),
+        "windows.comms-content".into(),
+        "windows.browser-profiles".into(),
+        "windows.server-logs".into(),
+        "windows.server-content".into(),
+        "windows.software".into(),
+        "windows.software-content".into(),
+        "windows.appx-packages".into(),
+    ]);
+    let plan = discovery::build_plan(vec![source], &rules, &ids, false).unwrap();
+    for (relative, stage) in expected {
+        let file = plan
+            .files
+            .iter()
+            .find(|file| file.relative_path == Path::new(&relative))
+            .unwrap_or_else(|| panic!("Missing {relative}"));
+        assert_eq!(ordering::disk_priority(file), stage, "{relative}");
+    }
+}
+
+#[test]
+fn remote_databases_and_journals_precede_content_without_delaying_startup_files() {
+    let root = tempfile::tempdir().unwrap();
+    let cases = [
+        (
+            "Windows/System32/winevt/Logs/Microsoft-Windows-TerminalServices-LocalSessionManager%4Operational.evtx",
+            3,
+        ),
+        ("Program Files/ScreenConnect/App_Data/Session.db", 5),
+        (
+            "Users/Alice/AppData/Local/Temp/QuickAssist/EBWebView/Default/History-wal",
+            5,
+        ),
+        (
+            "Users/Alice/AppData/Local/Temp/RemoteHelp/EBWebView/Default/Network/DIPS",
+            5,
+        ),
+        (
+            "Users/Alice/AppData/Local/Temp/QuickAssist/EBWebView/Default/Session Storage/000003.log",
+            5,
+        ),
+        ("Program Files/ScreenConnect/App_Data/Session.db-journal", 5),
+        (
+            "Program Files (x86)/Splashtop/Splashtop Remote/Server/db/SRAgent.sqlite3-WAL",
+            5,
+        ),
+        ("Users/Alice/AppData/Roaming/FileZilla/queue.sqlite3-shm", 5),
+        (
+            "Users/Alice/AppData/Local/TeamViewer/Database/tvchatfilecache.db-wal",
+            5,
+        ),
+        (
+            "Users/Alice/AppData/Roaming/RemSupp/Local Storage/leveldb/000005.ldb",
+            5,
+        ),
+        ("ProgramData/ScreenConnect Client (ab12)/user.config", 7),
+        (
+            "Users/Alice/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/ovd_01.exe",
+            7,
+        ),
+        ("Users/Alice/Videos/AnyDesk/session.anydesk", 8),
+        ("ProgramData/SupremoRemoteDesktop/Inbox/Session.db", 8),
+        ("Windows/Action1/scripts/example.ps1", 8),
+    ];
+    for (relative, _) in cases {
+        let path = root.path().join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"test").unwrap();
+    }
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    let selected = rules.expand_selection(&[
+        "windows.startup".into(),
+        "windows.remote-logs".into(),
+        "windows.remote-profiles".into(),
+        "windows.remote-content".into(),
+        "windows.remote-binaries".into(),
+    ]);
+    let plan = discovery::build_plan(vec![source], &rules, &selected, false).unwrap();
+    assert_eq!(plan.files.len(), cases.len());
+    for (relative, stage) in cases {
+        let file = plan
+            .files
+            .iter()
+            .find(|f| f.relative_path == Path::new(relative))
+            .unwrap();
+        assert_eq!(ordering::disk_priority(file), stage, "{relative}");
+    }
+}
+
+#[test]
+fn print_queue_precedes_network_profiles_and_mobile_backups() {
+    let root = tempfile::tempdir().unwrap();
+    let cases = [
+        (
+            "Windows/System32/winevt/Logs/Microsoft-Windows-PrintService%4Operational.evtx",
+            3,
+        ),
+        ("Windows/System32/spool/PRINTERS/003.SHD", 5),
+        ("Windows/System32/spool/PRINTERS/003.spl", 5),
+        ("Users/Alice/OpenVPN/config/office.ovpn", 7),
+        ("Windows/System32/drivers/etc/hosts", 7),
+        ("Users/Alice/Apple/MobileSync/Backup/id/Manifest.db", 8),
+    ];
+    for (relative, _) in cases {
+        let path = root.path().join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"test").unwrap();
+    }
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    let selected = rules.expand_selection(&[
+        "windows.network".into(),
+        "windows.network-logs".into(),
+        "windows.network-profiles".into(),
+        "windows.print-jobs".into(),
+        "windows.mobile-backups".into(),
+    ]);
+    let plan = discovery::build_plan(vec![source], &rules, &selected, false).unwrap();
+    assert_eq!(plan.files.len(), cases.len());
+    for (relative, stage) in cases {
+        let file = plan
+            .files
+            .iter()
+            .find(|f| f.relative_path == Path::new(relative))
+            .unwrap();
+        assert_eq!(ordering::disk_priority(file), stage, "{relative}");
+    }
+}
+
+#[test]
+fn security_journals_stay_with_databases_without_delaying_existing_files() {
+    let root = tempfile::tempdir().unwrap();
+    let cases = [
+        (
+            "Windows/System32/winevt/Logs/Microsoft-Windows-Sysmon%4Operational.evtx",
+            3,
+        ),
+        ("ProgramData/AVG/Antivirus/FileInfo2.db", 5),
+        ("ProgramData/AVG/Antivirus/FileInfo2.db-shm", 5),
+        ("Program Files (x86)/Bitdefender Security/events.db-wal", 5),
+        ("ProgramData/HitmanPro.Alert/excalibur.db-journal", 5),
+        ("ProgramData/Bit9/Parity Agent/cache.db", 5),
+        (
+            "ProgramData/Symantec/Symantec Endpoint Protection/14.3/Data/CmnClnt/ccSubSDK/state.db",
+            5,
+        ),
+        ("ProgramData/HitmanPro/Logs/scan.log", 7),
+        ("ProgramData/Cyvera/Temp/excalibur.db", 8),
+        (
+            "ProgramData/Symantec/Symantec Endpoint Protection/14.3/Data/CmnClnt/ccSubSDK/item.vbn",
+            8,
+        ),
+        (
+            "ProgramData/Microsoft/Windows Defender/Quarantine/Entries/item",
+            7,
+        ),
+    ];
+    for (relative, _) in cases {
+        let path = root.path().join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"test").unwrap();
+    }
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    let selected = rules.expand_selection(&[
+        "windows.defender".into(),
+        "windows.security-logs".into(),
+        "windows.security-content".into(),
+    ]);
+    let plan = discovery::build_plan(vec![source], &rules, &selected, false).unwrap();
+    assert_eq!(plan.files.len(), cases.len());
+    for (relative, stage) in cases {
+        let file = plan
+            .files
+            .iter()
+            .find(|f| f.relative_path == Path::new(relative))
+            .unwrap();
+        assert_eq!(ordering::disk_priority(file), stage, "{relative}");
+    }
+}
+
+#[test]
+fn storage_prioritizes_ntfs_and_hives_before_large_payloads() {
+    let root = tempfile::tempdir().unwrap();
+    let cases = [
+        ("$Extend/$J", 0),
+        ("$MFTMirr", 2),
+        ("Boot/BCD.LOG1", 4),
+        (
+            "Users/Alice/AppData/Local/Packages/Test/SystemAppData/Helium/UserClasses.dat",
+            4,
+        ),
+        ("Users/Alice/.wslconfig", 7),
+        (
+            "Users/Alice/AppData/Local/Packages/Test/LocalState/ext4.vhdx",
+            8,
+        ),
+        ("Windows/LiveKernelReports/WHEA/report.dmp", 8),
+        ("Windows/System32/CatRoot/Example/example.cat", 8),
+        (
+            "System Volume Information/{3808876b-c176-4e48-b7ae-04046e6cc752}",
+            8,
+        ),
+    ];
+    for (relative, _) in cases {
+        let path = root.path().join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"test").unwrap();
+    }
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    let mut ids = vec![
+        "windows.storage".to_owned(),
+        "windows.storage-content".to_owned(),
+        "windows.wsl".to_owned(),
+        "windows.vss-store-files".to_owned(),
+    ];
+    for overlap in [false, true] {
+        if overlap {
+            ids.extend([
+                "windows.software".to_owned(),
+                "windows.appx-packages".to_owned(),
+            ]);
+        }
+        let selected = rules.expand_selection(&ids);
+        let plan = discovery::build_plan(vec![source.clone()], &rules, &selected, false).unwrap();
+        assert_eq!(plan.files.len(), cases.len());
+        for (relative, stage) in cases {
+            let file = plan
+                .files
+                .iter()
+                .find(|f| f.relative_path == Path::new(relative))
+                .unwrap();
+            assert_eq!(ordering::disk_priority(file), stage, "{relative}");
+        }
+    }
+}
+
+#[test]
+fn helium_hives_and_their_logs_are_registry_evidence_even_with_only_appx_selected() {
+    let root = tempfile::tempdir().unwrap();
+    let helium = "Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium";
+    let mut names = Vec::new();
+    for stem in ["User.dat", "UserClasses.dat", "Registry.dat"] {
+        for suffix in ["", ".LOG1", ".LOG2", "{1234}.TM.blf"] {
+            names.push(format!("{helium}/{stem}{suffix}"));
+        }
+    }
+    let controls = [
+        format!("{helium}/User.data"),
+        format!("{helium}/Other/UserClasses.dat"),
+        "Users/Alice/AppData/Local/Packages/Demo/Downloads/User.dat".to_string(),
+    ];
+    for relative in names.iter().chain(&controls) {
+        let path = root.path().join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"test").unwrap();
+    }
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    for ids in [
+        vec!["windows.software.package-registry".to_owned()],
+        vec!["windows.software".to_owned()],
+        vec!["windows.appx-packages".to_owned()],
+        vec![
+            "windows.software".to_owned(),
+            "windows.appx-packages".to_owned(),
+        ],
+    ] {
+        let broad = ids.iter().any(|id| id == "windows.appx-packages");
+        let selected = rules.expand_selection(&ids);
+        let plan = discovery::build_plan(vec![source.clone()], &rules, &selected, false).unwrap();
+        assert_eq!(
+            plan.files.len(),
+            names.len() + if broad { controls.len() } else { 0 },
+            "{ids:?}"
+        );
+        for file in &plan.files {
+            let hive = names.iter().any(|p| file.relative_path == Path::new(p));
+            assert_eq!(
+                ordering::disk_priority(file),
+                if hive { 4 } else { 8 },
+                "{ids:?} {:?}",
+                file.relative_path
+            );
+            assert_eq!(file.artifacts.len(), if hive { ids.len() } else { 1 });
+        }
+    }
+}
+
+#[test]
+fn broad_package_collection_does_not_delay_more_specific_matches() {
+    let root = tempfile::tempdir().unwrap();
+    let examples = [
+        (
+            "Users/Alice/AppData/Local/Packages/Microsoft.WindowsNotepad_demo/LocalState/TabState/note.bin",
+            "windows.notepad",
+        ),
+        (
+            "Users/Alice/AppData/Local/Packages/Microsoft.Windows.Search_demo/LocalState/index.dat",
+            "windows.search",
+        ),
+        (
+            "Users/Alice/AppData/Local/npm-cache/_logs/install.log",
+            "windows.software.npm",
+        ),
+    ];
+    for (relative, _) in examples {
+        let path = root.path().join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"test").unwrap();
+    }
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    let specific = examples.map(|(_, id)| id.to_owned());
+    let bulk = [
+        "windows.software-content".to_owned(),
+        "windows.appx-packages".to_owned(),
+    ];
+    let both = [specific.as_slice(), bulk.as_slice()].concat();
+    for (ids, expected) in [
+        (specific.as_slice(), 7),
+        (bulk.as_slice(), 8),
+        (both.as_slice(), 7),
+    ] {
+        let ids = rules.expand_selection(ids);
+        let plan = discovery::build_plan(vec![source.clone()], &rules, &ids, false).unwrap();
+        assert_eq!(plan.files.len(), examples.len());
+        for file in plan.files {
+            assert_eq!(
+                ordering::disk_priority(&file),
+                expected,
+                "{:?}",
+                file.relative_path
+            );
+        }
+    }
+}
+
+fn check_optional_priorities(groups: &[&str], cases: &[(&str, usize)]) {
+    let root = tempfile::tempdir().unwrap();
+    for &(relative, _) in cases {
+        let path = root.path().join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"test").unwrap();
+    }
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    let mut selected = kumade::wizard::default_artifacts(&rules, &[]);
+    selected.extend(
+        rules.expand_selection(
+            &groups
+                .iter()
+                .map(|g| format!("windows.{g}"))
+                .collect::<Vec<_>>(),
+        ),
+    );
+    let plan = discovery::build_plan(vec![source], &rules, &selected, false).unwrap();
+    assert_eq!(plan.files.len(), cases.len());
+    for &(relative, stage) in cases {
+        let file = plan
+            .files
+            .iter()
+            .find(|f| f.relative_path == Path::new(relative))
+            .unwrap_or_else(|| panic!("Missing {relative}"));
+        assert_eq!(ordering::disk_priority(file), stage, "{relative}");
+    }
+}
+
+#[test]
+fn event_logs_precede_diagnostics_and_wer_attachments() {
+    check_optional_priorities(
+        &["system-logs", "system-traces", "wer-content"],
+        &[
+            ("Windows/System32/winevt/Logs/System.evtx", 3),
+            ("Windows/System32/WDI/LogFiles/ShutdownCKCL.etl.001", 7),
+            ("Windows/CCM/Logs/AppEnforce.lo_", 7),
+            ("Windows/Logs/WindowsUpdate/WindowsUpdate.20261221.etl", 7),
+            (
+                "ProgramData/Microsoft/Windows/WER/ReportQueue/AppCrash/report.dmp",
+                8,
+            ),
+        ],
+    );
+}
+
+#[test]
+fn account_events_and_sqlite_journals_precede_preferences() {
+    check_optional_priorities(
+        &["account-logs", "account-profiles", "account-history"],
+        &[
+            ("Windows/System32/winevt/Logs/Security.evtx", 3),
+            ("Windows/System32/config/SOFTWARE.LOG1", 4),
+            ("Users/Alice/.aws/cli/history/history.db", 5),
+            ("Users/Alice/.aws/cli/history/history.db-wal", 5),
+            ("Users/Alice/.aws/cli/history/history.db-shm", 5),
+            ("Users/Alice/.aws/cli/history/history.db-journal", 5),
+            ("Users/Alice/.snowsql/history", 7),
+            ("Users/Alice/.azure/azureProfile.json", 7),
+        ],
+    );
+}
+
+#[test]
+fn startup_scripts_precede_optional_programs_drivers_and_old_repositories() {
+    check_optional_priorities(
+        &[
+            "startup-files",
+            "startup-binaries",
+            "driver-files",
+            "wmi-backups",
+        ],
+        &[
+            ("Windows/System32/Tasks/Example", 7),
+            ("Windows/System32/wbem/Repository/OBJECTS.DATA", 5),
+            ("Windows/System32/wbem/Repository.001/OBJECTS.DATA", 8),
+            ("Windows/System32/drivers/driver.sys", 8),
+            ("Windows/System32/sethc.exe", 8),
+            ("Users/Alice/Documents/PowerShell/profile.ps1", 7),
+            ("Users/Alice/AppData/Local/lxss/root/.bash_profile", 7),
+            (
+                "Users/Alice/AppData/Roaming/Microsoft/Outlook/VbaProject.otm",
+                7,
+            ),
+        ],
+    );
+}
+
+#[test]
+fn prioritize_real_file_indexes_and_leave_synced_documents_for_bulk() {
+    check_optional_priorities(
+        &[
+            "file-activity",
+            "transfer-history",
+            "file-content",
+            "sync-content",
+        ],
+        &[
+            (
+                "Users/Alice/AppData/Local/Microsoft/Windows/FileHistory/Configuration/Catalog1.edb",
+                5,
+            ),
+            (
+                "Users/Alice/AppData/Local/Dropbox/instance1/sync/nucleus.sqlite3-wal",
+                5,
+            ),
+            (
+                "Users/Alice/AppData/Local/Dropbox/instance1/config.dbx-shm",
+                5,
+            ),
+            ("Users/Alice/AppData/Local/pCloud/cloud.db-journal", 5),
+            ("Users/Alice/Nextcloud/.sync_ABC.db-shm", 5),
+            (
+                "Users/Alice/AppData/Local/Google/DriveFS/123/metadata_sqlite_db-wal",
+                5,
+            ),
+            (
+                "Users/Alice/AppData/Local/Newsbin/Downloaded.db3-journal",
+                5,
+            ),
+            ("Users/Alice/AppData/Local/qBittorrent/torrents.db-shm", 5),
+            (
+                "Users/Alice/AppData/Local/qBittorrent/logs/qbittorrent.log",
+                7,
+            ),
+            ("Users/Alice/AppData/Local/Freenet/downloads/cache.db", 8),
+            (
+                "Users/Alice/AppData/Local/Google/DriveFS/123/content_cache/ab/file.db",
+                8,
+            ),
+            ("Users/Alice/OneDrive/Work/example.sqlite", 8),
+            ("Users/Alice/Pictures/Screenshots/sample.png", 8),
+            ("Windows/Temp/wdiag2.exe", 7),
+            (
+                "Users/Alice/OneDrive - Example/Documents/PowerShell/profile.ps1",
+                8,
+            ),
+        ],
+    );
+}
+
+#[test]
+fn a_synced_profile_keeps_the_startup_file_priority() {
+    check_optional_priorities(
+        &["sync-content", "startup-files"],
+        &[
+            (
+                "Users/Alice/OneDrive - Example/Documents/PowerShell/profile.ps1",
+                7,
+            ),
+            ("Users/Alice/OneDrive - Example/Documents/private.db", 8),
+        ],
+    );
+}
+
+#[test]
+fn collect_active_indexes_before_command_records_and_clipboard_images() {
+    check_optional_priorities(
+        &[
+            "execution-traces",
+            "command-history",
+            "command-output",
+            "clipboard",
+        ],
+        &[
+            (
+                "ProgramData/Microsoft/Diagnosis/EventTranscript/EventTranscript.db-shm",
+                5,
+            ),
+            (
+                "ProgramData/Microsoft/Windows/CapabilityAccessManager/CapabilityAccessManager.db-journal",
+                5,
+            ),
+            (
+                "Users/Alice/AppData/Roaming/Microsoft/Search/Data/Applications/S-1-5-21-123/Windows.db-wal",
+                5,
+            ),
+            (
+                "Users/Alice/AppData/Local/Microsoft/OneDrive/ListSync/Business1/ListCache/Microsoft.FileUsageSync.db",
+                5,
+            ),
+            ("Users/Alice/AppData/Local/Everything/Everything.db", 5),
+            (
+                "Users/Alice/AppData/Roaming/Everything/Search History.csv",
+                6,
+            ),
+            (
+                "Users/Alice/AppData/Local/Microsoft/CLR_v4.0/UsageLogs/Tool.exe.log",
+                6,
+            ),
+            ("Users/Alice/Desktop/Example.lnk", 6),
+            (
+                "Users/Alice/AppData/Local/Microsoft/Windows/PowerShell/ScheduledJobs/Report/ScheduledJobDefinition.xml",
+                6,
+            ),
+            (
+                "Users/Alice/AppData/Local/Microsoft/Windows/PowerShell/ScheduledJobs/Report/Output/time/Results.xml",
+                6,
+            ),
+            ("Users/Alice/Documents/PowerShell_transcript.Example.txt", 6),
+            ("Users/Alice/AppData/Local/lxss/home/alice/.bash_history", 6),
+            ("Users/Alice/source/repos/Project/.git/logs/HEAD", 6),
+            ("__output_Sample", 5),
+            ("Windows/Temp/__output", 5),
+            ("Windows/Temp/execute.bat", 5),
+            ("Users/Alice/AppData/Local/Temp/execute.bat", 5),
+            (
+                "Users/Alice/AppData/Local/Microsoft/Windows/Clipboard/Storage/data.bin",
+                6,
+            ),
+            (
+                "Users/Alice/AppData/Roaming/Jumping Bytes/ClipboardMaster/pics/screen.png",
+                8,
+            ),
+        ],
+    );
 }

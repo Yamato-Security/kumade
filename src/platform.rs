@@ -53,6 +53,23 @@ pub(crate) fn volume_identity(path: &Path) -> Result<Option<String>> {
     windows::volume_for_path(path)
 }
 
+/// Bind a live file handle to its original volume and exact relative path
+/// before using file extents as offsets on a separately opened device.
+#[cfg(windows)]
+pub(crate) fn checked_file_volume(file: &File, root: &Path, relative: &Path) -> Result<String> {
+    use windows_sys::Win32::Storage::FileSystem::VOLUME_NAME_GUID;
+    let volume =
+        volume_identity(root)?.ok_or_else(|| anyhow::anyhow!("Expected a local volume"))?;
+    let actual = windows::final_path(file, VOLUME_NAME_GUID)?;
+    if !actual
+        .as_os_str()
+        .eq_ignore_ascii_case(Path::new(&volume).join(relative).as_os_str())
+    {
+        bail!("Opened file does not match the planned volume and path");
+    }
+    Ok(volume)
+}
+
 /// A shortcut can move after creation, and a drive letter can be mapped to
 /// a share. Check on the collecting machine before staging volatile evidence.
 #[cfg(windows)]
@@ -246,6 +263,37 @@ pub(crate) fn legacy_process_machines() -> std::io::Result<(u16, u16)> {
     Ok(legacy_machines(wow64 != 0, architecture))
 }
 
+#[cfg(any(windows, test))]
+fn native_package(machine: u16, legacy: bool) -> &'static str {
+    match machine {
+        0xaa64 => "win-aarch64",
+        0x8664 if legacy => "win-x64-legacy",
+        0x8664 => "win-x64",
+        0x014c if legacy => "win-x86-legacy",
+        0x014c => "win-x86",
+        _ => "native",
+    }
+}
+
+/// A successful x86 directory listing can silently describe SysWOW64 instead of
+/// System32. Warn before discovery, even if every file we do see can be read.
+#[cfg(any(all(windows, target_arch = "x86"), test))]
+fn redirected_sources_warning(process: u16, native: u16, legacy: bool) -> Option<String> {
+    if process != 0x014c || !matches!(native, 0x8664 | 0xaa64) {
+        return None;
+    }
+    let package = native_package(native, legacy);
+    Some(format!(
+        "WOW64 can hide System32 evidence including event logs, registry hives and scheduled tasks. Use the {package} build on this computer."
+    ))
+}
+
+#[cfg(all(windows, target_arch = "x86"))]
+pub(crate) fn live_coverage_warning() -> Option<String> {
+    let (process, native) = process_machines().ok()?;
+    redirected_sources_warning(process, native, cfg!(target_vendor = "win7"))
+}
+
 /// Refuse WOW64 and ARM64 x64 emulation for features that must run as a native process:
 /// VSS requesters are unsupported there and an emulated scanner cannot see native address
 /// space. The message names the Kumade build to use on this Windows.
@@ -262,12 +310,7 @@ pub fn require_native_build(feature: &str) -> Result<()> {
     anyhow::ensure!(
         native_machine_matches(process, native, build),
         "{feature} requires a native-architecture build running without WOW64 or emulation; use Kumade's {} build on this Windows",
-        match native {
-            0xaa64 => "win-aarch64",
-            0x8664 => "win-x64",
-            0x014c => "win-x86",
-            _ => "native",
-        }
+        native_package(native, cfg!(target_vendor = "win7"))
     );
     Ok(())
 }
@@ -295,84 +338,29 @@ pub fn protect_output_root(root: &Path) -> Result<&'static str> {
     }
     #[cfg(windows)]
     {
-        use std::{os::windows::ffi::OsStrExt, ptr};
-        use windows_sys::Win32::{
-            Foundation::LocalFree,
-            Security::{Authorization::ConvertStringSecurityDescriptorToSecurityDescriptorW, *},
-            Storage::FileSystem::{GetVolumeInformationW, GetVolumePathNameW},
-        };
-        let path: Vec<u16> = root.as_os_str().encode_wide().chain(Some(0)).collect();
-        let mut volume = vec![0u16; 32768];
-        let mut flags = 0;
-        // SAFETY: path is NUL-terminated and volume is a sized writable buffer.
-        if unsafe { GetVolumePathNameW(path.as_ptr(), volume.as_mut_ptr(), volume.len() as u32) }
-            == 0
-        {
-            bail!(
-                "Cannot inspect destination volume: {}",
-                std::io::Error::last_os_error()
-            );
+        // Only the owner, Administrators and SYSTEM inherit access to the evidence.
+        if windows::set_output_acl(root, "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;OW)")? {
+            Ok("OwnerAdministratorsSystem")
+        } else {
+            Ok("FilesystemHasNoPersistentACLs")
         }
-        // SAFETY: volume is an API-supplied terminated path; optional outputs are null.
-        if unsafe {
-            GetVolumeInformationW(
-                volume.as_ptr(),
-                ptr::null_mut(),
-                0,
-                ptr::null_mut(),
-                ptr::null_mut(),
-                &mut flags,
-                ptr::null_mut(),
-                0,
-            )
-        } == 0
-        {
-            bail!("Cannot inspect destination ACL capability");
-        }
-        if flags & 0x8 == 0 {
-            return Ok("FilesystemHasNoPersistentACLs");
-        }
-        // OW is Owner Rights. Children inherit only owner, Administrators and SYSTEM access.
-        let sddl: Vec<u16> = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;OW)"
-            .encode_utf16()
-            .chain(Some(0))
-            .collect();
-        let mut descriptor = ptr::null_mut();
-        // SAFETY: descriptor is initialized by the conversion API; SDDL is terminated.
-        if unsafe {
-            ConvertStringSecurityDescriptorToSecurityDescriptorW(
-                sddl.as_ptr(),
-                1,
-                &mut descriptor,
-                ptr::null_mut(),
-            )
-        } == 0
-        {
-            bail!("Cannot build evidence-directory ACL");
-        }
-        // SAFETY: descriptor is live and the path names the new owned output directory.
-        let result = unsafe {
-            SetFileSecurityW(
-                path.as_ptr(),
-                DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
-                descriptor,
-            )
-        };
-        let error = std::io::Error::last_os_error();
-        // SAFETY: the SDDL API allocated this buffer with LocalAlloc; it is no longer used.
-        unsafe {
-            LocalFree(descriptor);
-        }
-        if result == 0 {
-            return Err(error.into());
-        }
-        Ok("OwnerAdministratorsSystem")
     }
     #[cfg(not(any(unix, windows)))]
     {
         let _ = root;
         bail!("Output permission hardening is unsupported on this platform")
     }
+}
+
+/// An elevated collector can create a file owned by Administrators. The
+/// owner's ACE then does not let the same user's ordinary browser read it.
+/// Give only the collector account an additional, non-inheriting read ACE.
+#[cfg(windows)]
+pub(crate) fn protect_html_report(report: &Path) -> Result<()> {
+    let sid = windows::process_user_sid()?;
+    let acl = format!("D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;OW)(A;;FR;;;{sid})");
+    windows::set_output_acl(report, &acl)?;
+    Ok(())
 }
 
 pub fn enable_sparse_output(file: &File) -> bool {
@@ -426,12 +414,39 @@ pub fn open_source(path: &Path) -> Result<File> {
     Ok(options.open(path)?)
 }
 
-pub fn is_reparse_directory(path: &Path) -> bool {
+/// A metadata-only handle can still be available when a service denies
+/// shared data reads. Never follow a replacement reparse point.
+#[cfg(windows)]
+pub(crate) fn open_source_attributes(path: &Path, root: &Path) -> Result<File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::*;
+    let input = OpenOptions::new()
+        .access_mode(FILE_READ_ATTRIBUTES)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
+        .open(path)?;
+    validate_open_file(&input, root)?;
+    Ok(input)
+}
+
+pub(crate) fn is_reparse_point(metadata: &std::fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
-        path.symlink_metadata()
-            .is_ok_and(|m| m.file_attributes() & 0x400 != 0)
+        use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+        metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = metadata;
+        false
+    }
+}
+
+pub fn is_reparse_directory(path: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        path.symlink_metadata().is_ok_and(|m| is_reparse_point(&m))
     }
     #[cfg(not(windows))]
     {
@@ -440,13 +455,37 @@ pub fn is_reparse_directory(path: &Path) -> bool {
     }
 }
 
+/// A handle's opened name can substitute for a normalized name only when
+/// the entire immutable shadow volume is in scope. Never use a drive path,
+/// a different shadow device or an unnormalized subdirectory as the boundary.
+#[cfg(any(windows, test))]
+fn matches_shadow_device(root: &str, opened_nt: &str, require_root: bool) -> bool {
+    let root = root.trim_end_matches('\\');
+    if crate::vss::snapshot_device_root(Path::new(root)).is_err() {
+        return false;
+    }
+    let device = &root[r"\\?\GLOBALROOT".len()..];
+    let Some(prefix) = opened_nt.get(..device.len()) else {
+        return false;
+    };
+    if !prefix.eq_ignore_ascii_case(device) {
+        return false;
+    }
+    let suffix = &opened_nt[device.len()..];
+    if require_root {
+        return matches!(suffix, "" | "\\");
+    }
+    suffix.strip_prefix('\\').is_some_and(|tail| {
+        !tail.contains('/') && tail.split('\\').all(|c| !matches!(c, "" | "." | ".."))
+    })
+}
+
 /// Check the object actually opened, rather than trusting its earlier pathname.
 pub fn validate_open_file(file: &File, root: &Path) -> Result<()> {
     validate_open_path(file, root)?;
     #[cfg(windows)]
     {
-        use std::os::windows::fs::MetadataExt;
-        if file.metadata()?.file_attributes() & 0x400 != 0 {
+        if is_reparse_point(&file.metadata()?) {
             bail!("Reparse-point payload is not acquired through native reads");
         }
     }
@@ -504,19 +543,15 @@ pub(crate) fn validate_open_path(file: &File, root: &Path) -> Result<()> {
             .ok_or_else(|| anyhow::anyhow!("Unsupported source-root name"))?;
         // Compare paths in the same volume namespace. DOS-name lookup fails
         // for an accessible recovery/EFI volume that has no drive letter.
-        let shadow = windows::is_shadow_path(root);
-        let flags = if shadow {
-            windows_sys::Win32::Storage::FileSystem::VOLUME_NAME_NT
-        } else if root.to_ascii_lowercase().starts_with("\\\\?\\volume{") {
-            windows_sys::Win32::Storage::FileSystem::VOLUME_NAME_GUID
+        let actual = if windows::is_shadow_path(root) {
+            windows::shadow_handle_path(file, root, false)?
         } else {
-            windows_sys::Win32::Storage::FileSystem::VOLUME_NAME_DOS
-        };
-        let actual = windows::final_path(file, flags)?;
-        let actual = if shadow {
-            std::path::PathBuf::from(format!("\\\\?\\GLOBALROOT{}", actual.to_string_lossy()))
-        } else {
-            actual
+            let flags = if root.to_ascii_lowercase().starts_with("\\\\?\\volume{") {
+                windows_sys::Win32::Storage::FileSystem::VOLUME_NAME_GUID
+            } else {
+                windows_sys::Win32::Storage::FileSystem::VOLUME_NAME_DOS
+            };
+            windows::final_path(file, flags)?
         };
         let actual = actual
             .to_str()
@@ -538,9 +573,7 @@ pub(crate) fn validate_open_path(file: &File, root: &Path) -> Result<()> {
 pub(crate) fn is_app_exec_link(path: &Path, metadata: &std::fs::Metadata) -> bool {
     #[cfg(windows)]
     {
-        use std::os::windows::fs::MetadataExt;
-        use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
-        metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+        is_reparse_point(metadata)
             && open_source(path).is_ok_and(|file| crate::app_exec_link::has_tag(&file))
     }
     #[cfg(not(windows))]
@@ -569,6 +602,10 @@ pub fn discover_live_sources(
 /// is left out of scope; the running Windows volume is always kept.
 #[cfg(windows)]
 pub fn discover_live_sources(outputs: &[&Path], include_recovery: bool) -> Result<SourceDiscovery> {
+    #[cfg(target_arch = "x86")]
+    if let Some(message) = live_coverage_warning() {
+        crate::ui::diagnostic_field("Coverage warning", &message);
+    }
     windows::live_sources(outputs, include_recovery)
 }
 
@@ -651,6 +688,35 @@ mod windows {
             .starts_with("\\\\?\\globalroot\\device\\harddiskvolumeshadowcopy")
     }
 
+    pub(super) fn shadow_handle_path(
+        file: &File,
+        root: &str,
+        require_root: bool,
+    ) -> std::io::Result<PathBuf> {
+        let actual = match final_path(file, VOLUME_NAME_NT) {
+            // Windows 7 can open a snapshot yet reject normalization with
+            // ERROR_INVALID_PARAMETER. Still query the same handle, never the
+            // caller's path or a live volume. Fail closed on any ambiguity.
+            Err(error)
+                if cfg!(target_vendor = "win7")
+                    && error.raw_os_error() == Some(ERROR_INVALID_PARAMETER as i32) =>
+            {
+                let opened = final_path(file, VOLUME_NAME_NT | FILE_NAME_OPENED)?;
+                if !opened
+                    .to_str()
+                    .is_some_and(|nt| matches_shadow_device(root, nt, require_root))
+                {
+                    return Err(error);
+                }
+                opened
+            }
+            other => other?,
+        };
+        let mut name = std::ffi::OsString::from(r"\\?\GLOBALROOT");
+        name.push(actual);
+        Ok(PathBuf::from(name))
+    }
+
     /// Opening with zero desired access resolves identity without reading payloads.
     /// Follow the explicitly supplied root, just as canonicalize normally does.
     fn identity_handle(path: &Path) -> std::io::Result<File> {
@@ -669,12 +735,8 @@ mod windows {
         // A snapshot root has neither a DOS name nor a volume GUID, so both of
         // those lookups fail. Resolve it in the NT namespace and keep the
         // GLOBALROOT prefix that planned snapshot paths carry.
-        if path.to_str().is_some_and(is_shadow_path) {
-            let file = identity_handle(path)?;
-            let actual = final_path(&file, VOLUME_NAME_NT)?;
-            let mut text = std::ffi::OsString::from("\\\\?\\GLOBALROOT");
-            text.push(actual);
-            return Ok(PathBuf::from(text));
+        if let Some(root) = path.to_str().filter(|s| is_shadow_path(s)) {
+            return shadow_handle_path(&identity_handle(path)?, root, true);
         }
         match normal(path) {
             Ok(path) => Ok(path),
@@ -698,6 +760,118 @@ mod windows {
         }
         // SAFETY: a successful OpenProcessToken returns an owned handle.
         Ok(unsafe { OwnedHandle::from_raw_handle(token) })
+    }
+
+    pub(super) fn process_user_sid() -> Result<String> {
+        use std::ffi::CStr;
+        use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidA;
+
+        // TokenUser contains a pointer into the same buffer. Keep the
+        // TOKEN_USER header aligned and the SID storage alive during conversion.
+        #[repr(C)]
+        struct UserInfo {
+            user: TOKEN_USER,
+            sid: [u8; SECURITY_MAX_SID_SIZE as usize],
+        }
+        let token = process_token(TOKEN_QUERY)?;
+        let mut info = UserInfo {
+            user: TOKEN_USER::default(),
+            sid: [0; SECURITY_MAX_SID_SIZE as usize],
+        };
+        let mut returned = 0;
+        // SAFETY: the handle allows queries and info is writable for the passed size.
+        if unsafe {
+            GetTokenInformation(
+                token.as_raw_handle(),
+                TokenUser,
+                (&raw mut info).cast(),
+                size_of::<UserInfo>() as u32,
+                &mut returned,
+            )
+        } == 0
+        {
+            return Err(std::io::Error::last_os_error())
+                .context("Cannot identify the collector account");
+        }
+        let mut raw = ptr::null_mut();
+        // SAFETY: TokenUser supplied this SID and the output pointer is writable.
+        if unsafe { ConvertSidToStringSidA(info.user.User.Sid, &mut raw) } == 0 {
+            return Err(std::io::Error::last_os_error())
+                .context("Cannot convert the collector SID");
+        }
+        // SAFETY: the API returns a NUL-terminated ASCII SID allocated by LocalAlloc.
+        let sid = unsafe { CStr::from_ptr(raw.cast()) }.to_owned();
+        // SAFETY: sid owns a separate copy; release the API allocation once.
+        unsafe { LocalFree(raw.cast()) };
+        Ok(sid.into_string()?)
+    }
+
+    /// False means the destination file system has no persistent ACLs.
+    pub(super) fn set_output_acl(root: &Path, acl: &str) -> Result<bool> {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Security::Authorization::ConvertStringSecurityDescriptorToSecurityDescriptorW;
+        let path: Vec<u16> = root.as_os_str().encode_wide().chain(Some(0)).collect();
+        let mut volume = vec![0u16; 32768];
+        let mut flags = 0;
+        // SAFETY: path is NUL-terminated and volume is a sized writable buffer.
+        if unsafe { GetVolumePathNameW(path.as_ptr(), volume.as_mut_ptr(), volume.len() as u32) }
+            == 0
+        {
+            bail!(
+                "Cannot inspect destination volume: {}",
+                std::io::Error::last_os_error()
+            );
+        }
+        // SAFETY: volume is an API-supplied terminated path; optional outputs are null.
+        if unsafe {
+            GetVolumeInformationW(
+                volume.as_ptr(),
+                ptr::null_mut(),
+                0,
+                ptr::null_mut(),
+                ptr::null_mut(),
+                &mut flags,
+                ptr::null_mut(),
+                0,
+            )
+        } == 0
+        {
+            bail!("Cannot inspect destination ACL capability");
+        }
+        if flags & 0x8 == 0 {
+            return Ok(false);
+        }
+        let sddl = wide(acl);
+        let mut descriptor = ptr::null_mut();
+        // SAFETY: descriptor is initialized by the conversion API; SDDL is terminated.
+        if unsafe {
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                sddl.as_ptr(),
+                1,
+                &mut descriptor,
+                ptr::null_mut(),
+            )
+        } == 0
+        {
+            bail!("Cannot build output ACL");
+        }
+        // SAFETY: descriptor is live and the path names the newly created output file or directory.
+        let result = unsafe {
+            SetFileSecurityW(
+                path.as_ptr(),
+                DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+                descriptor,
+            )
+        };
+        let error = std::io::Error::last_os_error();
+        // SAFETY: the SDDL API allocated this buffer with LocalAlloc; it is no longer used.
+        unsafe {
+            LocalFree(descriptor);
+        }
+        if result == 0 {
+            return Err(error.into());
+        }
+        Ok(true)
     }
 
     fn is_elevated(token: &OwnedHandle) -> Result<bool> {
@@ -809,6 +983,10 @@ mod windows {
     }
 
     fn profile_paths() -> Result<Vec<std::path::PathBuf>> {
+        // RegGetValueW expands REG_EXPAND_SZ to REG_SZ before checking the
+        // requested type. Windows 7 rejects RRF_RT_REG_EXPAND_SZ with automatic
+        // expansion (ERROR_INVALID_PARAMETER), even on the size query.
+        let profile_flags = RRF_RT_REG_SZ;
         let mut key = ptr::null_mut();
         let path = wide("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList");
         // SAFETY: static root, valid path and output key.
@@ -852,7 +1030,7 @@ mod windows {
                         key,
                         name.as_ptr(),
                         wide("ProfileImagePath").as_ptr(),
-                        RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ,
+                        profile_flags,
                         ptr::null_mut(),
                         ptr::null_mut(),
                         &mut bytes,
@@ -872,7 +1050,7 @@ mod windows {
                         key,
                         name.as_ptr(),
                         wide("ProfileImagePath").as_ptr(),
-                        RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ,
+                        profile_flags,
                         ptr::null_mut(),
                         data.as_mut_ptr() as *mut _,
                         &mut bytes,
@@ -894,6 +1072,19 @@ mod windows {
             RegCloseKey(key);
         }
         result
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn live_profile_discovery_expands_windows_profile_paths() {
+        // Read the same built-in profiles as live collection without requiring
+        // elevation or creating keys. A raw %SystemRoot% path is not usable.
+        let paths = profile_paths().expect("read ProfileImagePath for local profiles");
+        assert!(paths.iter().any(|p| p.is_absolute()));
+        for path in paths {
+            let text = path.to_string_lossy().to_ascii_lowercase();
+            assert!(!text.starts_with("%systemroot%") && !text.starts_with("%systemdrive%"));
+        }
     }
 
     /// The type and stored data of each named value of a key under HKEY_LOCAL_MACHINE
@@ -1507,6 +1698,55 @@ mod tests {
     use super::*;
     #[cfg(windows)]
     use std::path::PathBuf;
+
+    #[test]
+    fn opened_shadow_names_are_confined_to_the_exact_snapshot_device() {
+        let root = r"\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy2\";
+        let device = r"\Device\HarddiskVolumeShadowCopy2";
+        assert!(matches_shadow_device(root, device, true));
+        assert!(matches_shadow_device(root, &format!("{device}\\"), true));
+        let file = r"\Device\HarddiskVolumeShadowCopy2\Windows\System32\winevt\Logs\System.evtx";
+        assert!(matches_shadow_device(root, file, false));
+        assert!(!matches_shadow_device(root, file, true));
+        assert!(!matches_shadow_device(
+            &format!("{root}Windows"),
+            file,
+            false
+        ));
+        for outside in [
+            r"\Device\HarddiskVolume2\Windows\file",
+            r"\Device\HarddiskVolumeShadowCopy20\Windows\file",
+            r"\Device\HarddiskVolumeShadowCopy3\Windows\file",
+            r"\Device\HarddiskVolumeShadowCopy2\..\file",
+            r"\Device\HarddiskVolumeShadowCopy2\Windows\\file",
+            r"\Device\HarddiskVolumeShadowCopy2\Windows/../file",
+            r"\Device\HarddiskVolumeShadowCopy2\",
+            r"\Device\HarddiskVolumeShadowCopy",
+        ] {
+            assert!(!matches_shadow_device(root, outside, false), "{outside}");
+        }
+    }
+
+    #[test]
+    fn wow64_warning_names_a_compatible_native_package() {
+        let (x86, x64) = legacy_machines(true, 9);
+        let warning = redirected_sources_warning(x86, x64, true).unwrap();
+        assert!(warning.contains("System32"));
+        assert!(warning.contains("win-x64-legacy"));
+        assert!(
+            !redirected_sources_warning(x86, x64, false)
+                .unwrap()
+                .contains("-legacy")
+        );
+        assert!(
+            redirected_sources_warning(x86, 0xaa64, false)
+                .unwrap()
+                .contains("win-aarch64")
+        );
+        for machine in [0x014c, 0x8664, 0xaa64] {
+            assert!(redirected_sources_warning(0, machine, true).is_none());
+        }
+    }
 
     #[test]
     fn legacy_architecture_answers_use_iswow64process2_machine_codes() {

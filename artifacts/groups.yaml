@@ -1,0 +1,709 @@
+# The category in default.yaml is a legacy group key. A topic is for navigation.
+# Default lists exact IDs. OptIn names a CLI bundle or an individually protected ID.
+# Keep each acquisition choice separate even when several groups share a topic.
+# Stable CLI selectors must not change with a translated label or a display topic.
+# Cautions describe possible handling concerns, not findings or severity.
+
+- Category: FileSystem
+  Selectors:
+    windows.ntfs.mft: NTFS.MFT
+    windows.ntfs.logfile: NTFS.LogFile
+    windows.ntfs.usn: NTFS.USN
+    windows.ntfs.security: NTFS.Security
+    windows.ntfs.volume: NTFS.Volume
+    windows.ntfs.txf: NTFS.TxF
+    windows.recycle: NTFS.RecycleBin
+  Topic: NTFS
+  Label: NTFS and file system artifacts
+  Default: [windows.ntfs.mft, windows.ntfs.logfile, windows.ntfs.usn, windows.ntfs.security, windows.ntfs.volume, windows.ntfs.txf, windows.recycle]
+  Cautions: [Sensitive, Large]
+
+- Category: Registry
+  Selectors:
+    windows.registry.system: Registry.System
+    windows.registry.profiles: Registry.Users
+    windows.registry.packages: Registry.Packages
+    windows.registry.syscache: Registry.Syscache
+  Topic: Registry
+  Label: Registry hives
+  Default: [windows.registry.system, windows.registry.profiles, windows.registry.packages, windows.registry.syscache]
+  Cautions: [Sensitive]
+
+- Category: EventLogs
+  Selector: EventLogs.Windows
+  Topic: Windows Event Logs
+  Label: Windows event logs
+  Default: [windows.eventlogs]
+
+- Category: OperatingSystem
+  Selector: SystemLogs.Windows
+  Topic: System Logs
+  Label: Operating system logs
+  Default: [windows.logs]
+- Category: System logs
+  Selector: SystemLogs.Other
+  Topic: System Logs
+  Label: Additional Windows, management and Office logs
+  OptIn: windows.system-logs
+  Guide: logs
+  Help: >-
+    Adds pending file operations, search indexing, WMI, Configuration Manager, Azure guest agent
+    and Office logs. Standard Windows event logs remain a separate choice.
+- Category: System traces
+  Selector: SystemLogs.Traces
+  Topic: System Logs
+  Label: Windows diagnostic traces and performance logs
+  OptIn: windows.system-traces
+  Cautions: [Sensitive, Large]
+  Guide: logs
+  Help: >-
+    Includes ETL traces, sleep studies, Windows Update sessions and performance counters. These
+    can be large and contain user and network activity. This does not start a new trace.
+- Category: WER content
+  Selector: SystemLogs.WER
+  Topic: System Logs
+  Label: Windows Error Reporting attachments (large and private)
+  OptIn: windows.wer-content
+  Cautions: [Sensitive, Large]
+  Guide: logs
+  Help: >-
+    Includes selected dump and attachment formats from Windows Error Reporting. Dumps may contain
+    private memory. Default WER summaries and minidump selections remain independent.
+
+- Category: ProcessExecution
+  Selectors:
+    windows.prefetch: Execution.Prefetch
+    windows.pca: Execution.PCA
+    windows.activities: Execution.Activities
+    windows.powershell: Execution.PowerShell
+    windows.notifications: Execution.Notifications
+    windows.wer: Execution.WER
+  Topic: Process Execution
+  Label: Process execution artifacts
+  Default: [windows.prefetch, windows.pca, windows.activities, windows.powershell, windows.notifications, windows.wer]
+  Cautions: [Sensitive]
+- Category: Execution traces
+  Selector: Execution.Traces
+  Topic: Process Execution
+  Label: Additional execution and application traces
+  OptIn: windows.execution-traces
+  Guide: execution
+  Help: >-
+    Adds .NET usage logs, compatibility reports, selected app databases, shortcuts, scheduled job
+    definitions and specific program locations. Command output and clipboard records can be
+    selected separately. A shortcut or a file path alone cannot prove execution.
+- Category: Command history
+  Selector: Execution.History
+  Topic: Process Execution
+  Label: Shell histories and Git activity (sensitive)
+  OptIn: windows.command-history
+  Cautions: [Sensitive]
+  Guide: execution
+  Help: >-
+    Adds Windows and WSL shell histories and Git metadata in selected development folders.
+    Histories and repository URLs can contain secrets. This leaves the usual PowerShell and
+    developer selections unchanged.
+- Category: Command output
+  Selector: Execution.Output
+  Topic: Process Execution
+  Label: Command output, transcripts and job results (sensitive)
+  OptIn: windows.command-output
+  Cautions: [Sensitive, Large]
+  Guide: execution
+  Help: >-
+    Adds selected local transcripts, scheduled PowerShell job output and specific temporary files
+    used by remote commands. Output and arguments may contain confidential data.
+
+- Category: FileExistence
+  Selector: FileExistence.Amcache
+  Topic: File Existence
+  Label: File existence artifacts
+  Default: [windows.amcache]
+
+- Category: FileAndFolderOpening
+  Selectors:
+    windows.recent: FileOpening.Recent
+    windows.shellcache: FileOpening.ShellCache
+    windows.office-cache: FileOpening.Office
+    windows.search: FileOpening.Search
+    windows.notepad: FileOpening.Notepad
+  Topic: File and Folder Opening
+  Label: File and folder opening artifacts
+  Default: [windows.recent, windows.shellcache, windows.office-cache, windows.search, windows.notepad]
+  Cautions: [Sensitive]
+- Category: File activity
+  Selector: FileOpening.Activity
+  Topic: File and Folder Opening
+  Label: File history and sync client metadata
+  OptIn: windows.file-activity
+  Cautions: [Sensitive]
+  Guide: files
+  Help: >-
+    Adds File History catalogs, selected application indexes and local cloud sync databases, logs
+    and settings. These can identify users and file names. Synced documents have a separate
+    choice.
+- Category: File content
+  Selector: FileOpening.Content
+  Topic: File and Folder Opening
+  Label: Recovered documents, screenshots and selected transfer files (sensitive)
+  OptIn: windows.file-content
+  Cautions: [Sensitive, Large, Potentially malicious]
+  Guide: files
+  Help: >-
+    Adds Office drafts and caches, screen clips, selected transfer content and a few known staging
+    paths. These can include personal documents and untrusted programs. Does not take every
+    temporary file.
+- Category: Clipboard
+  Selector: FileOpening.Clipboard
+  Topic: File and Folder Opening
+  Label: Saved clipboard history and images (sensitive)
+  OptIn: windows.clipboard
+  Cautions: [Sensitive, Large]
+  Guide: execution
+  Help: >-
+    Adds saved Windows clipboard records and Clipboard Master data, backups and pictures. These
+    may contain private information. Does not read the current clipboard from memory.
+
+- Category: Persistence
+  Selectors:
+    windows.bits: Persistence.BITS
+    windows.tasks: Persistence.Tasks
+    windows.startup: Persistence.Startup
+    windows.gpo: Persistence.GPO
+    windows.wmi: Persistence.WMI
+  Topic: Persistence
+  Label: Persistence
+  Default: [windows.bits, windows.tasks, windows.startup, windows.gpo, windows.wmi]
+  Cautions: [Sensitive, Potentially malicious]
+- Category: Startup files
+  Selector: Persistence.Files
+  Topic: Persistence
+  Label: Startup scripts, Office projects and configuration
+  OptIn: windows.startup-files
+  Cautions: [Sensitive, Potentially malicious]
+  Guide: persistence
+  Help: >-
+    Keeps selected scripts and settings even without a finding. Includes PowerShell profiles,
+    Outlook VBA projects, WSL shell startup and logout files and runner diagnostics. Existing
+    startup folders, tasks, GPO, WMI, BITS and registry hives remain separate.
+- Category: Startup binaries
+  Selector: Persistence.Binaries
+  Topic: Persistence
+  Label: Startup program and library locations
+  OptIn: windows.startup-binaries
+  Cautions: [Potentially malicious]
+  Guide: persistence
+  Help: >-
+    Adds accessibility programs, selected libraries and executables, and every .exe directly in
+    AppData\Roaming. A filename alone does not prove that a file ran or was loaded. Treat these
+    files as untrusted.
+- Category: Driver files
+  Selector: Persistence.Drivers
+  Topic: Persistence
+  Label: Windows driver binaries (can be large)
+  OptIn: windows.driver-files
+  Cautions: [Large, Potentially malicious]
+  Guide: persistence
+  Help: >-
+    Adds *.sys files directly in System32\drivers. Correlate with service registrations and load
+    events. Files on disk can be inactive. The Driver Store is outside this group.
+- Category: WMI backups
+  Selector: Persistence.WmiBackups
+  Topic: Persistence
+  Label: Numbered WMI repository backups (can be large)
+  OptIn: windows.wmi-backups
+  Cautions: [Sensitive, Large]
+  Guide: persistence
+  Help: >-
+    Keeps numbered WMI repository copies for offline review. The current repository is already in
+    the default selection. Older copies do not describe current subscriptions.
+
+- Category: Windows Server User Access Logging (UAL)
+  Selector: Accounts.UAL
+  Topic: Accounts and Credentials
+  Label: Windows Server User Access Logging (UAL)
+  Default: [windows.sum]
+- Category: Credentials
+  Selector: Accounts.DPAPI
+  Topic: Accounts and Credentials
+  Label: DPAPI keys and saved credentials
+  OptIn: windows.dpapi
+  Cautions: [Sensitive]
+  Help: >-
+    Includes DPAPI master keys and matching credential and vault files. Limit access to the
+    collection.
+- Category: Account logs
+  Selector: Accounts.Logs
+  Topic: Accounts and Credentials
+  Label: Account events and client diagnostic logs
+  OptIn: windows.account-logs
+  Cautions: [Sensitive]
+  Guide: accounts
+  Help: >-
+    Adds focused account event channels, cloud client diagnostics and password manager logs. These
+    can identify users, servers and activity. The event files also belong to standard event
+    collection.
+- Category: Account profiles
+  Selector: Accounts.Profiles
+  Topic: Accounts and Credentials
+  Label: Account preferences and aliases (sensitive)
+  OptIn: windows.account-profiles
+  Cautions: [Sensitive]
+  Guide: accounts
+  Help: >-
+    Includes selected account settings, aliases, server names and client preferences. These
+    settings can contain private data. This choice does not enable the DPAPI group.
+- Category: Account history
+  Selector: Accounts.History
+  Topic: Accounts and Credentials
+  Label: Account command history and output (sensitive)
+  OptIn: windows.account-history
+  Cautions: [Sensitive]
+  Guide: accounts
+  Help: >-
+    Command histories and output may expose query text, private arguments and results. Select only
+    when authorized. The collector never runs the scripts it finds.
+
+- Category: Network
+  Selectors:
+    windows.srum: Network.SRUM
+    windows.network: Network.Config
+    windows.cryptnet: Network.CertCache
+  Topic: Network and Devices
+  Label: Network
+  Default: [windows.srum, windows.network, windows.cryptnet]
+  Cautions: [Sensitive]
+- Category: Network logs
+  Selector: Network.Logs
+  Topic: Network and Devices
+  Label: Network and VPN logs, device records and traces
+  OptIn: windows.network-logs
+  Cautions: [Sensitive, Large]
+  Guide: network
+  Help: >-
+    Includes connection logs, IP addresses, device identifiers and mobile crash reports. Some
+    files also match existing network, event log, setup or Cryptnet selections. Each file is
+    copied once.
+- Category: Network profiles
+  Selector: Network.Profiles
+  Topic: Network and Devices
+  Label: Network settings, VPN profiles and scanner files (may contain secrets)
+  OptIn: windows.network-profiles
+  Cautions: [Sensitive]
+  Guide: network
+  Help: >-
+    VPN profiles can contain sensitive settings or embedded keys. Kumade copies files without
+    decrypting them. Only selected locations are checked for netscan.xml. The default Network
+    category still collects WLAN profiles and Windows network configuration.
+- Category: Print jobs
+  Selector: Network.PrintJobs
+  Topic: Network and Devices
+  Label: Pending print jobs (may include document contents)
+  OptIn: windows.print-jobs
+  Cautions: [Sensitive, Large]
+  Guide: network
+  Help: >-
+    SHD files can identify the user and document. SPL files can contain the printed pages. The
+    spooler may remove files as jobs finish. PrintService events are selected separately.
+- Category: Mobile backups
+  Selector: Network.Backups
+  Topic: Network and Devices
+  Label: Apple MobileSync backups (large and private)
+  OptIn: windows.mobile-backups
+  Cautions: [Sensitive, Large]
+  Guide: network
+  Help: >-
+    Includes local Apple device backups, which may contain private messages, photos and
+    application data. Check authorization and available space before copying.
+
+- Category: RemoteAccess
+  Selectors:
+    windows.rdp: RemoteAccess.RDP
+    windows.ssh: RemoteAccess.SSH
+    windows.remoteaccess: RemoteAccess.Support
+  Topic: Remote Access
+  Label: Remote connections and SSH files (may include private keys)
+  Default: [windows.rdp, windows.ssh, windows.remoteaccess]
+  Cautions: [Sensitive]
+  Help: >-
+    Includes the whole .ssh folder, RDP client data and selected remote support logs and settings.
+    Check authorization for private keys.
+- Category: Remote logs
+  Selector: RemoteAccess.Logs
+  Topic: Remote Access
+  Label: Remote access logs and session databases
+  OptIn: windows.remote-logs
+  Cautions: [Sensitive]
+  Guide: remote
+  Help: >-
+    Includes connection and transfer traces, agent diagnostics and session records. Logs may
+    identify users and remote systems. Files also selected under Remote Access or Windows Event
+    Logs are copied once.
+- Category: Remote profiles
+  Selector: RemoteAccess.Profiles
+  Topic: Remote Access
+  Label: Remote access settings and saved connections (may contain secrets)
+  OptIn: windows.remote-profiles
+  Cautions: [Sensitive]
+  Guide: remote
+  Help: >-
+    Connection profiles and client settings can include saved credentials. No decryption is
+    attempted. The default Remote Access selection includes SSH files and some client settings.
+- Category: Remote content
+  Selector: RemoteAccess.Content
+  Topic: Remote Access
+  Label: Remote session recordings, chats, transfers and caches (large and private)
+  OptIn: windows.remote-content
+  Cautions: [Sensitive, Large]
+  Guide: remote
+  Help: >-
+    May include recorded screens, private messages, received files and crash dumps. Check
+    authorization and available space. Handle received files as untrusted.
+- Category: Remote binaries
+  Selector: RemoteAccess.Binaries
+  Topic: Remote Access
+  Label: Remote tool programs, installers and deployed scripts
+  OptIn: windows.remote-binaries
+  Cautions: [Large, Potentially malicious]
+  Guide: remote
+  Help: >-
+    Copies program files and scripts from selected remote tool locations without running them.
+    Treat these files as potentially malicious. Installation alone does not prove a connection.
+
+- Category: SecurityProducts
+  Selectors:
+    windows.defender: Security.Defender
+    windows.antivirus: Security.Antivirus
+    windows.intune: Security.Intune
+  Topic: Security Products
+  Label: Security product artifacts
+  Default: [windows.defender, windows.antivirus, windows.intune]
+  Cautions: [Sensitive, Potentially malicious]
+- Category: Security logs
+  Selector: Security.Logs
+  Topic: Security Products
+  Label: Additional security logs, scan records and application control policies
+  OptIn: windows.security-logs
+  Guide: security
+  Help: >-
+    Includes endpoint protection logs, scan databases, reports and active application control
+    policies. Existing antivirus, Defender and event log choices stay independent.
+- Category: Security content
+  Selector: Security.Content
+  Topic: Security Products
+  Label: Additional quarantine, suspect files and security settings (may contain malware)
+  OptIn: windows.security-content
+  Cautions: [Sensitive, Large, Potentially malicious]
+  Guide: security
+  Help: >-
+    Copies additional quarantine stores, analysis queues, Careto filename matches and selected
+    settings as opaque files. Handle as potentially malicious and private. The existing Defender
+    selection also includes its quarantine.
+
+- Category: BrowserActivity
+  Selectors:
+    windows.browsers.chromium: Browsers.Chromium
+    windows.browsers.firefox: Browsers.Firefox
+    windows.browsers.webcache: Browsers.WebCache
+  Topic: Web Browsers
+  Label: Browser history and download records
+  Default: [windows.browsers.chromium, windows.browsers.firefox, windows.browsers.webcache]
+  Cautions: [Sensitive]
+  Guide: browsers
+  Help: >-
+    Includes history and download records from common browsers. Legacy WebCache databases can
+    contain several types of records. Other browser questions are independent.
+- Category: Browser activity
+  Selector: Browsers.Activity
+  Topic: Web Browsers
+  Label: Additional browser activity and extension metadata
+  OptIn: windows.browser-activity
+  Cautions: [Sensitive]
+  Guide: browsers
+  Help: >-
+    Includes history, sessions, preferences and extension metadata across more browser products.
+    URLs and restored tabs can be private.
+- Category: Browser content
+  Selector: Browsers.Cache
+  Topic: Web Browsers
+  Label: Browser caches, site storage and extensions (can be large)
+  OptIn: windows.browser-content
+  Cautions: [Sensitive, Large, Potentially malicious]
+  Guide: browsers
+  Help: >-
+    Cached pages, site storage and extension files can be large and contain private account data.
+- Category: Browser profiles
+  Selector: Browsers.Profiles
+  Topic: Web Browsers
+  Label: Full browser profiles including saved logins and cookies
+  OptIn: windows.browser-profiles
+  Cautions: [Sensitive, Large]
+  Guide: browsers
+  Help: >-
+    Copies complete browser stores, including caches, saved logins and cookies. Only select this
+    if authorized. Protect the output. The total counts overlapping files once.
+
+- Category: Mail
+  Selector: Comms.Outlook
+  Topic: Communications
+  Label: Outlook mailboxes and opened attachments
+  Default: [windows.outlook]
+  Cautions: [Sensitive, Large, Potentially malicious]
+  Help: >-
+    Includes Outlook mailboxes and opened attachments. These can overlap with the optional
+    communication groups.
+- Category: Collaboration
+  Selector: Comms.Chat
+  Topic: Communications
+  Label: Teams, Slack and Discord local stores
+  Default: [windows.collaboration]
+  Cautions: [Sensitive, Large]
+  Help: >-
+    Includes local Teams, Slack and Discord stores. These can overlap with the optional
+    communication groups.
+- Category: Communication activity
+  Selector: Comms.Activity
+  Topic: Communications
+  Label: Additional communication activity
+  OptIn: windows.comms
+  Cautions: [Sensitive]
+  Guide: comms
+  Help: >-
+    Databases and logs can contain private messages, calls and contacts. Mailboxes, media and
+    caches have a separate question. Outlook, Teams, Slack, Discord and the optional browser
+    caches can also select some of these files. The final estimate counts each file once.
+- Category: Communication content
+  Selector: Comms.Content
+  Topic: Communications
+  Label: Mailboxes, attachments, recordings and chat caches (can be large)
+  OptIn: windows.comms-content
+  Cautions: [Sensitive, Large, Potentially malicious]
+  Guide: comms
+  Help: >-
+    May include entire mailboxes, meeting recordings, photos and shared files. Check authorization
+    and free space. Outlook, Teams, Slack, Discord and the optional browser caches can also select
+    some of these files. The final estimate counts each file once.
+- Category: Thunderbird profiles
+  Selector: Comms.Thunderbird
+  Topic: Communications
+  Label: Full Thunderbird profiles including saved logins
+  OptIn: windows.thunderbird
+  Cautions: [Sensitive, Large]
+  Guide: comms
+  Help: >-
+    Copies entire profiles, including saved logins and key databases. Choose the communication
+    groups for selected history or mail only.
+
+- Category: Developer tools
+  Selector: AI.Developer
+  Topic: AI Assistants
+  Label: Developer and AI tool state (may include chats and credentials)
+  Default: [windows.developer]
+  Cautions: [Sensitive, Large, Potentially malicious]
+  Help: >-
+    Includes local .claude and .codex folders, shell histories and editor logs. Decline this group
+    separately from additional AI assistant data.
+- Category: AI assistants
+  Selector: AI.Assistants
+  Topic: AI Assistants
+  Label: Additional AI assistant data
+  OptIn: windows.ai
+  Cautions: [Sensitive]
+  Guide: ai-assistants
+  Help: >-
+    May include private chats, source code and Recall screenshots. The developer and registry
+    selections can still collect overlapping files independently.
+
+- Category: ServerRoles
+  Selectors:
+    windows.iis: ServerRoles.IIS
+    windows.aspnet: ServerRoles.AspNet
+    windows.adcs: ServerRoles.ADCS
+    windows.dc: ServerRoles.AD
+    windows.dhcpdns: ServerRoles.DHCPDNS
+    windows.sql: ServerRoles.SQL
+  Topic: Server Roles
+  Label: Server role artifacts
+  Default: [windows.iis, windows.aspnet, windows.adcs, windows.dc, windows.dhcpdns, windows.sql]
+  Cautions: [Sensitive, Large, Potentially malicious]
+- Category: Server logs
+  Selector: ServerRoles.Logs
+  Topic: Server Roles
+  Label: Additional server logs, audit trails and traces
+  OptIn: windows.server-logs
+  Cautions: [Sensitive]
+  Guide: servers
+  Help: >-
+    Adds application and backup logs from known locations. They may contain private data. Existing
+    server role and Windows event log choices are independent.
+- Category: Server content
+  Selector: ServerRoles.Content
+  Topic: Server Roles
+  Label: Server settings, web files and data stores (can be large)
+  OptIn: windows.server-content
+  Cautions: [Sensitive, Large, Potentially malicious]
+  Guide: servers
+  Help: >-
+    Includes selected settings, web files, MongoDB data, Oracle exports and TeamCity artifacts.
+    Check authorization and free space. Server logs are a separate choice.
+
+- Category: Software
+  Selector: Software.Install
+  Topic: Software and Installation
+  Label: Software installation, updates and activity
+  OptIn: windows.software
+  Guide: software
+  Help: >-
+    Adds Windows Update history, package registration, installation logs and selected settings.
+    Existing registry and Group Policy choices are independent.
+- Category: Software content
+  Selector: Software.Content
+  Topic: Software and Installation
+  Label: Software caches, Cortana data and Android user disk
+  OptIn: windows.software-content
+  Cautions: [Sensitive, Large]
+  Guide: software
+  Help: >-
+    Includes npm and packaged app caches, Cortana databases and the entire Windows Subsystem for
+    Android user disk. Check scope and available space.
+- Category: AppX packages
+  Selector: Software.AppX
+  Topic: Software and Installation
+  Label: AppX package trees (can be large and private)
+  OptIn: windows.appx-packages
+  Cautions: [Sensitive, Large]
+  Guide: software
+  Help: >-
+    Copies per-user and machine package data, SystemApps and WindowsApps deletion folders
+    recursively. This can include private messages, cookies and virtual disks even when other
+    groups are off.
+
+- Category: Cloud sync
+  Selector: FileTransfer.Cloud
+  Topic: File Transfer and Cloud Sync
+  Label: OneDrive and Google Drive sync metadata
+  Default: [windows.cloudsync]
+  Cautions: [Sensitive]
+  Help: >-
+    Includes local OneDrive settings and logs and Google Drive sync metadata. Local sync content
+    has its own question.
+- Category: Transfer history
+  Selector: FileTransfer.History
+  Topic: File Transfer and Cloud Sync
+  Label: Transfer client history and queues
+  OptIn: windows.transfer-history
+  Cautions: [Sensitive]
+  Guide: files
+  Help: >-
+    Adds records from transfer, Usenet and peer-to-peer clients. A queued transfer may never have
+    finished. Client logs and settings can contain private information.
+- Category: Sync content
+  Selector: FileTransfer.Sync
+  Topic: File Transfer and Cloud Sync
+  Label: Local sync content (large, sensitive, live Windows skips placeholder folders)
+  OptIn: windows.sync-content
+  Cautions: [Sensitive, Large, Potentially malicious]
+  Guide: files
+  Help: >-
+    Adds local sync folders and Google Drive caches. Windows skips reparse directories, including
+    cloud placeholders, so the estimate can be low or zero. A DD or E01 image can preserve
+    supported downloaded OneDrive content. Online-only files are unavailable. Check authorization
+    first.
+
+- Category: Applications
+  Selector: Apps.Activity
+  Topic: Applications
+  Label: Additional application activity
+  OptIn: windows.apps
+  Cautions: [Sensitive]
+  Guide: apps
+  Help: >-
+    May include private notes, search history, configuration and transfer logs. Large content and
+    caches have a separate question.
+- Category: Application content
+  Selector: Apps.Content
+  Topic: Applications
+  Label: Application content and caches (can be large)
+  OptIn: windows.app-content
+  Cautions: [Sensitive, Large, Potentially malicious]
+  Guide: apps
+  Help: >-
+    May include synchronized documents, source code, recordings and cached file contents. Check
+    the scope and available space before including these files.
+
+- Category: Storage
+  Selector: Storage.Metadata
+  Topic: Storage and Virtualization
+  Label: Storage metadata, package hives and sync records
+  OptIn: windows.storage
+  Cautions: [Sensitive]
+  Guide: storage
+  Help: >-
+    Includes per-user package hives, boot stores, disk encryption settings and sync client
+    records. The MFT mirror also applies to NTFS metadata-only volumes.
+- Category: Storage content
+  Selector: Storage.Content
+  Topic: Storage and Virtualization
+  Label: Signature catalogs and kernel live dumps
+  OptIn: windows.storage-content
+  Cautions: [Sensitive, Large]
+  Guide: storage
+  Help: >-
+    Copies existing LiveKernelReports dumps and CatRoot catalogs. They can be large and contain
+    private data. WSL and VSS backing files have separate choices.
+- Category: WSL
+  Selector: Storage.WSL
+  Topic: Storage and Virtualization
+  Label: WSL filesystems and disks (can be large and private)
+  OptIn: windows.wsl
+  Cautions: [Sensitive, Large]
+  Guide: storage
+  Help: >-
+    Copies WSL 1 filesystems, including separate home directories used by the WSL beta on Windows
+    10, and WSL 2 ext4.vhdx files from known locations. A disk can contain an entire private Linux
+    system. Full AppX collection can independently include packaged distributions.
+- Category: VSS store files
+  Selector: Storage.VSS
+  Topic: Storage and Virtualization
+  Label: VSS backing files (can be very large)
+  OptIn: windows.vss-store-files
+  Cautions: [Sensitive, Large]
+  Guide: storage
+  Help: >-
+    Copies existing VSS backing files when accessible. These may be very large and require the
+    original volume for analysis. For earlier versions of selected files on Windows, use
+    Historical VSS snapshots.
+
+- Category: Incident files
+  Selectors:
+    windows.staging: SuspiciousFiles.Staging
+    windows.ransomware: SuspiciousFiles.Ransomware
+  Topic: Suspicious Files
+  Label: Incident files
+  Default: [windows.staging, windows.ransomware]
+  Cautions: [Sensitive, Potentially malicious]
+
+- Category: Swapfile
+  Selector: Memory.Swap
+  Topic: Memory
+  Label: Disk swapfile (swapfile.sys)
+  Default: [windows.swapfile]
+  Cautions: [Sensitive, Large]
+- Category: Hibernation
+  Selector: Memory.Hibernation
+  Topic: Memory
+  Label: Hibernation file only (hiberfil.sys)
+  Default: [windows.hibernation]
+  Cautions: [Sensitive, Large]
+- Category: CrashDump
+  Selector: Memory.CrashDump
+  Topic: Memory
+  Label: Existing Windows crash dump (MEMORY.DMP)
+  Default: [windows.crashdump]
+  Cautions: [Sensitive, Large]
+- Category: Minidumps
+  Selector: Memory.Minidumps
+  Topic: Memory
+  Label: Existing Windows minidumps
+  Default: [windows.minidumps]
+  Cautions: [Sensitive]

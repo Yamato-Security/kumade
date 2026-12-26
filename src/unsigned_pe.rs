@@ -70,6 +70,8 @@ impl Settings {
             name: id.into(),
             category: "PE analysis".into(),
             patterns,
+            exclude_patterns: Vec::new(),
+            profile_roots: vec![],
             profile_patterns: vec![],
             raw_paths: vec![],
         };
@@ -261,6 +263,33 @@ fn issue(file: &PlannedFile, error: impl std::fmt::Display) -> Issue {
     }
 }
 
+/// Load only the source's CatRoot. This is lazy and shared across YARA hits
+/// on this volume, and never consults the examiner's Windows installation.
+pub(crate) fn yara_catalogs(source: &Source, excludes: &[String]) -> Catalogs {
+    let settings = Settings {
+        excludes: excludes.to_vec(),
+        ..Default::default()
+    };
+    let Ok(plan) = settings.rules().and_then(|rules| {
+        discovery::build_plan(vec![source.clone()], &rules, &[CATALOG.to_owned()], false)
+    }) else {
+        return Catalogs::default();
+    };
+    let mut counts = Counts::default();
+    let mut index = index_catalogs(
+        source,
+        &plan.files,
+        &Copies::default(),
+        &mut counts,
+        &mut Vec::new(),
+    );
+    index.checked = counts.catalogs_indexed > 0
+        && counts.catalogs_unverified == 0
+        && plan.issues.is_empty()
+        && excludes.is_empty();
+    index
+}
+
 fn index_catalogs(
     source: &Source,
     files: &[PlannedFile],
@@ -308,7 +337,7 @@ fn selected_file(
     existing: Option<usize>,
     sha256: &str,
     counts: &mut Counts,
-) -> Result<String> {
+) -> Result<Option<String>> {
     if let Some(index) = existing {
         let entry = &mut plan.files[index];
         if entry
@@ -325,10 +354,13 @@ fn selected_file(
         if !entry.artifacts.iter().any(|a| a == ARTIFACT) {
             entry.artifacts.push(ARTIFACT.into());
         }
-        return Ok(entry.id.clone());
+        return Ok(Some(entry.id.clone()));
     }
     file.artifacts = vec![ARTIFACT.into()];
     file.expected_sha256 = Some(sha256.into());
+    if !crate::selection::allow_extra(plan, &mut file)? {
+        return Ok(None);
+    }
     let size = file.before.as_ref().context("Missing PE size")?.size;
     plan.known_bytes = plan
         .known_bytes
@@ -338,7 +370,7 @@ fn selected_file(
     counts.additional_files += 1;
     let id = file.id.clone();
     plan.files.push(file);
-    Ok(id)
+    Ok(Some(id))
 }
 
 pub fn augment_plan(
@@ -497,8 +529,8 @@ pub(crate) fn augment_with_copies(
                             Ok(Outcome::Candidate(Box::new((file, row))))
                         }
                         Ok((Some(Classification::Dll), _, _)) => Ok(Outcome::Dll),
-                        Ok((Some(Classification::Catalog), _, _)) => Ok(Outcome::Catalog),
-                        Ok((Some(Classification::Embedded), _, _)) => Ok(Outcome::Embedded),
+                        Ok((Some(Classification::Catalog(_)), _, _)) => Ok(Outcome::Catalog),
+                        Ok((Some(Classification::Embedded(_)), _, _)) => Ok(Outcome::Embedded),
                         Ok((None, _, _)) => Ok(Outcome::NonPe),
                         Err(e) => Err(issue(&file, e)),
                     }
@@ -521,8 +553,11 @@ pub(crate) fn augment_with_copies(
                     }
                     let index = existing.get(&file.relative_path).copied();
                     row.already_planned = index.is_some();
-                    row.observation_id =
-                        selected_file(plan, file, index, &row.sha256, &mut counts)?;
+                    if let Some(id) = selected_file(plan, file, index, &row.sha256, &mut counts)? {
+                        row.observation_id = id;
+                    } else {
+                        row.collection_status = Some("Excluded".into());
+                    }
                     report.rows.push(row);
                 }
                 Err(error) => {

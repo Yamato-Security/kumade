@@ -60,6 +60,8 @@ fn choices() -> Choices {
         entropy: false,
         unsigned_pe: false,
         yara: false,
+        no_yara_file_scan: false,
+        file_ruleset: Default::default(),
         yara_ruleset: kumade::yara_scan::RuleSet::Core,
         output: Output::Directory,
         zip_image: false,
@@ -115,6 +117,596 @@ fn default_selection_excludes_paging_but_honors_explicit_selection() {
         vec!["windows.paging"]
     );
 }
+#[test]
+fn ai_prompt_defaults_to_no_explains_privacy_and_respects_a_narrow_selection() {
+    let root = tempfile::tempdir().unwrap();
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    for name in [
+        "Windows/Prefetch/ONE.pf",
+        "Users/Alice/.gemini/tmp/project/chats/session.json",
+        "Users/Alice/.cursor/projects/work/terminals/one.txt",
+    ] {
+        let path = root.path().join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"test").unwrap();
+    }
+    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    let run = |ids: &[String], answers: &str| {
+        let initial = Choices {
+            artifacts: wizard::default_artifacts(&rules, ids),
+            restrict_artifacts: !ids.is_empty(),
+            persistence: false,
+            ..choices()
+        };
+        let preview = discovery::build_plan(vec![source.clone()], &rules, ids, false).unwrap();
+        let mut output = Vec::new();
+        let mut prompt = Prompt::new(
+            Cursor::new(format!("{answers}{}", "\n".repeat(15))),
+            &mut output,
+        );
+        let selected =
+            wizard::run(&mut prompt, |_| Ok(preview), &rules, initial, false, false).unwrap();
+        let plan =
+            wizard::build_plan(vec![source.clone()], &rules, &selected.artifacts, false).unwrap();
+        (plan.files, String::from_utf8(output).unwrap())
+    };
+    // Accept Prefetch, read the next prompt's help, then use the default.
+    let (ordinary, text) = run(&[], "\n?\n");
+    assert_eq!(ordinary.len(), 1);
+    assert_eq!(ordinary[0].artifacts, ["windows.prefetch"]);
+    assert!(text.contains("Additional AI assistant data"));
+    assert!(text.contains("May include private chats"));
+    assert_eq!(run(&[], "\ny\n").0.len(), 3);
+    let (narrow, _) = run(&["windows.ai.gemini".into()], "");
+    assert_eq!(narrow.len(), 1);
+    assert_eq!(narrow[0].artifacts, ["windows.ai.gemini"]);
+}
+
+#[test]
+fn app_activity_and_content_ask_separately_and_default_to_no() {
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let selected = |answers: &str, explicit: &[String]| {
+        let initial = Choices {
+            artifacts: wizard::default_artifacts(&rules, explicit),
+            restrict_artifacts: !explicit.is_empty(),
+            ..choices()
+        };
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir_all(root.path().join("Windows/Prefetch")).unwrap();
+        fs::write(root.path().join("Windows/Prefetch/ONE.pf"), b"test").unwrap();
+        for name in [
+            "AppData/Roaming/vlc/vlc-qt-interface.ini",
+            "Videos/vlc-case.avi",
+            "AppData/Roaming/TeraCopy/main.db",
+        ] {
+            let p = root.path().join("Users/Alice").join(name);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, b"test").unwrap();
+        }
+        let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+        let preview = discovery::build_plan(vec![source], &rules, explicit, false).unwrap();
+        let mut text = Vec::new();
+        let mut prompt = Prompt::new(
+            Cursor::new(format!("{answers}{}", "\n".repeat(16))),
+            &mut text,
+        );
+        let picked =
+            wizard::run(&mut prompt, |_| Ok(preview), &rules, initial, false, false).unwrap();
+        (picked.artifacts, String::from_utf8(text).unwrap())
+    };
+    let (defaults, prompts) = selected("\n?\n\n?\n\n", &[]);
+    assert!(!defaults.iter().any(|id| id.starts_with("windows.app")));
+    assert!(prompts.contains("May include private notes"));
+    assert!(prompts.contains("May include synchronized documents"));
+    let (activity, _) = selected("\ny\n\n", &[]);
+    assert!(activity.contains(&"windows.apps.teracopy".into()));
+    assert!(!activity.contains(&"windows.app-content.vlc".into()));
+    let (content, _) = selected("\n\ny\n", &[]);
+    assert!(content.contains(&"windows.app-content.vlc".into()));
+    assert!(!content.contains(&"windows.apps.vlc".into()));
+    let narrow = ["windows.apps.vlc".to_owned()];
+    assert_eq!(selected("", &narrow).0, narrow);
+}
+
+#[test]
+fn browser_estimates_distinguish_history_from_opt_ins_and_count_overlap_once() {
+    let root = tempfile::tempdir().unwrap();
+    let profile = root
+        .path()
+        .join("Users/Alice/AppData/Local/Google/Chrome/User Data/Default");
+    for (name, size) in [
+        ("History", 2),
+        ("Bookmarks", 3),
+        ("Cache/entry", 5),
+        ("Cookies", 7),
+    ] {
+        let path = profile.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, vec![0; size]).unwrap();
+    }
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    let preview = discovery::build_plan(vec![source], &rules, &[], false).unwrap();
+    let run = |answers: &str| {
+        let initial = Choices {
+            artifacts: wizard::default_artifacts(&rules, &[]),
+            ..choices()
+        };
+        let mut text = Vec::new();
+        let mut prompt = Prompt::new(
+            Cursor::new(format!("{answers}{}", "\n".repeat(24))),
+            &mut text,
+        );
+        let picked = wizard::run(
+            &mut prompt,
+            |_| Ok(preview.clone()),
+            &rules,
+            initial,
+            false,
+            false,
+        )
+        .unwrap();
+        (picked.artifacts, String::from_utf8(text).unwrap())
+    };
+    let (normal, text) = run("?\n\n?\n\n?\n\n?\n\n");
+    for msg in [
+        "Browser history and download records (2 B; 1 files/streams)? (Y/n/?)",
+        "Additional browser activity and extension metadata (5 B; 2 files/streams)? (y/N/?)",
+        "Browser caches, site storage and extensions (can be large) (5 B; 1 files/streams)? (y/N/?)",
+        "Full browser profiles including saved logins and cookies (17 B; 4 files/streams)? (y/N/?)",
+        "Only select this if authorized",
+        "Estimated transfer: 2 B (1 files/streams)",
+    ] {
+        assert!(text.contains(msg), "missing {msg}");
+    }
+    assert!(normal.iter().any(|id| id == "windows.browsers.chromium"));
+    assert!(!normal.iter().any(|id| id.starts_with("windows.browser-")));
+    for (answers, bytes, count) in [
+        ("n\ny\n\n\n", 5, 2),
+        ("n\n\ny\n\n", 5, 1),
+        ("n\n\n\ny\n", 17, 4),
+        ("y\ny\ny\ny\n", 17, 4),
+    ] {
+        let (_, text) = run(answers);
+        assert!(
+            text.contains(&format!(
+                "Estimated transfer: {bytes} B ({count} files/streams)"
+            )),
+            "{answers:?}"
+        );
+    }
+}
+
+fn preview_choices(root: &Path) -> impl Fn(&str) -> (Vec<String>, String) {
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let source = discovery::directory_source(root, "C", "HOST").unwrap();
+    let preview = discovery::build_plan(vec![source], &rules, &[], false).unwrap();
+    move |answers: &str| {
+        let initial = Choices {
+            artifacts: wizard::default_artifacts(&rules, &[]),
+            ..choices()
+        };
+        let mut text = Vec::new();
+        let mut prompt = Prompt::new(
+            Cursor::new(format!("{answers}{}", "\n".repeat(24))),
+            &mut text,
+        );
+        let picked = wizard::run(
+            &mut prompt,
+            |_| Ok(preview.clone()),
+            &rules,
+            initial,
+            false,
+            false,
+        )
+        .unwrap();
+        (picked.artifacts, String::from_utf8(text).unwrap())
+    }
+}
+
+#[test]
+fn remote_choices_explain_sensitivity_and_count_overlapping_traces_once() {
+    let root = tempfile::tempdir().unwrap();
+    for (file, bytes) in [
+        ("ProgramData/AnyDesk/ad_svc.trace", 1),
+        ("Program Files/ScreenConnect/App_Data/Session.db", 2),
+        ("ProgramData/ScreenConnect Client (1234)/user.config", 4),
+        ("Users/Alice/Videos/AnyDesk/example.anydesk", 8),
+        ("Windows/Action1/scripts/test.ps1", 16),
+    ] {
+        let path = root.path().join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, vec![0; bytes]).unwrap();
+    }
+    let run = preview_choices(root.path());
+    let (normal, text) = run(&"?\n\n".repeat(5));
+    for msg in [
+        "Remote access logs and session databases (3 B; 2 files/streams)? (y/N/?)",
+        "Remote access settings and saved connections (may contain secrets) (4 B; 1 files/streams)? (y/N/?)",
+        "Remote session recordings, chats, transfers and caches (large and private) (8 B; 1 files/streams)? (y/N/?)",
+        "Remote tool programs, installers and deployed scripts (16 B; 1 files/streams)? (y/N/?)",
+        "Includes connection and transfer traces",
+        "can include saved credentials",
+        "recorded screens",
+        "without running them",
+        "Estimated transfer: 1 B (1 files/streams)",
+    ] {
+        assert!(text.contains(msg), "missing {msg} in {text}");
+    }
+    assert!(normal.iter().any(|id| id == "windows.remoteaccess"));
+    assert!(!normal.iter().any(|id| id.starts_with("windows.remote-")));
+    let (yes, text) = run(&"y\n".repeat(5));
+    for id in [
+        "windows.remote-logs.screenconnect",
+        "windows.remote-profiles.screenconnect",
+        "windows.remote-content.anydesk",
+        "windows.remote-binaries.action1",
+    ] {
+        assert!(yes.iter().any(|s| s == id), "{id}");
+    }
+    assert!(
+        text.contains("Estimated transfer: 31 B (5 files/streams)"),
+        "{text}"
+    );
+}
+
+#[test]
+fn network_choices_explain_private_content_and_count_earlier_matches_once() {
+    let root = tempfile::tempdir().unwrap();
+    for (relative, bytes) in [
+        ("Windows/System32/drivers/etc/hosts", 1),
+        ("Users/Alice/OpenVPN/log/work.log", 2),
+        ("Users/Alice/OpenVPN/config/work.ovpn", 4),
+        ("Windows/System32/spool/PRINTERS/01.SHD", 8),
+        ("Windows/System32/spool/PRINTERS/01.SPL", 16),
+        ("Users/Alice/Apple/MobileSync/Backup/id/Info.plist", 32),
+    ] {
+        let path = root.path().join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, vec![0; bytes]).unwrap();
+    }
+    let run = preview_choices(root.path());
+    let (normal, text) = run(&"?\n\n".repeat(5));
+    for msg in [
+        "Network and VPN logs, device records and traces (2 B; 1 files/streams)? (y/N/?)",
+        "Network settings, VPN profiles and scanner files (may contain secrets) (5 B; 2 files/streams)? (y/N/?)",
+        "Pending print jobs (may include document contents) (24 B; 2 files/streams)? (y/N/?)",
+        "Apple MobileSync backups (large and private) (32 B; 1 files/streams)? (y/N/?)",
+        "Includes connection logs",
+        "embedded keys",
+        "SPL files can contain the printed pages",
+        "private messages, photos and application data",
+        "Estimated transfer: 1 B (1 files/streams)",
+    ] {
+        assert!(text.contains(msg), "missing {msg} in {text}");
+    }
+    assert!(normal.iter().any(|id| id == "windows.network"));
+    let (selected, text) = run(&"y\n".repeat(5));
+    for id in [
+        "windows.network-logs.openvpn",
+        "windows.network-profiles.openvpn",
+        "windows.print-jobs.spool",
+        "windows.mobile-backups.apple",
+    ] {
+        assert!(selected.iter().any(|item| item == id));
+    }
+    assert!(
+        text.contains("Estimated transfer: 63 B (6 files/streams)"),
+        "{text}"
+    );
+}
+
+#[test]
+fn security_choices_show_estimates_and_count_default_matches_once() {
+    let root = tempfile::tempdir().unwrap();
+    for (relative, bytes) in [
+        ("ProgramData/Avast Software/Avast/Log/scan.log", 1),
+        (
+            "ProgramData/Microsoft/Windows Defender/Quarantine/Entries/item",
+            2,
+        ),
+        ("ProgramData/AVG/Antivirus/FileInfo2.db", 4),
+        ("ProgramData/Cyvera/Temp/queued", 8),
+    ] {
+        let path = root.path().join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, vec![0; bytes]).unwrap();
+    }
+    let run = preview_choices(root.path());
+    let (normal, text) = run(&"?\n\n".repeat(3));
+    for msg in [
+        "Additional security logs, scan records and application control policies (5 B; 2 files/streams)? (y/N/?)",
+        "Additional quarantine, suspect files and security settings (may contain malware) (10 B; 2 files/streams)? (y/N/?)",
+        "Includes endpoint protection logs",
+        "The existing Defender selection also includes its quarantine",
+        "Estimated transfer: 3 B (2 files/streams)",
+    ] {
+        assert!(text.contains(msg), "missing {msg} in {text}");
+    }
+    assert!(!normal.iter().any(|id| id.starts_with("windows.security-")));
+    let (selected, text) = run("y\ny\ny\n");
+    assert!(selected.iter().any(|id| id == "windows.security-logs.avg"));
+    assert!(
+        selected
+            .iter()
+            .any(|id| id == "windows.security-content.cortex")
+    );
+    assert!(
+        text.contains("Estimated transfer: 15 B (4 files/streams)"),
+        "{text}"
+    );
+}
+
+#[test]
+fn storage_choices_preview_sizes_and_count_a_shared_wsl_disk_only_once() {
+    let root = tempfile::tempdir().unwrap();
+    for (relative, bytes) in [
+        ("Users/Alice/NTUSER.DAT", 1),
+        ("Users/Alice/.wslconfig", 2),
+        ("Windows/LiveKernelReports/kernel.dmp", 3),
+        (
+            "Users/Alice/AppData/Local/Packages/Demo/LocalState/ext4.vhdx",
+            5,
+        ),
+        (
+            "System Volume Information/{3808876b-c176-4e48-b7ae-04046e6cc752}",
+            7,
+        ),
+    ] {
+        let path = root.path().join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, vec![0; bytes]).unwrap();
+    }
+    let run = preview_choices(root.path());
+    let (normal, text) = run(&"?\n\n".repeat(6));
+    for msg in [
+        "Storage metadata, package hives and sync records (2 B; 1 files/streams)? (y/N/?)",
+        "Signature catalogs and kernel live dumps (3 B; 1 files/streams)? (y/N/?)",
+        "WSL filesystems and disks (can be large and private) (5 B; 1 files/streams)? (y/N/?)",
+        "AppX package trees (can be large and private) (5 B; 1 files/streams)? (y/N/?)",
+        "VSS backing files (can be very large) (7 B; 1 files/streams)? (y/N/?)",
+        "MFT mirror also applies to NTFS metadata-only volumes",
+        "Copies existing LiveKernelReports",
+        "Full AppX collection can independently include packaged distributions",
+        "require the original volume for analysis",
+        "Estimated transfer: 1 B (1 files/streams)",
+    ] {
+        assert!(text.contains(msg), "missing {msg} in {text}");
+    }
+    assert!(normal.iter().any(|id| id == "windows.registry.profiles"));
+    let (enabled, text) = run(&"y\n".repeat(6));
+    for id in [
+        "windows.ntfs.mirror",
+        "windows.storage.wsl-config",
+        "windows.storage-content.live-kernel",
+        "windows.wsl.disks",
+        "windows.vss-store-files.stores",
+        "windows.appx-packages.user",
+    ] {
+        assert!(!normal.iter().any(|i| i == id), "{id}");
+        assert!(enabled.iter().any(|i| i == id), "{id}");
+    }
+    assert!(
+        text.contains("Estimated transfer: 18 B (5 files/streams)"),
+        "{text}"
+    );
+}
+
+#[test]
+fn software_estimates_count_the_same_file_once_across_independent_choices() {
+    let root = tempfile::tempdir().unwrap();
+    for (relative, bytes) in [
+        (
+            "Users/Alice/AppData/Local/Packages/Demo/Settings/settings.dat",
+            2,
+        ),
+        ("Users/Alice/AppData/Local/npm-cache/_logs/install.log", 3),
+        (
+            "Users/Alice/AppData/Local/Packages/Demo/AC/INetCache/item",
+            5,
+        ),
+        (
+            "Users/Alice/AppData/Local/Packages/Demo/LocalState/document",
+            7,
+        ),
+    ] {
+        let path = root.path().join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, vec![0; bytes]).unwrap();
+    }
+    let run = preview_choices(root.path());
+    let (normal, text) = run("\n?\n\n?\n\n?\n\n");
+    for msg in [
+        "Registry hives (2 B; 1 files/streams)? (Y/n/?)",
+        "Software installation, updates and activity (3 B; 1 files/streams)? (y/N/?)",
+        "Software caches, Cortana data and Android user disk (8 B; 2 files/streams)? (y/N/?)",
+        "AppX package trees (can be large and private) (14 B; 3 files/streams)? (y/N/?)",
+        "Existing registry and Group Policy choices are independent",
+        "entire Windows Subsystem for Android user disk",
+        "private messages, cookies and virtual disks",
+        "Estimated transfer: 2 B (1 files/streams)",
+    ] {
+        assert!(text.contains(msg), "missing {msg} in {text}");
+    }
+    assert!(normal.iter().any(|id| id == "windows.registry.packages"));
+    assert!(
+        !normal.iter().any(
+            |id| id.starts_with("windows.software") || id.starts_with("windows.appx-packages.")
+        )
+    );
+    for (answers, bytes, count) in [
+        ("y\ny\nn\nn\n", 5, 2),
+        ("y\nn\ny\nn\n", 10, 3),
+        ("y\nn\nn\ny\n", 14, 3),
+        ("y\ny\ny\ny\n", 17, 4),
+    ] {
+        let (_, text) = run(answers);
+        assert!(
+            text.contains(&format!(
+                "Estimated transfer: {bytes} B ({count} files/streams)"
+            )),
+            "{answers:?} {text}"
+        );
+    }
+}
+
+#[test]
+fn server_estimates_keep_role_defaults_and_separate_logs_from_content() {
+    let root = tempfile::tempdir().unwrap();
+    for (relative, bytes) in [
+        ("inetpub/wwwroot/SecretServer/log/shared.log", 2),
+        ("MOVEitTransfer/Logs/DMZ_WEB.log", 3),
+        ("MOVEitTransfer/wwwroot/human2.aspx", 7),
+    ] {
+        let path = root.path().join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, vec![0; bytes]).unwrap();
+    }
+    let run = preview_choices(root.path());
+    let (normal, text) = run("\n?\n\n?\n\n");
+    for msg in [
+        "Server role artifacts (2 B; 1 files/streams)? (Y/n/?)",
+        "Additional server logs, audit trails and traces (5 B; 2 files/streams)? (y/N/?)",
+        "Server settings, web files and data stores (can be large) (7 B; 1 files/streams)? (y/N/?)",
+        "Existing server role and Windows event log choices are independent",
+        "Check authorization and free space",
+        "Estimated transfer: 2 B (1 files/streams)",
+    ] {
+        assert!(text.contains(msg), "missing {msg} in {text}");
+    }
+    assert!(normal.iter().any(|id| id == "windows.iis"));
+    assert!(!normal.iter().any(|id| id.starts_with("windows.server-")));
+    for (answers, bytes, count) in [
+        ("n\ny\nn\n", 5, 2),
+        ("n\nn\ny\n", 7, 1),
+        ("y\ny\ny\n", 12, 3),
+    ] {
+        let (_, text) = run(answers);
+        assert!(
+            text.contains(&format!(
+                "Estimated transfer: {bytes} B ({count} files/streams)"
+            )),
+            "{answers:?}"
+        );
+    }
+}
+
+#[test]
+fn communication_prompts_show_sizes_and_total_shared_files_once() {
+    let root = tempfile::tempdir().unwrap();
+    for (name, size) in [
+        ("AppData/Roaming/Zoom/logs/one.log", 3),
+        ("AppData/Roaming/Microsoft/Teams/desktop-config.json", 6),
+        ("Documents/Zoom/meeting/recording.mp4", 4),
+        ("AppData/Local/Microsoft/Outlook/inbox.ost", 5),
+    ] {
+        let p = root.path().join("Users/Alice").join(name);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, vec![0; size]).unwrap();
+    }
+    let rules = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
+    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    let run = |answers: &str, explicit: &[String]| {
+        let start = Choices {
+            artifacts: wizard::default_artifacts(&rules, explicit),
+            restrict_artifacts: !explicit.is_empty(),
+            ..choices()
+        };
+        let preflight =
+            |_: &Choices| discovery::build_plan(vec![source.clone()], &rules, explicit, false);
+        let mut text = Vec::new();
+        let mut prompt = Prompt::new(
+            Cursor::new(format!("{answers}{}", "\n".repeat(16))),
+            &mut text,
+        );
+        let picked = wizard::run(&mut prompt, preflight, &rules, start, false, false).unwrap();
+        (picked.artifacts, String::from_utf8(text).unwrap())
+    };
+    // Activity, existing Mail and Collaboration, then large content.
+    let (normal, text) = run("?\n\n\n\n?\n\n", &[]);
+    assert!(text.contains("Additional communication activity (9 B; 2 files/streams)? (y/N/?)"));
+    assert!(text.contains("chat caches (can be large) (9 B; 2 files/streams)? (y/N/?)"));
+    assert!(text.contains("windows.comms.teams"));
+    assert!(text.contains("Signal config.json can contain sensitive key material"));
+    assert!(text.contains("windows.comms-content.zoom"));
+    assert!(text.contains("Estimated transfer: 11 B (2 files/streams)"));
+    assert!(!normal.iter().any(|id| id.starts_with("windows.comms")));
+    assert!(
+        run("y\n\n\n\n", &[])
+            .1
+            .contains("Estimated transfer: 14 B (3 files/streams)")
+    );
+    assert!(
+        run("\n\n\ny\n", &[])
+            .1
+            .contains("Estimated transfer: 15 B (3 files/streams)")
+    );
+    assert!(
+        run("y\n\n\ny\n", &[])
+            .1
+            .contains("Estimated transfer: 18 B (4 files/streams)")
+    );
+    let zoom = ["windows.comms.zoom".to_owned()];
+    let (ids, narrow) = run("", &zoom);
+    assert_eq!(ids, zoom);
+    assert!(narrow.contains("Additional communication activity (3 B; 1 files/streams)? (Y/n/?)"));
+    assert!(!narrow.contains("chat caches"));
+}
+
+#[test]
+fn accepting_mail_does_not_enable_thunderbird_even_in_an_older_catalog() {
+    let root = tempfile::tempdir().unwrap();
+    for file in [
+        "AppData/Local/Microsoft/Outlook/inbox.ost",
+        "AppData/Roaming/Thunderbird/Profiles/one/logins.json",
+        "AppData/Roaming/Thunderbird/Profiles/one/key4.db",
+    ] {
+        let path = root.path().join("Users/Alice").join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"x").unwrap();
+    }
+    let source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    let old_catalog = r#"
+SchemaVersion: 1
+Artifacts:
+  - {Id: windows.outlook, Name: Outlook, Category: Mail, ProfilePatterns: ['AppData/Local/Microsoft/Outlook/**']}
+  - {Id: windows.thunderbird, Name: Thunderbird, Category: Mail, ProfilePatterns: ['AppData/Roaming/Thunderbird/**']}
+"#;
+    for catalog in [kumade::catalog::DEFAULT_CATALOG, old_catalog] {
+        let rules = Rules::load(catalog).unwrap();
+        let preview = discovery::build_plan(vec![source.clone()], &rules, &[], false).unwrap();
+        for (answer, include) in [("", false), ("y", true)] {
+            let start = Choices {
+                artifacts: wizard::default_artifacts(&rules, &[]),
+                ..choices()
+            };
+            let input = format!("\n?\n{answer}\n{}", "\n".repeat(16));
+            let mut text = Vec::new();
+            let mut prompt = Prompt::new(Cursor::new(input), &mut text);
+            let picked = wizard::run(
+                &mut prompt,
+                |_| Ok(preview.clone()),
+                &rules,
+                start,
+                false,
+                false,
+            )
+            .unwrap();
+            let text = String::from_utf8(text).unwrap();
+            assert!(text.contains("Full Thunderbird profiles including saved logins (2 B; 2 files/streams)? (y/N/?)"), "{text}");
+            assert!(text.contains("including saved logins and key databases"));
+            assert!(picked.artifacts.iter().any(|id| id == "windows.outlook"));
+            assert_eq!(
+                picked.artifacts.iter().any(|id| id == wizard::THUNDERBIRD),
+                include
+            );
+            let plan =
+                wizard::build_plan(vec![source.clone()], &rules, &picked.artifacts, false).unwrap();
+            assert_eq!(plan.known_bytes, if include { 3 } else { 1 });
+        }
+    }
+}
+
 #[test]
 fn dpapi_is_collected_only_on_request() {
     let r = Rules::load(kumade::catalog::DEFAULT_CATALOG).unwrap();
@@ -309,7 +901,7 @@ fn wizard_can_select_only_yara_hits_and_a_forge_tier() {
     let chosen = wizard::run(&mut input, |_| Ok(p.clone()), &r, choices(), false, false).unwrap();
     assert!(chosen.artifacts.is_empty());
     assert!(chosen.file_yara && !chosen.entropy && !chosen.yara && !chosen.persistence);
-    assert_eq!(chosen.yara_ruleset, kumade::yara_scan::RuleSet::Extended);
+    assert_eq!(chosen.file_ruleset, kumade::yara_scan::RuleSet::Extended);
 }
 #[test]
 fn selecting_nothing_never_means_collect_everything() {
@@ -390,11 +982,19 @@ fn declining_credentials_keeps_system_profile_secrets_out_of_registry_collection
     };
     let expected = registry.map(|p| config.join(p));
     assert_eq!(paths(&plan.files), expected.clone().into());
-    // The full discovery preview includes DPAPI and WER minidumps, and always skips heap dumps.
+    // Discovery estimates optional inputs too. Only the WER content choice can
+    // collect a heap dump, even under the system registry directory.
+    let heap = preview
+        .files
+        .iter()
+        .find(|file| file.relative_path == config.join(reports[1]))
+        .unwrap();
+    assert_eq!(heap.artifacts, ["windows.wer-content.attachments"]);
+    assert!(!selected.artifacts.contains(&heap.artifacts[0]));
     let all = expected
         .into_iter()
         .chain(credentials.map(|p| config.join(p)))
-        .chain([config.join(reports[0])]);
+        .chain(reports.map(|p| config.join(p)));
     assert_eq!(paths(&preview.files), all.collect());
 }
 
@@ -630,6 +1230,7 @@ fn failed_embedded_process_scan_remains_sealed_and_partial() {
         persistence: None,
         entropy: None,
         unsigned_pe: None,
+        html_summary: None,
         process_scan: Some(kumade::yara_scan::Options {
             output: PathBuf::new(),
             ruleset: kumade::yara_scan::RuleSet::Core,
@@ -713,6 +1314,7 @@ fn successful_embedded_process_scan_is_sealed_and_verified() {
         persistence: None,
         entropy: None,
         unsigned_pe: None,
+        html_summary: None,
         process_scan: Some(kumade::yara_scan::Options {
             output: PathBuf::new(),
             ruleset: kumade::yara_scan::RuleSet::Core,
@@ -952,6 +1554,43 @@ fn position(text: &str, needle: &str) -> usize {
 }
 
 #[test]
+fn separate_forge_bundles_in_the_wizard_and_explicit_file_scan_opt_out() {
+    use kumade::yara_scan::RuleSet::{Extended, Full};
+    let (_temp, plan, r) = ordered_fixture();
+    let ask = |skip_files: bool, answers: &str| {
+        let mut c = choices();
+        c.output_explicit = true;
+        c.memory_unavailable = Some("No memory tool".into());
+        c.no_yara_file_scan = skip_files;
+        let mut output = Vec::new();
+        let c = wizard::run(
+            &mut Prompt::new(Cursor::new(answers), &mut output),
+            |_| Ok(plan.clone()),
+            &r,
+            c,
+            true,
+            true,
+        )
+        .unwrap();
+        (c, String::from_utf8(output).unwrap())
+    };
+    // Live inventory, two VSS options, NTFS, events, process scan and bundle,
+    // execution, paging, entropy, file scan and bundle, EXE, hunter, workers, confirm.
+    let (scans, text) = ask(false, "\n\n\n\n\ny\n2\n\n\n\ny\n3\n\n\n\n\n");
+    assert!(scans.yara && scans.file_yara, "{text}");
+    assert_eq!((scans.yara_ruleset, scans.file_ruleset), (Extended, Full));
+    for skip in [false, true] {
+        let (off, text) = ask(skip, &"\n".repeat(20));
+        assert!(!off.yara && !off.file_yara);
+        assert!(!text.contains("YARA Forge rules (1 Core"));
+        assert_eq!(
+            text.contains("Scan files with YARA and collect matches"),
+            !skip
+        );
+    }
+}
+
+#[test]
 fn questions_follow_acquisition_order_and_skip_unavailable_or_empty_items() {
     let (_t, p, r) = ordered_fixture();
     let mut c = choices();
@@ -1122,4 +1761,206 @@ fn wizard_can_select_only_unsigned_pe_collection() {
     .unwrap();
     assert!(choice.unsigned_pe && choice.artifacts.is_empty());
     assert!(!choice.persistence && !choice.entropy && !choice.file_yara);
+}
+
+fn check_optional_preview(examples: &[(&str, &str, &str)]) {
+    let root = tempfile::tempdir().unwrap();
+    for file in std::iter::once("Users/Alice/NTUSER.DAT").chain(examples.iter().map(|e| e.0)) {
+        let path = root.path().join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"x").unwrap();
+    }
+    let run = preview_choices(root.path());
+    let (defaults, text) = run(&"?\n\n".repeat(examples.len() + 1));
+    let (added, summary) = run(&"y\n".repeat(examples.len() + 1));
+    assert!(
+        text.contains("Estimated transfer: 1 B (1 files/streams)"),
+        "{text}"
+    );
+    for &(_, id, label) in examples {
+        let prompt = format!("{label} (1 B; 1 files/streams)? (y/N/?)");
+        assert!(text.contains(&prompt), "missing {prompt} in {text}");
+        assert!(!defaults.iter().any(|key| key == id), "{id}");
+        assert!(added.iter().any(|key| key == id), "{id}");
+    }
+    let n = examples.len() + 1;
+    assert!(
+        summary.contains(&format!("Estimated transfer: {n} B ({n} files/streams)")),
+        "{summary}"
+    );
+}
+
+#[test]
+fn logs_wizard_prices_traces_and_wer_attachments_separately() {
+    check_optional_preview(&[
+        (
+            "Windows/PFRO.log",
+            "windows.system-logs.operations",
+            "Additional Windows, management and Office logs",
+        ),
+        (
+            "Windows/System32/SleepStudy/SleepStudyTraceSession.etl",
+            "windows.system-traces.power",
+            "Windows diagnostic traces and performance logs",
+        ),
+        (
+            "ProgramData/Microsoft/Windows/WER/ReportQueue/AppCrash/report.dmp",
+            "windows.wer-content.attachments",
+            "Windows Error Reporting attachments (large and private)",
+        ),
+    ]);
+}
+
+#[test]
+fn account_preferences_logs_and_command_history_have_separate_estimates() {
+    check_optional_preview(&[
+        (
+            "Users/Alice/.snowsql/log",
+            "windows.account-logs.snowflake",
+            "Account events and client diagnostic logs",
+        ),
+        (
+            "Users/Alice/.azure/azureProfile.json",
+            "windows.account-profiles.azure",
+            "Account preferences and aliases (sensitive)",
+        ),
+        (
+            "Users/Alice/.snowsql/history",
+            "windows.account-history.snowflake",
+            "Account command history and output (sensitive)",
+        ),
+    ]);
+}
+
+#[test]
+fn startup_collection_choices_show_separate_costs() {
+    check_optional_preview(&[
+        (
+            "Windows/System32/WDI/LogFiles/StartupInfo/Sample.xml",
+            "windows.startup-files.startup-info",
+            "Startup scripts, Office projects and configuration",
+        ),
+        (
+            "Windows/System32/Magnify.exe",
+            "windows.startup-binaries.accessibility",
+            "Startup program and library locations",
+        ),
+        (
+            "Windows/System32/drivers/driver.sys",
+            "windows.driver-files.system",
+            "Windows driver binaries (can be large)",
+        ),
+        (
+            "Windows/System32/wbem/Repository.001/OBJECTS.DATA",
+            "windows.wmi-backups.repository",
+            "Numbered WMI repository backups (can be large)",
+        ),
+    ]);
+}
+
+#[test]
+fn file_selection_previews_charge_only_the_chosen_groups() {
+    check_optional_preview(&[
+        (
+            "Users/Alice/AppData/Local/pCloud/data.db",
+            "windows.file-activity.pcloud",
+            "File history and sync client metadata",
+        ),
+        (
+            "Users/Alice/AppData/Roaming/NewsLeecher/downloaded.dat",
+            "windows.transfer-history.newsleecher",
+            "Transfer client history and queues",
+        ),
+        (
+            "Users/Alice/Pictures/Screenshots/snippet.png",
+            "windows.file-content.screen-clips",
+            "Recovered documents, screenshots and selected transfer files (sensitive)",
+        ),
+        (
+            "Users/Alice/Box Sync/Report.pdf",
+            "windows.sync-content.box",
+            "Local sync content (large, sensitive, live Windows skips placeholder folders)",
+        ),
+    ]);
+}
+
+#[test]
+fn execution_previews_separate_commands_output_and_clipboard() {
+    check_optional_preview(&[
+        (
+            "Users/Alice/AppData/Local/Microsoft/CLR_v4.0_32/UsageLogs/Client.exe.log",
+            "windows.execution-traces.clr",
+            "Additional execution and application traces",
+        ),
+        (
+            "Users/Alice/.zsh_history",
+            "windows.command-history.shells",
+            "Shell histories and Git activity (sensitive)",
+        ),
+        (
+            "Users/Alice/Documents/PowerShell_transcript.Sample.txt",
+            "windows.command-output.transcripts",
+            "Command output, transcripts and job results (sensitive)",
+        ),
+        (
+            "Users/Alice/AppData/Local/Microsoft/Windows/Clipboard/Storage/example.dat",
+            "windows.clipboard.windows",
+            "Saved clipboard history and images (sensitive)",
+        ),
+    ]);
+}
+
+#[test]
+fn a_shared_label_does_not_enable_browser_profiles_or_other_unselected_ids() {
+    let (_t, plan, _) = fixture();
+    let r=Rules::load(r#"
+SchemaVersion: 1
+Artifacts:
+  - {Id: local, Name: Local, Category: Shared, Patterns: ['Windows/Prefetch/*']}
+  - {Id: other, Name: Other, Category: Shared, Patterns: ['swapfile.sys']}
+  - {Id: windows.browser-profiles.chrome, Name: Cookies, Category: Shared, Patterns: ['swapfile.sys']}
+  - {Id: windows.dpapi, Name: Keys, Category: Shared, Patterns: ['swapfile.sys']}
+  - {Id: windows.thunderbird, Name: Thunderbird, Category: Shared, Patterns: ['swapfile.sys']}
+"#).unwrap();
+    let p = discovery::build_plan(plan.sources, &r, &[], false).unwrap();
+    let mut output = Vec::new();
+    let mut c = choices();
+    c.artifacts = vec!["local".into()];
+    let mut prompt = Prompt::new(Cursor::new("\n".repeat(24)), &mut output);
+    let accepted = wizard::run(&mut prompt, |_| Ok(p), &r, c, false, false).unwrap();
+    assert_eq!(accepted.artifacts, ["local"]);
+    let text = String::from_utf8(output).unwrap();
+    for name in [
+        "Shared (selected)",
+        "Shared (remaining)",
+        "Full browser profiles",
+        "DPAPI keys",
+        "Full Thunderbird profiles",
+    ] {
+        assert!(text.contains(name), "{text}");
+    }
+}
+
+#[test]
+fn shared_streams_have_one_cost_even_if_they_match_multiple_definitions() {
+    let (_t, mut p, _) = fixture();
+    let sizes = Sizes::discover(&p);
+    for f in &mut p.files {
+        f.artifacts.extend(["extra".into(), "also".into()]);
+    }
+    let ids = ["extra".into(), "also".into()].into_iter().collect();
+    let (total, added) = sizes
+        .with_overlap(&p, &ids, &["windows.prefetch".into()])
+        .unwrap();
+    assert_eq!((total.files, total.bytes), (2, 14));
+    assert_eq!((added.files, added.bytes), (1, 6));
+    assert!(
+        total
+            .category_label("Group", added)
+            .contains("adds 6 B / 1 files/streams")
+    );
+    let (total, added) = sizes.with_overlap(&p, &ids, &["also".into()]).unwrap();
+    assert_eq!(added, wizard::Estimate::default());
+    assert_eq!(total.files, 2);
+    assert!(total.category_label("Group", added).contains("adds 0 B"));
 }

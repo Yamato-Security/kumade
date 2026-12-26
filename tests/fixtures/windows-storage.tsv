@@ -1,0 +1,47 @@
+windows.ntfs.mirror	$MFTMirr
+windows.storage-content.catroot	Windows/System32/CatRoot/Root.CAT
+windows.storage-content.catroot	Windows/System32/CatRoot/{F750E6C3-38EE-11D1-85E5-00C04FC295EE}/demo.cat
+windows.storage-content.live-kernel	Windows/LiveKernelReports/WATCHDOG/kernel.dmp
+windows.storage-content.live-kernel	Windows/LiveKernelReports/kernel.dmp
+windows.storage.encryption	Users/Alice/AppData/Roaming/TrueCrypt/Configuration.xml
+windows.storage.encryption	Users/Alice/AppData/Roaming/VeraCrypt/Configuration.xml
+windows.storage.megacmd	Users/Alice/AppData/Local/MEGAcmd/.megaCmd/backups
+windows.storage.megacmd	Users/Alice/AppData/Local/MEGAcmd/.megaCmd/megacmd.cfg
+windows.storage.megacmd	Users/Alice/AppData/Local/MEGAcmd/.megaCmd/megacmdserver.log
+windows.storage.megacmd	Users/Alice/AppData/Local/MEGAcmd/.megaCmd/megacmdserver.log.1
+windows.storage.megacmd	Users/Alice/AppData/Local/MEGAcmd/.megaCmd/megacmdserver.log.20260101.gz
+windows.storage.megacmd	Users/Alice/AppData/Local/MEGAcmd/.megaCmd/syncs
+windows.storage.ntfs-exports	$Extend/$RmMetadata/$TxfLog/$T
+windows.storage.ntfs-exports	$Secure_$SDS
+windows.software.package-registry windows.appx-packages.user windows.storage.package-hives	Users/Alice/AppData/Local/Packages/Example.Synthetic_0123456789abc/SystemAppData/Helium/User.dat
+windows.software.package-registry windows.appx-packages.user windows.storage.package-hives	Users/Alice/AppData/Local/Packages/Example.Synthetic_0123456789abc/SystemAppData/Helium/UserClasses.dat
+windows.software.package-registry windows.appx-packages.user windows.storage.package-hives	Users/Alice/AppData/Local/Packages/Example/SystemAppData/Helium/UserClasses.dat.LOG2
+windows.storage.synctrayzor	Users/Alice/AppData/Roaming/SyncTrayzor/config-backups/nested/2026/conf.xml
+windows.storage.synctrayzor	Users/Alice/AppData/Roaming/SyncTrayzor/config.xml
+windows.storage.synctrayzor	Users/Alice/AppData/Roaming/SyncTrayzor/logs/service.log
+windows.storage.usn-exports	$Extend/$J
+windows.storage.usn-exports	$Extend/$Max
+windows.storage.wsl-config	Users/Alice/.wslconfig
+windows.vss-store-files.catalog	System Volume Information/{3808876b-c176-4e48-b7ae-04046e6cc752}
+windows.vss-store-files.stores	System Volume Information/{ddef9831-f8ae-4361-8cf3-ed41a88bfe80}{3808876b-c176-4e48-b7ae-04046e6cc752}
+windows.appx-packages.user windows.wsl.disks	Users/Alice/AppData/Local/Packages/46932SUSE.SUSELinuxEnterpriseServer_0123456789abc/LocalState/ext4.vhdx
+windows.appx-packages.user windows.wsl.disks	Users/Alice/AppData/Local/Packages/46932SUSE.openSUSE.Leap_0123456789abc/LocalState/ext4.vhdx
+windows.appx-packages.user windows.wsl.disks	Users/Alice/AppData/Local/Packages/CanonicalGroupLimited.Ubuntu_0123456789abc/LocalState/ext4.vhdx
+windows.appx-packages.user windows.wsl.disks	Users/Alice/AppData/Local/Packages/Example.Linux_0123456789abc/LocalState/ext4.vhdx
+windows.appx-packages.user windows.wsl.disks	Users/Alice/AppData/Local/Packages/KaliLinux.54290C8133FEE__0123456789abc/LocalState/ext4.vhdx
+windows.appx-packages.user windows.wsl.disks	Users/Alice/AppData/Local/Packages/TheDebianProject.DebianGNULinux__0123456789abc/LocalState/ext4.vhdx
+windows.wsl.disks	Users/Alice/AppData/Local/wsl/{ddef9831-f8ae-4361-8cf3-ed41a88bfe80}/EXT4.VHDX
+windows.wsl.disks	WSL/Research/ext4.vhdx
+windows.wsl.disks	ext4.vhdx
+windows.appx-packages.user windows.wsl.rootfs	Users/Alice/AppData/Local/Packages/46932SUSE.SUSELinuxEnterpriseServer_0123456789abc/LocalState/rootfs/etc/os-release
+windows.appx-packages.user windows.wsl.rootfs	Users/Alice/AppData/Local/Packages/46932SUSE.openSUSE.Leap_0123456789abc/LocalState/rootfs/etc/os-release
+windows.appx-packages.user windows.wsl.rootfs	Users/Alice/AppData/Local/Packages/CanonicalGroupLimited.Ubuntu_0123456789abc/LocalState/rootfs/etc/os-release
+windows.appx-packages.user windows.wsl.rootfs	Users/Alice/AppData/Local/Packages/Example.Linux_0123456789abc/LocalState/rootfs/etc/os-release
+windows.appx-packages.user windows.wsl.rootfs	Users/Alice/AppData/Local/Packages/KaliLinux.54290C8133FEE__0123456789abc/LocalState/rootfs/etc/os-release
+windows.appx-packages.user windows.wsl.rootfs	Users/Alice/AppData/Local/Packages/TheDebianProject.DebianGNULinux__0123456789abc/LocalState/rootfs/etc/os-release
+windows.wsl.rootfs windows.command-history.wsl	Users/Alice/AppData/Local/lxss/home/linux-user/.bash_history
+windows.wsl.rootfs windows.command-history.wsl	Users/Alice/AppData/Local/lxss/root/.bash_history
+windows.wsl.rootfs	Users/Alice/AppData/Local/lxss/rootfs/etc/hostname
+windows.wsl.rootfs	Users/Alice/AppData/Local/wsl/{ddef9831-f8ae-4361-8cf3-ed41a88bfe80}/rootfs/var/log/syslog
+windows.wsl.rootfs	WSL/Ubuntu/rootfs/etc/passwd
+windows.wsl.rootfs	rootfs/etc/fstab

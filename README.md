@@ -12,6 +12,8 @@ If you suspect a Windows machine may be compromised, use Kumade to [review runni
 
 For a deeper investigation, [collect forensic artifacts](docs/commands/collect.md) and analyze them with [Juntei](https://yamato-security.github.io/juntei/) and [Hayabusa](https://yamato-security.github.io/hayabusa/).
 
+Use `collect --html-summary report.html` with your output options to explore the [standalone HTML summary](docs/output/html-summary.md), including file sizes, paths, processes and connections. Keep this unencrypted report with your protected evidence.
+
 Kumade is free and open source. Its name (pronounced **Koo**-mah-day) means “rake” in Japanese. The characters 熊手 literally mean “bear’s paw.” Just as [kumade sold at Shinto shrines](https://www.kanpai-japan.com/japan-lifestyle/kumade) are said to rake in good fortune, Kumade gathers evidence for your investigation.
 
 **[Read the detailed Kumade documentation here!](https://yamato-security.github.io/kumade/)** —
@@ -19,18 +21,23 @@ installation, command reference, collection guides, output formats and benchmark
 
 ## Collector comparison
 
-Kumade’s [built-in catalog](https://yamato-security.github.io/kumade/collection/catalogue/) has **60 collection definitions**. The first row counts the disk artifact types on our [comparison checklist](docs/collector-artifact-coverage.csv) that each tool collects by default. One definition can cover more than one type. For example, `windows.recent` covers both shortcuts and Jump Lists.
+Kumade’s [catalog](https://yamato-security.github.io/kumade/collection/catalogue/) contains **816 collection definitions** across 22 topics. Kumade enables **59 by default** and offers **757 opt-in definitions**. Use the first row to compare the tools on the same [64-item checklist](docs/collector-artifact-coverage.csv). Each tool counts its own definitions differently.
 
 **◎ Excellent · ○ Good · △ Partial or indirect · × Unavailable · — Unverified**
 
 | Capability | Kumade | Tool A | Tool B | Tool C | Tool D | MS Defender for Endpoint |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Default disk artifact types | 63 | 20 | 37 | 13 | 23 | 4 |
+| Default disk artifact types (out of 64) | 62 | 20 | 37 | 13 | 23 | 4 |
+| Catalog size (units vary) | 816 definitions | 40 core + 15 examples | 432 targets | 9 groups | 42 paths + USN | Fixed package |
 | Automatic collection in order of volatility across RAM, live system state, and disk artifacts | ◎ | △ | △ | △ | × | △ |
 | Single-file Windows collector | ○ | ○ | △ | × | △ | × |
 | Native Linux binary for collecting evidence to a Linux machine | ◎ | × | × | × | ○ | × |
-| Windows 7 / 8.1 and Server 2008 R2 / 2012 R2 support | ○ | × | △ | ○ | ○ | △ |
+| Windows 7 SP1 (legacy builds) | ○ | × | △ | ○ | ○ | × |
+| Windows 8.1 and Server 2008 R2 / 2012 R2 | ○ | × | △ | ○ | ○ | △ |
 | Customize collection without rebuilding | ○ | ○ | ◎ | △ | ○ | ○ |
+| Filter sensitive data by tag (`Sensitive`) | ◎ | × | × | × | × | × |
+| Filter potential threats by tag (`PotentiallyMalicious`) | ◎ | × | × | × | × | × |
+| Filter bulky evidence by tag (`Large`) | ◎ | × | × | × | × | × |
 | Create Windows shortcuts (`.lnk`) for custom collections | ◎ | × | △ | × | × | × |
 | Locked-file collection / raw NTFS reads | ○ | ○ | ○ | ○ | ○ | △ |
 | Native WOF decompression in DD and E01 images | ◎ | — | — | — | — | — |
@@ -51,12 +58,12 @@ Kumade’s [built-in catalog](https://yamato-security.github.io/kumade/collectio
 | Built-in SFTP receiver | ◎ | × | ◎ | × | × | × |
 | NTFS VHDX output container | ○ | × | ○ | × | × | × |
 | Compressed E01 output container | ○ | × | × | × | × | × |
+| Encrypt the output archive with a key or password | ◎ | × | ○ | × | ○ | × |
+| Standalone interactive HTML collection report | ◎ | × | × | × | × | × |
 | Free for commercial engagements | ○ | ○ | × | ○ | ○ | × |
 | Open-source collector | ○ | ○ | × | ○ | ○ | × |
 | Recent public development of the collector | ○ | △ | × | × | × | ○ |
 | Documentation | ◎ | ○ | ○ | △ | △ | ○ |
-
-Kumade’s [`custom-collector`](docs/commands/custom-collector.md) saves your settings in a reusable Windows shortcut. Tool B (△) lets you save collection commands in a file for batch processing.
 
 See the **[comparison guide](https://yamato-security.github.io/kumade/tool-comparison/)**
 for what each rating covers and how it was reviewed, and the **[collection benchmarks](https://yamato-security.github.io/kumade/benchmarks/)**
@@ -80,7 +87,23 @@ for Kumade's measurements.
 
 8. **[Live-response inventory](docs/live-info.md)**: 59 structured Windows data sets in CSV, JSON or JSONL, with UTC observation times, PascalCase fields and sealed provenance. Included automatically in live collections; inventory-only `live-info` is also available.
 
-9. **Built-in collection catalog** for event logs, registry hives, Prefetch, Jump Lists, SRUM, IIS logs and more. Run `kumade list-artifacts --builtin` to list the 60 definitions.
+9. **Built-in collection catalog** for event logs, registry hives, Prefetch, Jump Lists, SRUM, IIS logs and more. Run `kumade list-artifacts --builtin` to list the 816 definitions. Add `--ai` to include [AI assistant activity and Windows Recall](https://yamato-security.github.io/kumade/collection/ai-assistants/). For [Windows applications](https://yamato-security.github.io/kumade/collection/apps/), use `--apps` for activity and `--app-content` for selected files and caches. For [mail and chat](https://yamato-security.github.io/kumade/collection/comms/), use `--comms` for activity and `--comms-content` for mailboxes, attachments and media. Full Thunderbird profiles are off by default. [Browser history and download records](https://yamato-security.github.io/kumade/collection/browsers/) are on by default. Additional activity, caches and full profiles are separate opt-ins. For [Windows servers](https://yamato-security.github.io/kumade/collection/servers/), choose `--server-logs` for extra logs and `--server-content` for selected settings and data. For [Windows software](https://yamato-security.github.io/kumade/collection/software/), add `--software` for installation and update evidence, `--software-content` for caches and larger stores, or `--appx-packages` for recursive package trees. [Storage](https://yamato-security.github.io/kumade/collection/storage/) offers separate choices for metadata (`--storage`), catalogs and kernel live dumps (`--storage-content`), WSL (`--wsl`) and VSS backing files (`--vss-store-files`).
+
+    [Windows security](https://yamato-security.github.io/kumade/collection/security/) has separate options for additional logs, scan records and application control policies (`--security-logs`) and for additional quarantine files, suspect files and settings (`--security-content`). Both are off by default. The standard Defender selection already includes its quarantine.
+
+    [Windows network](https://yamato-security.github.io/kumade/collection/network/) offers four independent opt-ins for network and VPN logs (`--network-logs`), settings (`--network-profiles`), pending print jobs (`--print-jobs`) and Apple device backups (`--mobile-backups`).
+
+    [Windows remote access](https://yamato-security.github.io/kumade/collection/remote/) has separate options for connection logs (`--remote-logs`), settings (`--remote-profiles`), session content (`--remote-content`) and selected programs and scripts (`--remote-binaries`). All four are off by default.
+
+    [Windows diagnostic logs](https://yamato-security.github.io/kumade/collection/logs/) include management and Office logs (`--system-logs`), ETW and performance traces (`--system-traces`) and WER attachments (`--wer-content`). Each is optional.
+
+    [Windows account activity](https://yamato-security.github.io/kumade/collection/accounts/) separates event and client logs (`--account-logs`), preferences and aliases (`--account-profiles`), and command history (`--account-history`). All three are off by default.
+
+    [Windows persistence evidence](https://yamato-security.github.io/kumade/collection/persistence/) adds optional startup files, binaries, drivers and WMI backups. Persistence Hunter also checks the Safe Mode shell and classic Outlook VBA projects.
+
+    [Windows file activity and transfers](https://yamato-security.github.io/kumade/collection/files/) separates indexes and transfer histories from recovered documents, screenshots and local sync folders.
+
+    [Windows execution and command history](https://yamato-security.github.io/kumade/collection/execution/) separates application traces, shell histories, job output and saved clipboard data.
 
 10.  **Offline collection** of a read-only mounted Windows volume on a live Linux bootup or remote collection to a Linux machine.
 
@@ -107,11 +130,21 @@ for Kumade's measurements.
 
 19.  **[YARA file scanning](docs/commands/scan-files.md)**. Use `scan-files` for a report on live volumes, a directory or a file. Add `--scan-files` to `collect` to preserve matching files and compare their SHA-256 hashes with the scanned bytes.
 
-20.  **[Persistence hunting](docs/commands/hunt-persistence.md)** runs 131 checks on a live Windows machine, covering Run keys, services, scheduled tasks, startup folders and WMI event subscriptions. `hunt-persistence` rates each entry and flags `MEDIUM` and `HIGH` findings. By default, `collect` runs the same checks and preserves related files rated `LOW` or higher.
+20.  **[Persistence hunting](docs/commands/hunt-persistence.md)** runs 136 checks on a live Windows machine, covering Run keys, services, scheduled tasks, startup folders and WMI event subscriptions. `hunt-persistence` rates each entry and flags `MEDIUM` and `HIGH` findings. By default, `collect` runs the same checks and preserves related files rated `LOW` or higher.
 
 ## Acknowledgements
 
-This tool was inspired from [Washizukami-Collector](https://github.com/tadmaddad/Washizukami-Collector) by [@tadmaddad](https://x.com/tadmaddad)
+This tool was inspired by [Washizukami-Collector](https://github.com/tadmaddad/Washizukami-Collector) by [@tadmaddad](https://x.com/tadmaddad).
+
+Kumade also builds on the work of:
+
+- [artefacts.sh](https://artefacts.sh/) by Michael Abbassat, for artifact locations.
+- [Sigma](https://github.com/SigmaHQ/sigma), the SigmaHQ community and the IIS detection authors credited in the [Sigma rule sources](THIRD_PARTY_NOTICES/sigma/README.md), for the IIS rules.
+- [YARA Forge](https://yarahq.github.io/), for the YARA rule packages that [Boreal](https://github.com/vthib/boreal) evaluates.
+- [PyrsistenceSniper](https://github.com/Hexastrike/PyrsistenceSniper) by Hexastrike, for the persistence checks.
+- [Velociraptor](https://docs.velociraptor.app/), for live-response artifact references.
+
+The [full acknowledgements](docs/resources/acknowledgements.md) list the other reference projects, libraries and test data.
 
 # Detailed Documentation
 

@@ -33,6 +33,13 @@ With `-m`, Kumade also attempts to capture active pagefiles and the Windows swap
 
 **For encrypted ZIPs**, run [`create-encryption-keys`](../commands/create-encryption-keys.md) on the analyst workstation. Copy only `encryption-key.pub` to the USB drive. After collection, return to the analyst workstation and run [`decrypt`](../commands/decrypt.md) with `private-encryption-key`. [See all three commands](../output/zip.md#post-quantum-encryption).
 
+**Preview filters and save a report.** The first command previews every compatible definition except those tagged `Sensitive`, `PotentiallyMalicious` or `Large`. Check the plan before using the second command. These [filters](../collection/policy.md) apply to disk artifacts. Live inventory can still contain private data. Keep the separate, unencrypted [HTML report](../output/html-summary.md) in a protected location and give it a new name for each run.
+
+```powershell
+.\kumade.exe collect-test -A --exclude-sensitivity Sensitive,PotentiallyMalicious,Large -o E:\Plans\HOST01
+.\kumade.exe collect -w -A --exclude-sensitivity Sensitive,PotentiallyMalicious,Large --zip E:\Evidence --html-summary E:\Evidence\HOST01.html
+```
+
 ## 2. Image a partition over SFTP as DD or E01 { #partition-over-sftp }
 
 **On the analyst’s 64-bit Linux or macOS receiver**, start the listener on its reachable IP. Put the receiver binary on your PATH and use an existing, protected evidence directory. Set the credential lifetime for the expected transfer time. The default limits are 100 GiB stored after compression and 1,024 GiB at full uncompressed size during verification, per source. For a 512 GiB partition, the example allows 550 GiB for each so the upload can finish even if the data compresses poorly. You can omit either option when its default is sufficient.
@@ -144,22 +151,32 @@ For example, select Windows event logs and Prefetch, skip live inventory and per
 | Task | Short and long forms | Commands |
 |---|---|---|
 | Choose a drive | `-D`, `--volume` | `collect`, `collect-test`, `list-vss`, `scan-files`, `hunt-persistence`, `sigma-scan` |
+| Read a mounted directory | `-d`, `--source` | `collect`, `collect-test`, `hunt-persistence`, `sigma-scan` |
 | Read a disk image | `-i`, `--image` | `collect`, `collect-test`, `hunt-persistence`, `sigma-scan` |
 | Name the offline host | `-c`, `--computer` | `collect`, `collect-test`, `hunt-persistence`, `scan-files`, `sigma-scan` |
 | Load a catalog | `-C`, `--catalog` | `collect`, `collect-test`, `list-artifacts` |
 | Select artifact families (repeatable) | `-a`, `--artifact` | `collect`, `collect-test` |
+| Select all compatible catalog definitions across all tags | `-A`, `--all-artifacts` | `collect`, `collect-test` |
+| Skip the collection wizard | `-w`, `--no-wizard` | `collect` |
 | Include DPAPI keys and saved credentials (off by default) | `-k`, `--dpapi` | `collect`, `collect-test` |
 | Skip live inventory | `-L`, `--no-live-info` | `collect`, `collect-test` |
 | Skip persistence hunting and its associated files | `-P`, `--no-persistence-files` | `collect`, `collect-test` |
 | Allow same-volume output | `-X`, `--allow-same-volume-output` | `collect`, `collect-test`, `scan-files`, `hunt-persistence` |
 | Set the plan format | `-t`, `--plan-format` | `collect-test` |
-| Write a ZIP archive | `-z`, `--zip` | `collect` |
-| Encrypt a ZIP for an age public key | `-Z`, `--zip-recipient` | `collect --zip` |
+| [Save an HTML summary](../output/html-summary.md) | `-H`, `--html-summary` | `collect` |
+| Write a ZIP archive | `-z`, `--zip` | `collect`, `verify-delivery` |
+| Encrypt a ZIP for an age public key | `-Z`, `--zip-recipient` | `collect`, `verify-delivery` |
 | Write a VHDX or E01 | `-x`, `--vhdx`<br>`-E`, `--e01` | `collect`, `verify-delivery` |
+| Capture RAM with DumpIt | `-m`, `--memory` | `collect`, `collect-test` |
 | Compress RAM (requires `-m`) | `-M`, `--memory-compress` | `collect`, `collect-test` |
 | Read from a new snapshot | `-S`, `--create-vss-snapshot` | `collect`, `forensic-copy` |
-| Include historical snapshots | `-H`, `--vss-snapshots` | `collect`, `collect-test` |
+| List snapshots on all volumes | `-a`, `--all` | `list-vss` |
+| Include historical snapshots | `-s`, `--vss-snapshots` | `collect`, `collect-test` |
+| Scan running processes with YARA | `-p`, `--scan-processes` | `collect`, `collect-test` |
 | Scan files with YARA | `-f`, `--scan-files` | `collect`, `collect-test` |
+| Skip the YARA file scan prompt | `-Y`, `--no-yara-file-scan` | `collect`, `collect-test` |
+| Collect high-entropy PE candidates | `-e`, `--high-entropy` | `collect`, `collect-test` |
+| Check executable signatures | `-u`, `--unsigned-pe` | `collect`, `collect-test` |
 | Use local YARA rules or a Forge package | `-r`, `--yara-rules`<br>`-R`, `--yara-ruleset` | `collect`, `collect-test` |
 | Use local rules | `-r`, `--rules` | `scan-files`, `scan-processes`, `sigma-scan` |
 | Select a Forge package | `-R`, `--ruleset` | `scan-files`, `scan-processes`, `update-rules` |

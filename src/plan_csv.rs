@@ -167,9 +167,21 @@ pub(super) fn write(plan: &Plan, mut stage: impl FnMut(&str) -> Result<File>) ->
             "UnsignedPEScanRequested",
             "FileYaraScanRequested",
             "MemoryOutputFile",
+            "FileYaraRules",
+            "ProcessYaraRules",
+            "AllArtifacts",
+            "IncludedCategories",
+            "ExcludedCategories",
+            "IncludedSensitivity",
+            "ExcludedSensitivity",
+            "MaxSize",
+            "OmittedByPolicy",
+            "TargetOS",
         ],
         |out| {
             let live = plan.live_acquisition.as_ref();
+            let policy = plan.policy.as_ref();
+            let options = policy.map(|p| &p.options);
             out.serialize((
                 (
                     plan.schema_version,
@@ -193,6 +205,18 @@ pub(super) fn write(plan: &Plan, mut stage: impl FnMut(&str) -> Result<File>) ->
                     plan.unsigned_pe.is_some(),
                     plan.file_scan.is_some(),
                     live.and_then(|v| v.memory_output_file.as_deref()),
+                ),
+                (
+                    policy.and_then(|p| p.file_yara_rules.as_deref()),
+                    policy.and_then(|p| p.process_yara_rules.as_deref()),
+                    options.map(|o| o.all_artifacts),
+                    options.map(|o| o.include_category.join(",")),
+                    options.map(|o| o.exclude_category.join(",")),
+                    options.map(|o| o.include_sensitivity.join(",")),
+                    options.map(|o| o.exclude_sensitivity.join(",")),
+                    options.map(|o| o.max_size.join(",")),
+                    policy.map(|p| p.omitted),
+                    options.map(|o| &o.target_os),
                 ),
             ))?;
             Ok(())

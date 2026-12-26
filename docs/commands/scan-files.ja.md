@@ -36,9 +36,13 @@ Windows のローカル固定ボリュームをスキャンするには管理者
 | `YaraDetections.csv` | ファイルと一致したルールの組み合わせごとに 1 行です。タグ、メタデータ、最大 16 パターンについて最初の一致位置（バイト単位）を確認できます。一致したバイト列は記録しません。 |
 | `Summary.json` | ルールの取得元とハッシュ、設定、警告、スキャン済みファイル数、不完全な件数、一致数を確認します。入力元は `RunStarted.json` に記録されます。サマリーがない場合、処理は完了していません。 |
 
+YARA の検出結果には `Level`、`Score`、`Quality` と[イメージ情報](../output/html-summary.md#inspect-a-matched-image)（`Signed`、`OriginalFileName`、`Publisher`、`SHA256`、`ImpHash`）が含まれます。[重大度の判定方法](../output/html-summary.md#yara-levels)と [HTML レポートでのアラートの調べ方](../output/html-summary.md#investigate-alerts)を参照してください。
+
 `-t jsonl` で JSON Lines 形式の表を出力します。終了コード `0` は指定範囲の処理完了、`3` は一部未完了（対象ファイルがない場合も含む）、`2` は設定またはコマンドのエラーです。ルールに一致しただけでは終了コードは変わりません。悪性かどうかはファイルの内容と周辺の証拠を調査して判断します。
 
 ## 一致したファイルの保全 { #preserve-matching-files }
+
+収集時に `-f core` を追加すると、ファイルをスキャンします。稼働中のプロセスも別途スキャンするには `-p extended` を追加します。[ルールセットの選択と追加コピーの制限](../collection/policy.md#choose-yara-forge-bundles)を参照してください。
 
 ```powershell
 .\kumade.exe collect-test --volume C: --scan-files --yara-rules E:\Rules -o E:\Plans\HOST01
@@ -62,13 +66,13 @@ Windows のローカル固定ボリュームをスキャンするには管理者
 
 ## 収集結果の確認 { #verify-the-collection }
 
-収集時には変化しやすい証拠や通常のカタログのファイルを先に取得します。プロセスとファイルの両方を調べる場合、コンパイル済みの同じルールを、それぞれに適した設定で評価します。保全済みのコピーを利用できる場合はそのコピーを、それ以外は収集元を読み取ります。同じファイルが複数のルールに一致しても、通常のコピー、ハッシュ計算、転送の対象にはパスごとに 1 回だけ追加します。
+収集時には変化しやすい証拠や通常のカタログのファイルを先に取得します。ファイルとプロセスのスキャンにはそれぞれ異なる YARA Forge のルールセットを指定できます。同じルールを選択した場合はコンパイル済みのルールを再利用し、スキャンごとに適した設定で評価できます。保全済みのコピーを利用できる場合はそのコピーを、それ以外は収集元を読み取ります。同じファイルが複数のルールに一致しても、通常のコピー、ハッシュ計算、転送の対象にはパスごとに 1 回だけ追加します。
 
 収集結果の `ScanResults` フォルダーにある `YaraFileSummary.json` と `YaraFileDetections.csv` を確認します。`ObservationId` でマニフェストと照合し、`SHA256` と `AcquiredSHA256` を比較します。`HashMatchesAnalysis` が false なら、アップロード後にファイルが変化した場合など、バイト列の相違があり、収集結果は一部未完了となります。空欄は取得時のハッシュがないことを示します。失敗やサイズ超過の詳細は `DiscoveryIssues.csv` で確認します。結果は安全に保管し、回収したファイルは実行しないでください。
 
 ## コマンドヘルプ全文 { #full-command-help }
 
-`kumade 1.2.0` 時点のスナップショットです。別のバージョンでは、お使いのバイナリの `--help` を確認してください。
+`kumade 1.3.0` 時点のスナップショットです。別のバージョンでは、お使いのバイナリの `--help` を確認してください。
 
 ??? info "Windows 版のヘルプを表示"
 
@@ -81,7 +85,7 @@ Windows のローカル固定ボリュームをスキャンするには管理者
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.2.0
+    Version: 1.3.0
 
     Scan live Windows volumes, a directory or a file with YARA
 

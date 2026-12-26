@@ -15,14 +15,19 @@
 //! Acquisition planning, bounded copying and evidence verification.
 #[cfg(any(windows, test))]
 mod app_exec_link;
+#[cfg(any(windows, test))]
+mod boot_store;
 pub mod catalog;
 pub mod collect;
+pub mod collection_groups;
+pub mod compatibility;
 mod configured_paths;
 pub mod discovery;
 pub mod disk_image;
 pub mod e01;
 pub mod entropy;
 pub mod forensic_copy;
+pub mod html_summary;
 pub mod iis;
 pub mod live_info;
 pub mod metadata;
@@ -37,6 +42,7 @@ pub mod raw;
 #[cfg(target_pointer_width = "64")]
 mod receiver_image;
 pub mod reduction;
+pub mod selection;
 pub mod shortcut;
 mod source_retry;
 pub mod support;

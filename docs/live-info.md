@@ -32,6 +32,8 @@ Kumade captures live Windows system state using 59 independent read-only provide
 
 Live inventory requires Windows PowerShell 3.0 or later. Windows 10 and 11 normally include 5.1. For Windows 7 and Server 2008 R2, see [older Windows versions](getting-started/index.md#older-windows-versions). There is no Velociraptor, Python or external collector dependency. PowerShell is resolved through the Windows directory API, uses the native system executable even from a 32-bit collector, loads no profile, and restricts module discovery to built-in PowerShell modules. Only embedded queries are executed. Existing group policy, application control and security products may restrict those queries; the manifest preserves the result.
 
+WinRM may prevent the version check from starting on Windows 7. See the [live test and workarounds](testing.md#windows-7-live-validation).
+
 Elevated collection gives more complete process, Defender, servicing-package, SMB, local-account and security data. Missing optional cmdlets/providers are recorded as `Unsupported`; access-denied and other query errors are failures. A missing PowerShell executable produces failed provider entries during ordinary file collection, allowing file acquisition to proceed as partial.
 
 No commands recovered from the host are executed. Queries do not install patches, change security settings, load unloaded user hives, export certificate private keys or enumerate every account in a trusted AD forest. Installed-software inventory reads uninstall keys and Appx packages; it never uses `Win32_Product`, which can trigger Windows Installer consistency checks and repairs.

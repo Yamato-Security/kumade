@@ -309,6 +309,11 @@ fn check_support_runs_directly_and_help_is_explicit() {
     assert!(report.status.success());
     assert!(report.stderr.is_empty());
     assert!(String::from_utf8_lossy(&report.stdout).contains("Raw NTFS acquisition:"));
+    #[cfg(all(windows, target_arch = "x86"))]
+    if std::env::var_os("PROCESSOR_ARCHITEW6432").is_some() {
+        let text = String::from_utf8_lossy(&report.stdout);
+        assert!(text.contains("Coverage warning:") && text.contains("WOW64"));
+    }
     let terminated = run(&["check-support", "--"]);
     assert!(terminated.status.success());
     assert_eq!(terminated.stdout, report.stdout);
@@ -393,7 +398,18 @@ fn plan_help_requires_a_local_output_and_hides_acquisition_destinations() {
 fn explicit_flags_run_default_inspection_actions() {
     let catalog = run(&["list-artifacts", "--builtin"]);
     assert!(catalog.status.success());
-    assert!(String::from_utf8_lossy(&catalog.stdout).contains("windows.prefetch"));
+    let output = String::from_utf8_lossy(&catalog.stdout);
+    for label in [
+        "windows.prefetch",
+        "Web Browsers",
+        "Browser history and download records [On by default · Tags: Sensitive]",
+        "[On by default · Tags: Default]",
+        "[--browser-profiles · Tags: Sensitive, Large]",
+        "[-a windows.thunderbird",
+        "PotentiallyMalicious",
+    ] {
+        assert!(output.contains(label), "missing {label}");
+    }
     for flag in ["-a", "--all"] {
         let conflict = run(&["list-vss", flag, "--volume", "C:"]);
         assert_eq!(conflict.status.code(), Some(2));
@@ -460,7 +476,13 @@ fn verbose_lists_every_file_with_parallel_workers_and_preserves_verification() {
                 1
             );
         }
-        assert!(!stdout.contains(" / 24"));
+        // The catalog can also put the result size in the 240–249 KiB range.
+        // Only a progress-bar line begins with an elapsed time and count.
+        assert!(
+            !stdout
+                .lines()
+                .any(|line| line.starts_with('[') && line.contains(" / 24 "))
+        );
         // Windows checkout can embed CRLF in the logo. Reject progress-bar
         // carriage returns, while allowing ordinary Windows line endings.
         assert!(!stdout.replace("\r\n", "\n").contains('\r'));
@@ -491,6 +513,1238 @@ fn root_and_subcommand_options_cannot_silently_conflict() {
     let o = run(&["--computer", "IGNORED", "collect-test"]);
     assert!(!o.status.success());
 }
+
+fn preview_one_byte_files(
+    volume: &Path,
+    dest: &Path,
+    extra: &[&str],
+) -> std::collections::BTreeMap<PathBuf, Vec<String>> {
+    let mut args = vec![
+        "collect-test",
+        "-X",
+        "-P",
+        "-d",
+        arg(volume),
+        "-o",
+        arg(dest),
+        "-c",
+        "HOST",
+    ];
+    args.extend(extra);
+    let out = run(&args);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let plan: kumade::model::Plan =
+        serde_json::from_slice(&fs::read(dest.join("Plan.json")).unwrap()).unwrap();
+    let mut files = std::collections::BTreeMap::new();
+    for f in plan.files {
+        assert!(files.insert(f.relative_path, f.artifacts).is_none());
+    }
+    assert_eq!(plan.known_bytes, files.len() as u64);
+    files
+}
+
+#[test]
+fn browsers_default_to_history_with_independent_opt_ins_and_no_duplicates() {
+    let temp = tempfile::tempdir().unwrap();
+    let volume = temp.path().join("volume");
+    let dest = temp.path().join("plan");
+    let chrome = "Users/Alice/AppData/Local/Google/Chrome/User Data/Profile 2";
+    let firefox = "Users/調査 用/AppData/Roaming/Mozilla/Firefox/Profiles/a.default-release";
+    let history = format!("{chrome}/History-wal");
+    let download = format!("{firefox}/downloads.sqlite-journal");
+    let core = [
+        history.clone(), download.clone(),
+        format!("{firefox}/places.sqlite-shm"),
+        "Users/Alice/AppData/Local/Microsoft/Edge/User Data/Default/History".into(),
+        "Users/Alice/AppData/Roaming/Opera Software/Opera Stable/History".into(),
+        "Users/Alice/AppData/Local/Microsoft/Windows/WebCache/WebCacheV01.dat".into(),
+        "Users/Alice/AppData/Local/Microsoft/Windows/WebCache/V01.log".into(),
+        "Windows/System32/config/systemprofile/AppData/Local/Google/Chrome/User Data/Default/History".into(),
+    ];
+    let session = format!("{chrome}/Sessions/Tabs_1");
+    let extra = [
+        session.clone(),
+        "Users/Alice/AppData/Local/Google/Chrome Beta/User Data/Profile 1/History".into(),
+        "Users/Alice/AppData/Local/Coowon/Coowon/User Data/Default/History".into(),
+        format!("{firefox}/sessionstore-backups/recovery.jsonlz4"),
+    ];
+    let caches = [
+        format!("{chrome}/Cache/Cache_Data/f_1"),
+        format!("{chrome}/IndexedDB/store/000001.ldb"),
+        "Users/Alice/AppData/Local/Microsoft/Windows/INetCache/IE/abc/page.htm".into(),
+    ];
+    let manifest = format!("{chrome}/Extensions/example/1/manifest.json");
+    let private = [
+        format!("{chrome}/Network/Cookies"),
+        format!("{chrome}/Login Data"),
+        format!("{firefox}/logins.json"),
+        format!("{firefox}/key4.db"),
+        format!("{chrome}/History.bak"),
+        format!("{firefox}/places.sqlite-wal-old"),
+    ];
+    let unrelated = [
+        "Users/Alice/Downloads/sample.bin".to_owned(),
+        "Users/Alice/AppData/Local/Google/Chrome Other/User Data/Default/History".into(),
+        "Users/Alice/AppData/Roaming/Mozilla/Thunderbird/Profiles/one/logins.json".into(),
+    ];
+    for file in core
+        .iter()
+        .chain(&extra)
+        .chain(&caches)
+        .chain(&private)
+        .chain(&unrelated)
+        .chain([&manifest])
+    {
+        let path = volume.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"x").unwrap();
+    }
+    let preview = |args: &[&str]| preview_one_byte_files(&volume, &dest, args);
+    let defaults = preview(&[]);
+    assert_eq!(defaults.len(), core.len(), "{defaults:?}");
+    for path in &core {
+        assert!(defaults.contains_key(Path::new(path)), "{path}");
+    }
+    let activity = preview(&["--browser-activity"]);
+    assert_eq!(activity.len(), core.len() + extra.len() + 1);
+    assert!(extra.iter().all(|p| activity.contains_key(Path::new(p))));
+    assert_eq!(
+        activity[Path::new(&manifest)],
+        ["windows.browser-activity.chrome"]
+    );
+    let content = preview(&["--browser-content"]);
+    assert_eq!(content.len(), core.len() + caches.len() + 1);
+    assert!(caches.iter().all(|p| content.contains_key(Path::new(p))));
+    assert_eq!(
+        content[Path::new(&manifest)],
+        ["windows.browser-content.chrome"]
+    );
+    let full = preview(&["--browser-profiles"]);
+    assert_eq!(
+        full.len(),
+        core.len() + extra.len() + caches.len() + private.len() + 1
+    );
+    assert!(private.iter().all(|p| full.contains_key(Path::new(p))));
+    let all = preview(&[
+        "--browser-activity",
+        "--browser-content",
+        "--browser-profiles",
+    ]);
+    assert_eq!(
+        all.keys().collect::<Vec<_>>(),
+        full.keys().collect::<Vec<_>>()
+    );
+    assert_eq!(
+        all[Path::new(&history)],
+        [
+            "windows.browsers.chromium",
+            "windows.browser-activity.chrome",
+            "windows.browser-profiles.chrome"
+        ]
+    );
+    assert_eq!(
+        all[Path::new(&manifest)],
+        [
+            "windows.browser-activity.chrome",
+            "windows.browser-content.chrome",
+            "windows.browser-profiles.chrome"
+        ]
+    );
+    let edge = preview(&["-a", "windows.browser-activity.edge"]);
+    assert_eq!(edge.len(), 1);
+    assert_eq!(edge[Path::new(&core[3])], ["windows.browser-activity.edge"]);
+    let just_caches = preview(&["-a", "windows.browser-content"]);
+    assert_eq!(just_caches.len(), caches.len() + 1);
+    assert!(!just_caches.contains_key(Path::new(&history)));
+}
+
+#[test]
+fn storage_switches_are_independent_and_never_sweep_all_volume_information() {
+    let temp = tempfile::tempdir().unwrap();
+    let volume = temp.path().join("volume");
+    let dest = temp.path().join("plan");
+    let normal = "Users/Alice/NTUSER.DAT";
+    let helium = "Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/User.dat.LOG2";
+    let wsl = "Users/Alice/AppData/Local/Packages/Demo/LocalState/ext4.vhdx";
+    let rootfs = "Users/Alice/AppData/Local/wsl/Example/rootfs/etc/os-release";
+    // The original Windows 10 WSL release mounted both homes outside rootfs.
+    let user_history = "Users/Alice/AppData/Local/Lxss/home/linux-user/.bash_history";
+    let root_history = "Users/Alice/AppData/Local/Lxss/root/.bash_history";
+    let catalog = "System Volume Information/{3808876b-c176-4e48-b7ae-04046e6cc752}";
+    let store = "System Volume Information/{12345678-9abc-def0-1234-56789abcdef0}{3808876b-c176-4e48-b7ae-04046e6cc752}";
+    let dump = "Windows/LiveKernelReports/WATCHDOG/test.dmp";
+    let controls = [
+        "System Volume Information/Other.bin",
+        "System Volume Information/_restore{123}/RP1/snapshot/_REGISTRY_MACHINE_SYSTEM",
+        "System Volume Information/_restore{123}/RP1/test.lnk",
+        "System Volume Information/{3808876b-c176-4e48-b7ae-04046e6cc752}.bak",
+        "System Volume Information/foo{3808876b-c176-4e48-b7ae-04046e6cc752}",
+        "Windows/LiveKernelReports/WATCHDOG/deeper/test.dmp",
+        "Windows/LiveKernelReports/readme.txt",
+        "Windows/System32/CatRoot/payload.exe",
+        "WSL/Example/other.vhdx",
+        "Users/Alice/AppData/Local/Lxss/home-backup/user/.bash_history",
+        "Users/Alice/AppData/Local/Lxss/root.old/.bash_history",
+        "Users/Alice/AppData/Local/Lxss/other.txt",
+        "Users/Alice/Downloads/ext4.vhdx",
+        "Users/Alice/AppData/Local/MEGAcmd/.megaCmd/session",
+        "Users/Alice/AppData/Roaming/Microsoft/Crypto/RSA/Example/key",
+        "pagefile.sys",
+    ];
+    for file in [
+        normal, helium, wsl, rootfs, catalog, store, dump, "$MFTMirr",
+    ]
+    .into_iter()
+    .chain([user_history, root_history])
+    .chain(controls)
+    {
+        let p = volume.join(file);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, b"x").unwrap();
+    }
+    let preview = |args: &[&str]| preview_one_byte_files(&volume, &dest, args);
+    let baseline = preview(&[]);
+    assert_eq!(baseline.len(), 1);
+    assert!(baseline.contains_key(Path::new(normal)));
+    for (flag, group, expected) in [
+        ("--storage", "windows.storage", &[helium, "$MFTMirr"][..]),
+        ("--storage-content", "windows.storage-content", &[dump][..]),
+        (
+            "--wsl",
+            "windows.wsl",
+            &[wsl, rootfs, user_history, root_history][..],
+        ),
+        (
+            "--vss-store-files",
+            "windows.vss-store-files",
+            &[catalog, store][..],
+        ),
+    ] {
+        let mut files = preview(&[flag]);
+        assert_eq!(
+            files.remove(Path::new(normal)),
+            Some(vec!["windows.registry.profiles".to_owned()])
+        );
+        assert_eq!(files.len(), expected.len(), "{flag}");
+        assert!(expected.iter().all(|p| files.contains_key(Path::new(p))));
+        assert_eq!(files, preview(&["-a", group]));
+    }
+    let all = preview(&[
+        "--storage",
+        "--storage-content",
+        "--wsl",
+        "--vss-store-files",
+        "--software",
+        "--appx-packages",
+    ]);
+    assert_eq!(all.len(), 10);
+    for file in [user_history, root_history] {
+        assert_eq!(all[Path::new(file)], ["windows.wsl.rootfs"]);
+    }
+    assert_eq!(
+        all[Path::new(helium)],
+        [
+            "windows.software.package-registry",
+            "windows.appx-packages.user",
+            "windows.storage.package-hives"
+        ]
+    );
+    assert_eq!(
+        all[Path::new(wsl)],
+        ["windows.appx-packages.user", "windows.wsl.disks"]
+    );
+    assert!(controls.iter().all(|p| !all.contains_key(Path::new(p))));
+    let focused = preview(&["-a", "windows.vss-store-files.catalog"]);
+    assert_eq!(focused.len(), 1);
+    assert!(focused.contains_key(Path::new(catalog)));
+}
+
+#[test]
+fn security_logs_and_quarantine_can_be_added_or_selected_separately() {
+    let temp = tempfile::tempdir().unwrap();
+    let volume = temp.path().join("volume");
+    let dest = temp.path().join("plan");
+    let antivirus = "ProgramData/Avast Software/Avast/Log/scan.log";
+    let defender = "ProgramData/Microsoft/Windows Defender/Quarantine/Entries/item";
+    let logs = [
+        "ProgramData/Avast Software/Avast/Chest/index.xml",
+        "Program Files (x86)/ossec-agent/ossec.log",
+        "Windows/ServiceProfiles/LocalService/AppData/Local/Temp/MpCmdRun.log",
+        "ProgramData/Tenable/Nessus/nessus/logs/nessusd.messages",
+        "Windows/System32/CodeIntegrity/CiPolicies/Active/{policy}.CIP",
+    ];
+    let content = [
+        "Program Files (x86)/ossec-agent/ossec.conf",
+        "ProgramData/Tenable/Nessus/nessus/conf/nessusd.rules",
+        "Windows/System32/config/systemprofile/AppData/Local/ESET/ESET Security/Quarantine/data.NDF",
+        "Users/Alice/AppData/Local/ESET/ESET Security/Quarantine/data.NQF",
+        ".equarantine/00/item",
+        "ProgramData/Cyvera/Temp/queued",
+        "Windows/System32/FCache.bin",
+    ];
+    let excluded = [
+        "Program Files (x86)/ossec-agent/client.keys",
+        "Program Files (x86)/ossec-agent/authd.pass",
+        "Program Files (x86)/ossec-agent/wazuh-agent.exe",
+        "ProgramData/Tenable/Nessus/nessus/conf/server.key",
+        "ProgramData/Tenable/Nessus/conf/other.conf",
+        "ProgramData/Avast Software/Avast/Chest/unrelated.bin",
+        "ProgramData/Trend Micro/definitions/update.dat",
+        "ProgramData/Cyvera/other/file.bin",
+        "Program Files/Confer/sensor.exe",
+        "ProgramData/Kaspersky Lab/KES/Bases/update.avc",
+        "Windows/System32/CodeIntegrity/CiPolicies/Active/other.txt",
+        "Windows/System32/FCache.bin.bak",
+        "Windows/System32/c_1252.nls",
+        "Documents and Settings/Alice/Application Data/SUPERAntiSpyware/Logs/scan.log",
+    ];
+    for file in [antivirus, defender]
+        .into_iter()
+        .chain(logs)
+        .chain(content)
+        .chain(excluded)
+    {
+        let path = volume.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"x").unwrap();
+    }
+    let preview = |args: &[&str]| preview_one_byte_files(&volume, &dest, args);
+    let baseline = preview(&[]);
+    assert_eq!(baseline[Path::new(antivirus)], ["windows.antivirus"]);
+    assert_eq!(baseline[Path::new(defender)], ["windows.defender"]);
+    assert!(
+        content
+            .iter()
+            .chain(&excluded)
+            .all(|p| !baseline.contains_key(Path::new(p)))
+    );
+    let only_logs = preview(&["-a", "windows.security-logs"]);
+    let only_content = preview(&["-a", "windows.security-content"]);
+    for (actual, shared, paths) in [
+        (&only_logs, antivirus, &logs[..]),
+        (&only_content, defender, &content[..]),
+    ] {
+        assert_eq!(actual.len(), paths.len() + 1);
+        assert!(actual.contains_key(Path::new(shared)));
+        for path in paths {
+            assert!(actual.contains_key(Path::new(path)), "{path}");
+        }
+    }
+    let combined = preview(&["--security-logs", "--security-content"]);
+    assert_eq!(combined.len(), only_logs.len() + only_content.len());
+    assert_eq!(
+        combined[Path::new(antivirus)],
+        ["windows.antivirus", "windows.security-logs.avast"]
+    );
+    assert_eq!(
+        combined[Path::new(defender)],
+        ["windows.defender", "windows.security-content.defender"]
+    );
+    assert!(
+        excluded
+            .iter()
+            .all(|p| !combined.contains_key(Path::new(p)))
+    );
+    assert_eq!(
+        preview(&["-a", "windows.security-logs", "--security-content"]),
+        preview(&["-a", "windows.security-content", "--security-logs"])
+    );
+    let wazuh = preview(&["-a", "windows.security-logs.wazuh"]);
+    assert_eq!(wazuh.len(), 1);
+    assert!(wazuh.contains_key(Path::new(logs[1])));
+}
+
+#[test]
+fn remote_choices_separate_session_records_from_profiles_content_and_program_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let volume = temp.path().join("volume");
+    let dest = temp.path().join("plan");
+    let service =
+        "Windows/ServiceProfiles/LocalService/AppData/Roaming/RustDesk/log/server/service.log";
+    let user = "Users/Alice/AppData/Roaming/AnyDesk/user.conf";
+    let logs = [
+        service,
+        "Windows/SysWOW64/config/systemprofile/AppData/Roaming/AnyDesk/ad.trace",
+        "Program Files/ScreenConnect/App_Data/Session.db",
+        "Program Files/ScreenConnect/App_Data/Session.db-wal",
+        "Program Files (x86)/ScreenConnect Client (1234)/Logs/Agent.LOG",
+        "ProgramData/Breeze/logs/agent.log",
+        "Users/Alice/AppData/Local/Temp/QuickAssist/EBWebView/Default/History",
+        "Users/Alice/AppData/Local/Temp/QuickAssist/EBWebView/Default/History-journal",
+    ];
+    let profiles = [
+        user,
+        "ProgramData/ScreenConnect Client (1234)/user.config",
+        "ProgramData/AnyDesk/service.conf",
+        "Users/Alice/Downloads/Portable/WinSCP.ini",
+    ];
+    let content = [
+        "Users/Alice/Videos/AnyDesk/example.anydesk",
+        "ProgramData/SupremoRemoteDesktop/Inbox/received/example.txt",
+        "Users/Alice/AppData/Local/Temp/QuickAssist/EBWebView/Default/Session Storage/000003.log",
+    ];
+    let programs = [
+        "Windows/Action1/scripts/example.ps1",
+        "Program Files (x86)/Google/Chrome Remote Desktop/1.0/remoting_host.exe",
+        "Windows/System32/mstsc.exe",
+        "Windows/SysWOW64/mstsc.exe",
+        "Windows/System32/TermSrv.DLL",
+    ];
+    let excluded = [
+        "Windows/System32/termsrv.exe",
+        "Windows/System32/termsrv.dll.bak",
+        "Other/termsrv.dll",
+        "Program Files/ScreenConnect/App_Data/Session.db.zip",
+        "ProgramData/ScreenConnect Client Backup/user.config",
+        "ProgramData/Breeze/secrets.yaml",
+        "ProgramData/Breeze/agent.env",
+        "Users/Alice/AppData/Local/Temp/QuickAssist/EBWebView/Default/Login Data",
+        "Users/Alice/AppData/Local/Temp/QuickAssist/EBWebView/Default/Network/Cookies",
+        "Users/Alice/AppData/Local/Temp/QuickAssist/EBWebView/Default/Local Storage/leveldb/000003.log",
+        "ProgramData/Beacon/credential.json",
+        "ProgramData/RMMAgent/credentials.dat",
+        "ProgramData/ZeroTier/One/identity.secret",
+        "Program Files/Robo-FTP 3.12/ProgramData/SSH Keys/private.key",
+        "Program Files/TeamViewer/TeamViewer.exe",
+        "ProgramData/LogMeIn/Logs/event.log.1.exe",
+        "Users/Alice/AppData/Roaming/Other/tool.exe",
+        "Documents and Settings/Alice/Application Data/AnyDesk/ad.trace",
+        "Other/Portable/WinSCP.ini",
+    ];
+    let private_key = "Users/Alice/.ssh/id_rsa";
+    for file in logs
+        .into_iter()
+        .chain(profiles)
+        .chain(content)
+        .chain(programs)
+        .chain(excluded)
+        .chain([private_key])
+    {
+        let path = volume.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"x").unwrap();
+    }
+    let preview = |args: &[&str]| preview_one_byte_files(&volume, &dest, args);
+    let normal = preview(&[]);
+    assert_eq!(normal.len(), 4);
+    for f in [user, service, logs[1]] {
+        assert_eq!(normal[Path::new(f)], ["windows.remoteaccess"]);
+    }
+    // Existing SSH coverage is independent. None of the four additions selects private keys.
+    assert_eq!(normal[Path::new(private_key)], ["windows.ssh"]);
+    let mut combined = normal.clone();
+    for (group, flag, paths) in [
+        ("windows.remote-logs", "--remote-logs", &logs[..]),
+        (
+            "windows.remote-profiles",
+            "--remote-profiles",
+            &profiles[..],
+        ),
+        ("windows.remote-content", "--remote-content", &content[..]),
+        (
+            "windows.remote-binaries",
+            "--remote-binaries",
+            &programs[..],
+        ),
+    ] {
+        let only = preview(&["-a", group]);
+        assert_eq!(only.len(), paths.len(), "{group}");
+        let mut added = normal.clone();
+        for path in paths {
+            let ids = &only[Path::new(path)];
+            assert_eq!(ids.len(), 1);
+            assert!(ids[0].starts_with(&format!("{group}.")));
+            added.entry(path.into()).or_default().extend_from_slice(ids);
+            combined
+                .entry(path.into())
+                .or_default()
+                .extend_from_slice(ids);
+        }
+        assert_eq!(preview(&[flag]), added);
+    }
+    assert_eq!(
+        preview(&[
+            "--remote-logs",
+            "--remote-profiles",
+            "--remote-content",
+            "--remote-binaries"
+        ]),
+        combined
+    );
+    let screenconnect = preview(&["-a", "windows.remote-logs.screenconnect"]);
+    assert_eq!(screenconnect.len(), 3);
+    let portable = preview_one_byte_files(
+        &volume.join("Other/Portable"),
+        &dest,
+        &["-a", "windows.remote-profiles.winscp"],
+    );
+    assert_eq!(
+        portable[Path::new("WinSCP.ini")],
+        ["windows.remote-profiles.winscp"]
+    );
+}
+
+#[test]
+fn network_choices_keep_logs_profiles_jobs_and_backups_separate() {
+    let temp = tempfile::tempdir().unwrap();
+    let volume = temp.path().join("volume");
+    let dest = temp.path().join("plan");
+    let hosts = "Windows/System32/drivers/etc/hosts";
+    let evtx = "Windows/System32/winevt/Logs/Microsoft-Windows-PrintService%4Operational.evtx";
+    let metadata = "Windows/SysWOW64/config/systemprofile/AppData/LocalLow/Microsoft/CryptnetUrlCache/MetaData/abc";
+    let content = "Windows/SysWOW64/config/systemprofile/AppData/LocalLow/Microsoft/CryptnetUrlCache/Content/abc";
+    let logs = [
+        evtx,
+        metadata,
+        "Users/Alice/OpenVPN/log/office.log",
+        "Windows/ServiceProfiles/NetworkService/AppData/Local/Microsoft/Windows/DeliveryOptimization/Logs/trace.etl.1",
+    ];
+    let profiles = [
+        hosts,
+        "Users/Alice/OpenVPN/config/office/office.OVPN",
+        "Program Files/WireGuard/Data/Configurations/tunnel.conf.dpapi",
+        "Users/Alice/Downloads/portable/NetScan.xml",
+    ];
+    let jobs = [
+        "Windows/System32/spool/PRINTERS/001.shd",
+        "Windows/System32/spool/PRINTERS/001.SPL",
+    ];
+    let backups = [
+        "Users/Alice/Apple/MobileSync/Backup/id/Manifest.db",
+        "Users/Alice/AppData/Roaming/Apple Computer/MobileSync/Backup/id/ab/abcdef",
+    ];
+    let excluded = [
+        "Windows/setupapi.log",
+        "Users/Alice/OpenVPN/config/office/office.key",
+        "Users/Alice/OpenVPN/config/office/credentials.txt",
+        "Program Files/WireGuard/Data/Configurations/plain.conf",
+        "Users/Alice/AppData/Local/Proton/Proton VPN/Storage/Token.json",
+        "Users/Alice/AppData/Local/Mullvad VPN/account-history.json",
+        "ProgramData/Cisco/Cisco Secure Client/VPN/Profile/other.pem",
+        "Program Files/Palo Alto Networks/GlobalProtect/other.login",
+        "Other/Folder/netscan.xml",
+        "Windows/System32/spool/PRINTERS/001.SPL.old",
+        "Users/Alice/Apple/MobileSync/Backup-old/id/Manifest.db",
+        "Documents and Settings/Alice/Apple/MobileSync/Backup/id/Manifest.db",
+    ];
+    for file in logs
+        .into_iter()
+        .chain(profiles)
+        .chain(jobs)
+        .chain(backups)
+        .chain(excluded)
+        .chain([content])
+    {
+        let path = volume.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"x").unwrap();
+    }
+    let preview = |args: &[&str]| preview_one_byte_files(&volume, &dest, args);
+    let normal = preview(&[]);
+    assert_eq!(normal.len(), 4);
+    assert_eq!(normal[Path::new(hosts)], ["windows.network"]);
+    assert_eq!(normal[Path::new(evtx)], ["windows.eventlogs"]);
+    for path in [metadata, content] {
+        assert_eq!(normal[Path::new(path)], ["windows.cryptnet"]);
+    }
+    assert_eq!(preview(&["-a", "windows.network"]).len(), 1);
+    let mut combined = normal.clone();
+    for (id, flag, paths) in [
+        ("windows.network-logs", "--network-logs", &logs[..]),
+        (
+            "windows.network-profiles",
+            "--network-profiles",
+            &profiles[..],
+        ),
+        ("windows.print-jobs", "--print-jobs", &jobs[..]),
+        ("windows.mobile-backups", "--mobile-backups", &backups[..]),
+    ] {
+        let focused = preview(&["-a", id]);
+        assert_eq!(focused.len(), paths.len(), "{id}");
+        let mut added = normal.clone();
+        for path in paths {
+            let ids = &focused[Path::new(path)];
+            assert_eq!(ids.len(), 1);
+            assert!(ids[0].starts_with(&format!("{id}.")));
+            added.entry(path.into()).or_default().extend_from_slice(ids);
+            combined
+                .entry(path.into())
+                .or_default()
+                .extend_from_slice(ids);
+        }
+        assert_eq!(preview(&[flag]), added);
+    }
+    assert_eq!(
+        preview(&[
+            "--network-logs",
+            "--network-profiles",
+            "--print-jobs",
+            "--mobile-backups"
+        ]),
+        combined
+    );
+    let shadow = preview(&["-a", "windows.print-jobs.shadow"]);
+    assert_eq!(shadow.len(), 1);
+    assert!(shadow.contains_key(Path::new(jobs[0])));
+    let custom = preview_one_byte_files(
+        &volume.join("Other/Folder"),
+        &dest,
+        &["-a", "windows.network-profiles.softperfect"],
+    );
+    assert_eq!(
+        custom[Path::new("netscan.xml")],
+        ["windows.network-profiles.softperfect"]
+    );
+}
+
+#[test]
+fn built_in_choices_skip_pre_vista_locations_but_keep_supported_layouts() {
+    let temp = tempfile::tempdir().unwrap();
+    let volume = temp.path().join("volume");
+    let dest = temp.path().join("plan");
+    let wmi = "Windows/System32/wbem/Repository/OBJECTS.DATA";
+    let current = [
+        "Windows/System32/winevt/Logs/Security.evtx",
+        "Windows/System32/config/ExampleHive",
+        "Windows/System32/config/SYSTEM.LOG2",
+        wmi,
+        "Windows/System32/wbem/Repository/MAPPING1.MAP",
+        "Windows/System32/wbem/Repository/Backup/OBJECTS.DATA",
+        "Windows/System32/wbem/Logs/Wbemprov.log",
+        "Windows/System32/Tasks/Example",
+        "Windows/Tasks/Compatible.job",
+        "Windows/System32/config.nt",
+        "$Recycle.Bin/S-1-5-21-123/$I000001.txt",
+        "ProgramData/Microsoft/Network/Downloader/qmgr0.dat",
+        "Users/Alice/AppData/Roaming/Microsoft/Windows/Recent/note.lnk",
+        "Users/Alice/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/test.lnk",
+        "Users/Alice/AppData/Local/Microsoft/Windows/History/History.IE5/index.dat",
+        "Windows/ServiceProfiles/NetworkService/NTUSER.DAT",
+    ];
+    let obsolete = [
+        "Windows/System32/config/SecEvent.EVT",
+        "Windows/System32/wbem/Repository/FS/OBJECTS.DATA",
+        "Windows/System32/wbem/Repository/MAPPING.VER",
+        "Documents and Settings/Alice/NTUSER.DAT",
+        "Documents and Settings/All Users/Application Data/Microsoft/Network/Downloader/qmgr0.dat",
+        "Users/Alice/Recent/note.lnk",
+        "Users/Alice/Start Menu/Programs/Startup/test.lnk",
+        "Users/Alice/Local Settings/History/History.IE5/index.dat",
+        "Windows/PCHealth/HelpCtr/Database/HCdata.edb",
+        "RECYCLER/S-1-5-21-123/INFO2",
+        "RECYCLED/INFO2",
+        "Windows/config.nt",
+        "config.sys",
+    ];
+    for file in current.into_iter().chain(obsolete) {
+        let p = volume.join(file);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, b"x").unwrap();
+    }
+    let files = preview_one_byte_files(
+        &volume,
+        &dest,
+        &[
+            "--browser-activity",
+            "--browser-profiles",
+            "--software",
+            "--storage",
+            "--storage-content",
+        ],
+    );
+    for p in current {
+        assert!(files.contains_key(Path::new(p)), "missing {p}");
+    }
+    for p in obsolete {
+        assert!(!files.contains_key(Path::new(p)), "unexpected {p}");
+    }
+    let persistence = preview_one_byte_files(
+        &volume,
+        &dest,
+        &[
+            "-C",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/artifacts/persistence.yaml"),
+        ],
+    );
+    assert!(persistence.contains_key(Path::new(wmi)));
+    assert!(
+        obsolete
+            .iter()
+            .all(|p| !persistence.contains_key(Path::new(p)))
+    );
+}
+
+#[test]
+fn software_choices_separate_activity_from_caches_and_full_package_trees() {
+    let temp = tempfile::tempdir().unwrap();
+    let volume = temp.path().join("volume");
+    let dest = temp.path().join("plan");
+    let core = [
+        "Windows/System32/config/SOFTWARE",
+        "Users/Alice/NTUSER.DAT",
+        "Windows/System32/GroupPolicy/Machine/Registry.pol",
+        "Windows/Panther/setuperr.log",
+        "ProgramData/Microsoft/IntuneManagementExtension/Logs/IntuneManagementExtension.log",
+        "Windows/Temp/DFServiceInit.log",
+    ];
+    let settings = "Users/Alice/AppData/Local/Packages/Example/Settings/settings.dat";
+    let package =
+        "Users/Alice/AppData/Local/Packages/Example/SystemAppData/Helium/UserClasses.dat.LOG1";
+    let unrelated_app = "Users/Alice/AppData/Local/Packages/Example/LocalState/private.bin";
+    let android = "Users/Alice/AppData/Local/Packages/MicrosoftCorporationII.WindowsSubsystemForAndroid_8wekyb3d8bbwe/LocalCache/userdata.vhdx";
+    let db =
+        "ProgramData/Microsoft/Windows/AppRepository/Packages/Test/StateRepository-Demo.srd-wal";
+    let cache = "Users/Alice/AppData/Local/npm-cache/_cacache/item";
+    let npm = "Users/Alice/AppData/Local/npm-cache/_logs/install.log";
+    let ignored = [
+        "Program Files/WindowsApps/Installed/App.exe",
+        "Program Files/WindowsApps/Installed/Registry.data",
+        "Program Files/WindowsApps/Installed/sub/Registry.dat",
+        "Windows/SoftwareDistribution/Download/update.cab",
+        "ProgramData/Microsoft/Windows/AppRepository/other/StateRepository-Demo.srd",
+        "ProgramData/Microsoft/Windows/AppRepository/StateRepository-Demo.srd.bak",
+        "Windows/AppPatch/Custom/a.txt",
+        "Users/Alice/NTUSER.manual",
+        "Users/Alice/Downloads/Packages/Example/LocalState/private.bin",
+        "Other/Boot/BCD",
+        "Windows/System32/catroot2/Backup/catdb",
+    ];
+    for file in core
+        .into_iter()
+        .chain([settings, package, unrelated_app, android, db, cache, npm])
+        .chain(ignored)
+    {
+        let path = volume.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"x").unwrap();
+    }
+    let preview = |args: &[&str]| preview_one_byte_files(&volume, &dest, args);
+    let defaults = preview(&[]);
+    assert_eq!(defaults.len(), core.len() + 1);
+    assert!(core.iter().all(|p| defaults.contains_key(Path::new(p))));
+    assert_eq!(defaults[Path::new(settings)], ["windows.registry.packages"]);
+    let activity = preview(&["--software"]);
+    assert_eq!(activity.len(), defaults.len() + 3);
+    assert_eq!(
+        activity[Path::new(package)],
+        ["windows.software.package-registry"]
+    );
+    assert_eq!(activity[Path::new(db)], ["windows.software.apprepository"]);
+    assert_eq!(activity[Path::new(npm)], ["windows.software.npm"]);
+    let content = preview(&["--software-content"]);
+    assert_eq!(content.len(), defaults.len() + 3);
+    assert_eq!(
+        content[Path::new(android)],
+        ["windows.software-content.wsa"]
+    );
+    assert_eq!(content[Path::new(cache)], ["windows.software-content.npm"]);
+    assert_eq!(content[Path::new(npm)], ["windows.software-content.npm"]);
+    let packages = preview(&["--appx-packages"]);
+    assert_eq!(packages.len(), defaults.len() + 3);
+    for p in [package, unrelated_app, android] {
+        assert_eq!(packages[Path::new(p)], ["windows.appx-packages.user"]);
+    }
+    let all = preview(&["--software", "--software-content", "--appx-packages"]);
+    assert_eq!(all.len(), defaults.len() + 6);
+    assert!(ignored.iter().all(|p| !all.contains_key(Path::new(p))));
+    assert_eq!(
+        all[Path::new(settings)],
+        ["windows.registry.packages", "windows.appx-packages.user"]
+    );
+    assert_eq!(
+        all[Path::new(package)],
+        [
+            "windows.software.package-registry",
+            "windows.appx-packages.user"
+        ]
+    );
+    assert_eq!(
+        all[Path::new(android)],
+        ["windows.software-content.wsa", "windows.appx-packages.user"]
+    );
+    assert_eq!(
+        all[Path::new(npm)],
+        ["windows.software.npm", "windows.software-content.npm"]
+    );
+    let only = preview(&["-a", "windows.software.apprepository"]);
+    assert_eq!(only.len(), 1);
+    assert_eq!(only[Path::new(db)], ["windows.software.apprepository"]);
+    let grouped = preview(&["-a", "windows.software", "-a", "windows.software-content"]);
+    assert_eq!(grouped.len(), 5);
+    assert_eq!(
+        grouped,
+        preview(&["-a", "windows.software", "--software-content"])
+    );
+}
+
+#[test]
+fn server_log_and_content_choices_preserve_defaults_and_limit_scope() {
+    let temp = tempfile::tempdir().unwrap();
+    let volume = temp.path().join("volume");
+    let dest = temp.path().join("plan");
+    let sql = "Program Files/Microsoft SQL Server/MSSQL16.EXAMPLE/MSSQL/LOG/ERRORLOG";
+    let overlap = "inetpub/wwwroot/SecretServer/log/service.log";
+    let mail = "Program Files/Microsoft/Exchange Server/V15/TransportRoles/Logs/MessageTracking/MSGTRK.log";
+    let transfer = "MOVEitTransfer/Logs/Dmz_web.ol3";
+    let page = "MOVEitTransfer/wwwroot/human2.aspx";
+    let data = "data/db/collection-1.wt";
+    let audit = "Users/Alice/AppData/Local/Veeam/Backup/Example/job.log";
+    let other = [
+        "Unrelated/logs/access.log",
+        "MOVEitTransfer/Logs/DMZ_WEB.OL5",
+        "MOVEitTransfer/wwwroot/normal.aspx",
+        "ProgramData/Veeam/Backup/Jobs/test.vbk",
+        "Backup/Jobs/test.vib",
+        "data/db/other.bin",
+        "Program Files/Apache Software Foundation/Tomcat 10/conf/tomcat-users.xml",
+        "Users/Alice/.BuildServer/config/database.properties",
+        "Users/Alice/AppData/Roaming/FileZilla Server/users.xml",
+    ];
+    for file in [sql, overlap, mail, transfer, page, data, audit]
+        .into_iter()
+        .chain(other)
+    {
+        let path = volume.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"x").unwrap();
+    }
+    let preview = |args: &[&str]| preview_one_byte_files(&volume, &dest, args);
+    let defaults = preview(&[]);
+    assert_eq!(defaults.len(), 2, "{defaults:?}");
+    assert_eq!(defaults[Path::new(sql)], ["windows.sql"]);
+    assert_eq!(defaults[Path::new(overlap)], ["windows.iis"]);
+    let logs = preview(&["--server-logs"]);
+    assert_eq!(logs.len(), 5, "{logs:?}");
+    assert_eq!(
+        logs[Path::new(overlap)],
+        ["windows.iis", "windows.server-logs.delinea"]
+    );
+    assert_eq!(logs[Path::new(mail)], ["windows.server-logs.exchange"]);
+    assert_eq!(logs[Path::new(transfer)], ["windows.server-logs.moveit"]);
+    assert_eq!(logs[Path::new(audit)], ["windows.server-logs.veeam"]);
+    let content = preview(&["--server-content"]);
+    assert_eq!(content.len(), 4, "{content:?}");
+    assert_eq!(content[Path::new(page)], ["windows.server-content.moveit"]);
+    assert_eq!(content[Path::new(data)], ["windows.server-content.mongodb"]);
+    let combined = preview(&["--server-logs", "--server-content"]);
+    assert_eq!(combined.len(), 7, "{combined:?}");
+    assert!(other.iter().all(|f| !combined.contains_key(Path::new(f))));
+    let only = preview(&[
+        "-a",
+        "windows.server-logs.moveit",
+        "-a",
+        "windows.server-content.moveit",
+    ]);
+    assert_eq!(only.len(), 2);
+    assert!(only.contains_key(Path::new(transfer)) && only.contains_key(Path::new(page)));
+    let grouped = preview(&["-a", "windows.server-logs", "-a", "windows.server-content"]);
+    assert_eq!(grouped.len(), 6);
+    assert_eq!(grouped[Path::new(overlap)], ["windows.server-logs.delinea"]);
+    assert_eq!(
+        grouped,
+        preview(&["-a", "windows.server-logs", "--server-content"])
+    );
+}
+
+#[test]
+fn default_office_copies_survive_browser_cache_opt_out() {
+    let temp = tempfile::tempdir().unwrap();
+    let volume = temp.path().join("volume");
+    let dest = temp.path().join("plan");
+    let cache = Path::new("Users/Bob/AppData/Local/Microsoft/Windows/INetCache");
+    let attachment = cache.join("Content.Outlook/ABCD/invoice.docm");
+    let office = cache.join("Content.MSO/web.docx");
+    let word = cache.join("content.WORD/nested/temp.tmp");
+    let page = cache.join("IE/ABCD/page.html");
+    let lookalike = cache.join("Content.MSO.old/unrelated.txt");
+    for file in [&attachment, &office, &word, &page, &lookalike] {
+        let path = volume.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"x").unwrap();
+    }
+    let preview = |args: &[&str]| preview_one_byte_files(&volume, &dest, args);
+    let normal = preview(&[]);
+    assert_eq!(normal.len(), 3, "{normal:?}");
+    assert_eq!(normal[&attachment], ["windows.outlook"]);
+    for file in [&office, &word] {
+        assert_eq!(normal[file], ["windows.office-cache"]);
+    }
+    assert_eq!(
+        preview(&["-a", "windows.outlook", "-a", "windows.office-cache"]),
+        normal
+    );
+    // The preview helper also checks that each path and byte is counted once.
+    let combined = preview(&["--comms-content", "--browser-content", "--browser-profiles"]);
+    assert_eq!(combined.len(), 5);
+    assert_eq!(
+        combined[&attachment],
+        [
+            "windows.outlook",
+            "windows.comms-content.outlook",
+            "windows.browser-content.ie",
+            "windows.browser-profiles.ie",
+        ]
+    );
+    for file in [&office, &word] {
+        assert_eq!(
+            combined[file],
+            [
+                "windows.office-cache",
+                "windows.browser-content.ie",
+                "windows.browser-profiles.ie",
+            ]
+        );
+    }
+    for file in [&page, &lookalike] {
+        assert_eq!(
+            combined[file],
+            ["windows.browser-content.ie", "windows.browser-profiles.ie"]
+        );
+    }
+}
+
+#[test]
+fn communications_preserve_signal_settings_and_require_opt_in_for_full_thunderbird() {
+    let tmp = tempfile::tempdir().unwrap();
+    let volume = tmp.path().join("volume");
+    let dest = tmp.path().join("plan");
+    let teams = "Users/Alice/AppData/Roaming/Microsoft/Teams/desktop-config.json";
+    let mailbox = "Users/Alice/Documents/Outlook Files/archive.pst";
+    let chat = "Users/調査 用/AppData/Roaming/Signal/sql/db.sqlite-wal";
+    let media = "Users/調査 用/AppData/Roaming/Signal/attachments.noindex/ab/file";
+    let sms = "ProgramData/Microsoft/SmsRouter/MessageStore/SmsInterceptStore.db";
+    let config = "Users/調査 用/AppData/Roaming/Signal/config.json";
+    let logins = "Users/Alice/AppData/Roaming/Thunderbird/Profiles/one/logins.json";
+    let keys = "Users/Alice/AppData/Roaming/Thunderbird/Profiles/one/key4.db";
+    let prefs = "Users/Alice/AppData/Roaming/Thunderbird/Profiles/one/prefs.js";
+    for name in [
+        teams,
+        mailbox,
+        chat,
+        media,
+        sms,
+        logins,
+        keys,
+        prefs,
+        config,
+        "Users/Alice/AppData/Roaming/Signal/config.json.bak",
+        "Users/Alice/AppData/Roaming/Signal/other.json",
+        "Users/Alice/AppData/Roaming/Signal/sql/db.sqlite.bak",
+        "Users/Alice/AppData/Roaming/Telegram Desktop/tdata/other",
+        "Users/Alice/Documents/ZoomBackup/recording.mp4",
+        "Users/Alice/AppData/Local/Packages/Other/LocalState/shared/transfers/item",
+    ] {
+        let p = volume.join(name);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, b"1").unwrap();
+    }
+    let preview = |extra: &[&str]| preview_one_byte_files(&volume, &dest, extra);
+    let normal = preview(&[]);
+    assert_eq!(normal.len(), 2);
+    assert_eq!(normal[Path::new(mailbox)], ["windows.outlook"]);
+    assert_eq!(normal[Path::new(teams)], ["windows.collaboration"]);
+    assert_eq!(normal, preview(&["--dpapi"]));
+    let activity = preview(&["--comms"]);
+    assert_eq!(activity.len(), 6);
+    assert_eq!(activity[Path::new(config)], ["windows.comms.signal"]);
+    assert_eq!(activity[Path::new(prefs)], ["windows.comms.thunderbird"]);
+    assert_eq!(
+        activity[Path::new(teams)],
+        ["windows.collaboration", "windows.comms.teams"]
+    );
+    assert_eq!(activity[Path::new(chat)], ["windows.comms.signal"]);
+    assert_eq!(activity[Path::new(sms)], ["windows.comms.sms-router"]);
+    let content = preview(&["--comms-content"]);
+    assert_eq!(content.len(), 3);
+    assert!(!content.contains_key(Path::new(config)));
+    assert_eq!(
+        content[Path::new(mailbox)],
+        ["windows.outlook", "windows.comms-content.outlook"]
+    );
+    assert_eq!(content[Path::new(media)], ["windows.comms-content.signal"]);
+    let narrow = preview(&["-a", "windows.comms.signal"]);
+    assert_eq!(narrow.len(), 2);
+    assert!(narrow.contains_key(Path::new(chat)));
+    assert!(narrow.contains_key(Path::new(config)));
+    let both = preview(&["-a", "windows.comms", "-a", "windows.comms-content"]);
+    assert_eq!(both.len(), 7);
+    let bundles = preview(&[
+        "--ai",
+        "--apps",
+        "--app-content",
+        "--dpapi",
+        "--comms",
+        "--comms-content",
+    ]);
+    let full = preview(&["-a", "windows.thunderbird"]);
+    assert_eq!(full.len(), 3);
+    for file in [logins, keys] {
+        assert!(!both.contains_key(Path::new(file)));
+        assert!(!bundles.contains_key(Path::new(file)));
+        assert_eq!(full[Path::new(file)], ["windows.thunderbird"]);
+    }
+    assert_eq!(both[Path::new(teams)], ["windows.comms.teams"]);
+    assert_eq!(
+        both,
+        preview(&["-a", "windows.comms", "--comms-content", "--comms"])
+    );
+}
+
+#[test]
+fn app_bundles_are_independent_additive_and_never_duplicate_legacy_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let volume = tmp.path().join("volume");
+    let dest = tmp.path().join("plan");
+    let history = "Users/Alice/AppData/Roaming/Code/User/History/abc/item.rs";
+    let db = "Users/Alice/AppData/Roaming/TeraCopy/History/job.db-wal";
+    let log = "ProgramData/NetBird/client.log";
+    let content = "Users/Bob/Documents/My SugarSync/Folder/test.txt";
+    let backup = "Users/Bob/AppData/Roaming/Notepad++/backup/unsaved";
+    let hive = "Users/Bob/NTUSER.DAT";
+    for p in [
+        history,
+        db,
+        log,
+        content,
+        backup,
+        hive,
+        "Users/Bob/Documents/Other/test.txt",
+        "Users/Bob/AppData/Roaming/Code/Network/Cookies",
+        "Users/Bob/AppData/Roaming/TeraCopy/History/job.db.notes",
+        "ProgramData/NetBird/config.json",
+        "ProgramData/docker/windowsfilter/layer/document.bin",
+        "var/lib/kubelet/pods/project/volume/data.bin",
+    ] {
+        let path = volume.join(p);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"1").unwrap();
+    }
+    let preview = |extra: &[&str]| preview_one_byte_files(&volume, &dest, extra);
+    let ordinary = preview(&[]);
+    assert_eq!(ordinary.len(), 2);
+    assert_eq!(ordinary[Path::new(history)], ["windows.developer"]);
+    assert_eq!(ordinary[Path::new(hive)], ["windows.registry.profiles"]);
+    let activity = preview(&["--apps"]);
+    assert_eq!(activity.len(), 4);
+    assert_eq!(
+        activity[Path::new(history)],
+        ["windows.developer", "windows.apps.vscode"]
+    );
+    assert_eq!(activity[Path::new(db)], ["windows.apps.teracopy"]);
+    assert_eq!(activity[Path::new(log)], ["windows.apps.netbird"]);
+    let bulk = preview(&["--app-content"]);
+    assert_eq!(bulk.len(), 4);
+    assert_eq!(bulk[Path::new(content)], ["windows.app-content.sugarsync"]);
+    assert_eq!(
+        bulk[Path::new(backup)],
+        ["windows.app-content.notepad-plus-plus"]
+    );
+    assert_eq!(preview(&["--apps", "--app-content"]).len(), 6);
+    assert_eq!(preview(&["-a", "windows.apps.teracopy"]).len(), 1);
+    let explicit = preview(&["-a", "windows.apps", "-a", "windows.app-content"]);
+    assert_eq!(explicit.len(), 5);
+    assert!(!explicit.contains_key(Path::new(hive)));
+    assert_eq!(
+        explicit,
+        preview(&[
+            "-a",
+            "windows.apps",
+            "--apps",
+            "--app-content",
+            "-a",
+            "windows.apps.vlc"
+        ])
+    );
+    let path = tmp.path().join("other.yaml");
+    fs::write(&path, "SchemaVersion: 1\nArtifacts:\n - {Id: other, Name: Other, Category: Other, Patterns: ['Other/**']}\n").unwrap();
+    for flag in [
+        "--apps",
+        "--app-content",
+        "--comms",
+        "--comms-content",
+        "--browser-activity",
+        "--browser-content",
+        "--browser-profiles",
+        "--server-logs",
+        "--server-content",
+        "--software",
+        "--software-content",
+        "--appx-packages",
+        "--storage",
+        "--storage-content",
+        "--wsl",
+        "--vss-store-files",
+        "--security-logs",
+        "--security-content",
+        "--network-logs",
+        "--network-profiles",
+        "--print-jobs",
+        "--mobile-backups",
+        "--remote-logs",
+        "--remote-profiles",
+        "--remote-content",
+        "--remote-binaries",
+        "--system-logs",
+        "--system-traces",
+        "--wer-content",
+        "--account-logs",
+        "--account-profiles",
+        "--account-history",
+        "--startup-files",
+        "--startup-binaries",
+        "--driver-files",
+        "--wmi-backups",
+        "--file-activity",
+        "--transfer-history",
+        "--file-content",
+        "--sync-content",
+        "--execution-traces",
+        "--command-history",
+        "--command-output",
+        "--clipboard",
+    ] {
+        let out = run(&[
+            "collect-test",
+            "-X",
+            "-d",
+            arg(&volume),
+            "-o",
+            arg(&dest),
+            flag,
+            "-C",
+            arg(&path),
+        ]);
+        assert!(!out.status.success());
+        assert!(String::from_utf8_lossy(&out.stderr).contains(&format!("{flag} requires")));
+    }
+}
+
+#[test]
+fn ai_selection_is_additive_or_targeted_and_keeps_shared_files_once() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("source");
+    let codex = "Users/Alice/.CODEX/sessions/2026/12/rollout.jsonl";
+    let gemini = "Users/調査 用/.gemini/tmp/project/chats/one.json";
+    let cursor = "ProgramData/Cursor/hooks.json";
+    let hive = "Users/Alice/NTUSER.DAT";
+    let settings = "Users/Alice/AppData/Local/Packages/OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0/Settings/settings.dat";
+    // A legacy workspace can have serialized chats only in its state database.
+    let vscode = [
+        "Users/Alice/AppData/Roaming/Code/User/workspaceStorage/abc/state.vscdb",
+        "Users/Alice/AppData/Roaming/Code/User/workspaceStorage/abc/state.vscdb-wal",
+        "Users/Alice/AppData/Roaming/Code/User/workspaceStorage/abc/workspace.json",
+        "Users/Alice/AppData/Roaming/Code/User/globalStorage/state.vscdb.backup",
+        "Users/Alice/AppData/Roaming/Code - Insiders/User/profiles/named/globalStorage/STATE.VSCDB",
+    ];
+    for path in [
+        codex,
+        gemini,
+        cursor,
+        hive,
+        settings,
+        "Users/Alice/other/random.txt",
+        "Users/Alice/AppData/Roaming/Code/User/workspaceStorage/abc/state.vscdb.notes",
+    ]
+    .into_iter()
+    .chain(vscode)
+    {
+        let dest = source.join(path);
+        fs::create_dir_all(dest.parent().unwrap()).unwrap();
+        fs::write(dest, b"sample").unwrap();
+    }
+    let preview = |extra: &[&str]| {
+        let output = temp.path().join("preview");
+        let mut args = vec![
+            "collect-test",
+            "-X",
+            "-P",
+            "-d",
+            arg(&source),
+            "-o",
+            arg(&output),
+            "-c",
+            "TEST",
+        ];
+        args.extend(extra);
+        let out = run(&args);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let plan: kumade::model::Plan =
+            serde_json::from_slice(&fs::read(output.join("Plan.json")).unwrap()).unwrap();
+        let mut paths = std::collections::BTreeMap::new();
+        for file in plan.files {
+            assert!(paths.insert(file.relative_path, file.artifacts).is_none());
+        }
+        assert_eq!(plan.known_bytes, paths.len() as u64 * 6);
+        paths
+    };
+    let ordinary = preview(&[]);
+    assert_eq!(ordinary.len(), 3);
+    assert_eq!(ordinary[Path::new(codex)], ["windows.developer"]);
+    assert_eq!(ordinary[Path::new(hive)], ["windows.registry.profiles"]);
+    assert_eq!(ordinary[Path::new(settings)], ["windows.registry.packages"]);
+
+    let added = preview(&["--ai"]);
+    assert_eq!(added.len(), 5 + vscode.len());
+    assert_eq!(
+        added[Path::new(codex)],
+        ["windows.developer", "windows.ai.codex"]
+    );
+    assert_eq!(
+        added[Path::new(settings)],
+        ["windows.registry.packages", "windows.ai.chatgpt"]
+    );
+    assert_eq!(added[Path::new(gemini)], ["windows.ai.gemini"]);
+    assert_eq!(added[Path::new(cursor)], ["windows.ai.cursor"]);
+
+    let bundle = preview(&["-a", "windows.ai"]);
+    assert_eq!(bundle.len(), 4 + vscode.len());
+    assert!(!bundle.contains_key(Path::new(hive)));
+    assert_eq!(
+        bundle,
+        preview(&["--ai", "-a", "windows.ai.cursor", "-a", "windows.ai"])
+    );
+    let editor = preview(&["-a", "windows.ai.vscode"]);
+    assert_eq!(editor.len(), vscode.len());
+    for path in vscode {
+        assert_eq!(editor[Path::new(path)], ["windows.ai.vscode"]);
+        assert_eq!(added[Path::new(path)], editor[Path::new(path)]);
+    }
+    assert!(preview(&["-a", "windows.ai.copilot"]).is_empty());
+    let only = preview(&["-a", "windows.ai.gemini"]);
+    assert_eq!(only.len(), 1);
+    assert!(only.contains_key(Path::new(gemini)));
+    assert_eq!(
+        preview(&["-a", "windows.registry.profiles", "--ai"]).len(),
+        5 + vscode.len()
+    );
+
+    let catalog = temp.path().join("custom.yaml");
+    fs::write(&catalog, "SchemaVersion: 1\nArtifacts:\n - {Id: other, Name: Other, Category: Other, Patterns: ['Other/**']}\n").unwrap();
+    let out = run(&[
+        "collect-test",
+        "-X",
+        "-d",
+        arg(&source),
+        "-o",
+        arg(&temp.path().join("bad")),
+        "--ai",
+        "-C",
+        arg(&catalog),
+    ]);
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("--ai requires AI assistant definitions")
+    );
+}
+
 #[test]
 fn dpapi_files_are_planned_only_with_the_dpapi_flag() {
     let temp = tempfile::tempdir().unwrap();
@@ -935,12 +2189,17 @@ fn support_colors_every_unavailable_value_and_keeps_the_plain_text_readable() {
                 .lines()
                 .find(|text| console::strip_ansi_codes(text).starts_with(&format!("{label}: ")))
                 .unwrap();
-            let unavailable = value.starts_with("Not available (")
+            let should_be_red = label == "Coverage warning"
+                || value.starts_with("Not available (")
                 || value.starts_with("Unknown (")
                 || (label == "Bundled YARA Forge"
                     && value == "None; use a local ZIP or download rules");
-            assert_eq!(line.contains("\x1b[38;2;255;0;0m"), unavailable, "{label}");
-            if unavailable {
+            assert_eq!(
+                line.contains("\x1b[38;2;255;0;0m"),
+                should_be_red,
+                "{label}"
+            );
+            if should_be_red {
                 assert!(
                     line.ends_with(&format!("\x1b[38;2;255;0;0m{value}\x1b[0m")),
                     "{label}"
@@ -1724,6 +2983,36 @@ fn link_arguments(link: &[u8]) -> String {
     strings.pop().unwrap()
 }
 
+// Clap builds a second command to validate a generated shortcut. Exercise
+// the actual debug binary with the Windows main-thread stack budget. Only
+// the child gets the limit, and no paths or arguments enter the shell code.
+#[cfg(target_os = "linux")]
+#[test]
+fn custom_collector_validates_a_shortcut_on_a_one_mib_main_stack() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("Kit.lnk");
+    let answers = temp.path().join("answers.txt");
+    fs::write(&answers, "\n".repeat(128)).unwrap();
+    let output = Command::new("/bin/sh")
+        .args(["-c", r#"ulimit -s 1024 && exec "$@""#, "stack-check"])
+        .arg(env!("CARGO_BIN_EXE_kumade"))
+        .args(["custom-collector", "-o"])
+        .arg(&path)
+        .stdin(fs::File::open(answers).unwrap())
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "shortcut validation failed ({}): {}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        link_arguments(&fs::read(path).unwrap()),
+        "collect --no-wizard --pause-on-exit --zip"
+    );
+}
+
 #[test]
 fn custom_collector_saves_an_unattended_collection_and_never_overwrites_silently() {
     let temp = tempfile::tempdir().unwrap();
@@ -2287,4 +3576,371 @@ fn encrypted_zip_includes_reports_preserves_data_and_rejects_tampering() {
     bytes.pop();
     assert!(age::decrypt(&identity, &bytes).is_err());
     reject(&bytes);
+}
+
+// Exercise the actual CLI selectors. Overlapping defaults may add another ID
+// to a file, but should never add a second copy of its bytes to the plan.
+fn check_optional_groups(groups: &[(&str, &[&str])], outside: &[&str]) {
+    let temp = tempfile::tempdir().unwrap();
+    let volume = temp.path().join("volume");
+    let dest = temp.path().join("preview");
+    let default = "Users/Alice/NTUSER.DAT";
+    for &path in groups
+        .iter()
+        .flat_map(|(_, paths)| paths.iter())
+        .chain(outside)
+        .chain([&default])
+    {
+        let file = volume.join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, b"x").unwrap();
+    }
+    let preview = |args: &[&str]| preview_one_byte_files(&volume, &dest, args);
+    let original = preview(&[]);
+    assert!(original.contains_key(Path::new(default)));
+    for &(group, paths) in groups {
+        let id = format!("windows.{group}");
+        let prefix = format!("{id}.");
+        let only = preview(&["-a", &id]);
+        assert_eq!(only.len(), paths.len(), "{group}: {only:?}");
+        for path in paths {
+            assert!(
+                only[Path::new(path)]
+                    .iter()
+                    .all(|key| key.starts_with(&prefix)),
+                "{path}"
+            );
+        }
+        let mut expected = original.clone();
+        for (path, keys) in only {
+            let old = expected.entry(path).or_default();
+            assert!(old.iter().all(|key| !key.starts_with(&prefix)));
+            old.extend(keys);
+        }
+        let mut actual = preview(&[&format!("--{group}")]);
+        for values in actual.values_mut().chain(expected.values_mut()) {
+            values.sort();
+        }
+        assert_eq!(actual, expected, "{group}");
+    }
+}
+
+#[test]
+fn optional_logs_traces_and_wer_attachments_stay_independent() {
+    check_optional_groups(
+        &[
+            (
+                "system-logs",
+                &[
+                    "Windows/CCM/Logs/AppEnforce.LO_",
+                    "Windows/PFRO.log",
+                    "ProgramData/Microsoft/Search/Data/Applications/Windows/GatherLogs/SystemIndex.1.gthr",
+                ],
+            ),
+            (
+                "system-traces",
+                &[
+                    "Windows/System32/WDI/LogFiles/ShutdownCKCL.etl.001",
+                    "Windows/Logs/WindowsUpdate/WindowsUpdate.20261221.etl",
+                    "ProgramData/USOShared/Logs/UpdateSessionOrchestration.etl",
+                    "Windows/System32/WDI/{86432a0b-3c7d-4ddf-a89c-172faa90485d}/20260101/Test.etl",
+                ],
+            ),
+            (
+                "wer-content",
+                &[
+                    "ProgramData/Microsoft/Windows/WER/ReportQueue/AppCrash/report.dmp",
+                    "Users/調査 用/AppData/Local/Microsoft/Windows/WER/ReportArchive/Crash/App.hdmp",
+                ],
+            ),
+        ],
+        &[
+            "Windows/System32/config/AppEvent.evt",
+            "Windows/System32/config/SecEvent.evt",
+            "Windows/System32/config/SysEvent.evt",
+            "Windows/System32/LogFiles/WMI/boot.etl.exe",
+            "Windows/System32/WDI/Other/Test.etl",
+            "Windows/System32/WDI/LogFiles/Test.etl.001.cmd",
+            "Windows/CCM/Logs/ccmexec.exe",
+            "WindowsAzure/Logs/Plugins/Agent/1.0/protectedSettings.json",
+            "ProgramData/Microsoft/Windows/WER/Other/Application.dmp",
+            "PerfLogs/Admin/program.exe",
+            "Users/Alice/AppData/Local/Temp/Diagnostics/WORD/document.docx",
+            "Users/Alice/AppData/Local/Temp/Other/Example.etl",
+        ],
+    );
+}
+
+#[test]
+fn account_scopes_exclude_vaults_and_unrelated_temporary_files() {
+    check_optional_groups(
+        &[
+            (
+                "account-logs",
+                &[
+                    "Windows/System32/winevt/Logs/Security.evtx",
+                    "Users/Alice/AppData/Local/1Password/logs/2026-12-20.LOG",
+                    "Users/Alice/.sf/sf-2026-12-20.log",
+                ],
+            ),
+            (
+                "account-profiles",
+                &[
+                    "Users/Alice/AppData/Roaming/GitHub CLI/config.yml",
+                    "Users/Alice/AppData/Roaming/KeePassXC/keepassxc.ini",
+                    "Program Files/KeePass Password Safe 2/KeePass.exe.config",
+                    "Users/調査 用/.azure/azureProfile.json",
+                ],
+            ),
+            (
+                "account-history",
+                &[
+                    "Users/Alice/.aws/cli/history/history.db-WAL",
+                    "Users/Alice/.snowsql/history",
+                    "Users/Alice/.azure/commands/2026-12-21.log",
+                ],
+            ),
+        ],
+        &[
+            "Users/Alice/.aws/credentials",
+            "Users/Alice/.aws/sso/cache/token.json",
+            "Users/Alice/.aws/cli/history/history.db.txt",
+            "Users/Alice/.azure/accessTokens.json",
+            "Users/Alice/.azure/msal_token_cache.bin",
+            "Users/Alice/AppData/Roaming/gcloud/application_default_credentials.json",
+            "Users/Alice/AppData/Roaming/GitHub CLI/hosts.yml",
+            "Users/Alice/.oci/sessions/dev/token",
+            "Users/Alice/AppData/Local/1Password/data/1password10.sqlite",
+            "Users/Alice/AppData/Local/1Password/backups/1Password10.sqlite",
+            "Users/Alice/AppData/Local/KeePassXC/Passwords.kdbx",
+            "Users/Alice/AppData/Roaming/KeePass/Vault.kdbx",
+            "Users/Alice/AppData/Roaming/Microsoft/Protect/Example/key",
+            "Users/Alice/AppData/Roaming/SQL Developer/system23.1/o.jdeveloper.db.connection.23/connections.json",
+            "Users/Alice/.sfdx/example@example.test.json",
+            "Windows/Temp/other.tmp",
+            "Windows/Temp/__output",
+            "Windows/Temp/execute.bat",
+            "Users/Alice/AppData/Local/Temp/execute.bat",
+            "Windows/Temp/execute.bat.bak",
+            "Windows/System32/config/SecEvent.evt",
+        ],
+    );
+}
+
+#[test]
+fn startup_collection_is_bounded_and_independent_of_hunting() {
+    check_optional_groups(
+        &[
+            (
+                "startup-files",
+                &[
+                    "Program Files (x86)/PowerShell/7/profile.ps1",
+                    "Users/Alice/AppData/Roaming/Microsoft/Outlook/VBAPROJECT.OTM",
+                    "Users/Alice/AppData/Local/lxss/home/alice/.bashrc",
+                    "Users/Alice/AppData/Local/lxss/home/alice/.bash_login",
+                    "Users/Alice/AppData/Local/lxss/root/.login",
+                    "WSL/Debian/rootfs/home/alice/.kshrc",
+                    "rootfs/root/.tcshrc",
+                    "actions-runner/_diag/Runner_Test.log",
+                    "Windows/System32/WDI/LogFiles/StartupInfo/Test.xml",
+                ],
+            ),
+            (
+                "startup-binaries",
+                &[
+                    "program.exe",
+                    "Windows/ZIPFLDR.DLL",
+                    "Windows/ntshrui.dll",
+                    "Windows/System32/Magnify.exe",
+                    "Users/調査 用/AppData/Roaming/Example.exe",
+                ],
+            ),
+            ("driver-files", &["Windows/System32/drivers/test.SYS"]),
+            (
+                "wmi-backups",
+                &["Windows/System32/wbem/Repository.001/OBJECTS.DATA"],
+            ),
+        ],
+        &[
+            "Windows/System32/magnifier.exe",
+            "Windows/System32/rover.dll",
+            "Windows/SchedLgU.txt",
+            "autoexec.bat",
+            "Windows/dosstart.bat",
+            "Windows/Temp/random.tmp",
+            "Windows/System32/ntshrui.dll",
+            "Windows/other.dll",
+            "Windows/zipfldr.dll.bak",
+            "Windows/System32/drivers/etc/other.sys",
+            "Windows/System32/drivers/other.sys.txt",
+            "Windows/System32/wbem/Repository/FS/OBJECTS.DATA",
+            "Windows/System32/wbem/Repository.001.bak/OBJECTS.DATA",
+            "Windows/System32/wbem/Repository.001/FS/Old.dat",
+            "actions-runner/.credentials",
+            "actions-runner/_work/project/notes.txt",
+            "Users/Alice/AppData/Roaming/Microsoft/Outlook/backup.otm",
+            "Users/Alice/AppData/Roaming/Microsoft/Outlook/VbaProject.otm.bak",
+            "Users/Alice/AppData/Local/Temp/Other.xml",
+            "Users/Alice/AppData/Local/lxss/root/.bash_history",
+            "Users/Alice/AppData/Local/lxss/root/.ksh",
+            "rootfs/home/alice/.tcsh",
+            "rootfs/root/.login.bak",
+            "Users/Alice/AppData/Roaming/Other/Example.exe",
+            "Users/Alice/Documents/profile.ps1",
+            "Users/Alice/Documents/PowerShell/backup-profile.ps1",
+        ],
+    );
+}
+
+#[test]
+fn file_history_transfers_and_synced_content_have_independent_scopes() {
+    check_optional_groups(
+        &[
+            (
+                "file-activity",
+                &[
+                    "Users/Alice/AppData/Local/Microsoft/Windows/FileHistory/Configuration/Catalog2.edb",
+                    "Users/花子/AppData/Local/Google/DriveFS/123/mirror_sqlite.db-shm",
+                    "Users/Alice/AppData/Local/Dropbox/instance1/sync/nucleus.sqlite3-wal",
+                    "Users/Alice/Nextcloud - Example/.sync_A.db-journal",
+                    "Users/Chris/AppData/Roaming/Microsoft/Office/Recent/index.dat",
+                ],
+            ),
+            (
+                "transfer-history",
+                &[
+                    "Users/Alice/AppData/Local/qBittorrent/BT_backup/example.FASTRESUME",
+                    "Users/Alice/AppData/Local/qBittorrent/torrents.db-journal",
+                    "Users/Alice/AppData/Roaming/nicotine/uploads.json.old",
+                    "ProgramData/NZBGet/nzbget.log",
+                ],
+            ),
+            (
+                "file-content",
+                &[
+                    "Users/Alice/AppData/Roaming/Microsoft/Word/example.asd",
+                    "Users/Alice/Pictures/Screenshots/example.png",
+                    "Users/花子/AppData/Local/Microsoft/Office/UnsavedFiles/example.xlsb",
+                    "Windows/Temp/wdiag2.exe",
+                ],
+            ),
+            (
+                "sync-content",
+                &[
+                    "Users/Alice/OneDrive - Example/Documents/Report.pdf",
+                    "Users/Alice/Dropbox (Team)/Docs/record.csv",
+                    "Users/Alice/AppData/Local/Google/DriveFS/lost_and_found/123/record.sqlite",
+                    "Users/Alice/Box Sync/Work/record.docx",
+                ],
+            ),
+        ],
+        &[
+            "Users/Alice/DropboxBackup/private.txt",
+            "Users/Alice/OneDriveBackup/private.docx",
+            "Users/Alice/Google Drive Copy/Example.txt",
+            "Users/Alice/My Box/Secret.pdf",
+            "Users/Alice/Nextcloud/notes.txt",
+            "Users/Alice/Documents/Other.docx",
+            "Temp/Other.tmp",
+            "ProgramData/Other/Other.exe",
+            "Windows/Temp/Other.tmp",
+            "RECYCLER/Example/INFO2",
+            "Users/Alice/AppData/Local/Temp/random.tmp",
+            "Users/Alice/AppData/Local/Temp/app/config/bank.xml",
+            "Users/Alice/AppData/Local/Google/DriveFS/123/tokens.dat",
+            "Users/Alice/AppData/Local/Microsoft/OneDrive/update/setup.exe",
+            "Users/Alice/AppData/Local/Microsoft/Windows/FileHistory/Configuration/Catalog9.edb",
+            "Users/Alice/AppData/Local/qBittorrent/BT_backup/movie.mkv",
+            "Users/Alice/AppData/Local/qBittorrent/GeoDB/Unrelated.mmdb",
+            "Users/Alice/AppData/Local/Packages/Unrelated/TempState/ScreenClip/file.png",
+            "Users/Alice/AppData/Roaming/Microsoft/Word/STARTUP/Example.dotm",
+            "Users/Alice/AppData/Roaming/nicotine/downloads/example.docx",
+            "Users/Alice/AppData/Roaming/Dropbox/anything.txt",
+            "Users/Alice/Pictures/Private.png",
+        ],
+    );
+}
+
+#[test]
+fn execution_traces_histories_job_results_and_clipboard_are_independent() {
+    check_optional_groups(
+        &[
+            (
+                "execution-traces",
+                &[
+                    "Users/Alice/AppData/Local/Microsoft/CLR_v4.0_32/UsageLogs/Client.exe.log",
+                    "Windows/System32/config/systemprofile/AppData/Local/Microsoft/CLR_v4.0/UsageLogs/Tool.exe.log",
+                    "Windows/ServiceProfiles/LocalService/AppData/Local/Microsoft/CLR_v4.0/UsageLogs/Service.exe.LOG",
+                    "Users/Alice/AppData/Local/Microsoft/CLR_v4.0/ngen.log",
+                    "Users/Public/Desktop/Example.lnk",
+                    "Users/花子/AppData/Roaming/Microsoft/Search/Data/Applications/S-1-5-21-1002/Windows-gather.db-wal",
+                    "ProgramData/Microsoft/Diagnosis/EventTranscript/EventTranscript.db-shm",
+                    "Users/Alice/AppData/Local/Microsoft/Windows/PowerShell/ScheduledJobs/Report/ScheduledJobDefinition.xml",
+                    "Users/Chris/Desktop/Example.LNK",
+                    "Windows/SysWOW64/Wbem/WinAppXRT.dll",
+                ],
+            ),
+            (
+                "command-history",
+                &[
+                    "Users/Alice/.zsh_history",
+                    "Users/Alice/AppData/Local/lxss/root/.bash_history",
+                    "Users/Alice/source/repos/Example/.git/logs/refs/heads/main",
+                    "Users/Alice/AppData/Roaming/Microsoft/PowerShell/PSReadLine/Visual Studio Code Host_history.txt",
+                ],
+            ),
+            (
+                "command-output",
+                &[
+                    "Users/Alice/Documents/PowerShell_transcript.Sample.txt",
+                    "Users/Alice/AppData/Local/Microsoft/Windows/PowerShell/ScheduledJobs/Report/Output/20261221/Results.xml",
+                    "Windows/__1760000123.35",
+                    "Windows/PSEXEC-Sample",
+                    "Windows/Temp/__output",
+                    "Windows/Temp/execute.bat",
+                    "Users/Alice/AppData/Local/Temp/execute.bat",
+                ],
+            ),
+            (
+                "clipboard",
+                &[
+                    "Users/Alice/AppData/Local/Microsoft/Windows/Clipboard/Storage/example.dat",
+                    "Users/Alice/AppData/Roaming/Jumping Bytes/ClipboardMaster/Clipboard.clm4.bak",
+                    "Users/花子/AppData/Roaming/Jumping Bytes/ClipboardMaster/pics/example.png",
+                ],
+            ),
+        ],
+        &[
+            "Windows/__private.txt",
+            "Windows/PSEXEC.EXE",
+            "etc/WinAppXRT.dll",
+            "Windows/System32/Wbem/WinAppXRT.dll.bak",
+            "Users/Alice/AppData/Local/Diagnostics/Other.xml",
+            "Users/Alice/AppData/Local/Microsoft/CLR_v4.0/Copy.tmp",
+            "Users/Alice/AppData/Local/Microsoft/CLR_v4.0/UsageLogs/Copy.log.tmp",
+            "Users/Alice/AppData/Local/Microsoft/CLR_v4.0/Other/Client.exe.log",
+            "Users/Alice/AppData/Local/Microsoft/CLR_v4.0/UsageLogs/Other/Client.exe.log",
+            "Windows/Temp/__output.bak",
+            "Windows/Temp/execute.bat.bak",
+            "Users/Alice/AppData/Local/Temp/unrelated.bat",
+            "Users/Alice/AppData/Local/Python/.sh_history",
+            "Users/Alice/AppData/Local/lxss/home/alice/.bashrc",
+            "Users/Alice/Desktop/report.pdf",
+            "Users/Alice/Other.txt",
+            "Users/Alice/Documents/Other.txt",
+            "Users/Alice/Documents/20261221/Other.log",
+            "Users/Alice/Documents/Personal/.git/config",
+            "Users/Alice/source/repos/Project/.git/objects/00/000",
+            "Users/Alice/source/repos/Project/.env",
+            "Users/Alice/source/repos/Project/README.md",
+            "Users/Alice/AppData/Local/Microsoft/Windows/PowerShell/ScheduledJobs/Report/Other.xml",
+            "Users/Alice/AppData/Local/Microsoft/OneDrive/ListSync/personal/unrelated.db",
+            "Users/Alice/AppData/Local/Microsoft/Windows/Clipboard.old/data.bin",
+            "Users/Alice/AppData/Roaming/Jumping Bytes/ClipboardMaster/settings.ini",
+            "Users/Alice/AppData/Roaming/Jumping Bytes/ClipboardMaster/Clipboard.clm4.txt",
+            "Users/Alice/AppData/Roaming/Jumping Bytes/ClipboardMaster/extra/private.png",
+            "Users/Alice/AppData/Local/Packages/Sample/LocalState/appcompatdb.json",
+            "Windows/System32/config/Other.evt",
+        ],
+    );
 }

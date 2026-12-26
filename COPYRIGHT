@@ -1,3 +1,112 @@
 Copyright (c) 2026 Shirofune Security Co., Ltd.
 Kumade is a Yamato Security project, licensed under RPL-1.5.
 Third-party dependencies remain under their respective licenses.
+
+Windows AI assistant locations in artifacts/default.yaml were adapted from
+Michael Abbassat, artefacts.sh (https://artefacts.sh/#windows?section=ai,
+2026-12-19), licensed under CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Kumade groups
+locations by product, translates them into volume and profile patterns, and
+includes companion files. The original sources are linked from the guide.
+
+Windows application paths in artifacts/default.yaml and examples in
+tests/fixtures/windows-apps.tsv were adapted from Michael Abbassat,
+artefacts.sh (https://artefacts.sh/#windows?section=apps, 2026-12-20),
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Kumade groups locations by product, limits paths to selected records, uses
+profile and volume patterns and includes database companion files.
+The guide credits additional application documentation.
+
+Windows communication paths in artifacts/default.yaml and examples in
+tests/fixtures/windows-comms.tsv were adapted from Michael Abbassat,
+artefacts.sh (https://artefacts.sh/#windows?section=comms, 2026-12-20),
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Kumade groups locations by client, narrows broad directories, translates
+profile and package paths, includes database companions and separates
+larger content. Additional sources are linked in docs/collection/comms.md.
+
+Windows browser paths in artifacts/default.yaml and examples in
+tests/fixtures/windows-browsers.tsv were adapted from Michael Abbassat,
+artefacts.sh (https://artefacts.sh/#windows?section=browsers, 2026-12-20),
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Kumade groups products and release channels by profile location, adds
+database companions and distinguishes core history, additional activity,
+cached content and full profiles. See docs/collection/browsers.md.
+
+Windows server locations in artifacts/default.yaml and examples in
+tests/fixtures/windows-servers.tsv were adapted from Michael Abbassat,
+artefacts.sh (https://artefacts.sh/#windows?section=servers, 2026-12-20),
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Kumade restricts discovery to selected installation roots and separates
+logs from settings and larger stores. See docs/collection/servers.md.
+
+Windows software locations in artifacts/default.yaml and examples in
+tests/fixtures/windows-software.tsv were adapted from Michael Abbassat,
+artefacts.sh (https://artefacts.sh/#windows?section=software and
+https://artefacts.sh/#windows?section=storage, 2026-12-19),
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Kumade groups stores by scope, limits file types and adds database
+recovery files and synthetic examples. See docs/collection/software.md.
+
+Windows storage locations in artifacts/default.yaml and examples in
+tests/fixtures/windows-storage.tsv were adapted from Michael Abbassat,
+artefacts.sh (https://artefacts.sh/#windows?section=storage, 2026-12-19),
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Kumade limits the scope by file type and Windows generation, groups related
+locations and adds synthetic paths. See docs/collection/storage.md.
+
+Windows security locations in artifacts/default.yaml and examples in
+tests/fixtures/windows-security.tsv were adapted from Michael Abbassat,
+artefacts.sh (https://artefacts.sh/#windows?section=security, 2026-12-20),
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Kumade groups paths by product, limits broad paths, adds vendor locations
+and includes synthetic examples. See docs/collection/security.md.
+
+Windows network locations in artifacts/default.yaml and examples in
+tests/fixtures/windows-network.tsv were adapted from Michael Abbassat,
+artefacts.sh (https://artefacts.sh/#windows?section=network, 2026-12-20),
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Kumade groups the paths by product, narrows broad locations and adds
+synthetic examples and product variants. See docs/collection/network.md.
+
+Windows remote access locations in artifacts/default.yaml and examples in
+tests/fixtures/windows-remote.tsv were adapted from Michael Abbassat,
+artefacts.sh (https://artefacts.sh/#windows?section=remote, 2026-12-20),
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Kumade narrows product locations, separates groups by evidence type and
+adds synthetic examples and variants. See docs/collection/remote.md.
+
+Windows logs locations in artifacts/default.yaml and examples in
+tests/fixtures/windows-logs.tsv were adapted from Michael Abbassat,
+artefacts.sh (https://artefacts.sh/#windows?section=logs, 2026-12-20),
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Kumade narrows broad paths and adds synthetic examples and variants.
+See docs/collection/logs.md.
+
+Windows accounts locations in artifacts/default.yaml and examples in
+tests/fixtures/windows-accounts.tsv were adapted from Michael Abbassat,
+artefacts.sh (https://artefacts.sh/#windows?section=accounts, 2026-12-20),
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Kumade narrows broad paths and adds synthetic examples and variants.
+See docs/collection/accounts.md.
+
+Windows persistence locations in artifacts/default.yaml and examples in
+tests/fixtures/windows-persistence.tsv were adapted from Michael Abbassat,
+artefacts.sh (https://artefacts.sh/#windows?section=persistence, 2026-12-20),
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Kumade narrows broad paths and adds synthetic examples and variants.
+See docs/collection/persistence.md.
+
+Windows files locations in artifacts/default.yaml and examples in
+tests/fixtures/windows-files.tsv were adapted from Michael Abbassat,
+artefacts.sh (https://artefacts.sh/#windows?section=files, 2026-12-20),
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Kumade narrows broad paths and adds synthetic examples and variants.
+See docs/collection/files.md.
+
+Windows execution locations in artifacts/default.yaml and examples in
+tests/fixtures/windows-execution.tsv were adapted from Michael Abbassat,
+artefacts.sh (https://artefacts.sh/#windows?section=execution, 2026-12-20),
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Kumade narrows broad paths and adds synthetic examples and variants.
+See docs/collection/execution.md.

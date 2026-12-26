@@ -41,6 +41,8 @@ pub struct HostReserve {
 
 #[derive(Clone)]
 pub struct Options {
+    /// Optional report for this acquisition only, shared with nested container writers.
+    pub html_summary: Option<Arc<crate::html_summary::Report>>,
     pub remote: Option<Arc<crate::sftp::Target>>,
     pub threads: usize,
     pub reserve_bytes: u64,
@@ -393,6 +395,7 @@ pub fn acquire_one(
 
 #[derive(Default)]
 struct DestinationPolicy<'a> {
+    html_summary: Option<&'a crate::html_summary::Report>,
     remote: Option<&'a Arc<crate::sftp::Target>>,
     native_ntfs: bool,
     phased_s3: bool,
@@ -473,13 +476,20 @@ fn acquire_one_inner(
         return record;
     }
     if let Some(zip) = destination.zip {
-        return zip.acquire(record, source, item, raw_cache);
+        return zip.acquire(record, source, item, raw_cache, destination.html_summary);
     }
     if let Some(disk) = destination.hybrid {
-        return disk.acquire(record, source, item, raw_cache);
+        return disk.acquire(record, source, item, raw_cache, destination.html_summary);
     }
     if let Some(target) = destination.remote {
-        return crate::sftp::acquire(record, source, item, raw_cache, target);
+        return crate::sftp::acquire(
+            record,
+            source,
+            item,
+            raw_cache,
+            target,
+            destination.html_summary,
+        );
     }
     let outcome = (|| -> Result<()> {
         // Keep explicitly requested streams on reparse records in the same
@@ -554,7 +564,8 @@ fn acquire_one_inner(
             sparse,
             host_reserve,
         };
-        let copied = copy_source(
+        let copied = crate::sigma_scan::report::copy(
+            destination.html_summary,
             source,
             item,
             raw_cache,
@@ -756,14 +767,27 @@ pub(crate) fn copy_source<W: Write>(
         item.source_path.clone()
     };
     let retries = &mut record.source_read_retries;
-    let (native_error, expected_identity) = match crate::source_retry::read(retries, |_| {
-        platform::open_source(&native_path)
-    }) {
+    let seen_live = source.is_live_read() && item.before.is_some();
+    let capture_identity =
+        capture_identity || item.before.as_ref().is_some_and(|f| f.identity.is_some());
+    let (native_error, expected_identity) = match crate::source_retry::open(
+        retries,
+        seen_live,
+        |_| platform::open_source(&native_path),
+    ) {
         Ok(mut input) => {
             platform::validate_open_file(&input, &source.root)?;
             let before = crate::source_retry::read(retries, |_| {
                 source_fingerprint(&input, capture_identity)
             })?;
+            // A live log can grow between planning and acquisition. Copy the
+            // length reserved for --max-size instead of dropping the file.
+            let live = source.is_live_read();
+            ensure!(
+                live || item.max_bytes.is_none_or(|n| before.size <= n),
+                "Source grew beyond its --max-size reservation. No payload copied"
+            );
+            let reserved = item.max_bytes.map_or(before.size, |n| before.size.min(n));
             #[cfg(windows)]
             {
                 use std::os::windows::fs::MetadataExt;
@@ -773,9 +797,8 @@ pub(crate) fn copy_source<W: Write>(
             attributes(0, writer)?;
             // Bound a live read at its opening length so an appending log cannot
             // extend collection indefinitely. An early EOF needs a confirmed shrink.
-            let live = source.is_live_read();
-            let limit = if live {
-                before.size
+            let limit = if live || item.max_bytes.is_some() {
+                reserved
             } else {
                 before.size.checked_add(1).context("Source size overflow")?
             };
@@ -813,12 +836,14 @@ pub(crate) fn copy_source<W: Write>(
                     })?;
                     ensure!(
                         (!data_beyond_empty || after.size > 0)
-                            && (copied == before.size || (live && copied == after.size)),
+                            && (item.max_bytes.is_none() || live || before.size == after.size)
+                            && (copied == reserved || (live && copied == after.size)),
                         "Source changed size or ended early during acquisition"
                     );
+                    note_reservation_limit(record, item.max_bytes, before.size, copied);
                     return Ok((before, after));
                 }
-                Err(error) if locked_at_start && source.raw_device.is_some() => {
+                Err(error) if locked_at_start => {
                     #[cfg(windows)]
                     {
                         (error, Some(metadata::volume_file_reference(&input)?))
@@ -833,7 +858,39 @@ pub(crate) fn copy_source<W: Write>(
         }
         Err(error) => (error, None),
     };
+    #[cfg(windows)]
+    if item.stream.is_none()
+        && crate::boot_store::eligible(source, &native_path, &item.relative_path, &native_error)
+    {
+        record.method = "RawFAT32".into();
+        let payload = crate::source_retry::read(retries, |_| {
+            crate::boot_store::read(source, &native_path, &item.relative_path, item.max_bytes)
+        })
+        .with_context(|| {
+            format!("Locked boot store ({native_error:#}). Raw FAT32 acquisition failed")
+        })?;
+        if let Some((serial, reference)) = expected_identity {
+            ensure!(
+                payload.before.identity == Some(format!("win:{serial:08x}:{reference:016x}")),
+                "FAT32 file identity differs from the locked Windows handle"
+            );
+        } else {
+            attributes(payload.attributes, writer)?;
+        }
+        writer.write_all(&payload.data)?;
+        note_reservation_limit(
+            record,
+            item.max_bytes,
+            payload.before.size,
+            payload.data.len() as u64,
+        );
+        return Ok((payload.before, payload.after));
+    }
+    let disappeared = seen_live && crate::source_retry::not_found(&native_error);
     let Some(device) = &source.raw_device else {
+        if disappeared {
+            return Err(native_error).context(LIVE_SOURCE_MISSING);
+        }
         return Err(native_error).context("Native read failed; source has no raw NTFS provider");
     };
     record.method = if source.snapshot.is_some() {
@@ -857,15 +914,37 @@ pub(crate) fn copy_source<W: Write>(
             writer,
             &mut attributes,
             retries,
-            expected_identity,
+            crate::raw::ReadConstraints {
+                expected_identity,
+                max_bytes: item.max_bytes,
+                live: source.is_live_read(),
+            },
         );
     let result = match result {
+        Err(e) if disappeared && crate::raw::is_missing(&e) => {
+            return Err(e).context(LIVE_SOURCE_MISSING);
+        }
         Err(e) if expected_identity.is_some() && crate::raw::is_missing(&e) => {
             bail!("Locked file disappeared before raw acquisition: {e:#}");
         }
         other => other?,
     };
+    note_reservation_limit(record, item.max_bytes, result.before.size, result.bytes);
     Ok((result.before, result.after))
+}
+
+/// Record that a live file outgrew the length it reserved for --max-size.
+/// A file that shrank before the copy reached the reservation is already
+/// reported as a live size change, so it gets no note here.
+fn note_reservation_limit(record: &mut Record, max_bytes: Option<u64>, size: u64, copied: u64) {
+    if let Some(reserved) = max_bytes.filter(|&n| size > n && copied == n) {
+        if !record.reason.is_empty() {
+            record.reason.push(' ');
+        }
+        record.reason.push_str(&format!(
+            "Copied the first {reserved} bytes reserved by --max-size. Data added after planning was not collected."
+        ));
+    }
 }
 
 struct Journal {
@@ -1155,6 +1234,7 @@ fn collect_inner(
         .flatten();
     let mut live_info = None;
     let mut process_scan_status = None;
+    let mut signals = crate::persistence::triage::YaraEvidence::default();
     let mut file_rules = None;
     let new_file = |name: &str| -> Result<File> {
         let path = root.join(name);
@@ -1239,7 +1319,7 @@ fn collect_inner(
                 } else if !options.quiet {
                     ui::status(label);
                 }
-                let (status, prepared) = process_scan(&root, config)?;
+                let (status, prepared) = process_scan(&root, config, &mut signals)?;
                 process_scan_status = Some(status);
                 if options.file_scan.as_ref().is_some_and(|s| {
                     s.rules == config.rules
@@ -1368,6 +1448,12 @@ fn collect_inner(
                         options.quiet,
                     )?;
                 }
+                if let Some(report) = &mut plan.persistence {
+                    report.corroborate(&signals, &plan.sources, plan.file_scan.as_ref());
+                    if !options.quiet {
+                        report.print();
+                    }
+                }
                 Ok(())
             })?;
             if streaming {
@@ -1381,7 +1467,7 @@ fn collect_inner(
             }
             #[cfg(windows)]
             if capture_metadata {
-                metadata::augment_streams(plan)?;
+                metadata::augment_new_streams(plan, previous_ids.len())?;
             }
             if let Some(hook) = capacity.as_mut() {
                 let update = hook(plan)?;
@@ -1459,6 +1545,7 @@ fn collect_inner(
                             reserve,
                             raw_cache,
                             DestinationPolicy {
+                                html_summary: options.html_summary.as_deref(),
                                 remote: options.remote.as_ref(),
                                 native_ntfs: options.ntfs_metadata,
                                 phased_s3: phases.is_some(),
@@ -1668,6 +1755,14 @@ fn collect_inner(
     );
     let membership: HashMap<_, _> = plan.files.iter().map(|f| (&f.id, &f.artifacts)).collect();
     let mut coverage = csv::Writer::from_writer(new_record("Coverage.csv")?);
+    let mut report_coverage = Vec::new();
+    let mut emit_coverage = |family: FamilyCoverage| -> Result<()> {
+        coverage.serialize(&family)?;
+        if options.html_summary.is_some() {
+            report_coverage.push(family);
+        }
+        Ok(())
+    };
     for planned in &plan.coverage {
         let mut family = FamilyCoverage {
             source_id: planned.source_id.clone(),
@@ -1704,16 +1799,18 @@ fn collect_inner(
                 family.reason="Acquisition or discovery was incomplete; consult the manifest and discovery issues".into();
             } else if family.acquired > 0 {
                 family.status = if streaming { "Transferred" } else { "Acquired" }.into();
-                family.reason = if streaming { "All discovered members streamed; server readback remains pending" } else { "All discovered members were copied and hash-verified; format/atomic consistency is not established" }.into();
+                if !family.reason.starts_with("Collection policy omitted") {
+                    family.reason = if streaming { "All selected members streamed; server readback remains pending" } else { "All selected members were copied and hash-verified; format/atomic consistency is not established" }.into();
+                }
             } else if family.not_present > 0 {
                 family.status = "NotPresent".into();
                 family.reason = "Raw candidates were not present".into();
             }
         }
-        coverage.serialize(family)?;
+        emit_coverage(family)?;
     }
     if plan.memory_requested {
-        coverage.serialize(FamilyCoverage {
+        emit_coverage(FamilyCoverage {
             source_id: "Memory".into(),
             artifact_id: "windows.memory".into(),
             planned: 1,
@@ -1740,7 +1837,7 @@ fn collect_inner(
         })?;
     }
     for row in &pagefile_records {
-        coverage.serialize(FamilyCoverage {
+        emit_coverage(FamilyCoverage {
             source_id: row.source_id.clone(),
             artifact_id: row.artifact_ids.clone(),
             planned: 1,
@@ -1889,27 +1986,50 @@ fn collect_inner(
         &root.join(paths::record("Seal.json")),
         &serde_json::json!({"SchemaVersion":1,"RunId":summary.run_id,"ManifestSHA256":manifest_hash,"MetadataSHA256":metadata,"SealedUTC":utc_now(),"Signature":"NotConfigured"}),
     )?;
-    if !options.quiet {
-        let mut file_count = 0u64;
-        let mut output_bytes = 0u64;
-        let report_directory =
-            !options.ntfs_metadata && options.remote.is_none() && phases.is_none() && zip.is_none();
-        if report_directory {
-            for entry in walkdir::WalkDir::new(&root).follow_links(false) {
-                let entry = entry?;
-                if entry.file_type().is_file() {
-                    file_count += 1;
-                    output_bytes = output_bytes
-                        .checked_add(entry.metadata()?.len())
-                        .context("Output size overflow")?;
-                }
+    if let Some(report) = &options.html_summary {
+        // The final plan includes late scan matches. Capture the sealed inventory
+        // before the ZIP workspace or mounted evidence disk goes away.
+        // All copies have finished and released their writer locks. Reuse the
+        // acquisition pool here so Sigma correlations respect -T and never
+        // initialize a second, machine-wide Rayon pool after sealing.
+        pool.install(|| {
+            report.capture(
+                &root,
+                plan,
+                &records,
+                &report_coverage,
+                live_info.as_ref(),
+                &metadata,
+            );
+        });
+    }
+    let report_directory =
+        !options.ntfs_metadata && options.remote.is_none() && phases.is_none() && zip.is_none();
+    let mut file_count = 0u64;
+    let mut output_bytes = 0u64;
+    if report_directory && (!options.quiet || options.html_summary.is_some()) {
+        for entry in walkdir::WalkDir::new(&root).follow_links(false) {
+            let entry = entry?;
+            if entry.file_type().is_file() {
+                file_count += 1;
+                output_bytes = output_bytes
+                    .checked_add(entry.metadata()?.len())
+                    .context("Output size overflow")?;
             }
         }
+    }
+    if report_directory && let Some(report) = &options.html_summary {
+        report.saved(&root.to_string_lossy(), Some(file_count), output_bytes);
+    }
+    if !options.quiet {
         ui::blank_line();
         ui::heading("Results Summary:");
         ui::field("Collected", ui::count(summary.collected));
         ui::field("Partial", ui::count(summary.partial));
         ui::field("Failed", ui::count(summary.failed));
+        if let Some(policy) = plan.policy.as_ref().filter(|p| p.omitted > 0) {
+            ui::field("Omitted by policy", ui::count(policy.omitted));
+        }
         if summary.retried_files > 0 {
             ui::field(
                 "Files retried",
@@ -1969,9 +2089,11 @@ fn collect_inner(
             ui::field(
                 "Persistence hunt",
                 format!(
-                    "{} ({} alerts, {} files added, see {})",
+                    "{} ({} suspicious, {} to review, {} inventory, {} files added, see {})",
                     report.status,
                     report.alerts,
+                    report.needs_review,
+                    report.inventory,
                     report.selected_new,
                     paths::scan_result("Persistence.csv")
                 ),
@@ -2049,6 +2171,9 @@ fn record_changed_uploads(plan: &mut Plan, records: &[Record]) {
     }
 }
 
+const LIVE_SOURCE_MISSING: &str =
+    "Live file no longer present after discovery (possibly rotated or removed)";
+
 fn file_error_groups(records: &[Record]) -> Vec<FileErrorGroup> {
     let mut groups = HashMap::<&str, FileErrorGroup>::new();
     for row in records
@@ -2056,7 +2181,9 @@ fn file_error_groups(records: &[Record]) -> Vec<FileErrorGroup> {
         .filter(|r| matches!(r.status.as_str(), "Partial" | "Failed"))
     {
         let detail = row.reason.as_str();
-        let reason = if cfg!(windows)
+        let reason = if detail.contains(LIVE_SOURCE_MISSING) {
+            LIVE_SOURCE_MISSING
+        } else if cfg!(windows)
             && (detail.contains("(os error 32)") || detail.contains("(os error 33)"))
         {
             "File locked or in use"
@@ -2202,6 +2329,7 @@ pub(crate) fn commit_payload(from: &Path, to: &Path) -> Result<()> {
 fn process_scan(
     root: &Path,
     config: &crate::yara_scan::Options,
+    signals: &mut crate::persistence::triage::YaraEvidence,
 ) -> Result<(String, Option<crate::yara_scan::Prepared>)> {
     let mut config = config.clone();
     // The scanner creates YaraScan exclusively. Other reports are written later.
@@ -2209,10 +2337,13 @@ fn process_scan(
     config.output = root.join(paths::scan_result(crate::yara_scan::COLLECTION_FOLDER));
     config.quiet = true;
     Ok(match crate::yara_scan::run_for_collection(&config) {
-        Ok((code, prepared)) => (
-            (if code == 0 { "Success" } else { "Partial" }).into(),
-            Some(prepared),
-        ),
+        Ok((code, prepared, matches)) => {
+            signals.process_hits(matches);
+            (
+                (if code == 0 { "Success" } else { "Partial" }).into(),
+                Some(prepared),
+            )
+        }
         Err(error) => {
             fs::create_dir_all(&config.output)?;
             platform::protect_output_root(&config.output)?;
@@ -2229,6 +2360,73 @@ fn process_scan(
 mod commit_tests {
     use super::commit_payload;
     use std::fs;
+
+    #[test]
+    fn missing_after_discovery_is_retried_only_for_a_known_live_file() {
+        use crate::{catalog::Rules, discovery};
+        let tmp = tempfile::tempdir().unwrap();
+        let input = tmp.path().join("input");
+        fs::create_dir(&input).unwrap();
+        let path = input.join("SystemIndex.3.gthr");
+        fs::write(&path, "old log").unwrap();
+        let rules = Rules::load("SchemaVersion: 1\nArtifacts:\n - {Id: windows.system-logs.search, Name: File, Category: Test, Patterns: ['*.gthr']}").unwrap();
+        let mut source = discovery::directory_source(&input, "C", "TEST").unwrap();
+        source.live = true;
+        let plan = discovery::build_plan(vec![source.clone()], &rules, &[], false).unwrap();
+        let mut item = plan.files[0].clone();
+        assert_eq!(crate::ordering::disk_priority(&item), 0);
+        // Rotation has already finished. The next log must not be substituted.
+        fs::rename(&path, input.join("archived")).unwrap();
+        fs::write(input.join("SystemIndex.4.gthr"), "new log").unwrap();
+        for (name, live, retries) in [
+            ("live", true, 2),
+            ("frozen", false, 0),
+            ("optional", true, 0),
+        ] {
+            source.live = live;
+            if name == "optional" {
+                item.before = None;
+            }
+            let dest = tmp.path().join(name);
+            fs::create_dir(&dest).unwrap();
+            let r = super::acquire_one(&dest, &source, &item, 0, &mut Default::default());
+            assert_eq!(r.source_read_retries, retries);
+            assert_eq!(r.bytes_read, 0);
+            if name == "live" {
+                assert_eq!(r.status, "Failed");
+                assert_eq!(
+                    super::file_error_groups(&[r])[0].reason,
+                    super::LIVE_SOURCE_MISSING
+                );
+            }
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn reused_gather_log_name_does_not_hide_the_loss_of_the_original() {
+        use crate::{catalog::Rules, discovery};
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("SystemIndex.2.gthr");
+        fs::write(&path, "old").unwrap();
+        let mut source = discovery::directory_source(tmp.path(), "C", "TEST").unwrap();
+        source.live = true;
+        let rules = Rules::load("SchemaVersion: 1\nArtifacts:\n - {Id: windows.system-logs.search, Name: File, Category: Test, Patterns: ['*.gthr']}").unwrap();
+        let plan = discovery::build_plan(vec![source.clone()], &rules, &[], false).unwrap();
+        fs::rename(&path, tmp.path().join("old")).unwrap();
+        fs::write(&path, "new").unwrap();
+        let dest = tempfile::tempdir().unwrap();
+        let r = super::acquire_one(
+            dest.path(),
+            &source,
+            &plan.files[0],
+            0,
+            &mut Default::default(),
+        );
+        assert_eq!(r.status, "Partial", "{}", r.reason);
+        assert!(r.reason.contains("identity changed"));
+        assert_eq!(r.bytes_read, 3);
+    }
 
     #[test]
     fn file_error_groups_count_remaining_observations_and_name_the_stream() {
@@ -2293,6 +2491,85 @@ mod commit_tests {
             assert_eq!(bytes, expected.as_bytes());
             assert_eq!(before.size, initial.len() as u64);
             assert_eq!(after.size, replacement.len() as u64);
+        }
+    }
+
+    #[test]
+    fn reservation_notes_only_describe_copies_that_stopped_at_the_reservation() {
+        let note = |max_bytes, size, copied| {
+            let mut record = crate::pagefile::failure("TEST", String::new());
+            super::note_reservation_limit(&mut record, max_bytes, size, copied);
+            record.reason
+        };
+        assert!(note(Some(72), 99, 72).starts_with("Copied the first 72 bytes reserved"));
+        // A live file that shrank during the copy ended before its reservation.
+        assert_eq!(note(Some(72), 99, 60), "");
+        assert_eq!(note(Some(72), 72, 72), "");
+        assert_eq!(note(None, 99, 99), "");
+    }
+
+    #[test]
+    fn live_logs_that_grow_after_planning_copy_their_max_size_reservation() {
+        use crate::{
+            catalog::{DEFAULT_CATALOG, Rules},
+            discovery,
+            selection::{self, Options, Policy},
+        };
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("inetpub/logs/LogFiles/W3SVC1");
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("u_ex261223.log");
+        let planned = "#Fields: date time cs-method\n2026-12-23 00:00:00 GET\n";
+        let rules = Rules::load(DEFAULT_CATALOG).unwrap();
+        for live in [true, false] {
+            fs::write(&path, planned).unwrap();
+            let mut source = discovery::directory_source(temp.path(), "C", "TEST").unwrap();
+            source.live = live;
+            let options = Options {
+                max_size: vec!["ServerRoles.IIS=1MiB".into()],
+                ..Default::default()
+            };
+            let mut plan = discovery::build_plan_scoped(
+                vec![source.clone()],
+                &rules,
+                &["windows.iis".to_owned()],
+                false,
+                Some(Policy::new(&rules, &options).unwrap()),
+            )
+            .unwrap();
+            selection::apply(&mut plan, 0).unwrap();
+            // macOS and Windows canonicalize the source root, so match the
+            // volume-relative name rather than the temporary path.
+            let item = plan
+                .files
+                .iter()
+                .find(|f| f.relative_path.ends_with("u_ex261223.log"))
+                .unwrap();
+            assert_eq!(item.max_bytes, Some(planned.len() as u64));
+            // IIS writes another line after planning.
+            let mut file = fs::OpenOptions::new().append(true).open(&path).unwrap();
+            std::io::Write::write_all(&mut file, b"2026-12-23 00:00:01 GET\n").unwrap();
+            drop(file);
+            let mut record = crate::pagefile::failure("TEST", String::new());
+            let mut bytes = Vec::new();
+            let result = super::copy_source(
+                &source,
+                item,
+                &mut Default::default(),
+                false,
+                &mut record,
+                &mut bytes,
+                |_, _| Ok(()),
+            );
+            if live {
+                result.unwrap();
+                assert_eq!(bytes, planned.as_bytes());
+                assert!(record.reason.contains("reserved by --max-size"));
+            } else {
+                // Offline evidence must not change after planning.
+                assert!(result.unwrap_err().to_string().contains("--max-size"));
+                assert!(bytes.is_empty());
+            }
         }
     }
 

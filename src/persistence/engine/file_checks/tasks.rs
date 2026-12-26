@@ -349,6 +349,17 @@ pub(super) fn scheduled(check: &mut Check<'_>) {
     }
 }
 
+// Some NT 6.1 task caches have no per-task SD values at all. Verify the
+// evidence OS and the whole tree. A single missing value in a mixed tree,
+// an empty descriptor, or missing version data must retain the warning.
+fn legacy_version(v: &registry::system_info::WindowsVersion) -> bool {
+    v.current_version.as_deref() == Some("6.1")
+        && matches!(v.current_build.as_deref(), Some("7600" | "7601"))
+        && v.major_version.is_none_or(|n| n == 6)
+        && v.minor_version.is_none_or(|n| n == 1)
+        && v.problems.is_empty()
+}
+
 pub(super) fn cache(check: &mut Check<'_>) {
     let Some(hive) = check.ctx.machine_hive("SOFTWARE") else {
         return;
@@ -357,6 +368,19 @@ pub(super) fn cache(check: &mut Check<'_>) {
     let Some((tasks, problems)) = registry::software::task_cache(&hive.opened.hive) else {
         return;
     };
+    let legacy_tree = check.definition.id == "hidden_scheduled_task"
+        && hive.opened.log_status(false) != "not_applied"
+        && problems.is_empty()
+        && registry::system_info::software(&hive.opened.hive)
+            .version
+            .as_ref()
+            .is_some_and(legacy_version)
+        // Require multiple paired registrations, but a stale Tree key
+        // is a separate signal covered by ghost_task, not an SD outlier.
+        && tasks.iter().filter(|t| t.in_tree && t.in_tasks).take(2).count() == 2
+        && tasks.iter().filter(|t| t.in_tree).all(|t| {
+            t.problems.is_empty() && t.has_security_descriptor == Some(false)
+        });
     for problem in problems {
         check.issue("malformed", format!("{}: {problem}", hive.path.display()));
     }
@@ -437,6 +461,10 @@ pub(super) fn cache(check: &mut Check<'_>) {
         );
         finding.source_file = hive.path.display().to_string();
         finding.record_status = hive.opened.log_status(task.replayed).into();
+        if legacy_tree {
+            finding.legacy_task_tree = true;
+            finding.technique = "Scheduled Task (Legacy TaskCache)".into();
+        }
         finding.description = format!(
             "Scheduled task \\{task_name}: {}. Configuration discrepancy does not prove maliciousness or execution.",
             anomalies.join("; ")
@@ -453,6 +481,27 @@ pub(super) fn cache(check: &mut Check<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn legacy_task_handling_requires_matching_windows_version_and_build() {
+        let mut v = registry::system_info::WindowsVersion {
+            current_version: Some("6.1".into()),
+            ..Default::default()
+        };
+        assert!(!legacy_version(&v));
+        for build in ["7600", "7601"] {
+            v.current_build = Some(build.into());
+            assert!(legacy_version(&v));
+        }
+        v.major_version = Some(10);
+        assert!(!legacy_version(&v));
+        v.major_version = None;
+        v.current_build = Some("19045".into());
+        assert!(!legacy_version(&v));
+        v.current_build = Some("7601".into());
+        v.current_version = None;
+        assert!(!legacy_version(&v));
+    }
+
     #[test]
     fn xml_upgrade_preserves_text_cdata_entities_and_attribute_whitespace() {
         // Literal attribute whitespace must still match character references to that whitespace.

@@ -11,6 +11,8 @@ Prepare a collection for someone else to run. Answer the collection questions on
 
 The questions follow the [collection wizard](../collection-wizard.md) in the same order. Then the wizard asks where to save the results and how to start the shortcut. Each question shows its default in capitals, for example `(y/N/?)`. Press Enter to accept the default, enter `?` to explain the question, or enter `q` to cancel. Nothing on the computer that runs `custom-collector` is checked or discovered, so the wizard shows no size estimates. It also runs on Linux and macOS.
 
+File and process scans are optional. The shortcut saves each [YARA Forge bundle choice](../collection/policy.md#choose-yara-forge-bundles). A target with a different embedded pack may need network access to download the selected bundle.
+
 The shortcut runs `collect --no-wizard --pause-on-exit` with the flags for your answers. `--pause-on-exit` keeps the console window open at the end, so the person who opened it can read the results. Before saving the file, `custom-collector` shows the command and checks that it parses.
 
 - **ZIP and directory output** accept a local folder such as `E:\Evidence` or a network share such as `\\server\share\Evidence`. For a directory, specify the full path. For ZIP, press Enter to save in `Kumade-Results` beside the program.
@@ -28,7 +30,7 @@ Kumade asks before replacing an existing shortcut. It writes the new shortcut se
 
 ## Full command help
 
-Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a different source/release revision.
+Snapshot from `kumade 1.3.0`. Check your binary's `--help` when using a different source/release revision.
 
 ??? info "Show full help"
 
@@ -41,7 +43,7 @@ Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a differen
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.2.0
+    Version: 1.3.0
 
     Ask the collection questions and save a Windows shortcut that runs them
 

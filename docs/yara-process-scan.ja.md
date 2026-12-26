@@ -15,6 +15,10 @@
 
 ## ルール { #rules }
 
+`collect` では `-p extended` でプロセスをスキャンします。ファイルを別にスキャンするには `-f core` を追加します。`-A` を指定した場合でも、どちらも既定では無効です。[YARA Forge のルールセットの選択](collection/policy.md#choose-yara-forge-bundles)を参照してください。
+
+メモリの少ない Windows 7 端末では、まずローカルの Core アーカイブと `-T 1` を使ってください。[Windows 7 での検証](testing.md#windows-7-live-validation)では、WinRM のメモリ上限により大規模なルールセットを使うとスキャン開始前に停止しました。コンパイルに失敗して結果のディレクトリが空であっても、プロセスに問題がないとは判断できません。
+
 標準のバイナリの既定は Core です。ルール同梱版のバイナリの既定は、内蔵のルールパックです。Extended と Full には、より範囲の広いハンティング用のルールが含まれ、解析担当者による確認やリソースがより多く必要になります。`--rules` を指定しない場合、一致する内蔵パックがあれば、それをオフラインで使います。標準のバイナリは、選択したパックをダウンロードします。別のルールセットや日付付きのリリースを指定した場合も、そのパックを HTTPS でダウンロードします。`--rules-release YYYYMMDD` を使うと、毎回同じリリースを選択できます。`latest` は便利ですが、時間とともに内容が変わります。再現性を確保するために、元の ZIP またはルール同梱版の実行ファイルと、`RuleSource.json` に記録されたハッシュを保管してください。アーカイブにはサイズの上限があり、想定したルールのメンバーだけを読み取ります。アーカイブ内のパスを展開することはありません。ローカルの UTF-8 のルールでは include が無効になっているため、指定したルールファイルから任意のローカルファイルを読み込ませることはできません。すべてのルールがコンパイルできる必要があります。エラーが発生するとスキャンを中止し、エラーを `CompilationError.txt` に保存します。警告は `CompilationWarnings.txt` に保存します。ルールのコンソール出力は抑制しますが、戻り値や条件の意味は変わりません。
 
 省略可能な Core/Extended/Full 版のバイナリには、Forge の圧縮 ZIP がそのまま埋め込まれています。各ルールには、個々の作者、ソースの URL、ライセンス表示が保持されています。Kumade の RPL で再ライセンスされることはありません。ルール同梱版のリリースでは、変更していないソース ZIP と、ルールのライセンス表示のメタデータも、別のアセットとして提供しています。
@@ -27,7 +31,7 @@ ZIP のメンバーは **RAM 上で**展開され、Boreal でコンパイルさ
 
 ```powershell
 # Offline collection with a bundled binary:
-.\kumade-1.2.0-win-aarch64-yara-core.exe collect --no-wizard --scan-processes -o E:\Evidence
+.\kumade-1.3.0-win-aarch64-yara-core.exe collect --no-wizard --scan-processes -o E:\Evidence
 
 # Download the latest selected pack as one versioned ZIP:
 .\kumade.exe update-rules --ruleset core -o E:\YaraRules
@@ -52,6 +56,8 @@ ZIP のメンバーは **RAM 上で**展開され、Boreal でコンパイルさ
 ローカルでビルドするには、`scripts/prepare_yara_bundle.py --ruleset core --release 20261122 --output <DIR>` を実行し、その出力から `KUMADE_YARA_FORGE_ZIP`、`KUMADE_YARA_FORGE_RELEASE`、`KUMADE_YARA_FORGE_SHA256` を設定して、`cargo build --release --features bundled-yara-core` でビルドします。`core` を `extended` または `full` に置き換える場合は、すべての箇所で一貫して置き換えてください。これらのフィーチャーは同時に指定できません。ビルド時には、埋め込む前にアーカイブのハッシュを検証し、コンパイル中にダウンロードすることはありません。
 
 ## 結果 { #results }
+
+YARA の検出結果には `Level`、`Score`、`Quality` と[イメージ情報](output/html-summary.md#inspect-a-matched-image)（`Signed`、`OriginalFileName`、`Publisher`、`SHA256`、`ImpHash`）が含まれます。[重大度の判定方法](output/html-summary.md#yara-levels)と [HTML レポートでのアラートの調べ方](output/html-summary.md#investigate-alerts)を参照してください。
 
 - `YaraDetections.csv` / `.jsonl`: 一致したプロセスとルールの組み合わせごとに 1 行。ホスト名、PID、検証済みのイメージパス、プロセスの作成時刻、ルール・タグ・メタデータと、最大 16 件のパターン・アドレス・長さ・XOR キーの位置が含まれます（パターンごとに最初の 1 件だけを記録するため、早い段階で頻出するパターンが後のパターンを隠すことはありません）。XOR キー 0 は、その一致に XOR 変換がないことを示します。プロセスの生のバイトは保存しません。
 - `YaraProcesses.csv` / `.jsonl`: 選択または列挙したすべてのプロセス。失敗、終了、タイムアウト、収集ツール自身の除外も含みます。読み取り回数とバイト数にはモジュールの再取得が含まれ、重複のないメモリのカバレッジを示すものではありません。ガード領域は明示的に数え、スキャン対象から除外します。

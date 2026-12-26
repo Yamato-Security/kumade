@@ -18,12 +18,13 @@ Use [`scan-files`](scan-files.md) to check files on disk. For both hunts in one 
 See [process-memory scanning](../yara-process-scan.md) for evaluator semantics,
 chunk boundaries and rule-selection limitations.
 
-Integrated collection uses `--scan-processes --yara-ruleset full`, not the
-standalone `--ruleset` spelling. Its result files are sealed with the collection.
+YARA detections include `Level`, `Score`, `Quality` and [image metadata](../output/html-summary.md#inspect-a-matched-image) (`Signed`, `OriginalFileName`, `Publisher`, `SHA256` and `ImpHash`). See [how Kumade rates hits](../output/html-summary.md#yara-levels) and [review alerts in the HTML report](../output/html-summary.md#investigate-alerts).
+
+Use `--ruleset` with the standalone command. In a collection, use `--scan-processes full` to select Full for processes and optionally `--scan-files core` to select Core for files. The results are sealed with the collection. See [bundle selection](../collection/policy.md#choose-yara-forge-bundles).
 
 ## Full command help
 
-Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a different source/release revision.
+Snapshot from `kumade 1.3.0`. Check your binary's `--help` when using a different source/release revision.
 
 ??? info "Show full help"
 
@@ -36,7 +37,7 @@ Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a differen
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.2.0
+    Version: 1.3.0
 
     Scan running Windows processes with YARA Forge or local YARA rules
 

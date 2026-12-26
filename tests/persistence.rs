@@ -145,7 +145,12 @@ fn hunt_writes_findings_with_severity_and_hashes_of_started_files() {
     assert!(rows.iter().any(|r| r["Severity"] == "LOW"));
     let summary = json(t.path().join("hunt/Summary.json"));
     assert_eq!(summary["Status"], "Complete");
-    assert_eq!(summary["Alerts"], 6);
+    assert_eq!(summary["Alerts"], 2);
+    assert_eq!(summary["NeedsReview"], 4);
+    assert_eq!(summary["Inventory"], 1);
+    assert_eq!(updater["ProfileSeverity"], "MEDIUM");
+    assert_eq!(updater["Disposition"], "Alert");
+    assert!(!updater["TargetSourceId"].is_empty());
     assert!(t.path().join("hunt/PersistenceCoverage.csv").is_file());
     assert!(t.path().join("hunt/RunStarted.json").is_file());
 
@@ -174,8 +179,9 @@ fn list_checks_and_rejected_inputs() {
     let t = fixture();
     let (code, text) = run(&t, &["hunt-persistence", "--list-checks"]);
     assert_eq!(code, 0);
-    assert_eq!(text.lines().count(), 131);
+    assert_eq!(text.lines().count(), 136);
     assert!(text.contains("wmi_event_subscription\tT1546.003"));
+    assert!(text.contains("outlook_vba\tT1137"));
     for args in [
         vec!["hunt-persistence", "-d", "C", "-o", "C/out"],
         vec![
@@ -217,7 +223,7 @@ fn list_checks_and_rejected_inputs() {
 #[test]
 fn collect_adds_started_files_once_and_seals_the_reports() {
     let t = fixture();
-    let (code, text) = collect(&t, &[]);
+    let (code, text) = collect(&t, &["-H", "summary.html"]);
     assert_eq!(code, 0, "{text}");
     let root = case(&t, "out");
     for name in [
@@ -235,6 +241,42 @@ fn collect_adds_started_files_once_and_seals_the_reports() {
     );
     let seal = json(root.join(kumade::paths::record("Seal.json")));
     assert!(seal.to_string().contains("PersistenceSummary.json"));
+    let html = fs::read_to_string(t.path().join("summary.html")).unwrap();
+    let encoded = html
+        .split_once(r#"id="alerts-persistence">"#)
+        .unwrap()
+        .1
+        .split('<')
+        .next()
+        .unwrap();
+    let bytes =
+        base64::Engine::decode(&base64::engine::general_purpose::STANDARD, encoded).unwrap();
+    let alerts: Vec<Value> =
+        serde_json::from_reader(flate2::read::GzDecoder::new(&bytes[..])).unwrap();
+    let summary = json(root.join("ScanResults/PersistenceSummary.json"));
+    assert_eq!(summary["Findings"], alerts.len());
+    for (key, queue) in [
+        ("Alerts", "Alert"),
+        ("NeedsReview", "Review"),
+        ("Inventory", "Inventory"),
+    ] {
+        let count = alerts
+            .iter()
+            .filter(|row| row["Disposition"] == queue)
+            .count();
+        assert!(count > 0);
+        assert_eq!(summary[key], count);
+    }
+    assert!(
+        alerts
+            .iter()
+            .any(|row| row["CheckID"] == "scheduled_task_files")
+    );
+    assert!(
+        alerts
+            .iter()
+            .all(|row| !row["TriageReason"].as_str().unwrap().is_empty())
+    );
     let collected = manifest(&root);
     let by_suffix = |suffix: &str| {
         collected
@@ -614,4 +656,331 @@ fn command_correlates_a_real_task_registration_on_every_architecture() {
     assert!(task["LastChange"].starts_with("2021-04-21T13:30:00.589460"));
     #[cfg(not(target_arch = "x86"))]
     assert_eq!(task["LastChange"], "2021-04-21T13:30:00.589460900Z");
+}
+
+#[test]
+fn static_selections_track_the_same_inputs_as_the_hunt() {
+    use kumade::catalog::{Catalog, DEFAULT_CATALOG};
+    let catalog: Catalog = serde_yaml_ng::from_str(DEFAULT_CATALOG).unwrap();
+    let inputs: Catalog =
+        serde_yaml_ng::from_str(include_str!("../artifacts/persistence.yaml")).unwrap();
+    for (check, group) in [
+        ("powershell", "startup-files"),
+        ("office", "startup-files"),
+        ("terminal", "startup-files"),
+        ("error_handler", "startup-files"),
+        ("accessibility", "startup-binaries"),
+    ] {
+        let source = inputs
+            .artifacts
+            .iter()
+            .find(|d| d.id == format!("persistence.{check}"))
+            .unwrap();
+        let id = format!("windows.{group}.{}", check.replace('_', "-"));
+        let saved = catalog.artifacts.iter().find(|d| d.id == id).unwrap();
+        assert_eq!(source.patterns, saved.patterns, "{id}");
+        assert_eq!(source.profile_patterns, saved.profile_patterns, "{id}");
+        assert_eq!(source.profile_roots, saved.profile_roots, "{id}");
+        assert_eq!(source.exclude_patterns, saved.exclude_patterns, "{id}");
+    }
+}
+
+#[test]
+fn outlook_vba_is_inventory_and_shared_hunt_inputs_are_copied_once() {
+    let project = "Users/alice/AppData/Roaming/Microsoft/Outlook/VbaProject.OTM";
+    let profile = "Program Files (x86)/PowerShell/7/Microsoft.PowerShell_profile.ps1";
+    let unrelated = "Program Files (x86)/PowerShell/7/backup-profile.ps1";
+    let sibling = "Users/alice/AppData/Roaming/Microsoft/Outlook/saved.otm";
+    for (extra, keep_project, hunt, both) in [
+        (&[][..], false, true, false),
+        (&["--startup-files"][..], true, true, false),
+        (
+            &["--startup-files", "--persistence-min-severity", "info"][..],
+            true,
+            true,
+            true,
+        ),
+        (&["--startup-files", "-P"][..], true, false, false),
+    ] {
+        let t = fixture();
+        for path in [project, profile, unrelated, sibling] {
+            let path = t.path().join("C").join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, b"test input").unwrap();
+        }
+        let (code, text) = collect(&t, extra);
+        assert_eq!(code, 0, "{text}");
+        let root = case(&t, "out");
+        // The acquisition journal records the original selector at copy time.
+        // The final plan also includes any later matches from the hunt.
+        let plan: kumade::model::Plan =
+            serde_json::from_slice(&fs::read(root.join("Kumade/Plan.json")).unwrap()).unwrap();
+        let tags = |path: &str| {
+            plan.files
+                .iter()
+                .find(|f| f.relative_path == Path::new(path))
+                .map(|f| &f.artifacts)
+        };
+        let selected =
+            |file: &str, id: &str| tags(file).is_some_and(|keys| keys.iter().any(|k| k == id));
+        assert_eq!(tags(project).is_some(), keep_project);
+        assert!(tags(unrelated).is_none());
+        assert!(tags(sibling).is_none());
+        assert_eq!(
+            selected(project, "windows.startup-files.office"),
+            keep_project
+        );
+        assert_eq!(
+            selected(profile, "windows.startup-files.powershell"),
+            keep_project
+        );
+        assert_eq!(selected(project, "windows.persistence.files"), both);
+        assert_eq!(selected(profile, "windows.persistence.files"), hunt);
+        let manifest_json = fs::read_to_string(root.join("Kumade/Manifest.jsonl")).unwrap();
+        for (name, n) in [
+            ("VbaProject.OTM", usize::from(keep_project)),
+            ("Microsoft.PowerShell_profile.ps1", 1),
+        ] {
+            assert_eq!(
+                manifest_json
+                    .lines()
+                    .filter(|line| line.contains(name))
+                    .count(),
+                n
+            );
+        }
+        let path = root.join("ScanResults/Persistence.csv");
+        assert_eq!(path.exists(), hunt);
+        if hunt {
+            let rows: Vec<HashMap<String, String>> = csv::Reader::from_path(path)
+                .unwrap()
+                .deserialize()
+                .map(Result::unwrap)
+                .collect();
+            let vba: Vec<_> = rows
+                .iter()
+                .filter(|r| r["CheckID"] == "outlook_vba")
+                .collect();
+            assert_eq!(vba.len(), 1);
+            assert_eq!(vba[0]["Severity"], "INFO");
+            assert_eq!(vba[0]["SHA256"], kumade::model::sha256(b"test input"));
+            assert!(rows.iter().any(|r| r["CheckID"] == "powershell_profiles"
+                && r["Value"].contains("Program Files (x86)")));
+        }
+        assert!(verify::verify(&root).unwrap().1);
+    }
+}
+
+#[test]
+fn same_collection_yara_matches_raise_persistence_priority_before_sealing() {
+    let t = fixture();
+    fs::write(
+        t.path().join("checks.yar"),
+        r#"
+        rule FileIndicator {
+            meta: score = 75
+            strings: $a = "MZ updater payload"
+            condition: $a
+        }
+        rule LibraryPattern {
+            meta: score = 60
+            strings: $a = "MZ svchost"
+            condition: $a
+        }
+        rule WeakPattern {
+            meta: score = 59
+            strings: $a = "MZ service payload"
+            condition: $a
+        }
+    "#,
+    )
+    .unwrap();
+    let (code, text) = collect(
+        &t,
+        &[
+            "--scan-files",
+            "--yara-rules",
+            "checks.yar",
+            "-H",
+            "triage.html",
+        ],
+    );
+    assert_eq!(code, 0, "{text}");
+    let root = case(&t, "out");
+    let rows: Vec<HashMap<String, String>> =
+        csv::Reader::from_path(root.join("ScanResults/Persistence.csv"))
+            .unwrap()
+            .deserialize()
+            .map(Result::unwrap)
+            .collect();
+    let target = |p: &str| {
+        rows.iter()
+            .find(|r| r["ResolvedPath"].ends_with(p))
+            .unwrap()
+    };
+    let updater = target("updater.exe");
+    assert_eq!(updater["Disposition"], "Alert");
+    assert_eq!(updater["ProfileSeverity"], "MEDIUM");
+    assert_eq!(updater["Severity"], "HIGH");
+    assert!(updater["TriageReason"].contains("FileIndicator"));
+    let library = target("svchost.exe");
+    assert_eq!(library["Disposition"], "Review");
+    assert_eq!(library["Severity"], "MEDIUM");
+    assert!(library["TriageReason"].contains("LibraryPattern"));
+    assert!(!target("svc.exe")["TriageReason"].contains("WeakPattern"));
+    let summary = json(root.join("ScanResults/PersistenceSummary.json"));
+    assert_eq!(summary["BySeverity"]["HIGH"], 1);
+    assert_eq!(summary["Alerts"], 2);
+    assert_eq!(summary["NeedsReview"], 5);
+    assert_eq!(summary["Inventory"], 0);
+    assert_eq!(json(root.join("Kumade/Plan.json"))["Persistence"], summary);
+    assert!(verify::verify(&root).unwrap().1);
+}
+
+#[test]
+fn offline_yara_and_persistence_keep_original_labels_when_correlated() {
+    for label in [None, Some("Acquisition17")] {
+        let t = fixture();
+        fs::write(
+            t.path().join("check.yar"),
+            r#"rule FileIndicator { meta: score = 75 strings: $a = "MZ updater payload" condition: $a }"#,
+        )
+        .unwrap();
+        let mut args = vec![
+            "collect",
+            "-b",
+            "-X",
+            "-d",
+            "C",
+            "-a",
+            "windows.prefetch",
+            "--scan-files",
+            "--yara-rules",
+            "check.yar",
+            "-o",
+            "out",
+        ];
+        if let Some(name) = label {
+            args.extend(["--computer", name]);
+        }
+        let (code, text) = run(&t, &args);
+        assert_eq!(code, 0, "{text}");
+        let root = case(&t, "out");
+        let plan = json(root.join("Kumade/Plan.json"));
+        assert_eq!(
+            plan["Sources"][0]["Computer"],
+            label.unwrap_or("OfflineComputer")
+        );
+        let updater = csv::Reader::from_path(root.join("ScanResults/Persistence.csv"))
+            .unwrap()
+            .deserialize::<HashMap<String, String>>()
+            .map(Result::unwrap)
+            .find(|r| r["ResolvedPath"].ends_with("updater.exe"))
+            .unwrap();
+        assert_eq!(updater["Comp"], "HOST01");
+        assert_eq!(updater["Severity"], "HIGH");
+        assert!(updater["TriageReason"].contains("FileIndicator"));
+        assert!(verify::verify(&root).unwrap().1);
+    }
+}
+
+#[path = "fixtures/inert_pe.rs"]
+mod inert_pe;
+
+#[test]
+fn sysvol_and_iis_require_the_matching_staged_file_and_virtual_path() {
+    let t = fixture();
+    let root = t.path().join("C");
+    let write = |relative: &str, bytes: &[u8]| {
+        let path = root.join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, bytes).unwrap();
+    };
+    let policy =
+        "Windows/SYSVOL/domain/Policies/{11111111-2222-3333-4444-555555555555}/Machine/Scripts";
+    write(
+        &format!("{policy}/scripts.ini"),
+        b"[Startup]\n0CmdLine=Tool.exe\n1CmdLine=missing.exe\n[Logon]\n0CmdLine=wrongphase.vbs",
+    );
+    write(&format!("{policy}/Startup/Tool.exe"), &inert_pe::pe());
+    write(
+        "Windows/SYSVOL/domain/Policies/unrelated/Machine/Scripts/scripts.ini",
+        b"[Startup]\n0CmdLine=unrelated.exe",
+    );
+    // Disconnected tokens only. No executable script or server code.
+    let indicators=b"request.form ProcessStartInfo cmd.exe .Start( RedirectStandardOutput=true StandardOutput.Read Response.Write";
+    write("inetpub/wwwroot/site/Check.aspx", indicators);
+    write("inetpub/wwwroot/other/Check.aspx", indicators);
+    write(
+        "inetpub/wwwroot/site/normal.aspx",
+        b"Request.Form Response.Write",
+    );
+    write(
+        "inetpub/wwwroot/site/large.aspx",
+        &vec![b' '; 2 * 1024 * 1024 + 1],
+    );
+    write(
+        "Windows/Microsoft.NET/Framework64/v4.0/Temporary ASP.NET Files/root/cache/app.compiled",
+        br#"<preserve virtualPath="/SITE/check.aspx" assembly="App_web_x"/>"#,
+    );
+    let (code, out) = run(
+        &t,
+        &[
+            "hunt-persistence",
+            "-d",
+            "C",
+            "--computer",
+            "HOST01",
+            "-o",
+            "hunt",
+        ],
+    );
+    assert_eq!(code, 0, "{out}");
+    let read = |name: &str| {
+        let mut reader = csv::Reader::from_path(t.path().join("hunt").join(name)).unwrap();
+        reader
+            .deserialize::<HashMap<String, String>>()
+            .map(Result::unwrap)
+            .collect::<Vec<_>>()
+    };
+    let rows = read("Persistence.csv");
+    let findings = |id: &str| {
+        rows.iter()
+            .filter(|r| r["CheckID"] == id)
+            .collect::<Vec<_>>()
+    };
+    let policies = findings("sysvol_scripts");
+    assert_eq!(policies.len(), 2);
+    let staged = policies.iter().find(|r| r["Value"] == "Tool.exe").unwrap();
+    assert_eq!(staged["SHA256"], kumade::model::sha256(&inert_pe::pe()));
+    assert_eq!(staged["Disposition"], "Alert");
+    assert!(staged["TriageReason"].contains("incomplete"));
+    assert_ne!(
+        policies
+            .iter()
+            .find(|r| r["Value"] == "missing.exe")
+            .unwrap()["Disposition"],
+        "Alert"
+    );
+    let pages = findings("aspnet_command_page");
+    assert_eq!(pages.len(), 2);
+    for row in pages {
+        assert_eq!(row["Disposition"], "Alert");
+        assert_eq!(
+            row["Severity"],
+            if row["ResolvedPath"].contains("/site/") {
+                "HIGH"
+            } else {
+                "MEDIUM"
+            }
+        );
+    }
+    let coverage = read("PersistenceCoverage.csv");
+    let web: Vec<_> = coverage
+        .iter()
+        .filter(|r| r["CheckID"] == "aspnet_command_page")
+        .collect();
+    assert_eq!(web.len(), 1);
+    assert_eq!(web[0]["Status"], "partial");
+    assert!(web[0]["Detail"].contains("2 MiB"));
 }

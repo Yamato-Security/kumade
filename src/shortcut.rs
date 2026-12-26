@@ -16,7 +16,7 @@
 //! that runs the same collection without questions, from the folder that holds kumade.exe.
 
 use crate::{
-    catalog::Rules,
+    catalog::{Bundle, Rules},
     paths::is_windows_device_name,
     ui::{GREEN, ORANGE, WHITE},
     wizard::{self, Choices, Prompt},
@@ -178,21 +178,41 @@ pub fn collect_arguments(rules: &Rules, settings: &Settings) -> Result<Vec<Strin
         .iter()
         .filter(|id| !disk_memory(id))
         .all(|id| selected.contains(id.as_str()));
-    // --dpapi adds the one opt-in family without listing every default.
-    let extra = selected
-        .iter()
-        .any(|id| *id != wizard::DPAPI && !defaults.iter().any(|default| default == id));
+    // Abbreviate complete groups even when using an explicit artifact list.
+    // Expanding a partial selection would silently enable additional products.
+    let mut grouped = HashSet::new();
+    let mut bundles = Vec::new();
+    for group in Bundle::ALL {
+        let members = rules.bundle_members(group.id);
+        if !members.is_empty() && members.iter().all(|member| selected.contains(member)) {
+            bundles.push(group);
+            grouped.extend(members);
+        }
+    }
+    let extra = selected.iter().any(|id| {
+        *id != wizard::DPAPI
+            && !grouped.contains(id)
+            && !defaults.iter().any(|default| default == id)
+    });
     // The disk question controls only the disk pass. --no-swapfile would also
     // disable the paired RAM copy, so spell out the disk selection in that case.
     let pair_swap = choices.memory && !selected.contains("windows.swapfile");
     if !everything_else || extra || pair_swap {
+        for group in bundles {
+            flag(&["--artifact", group.id]);
+        }
         for artifact in &rules.catalog.artifacts {
-            if selected.contains(artifact.id.as_str()) {
+            if selected.contains(artifact.id.as_str()) && !grouped.contains(artifact.id.as_str()) {
                 flag(&["--artifact", &artifact.id]);
             }
         }
-    } else if selected.contains(wizard::DPAPI) {
-        flag(&["--dpapi"]);
+    } else {
+        for group in bundles {
+            flag(&[group.flag]);
+        }
+        if selected.contains(wizard::DPAPI) {
+            flag(&["--dpapi"]);
+        }
     }
     // Keep the same exclusions for later file scans regardless of whether
     // another category caused us to emit an explicit --artifact list.
@@ -204,14 +224,22 @@ pub fn collect_arguments(rules: &Rules, settings: &Settings) -> Result<Vec<Strin
             flag(&[opt_out]);
         }
     }
-    if choices.yara {
-        flag(&["--scan-processes"]);
-    }
-    if choices.file_yara {
-        flag(&["--scan-files"]);
-    }
-    if choices.yara || choices.file_yara {
-        flag(&["--yara-ruleset", choices.yara_ruleset.name()]);
+    if choices.yara && choices.file_yara && choices.yara_ruleset != choices.file_ruleset {
+        flag(&["--scan-processes", choices.yara_ruleset.name()]);
+        flag(&["--scan-files", choices.file_ruleset.name()]);
+    } else if choices.yara || choices.file_yara {
+        if choices.yara {
+            flag(&["--scan-processes"]);
+        }
+        if choices.file_yara {
+            flag(&["--scan-files"]);
+        }
+        let bundle = if choices.yara {
+            choices.yara_ruleset
+        } else {
+            choices.file_ruleset
+        };
+        flag(&["--yara-ruleset", bundle.name()]);
     }
     if choices.entropy {
         flag(&["--high-entropy"]);
@@ -1015,6 +1043,140 @@ mod tests {
     }
 
     #[test]
+    fn ai_shortcuts_reproduce_only_the_products_selected() {
+        let rules = rules();
+        let mut s = settings(&rules, Destination::Zip(None));
+        s.choices
+            .artifacts
+            .extend(crate::catalog::AI_FAMILIES.map(str::to_string));
+        s.choices.artifacts.push(wizard::DPAPI.into());
+        let args = collect_arguments(&rules, &s).unwrap();
+        assert!(args.iter().any(|a| a == "--ai"));
+        assert!(args.iter().any(|a| a == "--dpapi"));
+        assert!(!args.iter().any(|a| a == "--artifact"));
+        s.choices.artifacts.retain(|id| id != "windows.ai.recall");
+        let args = collect_arguments(&rules, &s).unwrap();
+        assert!(!args.iter().any(|a| a == "--ai" || a == "windows.ai.recall"));
+        assert!(
+            args.windows(2)
+                .any(|w| w == ["--artifact", "windows.ai.codex"])
+        );
+    }
+
+    #[test]
+    fn shortcuts_preserve_independent_app_groups_and_exact_product_lists() {
+        let rules = rules();
+        let mut s = settings(&rules, Destination::Zip(None));
+        for (group, option) in [
+            ("windows.apps", "--apps"),
+            ("windows.app-content", "--app-content"),
+            ("windows.comms", "--comms"),
+            ("windows.comms-content", "--comms-content"),
+            ("windows.browser-activity", "--browser-activity"),
+            ("windows.browser-content", "--browser-content"),
+            ("windows.browser-profiles", "--browser-profiles"),
+            ("windows.server-logs", "--server-logs"),
+            ("windows.server-content", "--server-content"),
+            ("windows.software", "--software"),
+            ("windows.software-content", "--software-content"),
+            ("windows.appx-packages", "--appx-packages"),
+            ("windows.storage", "--storage"),
+            ("windows.storage-content", "--storage-content"),
+            ("windows.wsl", "--wsl"),
+            ("windows.vss-store-files", "--vss-store-files"),
+            ("windows.security-logs", "--security-logs"),
+            ("windows.security-content", "--security-content"),
+            ("windows.network-logs", "--network-logs"),
+            ("windows.network-profiles", "--network-profiles"),
+            ("windows.print-jobs", "--print-jobs"),
+            ("windows.mobile-backups", "--mobile-backups"),
+            ("windows.remote-logs", "--remote-logs"),
+            ("windows.remote-profiles", "--remote-profiles"),
+            ("windows.remote-content", "--remote-content"),
+            ("windows.remote-binaries", "--remote-binaries"),
+            ("windows.system-logs", "--system-logs"),
+            ("windows.system-traces", "--system-traces"),
+            ("windows.wer-content", "--wer-content"),
+            ("windows.account-logs", "--account-logs"),
+            ("windows.account-profiles", "--account-profiles"),
+            ("windows.account-history", "--account-history"),
+            ("windows.startup-files", "--startup-files"),
+            ("windows.startup-binaries", "--startup-binaries"),
+            ("windows.driver-files", "--driver-files"),
+            ("windows.wmi-backups", "--wmi-backups"),
+            ("windows.file-activity", "--file-activity"),
+            ("windows.transfer-history", "--transfer-history"),
+            ("windows.file-content", "--file-content"),
+            ("windows.sync-content", "--sync-content"),
+            ("windows.execution-traces", "--execution-traces"),
+            ("windows.command-history", "--command-history"),
+            ("windows.command-output", "--command-output"),
+            ("windows.clipboard", "--clipboard"),
+        ] {
+            s.choices
+                .artifacts
+                .extend(rules.expand_selection(&[group.into()]));
+            let args = collect_arguments(&rules, &s).unwrap();
+            assert!(args.iter().any(|arg| arg == option));
+            assert!(!args.iter().any(|arg| arg == "--artifact"));
+            if group == "windows.apps" {
+                assert!(!args.iter().any(|arg| arg == "--app-content"));
+            }
+            if group == "windows.security-logs" {
+                assert!(!args.iter().any(|arg| arg == "--security-content"));
+            }
+            if group == "windows.server-logs" {
+                assert!(!args.iter().any(|arg| arg == "--server-content"));
+            }
+            if group == "windows.software" {
+                assert!(
+                    !args.iter().any(|arg| matches!(
+                        arg.as_str(),
+                        "--software-content" | "--appx-packages"
+                    ))
+                );
+            }
+            if group == "windows.software-content" {
+                assert!(!args.iter().any(|arg| arg == "--appx-packages"));
+            }
+            if group == "windows.comms" {
+                assert!(!args.iter().any(|arg| arg == "--comms-content"));
+            }
+        }
+        s.choices.artifacts =
+            rules.expand_selection(&["windows.apps".into(), "windows.app-content.vlc".into()]);
+        let args = collect_arguments(&rules, &s).unwrap();
+        let selected = args
+            .windows(2)
+            .filter(|w| w[0] == "--artifact")
+            .map(|w| w[1].clone())
+            .collect::<Vec<_>>();
+        assert_eq!(selected, ["windows.apps", "windows.app-content.vlc"]);
+        assert_eq!(rules.expand_selection(&selected), s.choices.artifacts);
+        assert!(
+            !args
+                .iter()
+                .any(|arg| arg == "--app-content" || arg == "--apps")
+        );
+        s.choices.artifacts = vec!["windows.apps.teracopy".into(), "windows.comms.teams".into()];
+        let args = collect_arguments(&rules, &s).unwrap();
+        assert!(
+            args.windows(2)
+                .any(|w| w == ["--artifact", "windows.comms.teams"])
+        );
+        assert!(!args.iter().any(|arg| arg.starts_with("--comms")));
+        assert!(
+            args.windows(2)
+                .any(|w| w == ["--artifact", "windows.apps.teracopy"])
+        );
+        assert!(
+            !args
+                .iter()
+                .any(|arg| arg == "--app-content" || arg == "--apps")
+        );
+    }
+
+    #[test]
     fn encrypted_shortcut_carries_the_validated_public_key_and_never_a_file_reference() {
         let rules = rules();
         let mut s = settings(&rules, Destination::Zip(None));
@@ -1080,6 +1242,20 @@ mod tests {
     }
 
     #[test]
+    fn shortcut_preserves_separate_yara_bundles() {
+        let rules = rules();
+        let mut s = settings(&rules, Destination::Zip(None));
+        s.choices.yara = true;
+        s.choices.file_yara = true;
+        s.choices.yara_ruleset = crate::yara_scan::RuleSet::Core;
+        s.choices.file_ruleset = crate::yara_scan::RuleSet::Extended;
+        let args = collect_arguments(&rules, &s).unwrap();
+        assert!(args.windows(2).any(|w| w == ["--scan-processes", "core"]));
+        assert!(args.windows(2).any(|w| w == ["--scan-files", "extended"]));
+        assert!(!args.iter().any(|v| v == "--yara-ruleset"));
+    }
+
+    #[test]
     fn answers_become_flags_and_the_destination_comes_last() {
         let rules = rules();
         let mut s = settings(&rules, Destination::Vhdx(Some(r"E:\My Evidence".into())));
@@ -1129,6 +1305,24 @@ mod tests {
         assert!(!args.iter().any(|a| a == "--artifact"));
         assert_eq!(args.last().unwrap(), r"E:\My Evidence");
         assert!(command_line(&args).ends_with(r#"--vhdx "E:\My Evidence""#));
+    }
+
+    #[test]
+    fn full_thunderbird_profiles_require_an_explicit_shortcut_selection() {
+        let rules = rules();
+        let mut s = settings(&rules, Destination::Zip(None));
+        assert!(
+            !s.choices
+                .artifacts
+                .iter()
+                .any(|id| id == wizard::THUNDERBIRD)
+        );
+        s.choices.artifacts.push(wizard::THUNDERBIRD.into());
+        let args = collect_arguments(&rules, &s).unwrap();
+        for id in ["windows.outlook", wizard::THUNDERBIRD] {
+            assert!(args.windows(2).any(|w| w == ["--artifact", id]));
+        }
+        assert!(!args.iter().any(|a| a == "--dpapi" || a == "--comms"));
     }
 
     #[test]

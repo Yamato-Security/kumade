@@ -33,17 +33,24 @@ Artifacts:
     ProfilePatterns:
       - AppData/Roaming/Microsoft/Windows/Start Menu/**
   - Id: persistence.gpo_scripts
-    Name: Local Group Policy script settings
+    Name: Local and domain Group Policy script settings
     Category: Persistence
     Patterns:
       - Windows/System32/GroupPolicy/{Machine,User}/Scripts/{scripts.ini,psscripts.ini}
       - Windows/System32/GroupPolicyUsers/*/User/Scripts/{scripts.ini,psscripts.ini}
+      - Windows/{SYSVOL,SYSVOL_DFSR}/domain/Policies/*/{Machine,User}/Scripts/{scripts.ini,psscripts.ini}
+      - Windows/{SYSVOL,SYSVOL_DFSR}/sysvol/*/Policies/*/{Machine,User}/Scripts/{scripts.ini,psscripts.ini}
+  - Id: persistence.aspnet
+    Name: ASP.NET pages in the default IIS web root and compilation markers
+    Category: Persistence
+    Patterns:
+      - inetpub/wwwroot/**/*.{aspx,ashx,asmx}
+      - Windows/Microsoft.NET/{Framework,Framework64}/v*/Temporary ASP.NET Files/root/**/*.compiled
   - Id: persistence.wmi
     Name: WMI repository objects
     Category: Persistence
     Patterns:
       - Windows/System32/wbem/Repository/OBJECTS.DATA
-      - Windows/System32/wbem/Repository/FS/OBJECTS.DATA
   - Id: persistence.bits
     Name: BITS job queue
     Category: Persistence
@@ -53,11 +60,11 @@ Artifacts:
     Name: PowerShell profile scripts
     Category: Persistence
     Patterns:
-      - Windows/{System32,SysWOW64}/WindowsPowerShell/v1.0/*profile.ps1
-      - Program Files/PowerShell/*/*profile.ps1
+      - Windows/{System32,SysWOW64}/WindowsPowerShell/v1.0/{profile.ps1,*_profile.ps1}
+      - "{Program Files,Program Files (x86)}/PowerShell/*/{profile.ps1,*_profile.ps1}"
     ProfilePatterns:
-      - Documents/{WindowsPowerShell,PowerShell}/*profile.ps1
-      - OneDrive*/Documents/{WindowsPowerShell,PowerShell}/*profile.ps1
+      - Documents/{WindowsPowerShell,PowerShell}/{profile.ps1,*_profile.ps1}
+      - OneDrive*/Documents/{WindowsPowerShell,PowerShell}/{profile.ps1,*_profile.ps1}
   - Id: persistence.terminal
     Name: Windows Terminal settings
     Category: Persistence
@@ -65,7 +72,7 @@ Artifacts:
       - AppData/Local/Packages/{Microsoft.WindowsTerminal_8wekyb3d8bbwe,Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe}/LocalState/settings.json
       - AppData/Local/Microsoft/Windows Terminal/settings.json
   - Id: persistence.office
-    Name: Office templates and startup folders
+    Name: Office templates, startup folders and Outlook VBA projects
     Category: Persistence
     Patterns:
       - "{Program Files,Program Files (x86)}/Microsoft Office/*/{STARTUP,XLSTART}/*"
@@ -74,6 +81,7 @@ Artifacts:
       - AppData/Roaming/Microsoft/Templates/{Normal.dotm,NormalEmail.dotm}
       - AppData/Roaming/Microsoft/Word/STARTUP/*
       - AppData/Roaming/Microsoft/Excel/XLSTART/*
+      - AppData/Roaming/Microsoft/Outlook/VbaProject.OTM
   - Id: persistence.power_automate
     Name: Power Automate Desktop flows and scripts
     Category: Persistence

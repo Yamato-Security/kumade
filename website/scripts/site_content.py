@@ -59,23 +59,154 @@ def checklist_coverage(lang):
     return lines
 
 
+TOPICS_JA = {
+    'NTFS': 'NTFS', 'Registry': 'レジストリ', 'Windows Event Logs': 'Windows イベントログ',
+    'System Logs': 'システムログ', 'Process Execution': 'プロセス実行', 'File Existence': 'ファイルの存在',
+    'File and Folder Opening': 'ファイル・フォルダーの開封履歴', 'Persistence': '永続化',
+    'Accounts and Credentials': 'アカウントと資格情報', 'Network and Devices': 'ネットワークとデバイス',
+    'Remote Access': 'リモートアクセス', 'Security Products': 'セキュリティ製品', 'Web Browsers': 'Web ブラウザー',
+    'Communications': 'メールとチャット', 'AI Assistants': 'AI アシスタント', 'Server Roles': 'サーバーの役割',
+    'Software and Installation': 'ソフトウェアとインストール', 'File Transfer and Cloud Sync': 'ファイル転送とクラウド同期',
+    'Applications': 'アプリケーション', 'Storage and Virtualization': 'ストレージと仮想化',
+    'Suspicious Files': '不審なファイル', 'Memory': 'メモリ',
+}
+CAUTIONS_JA = {'Sensitive': '機密情報', 'Large': '大容量', 'Potentially malicious': '悪意のあるファイルを含む可能性'}
+
+
+def selection_note(group, lang):
+    ja = lang == 'ja'
+    alias = group.get('OptIn')
+    if not alias:
+        text = '**既定で有効**。' if ja else '**On by default.**'
+    elif alias == 'windows.thunderbird':
+        text = ('**既定で無効**。ウィザードで有効にするか、`-a windows.thunderbird` で対象を絞ります。' if ja else
+                '**Off by default.** Enable in the wizard or select just this definition with `-a windows.thunderbird`.')
+    else:
+        option = '--' + alias.removeprefix('windows.')
+        text = (f'**既定で無効**。通常の収集に追加するには `{option}`、このグループに絞るには `-a {alias}` を指定します。'
+                if ja else f'**Off by default.** Use `{option}` to add this group or `-a {alias}` to select it on its own.')
+    flags = group.get('Cautions', [])
+    if flags:
+        text += (' 注意点は' + '、'.join(CAUTIONS_JA[c] for c in flags) + 'です。' if ja else
+                 ' Handling guidance — ' + ', '.join(flags) + '.')
+    if guide := group.get('Guide'):
+        text += f' [収集範囲と注意点]({guide}.md)' if ja else f' [Scope and limitations]({guide}.md)'
+    return text
+
+
+def selector_for(group, artifact):
+    return group.get('Selector') or group['Selectors'][artifact['Id']]
+
+
+def requirements(lang):
+    policy = yaml.safe_load((ROOT / 'artifacts/compatibility.yaml').read_text())
+    return {key: row['Japanese' if lang == 'ja' else 'Label'] for row in policy for key in row['Ids']}
+
+
+def selection_table(lang):
+    """One compact row per selector. Details link to each definition's paths."""
+    from markdown.extensions.toc import slugify
+
+    ja = lang == 'ja'
+    definitions = yaml.safe_load((ROOT / 'artifacts/default.yaml').read_text())['Artifacts']
+    policy = yaml.safe_load((ROOT / 'artifacts/groups.yaml').read_text())
+    stages = json.loads((ROOT / 'website/collection-stages.json').read_text())
+    limits = requirements(lang)
+    groups = {g['Category']: g for g in policy}
+    selectors = defaultdict(list)
+    for item in definitions:
+        selectors[selector_for(groups[item['Category']], item)].append(item)
+    if set(stages) != set(selectors):
+        raise ValueError('Run generate_commands.py to refresh the acquisition stages')
+    texts = ('分類と指定名', '収集方針', '取扱区分', '収集順', '対象 OS') if ja else (
+        'Category and selector', 'Policy', 'Sensitivity', 'Priority', 'Source OS')
+    default, optin = ('既定で有効', '任意') if ja else ('On by default', 'Opt-in')
+    def tag_key(key):
+        return 'PotentiallyMalicious' if key == 'Potentially malicious' else key
+    tags = {key: tag_key(key) for key in ['Default', *CAUTIONS_JA]}
+
+    any_os = '制限なし' if ja else 'No filter'
+    search = '分類、製品名、ID を検索' if ja else 'Search category, product or ID'
+    clear = '解除' if ja else 'Reset'
+    all_choices = 'すべて' if ja else 'All'
+    lines = [
+        '<div class="km-policy">',
+        '<div class="km-policy-controls" hidden>',
+        f'<label>{search}<input type="search" placeholder="ServerRoles.IIS" autocomplete="off"></label>',
+        f'<label>{texts[1]}<select><option value="">{all_choices}</option>'
+        f'<option value="default">{default}</option><option value="optin">{optin}</option></select></label>',
+        f'<label>{texts[2]}<select><option value="">{all_choices}</option>',
+        *(f'<option value="{tag_key(key)}">{value}</option>' for key,value in tags.items()),
+        '</select></label>',
+        f'<button type="button">{clear}</button><output aria-live="polite"></output></div>',
+        '<div class="km-policy-scroll" tabindex="0" role="region" aria-label="'+texts[0]+'">',
+        '<table class="km-matrix"><thead><tr>',
+        *(f'<th scope="col">{label}</th>' for label in texts),
+        '</tr></thead><tbody>',
+    ]
+    stage_labels = ['USN / 高頻度で更新されるファイル', 'LogFile', 'MFT', 'EVTX', 'レジストリ', 'データベース', '実行履歴', 'その他', '大容量データ', 'ダンプ等'] if ja else [
+        'USN / Rotating files', 'LogFile', 'MFT', 'EVTX', 'Registry', 'Databases', 'Execution', 'Other', 'Bulk data', 'Dumps']
+    for selector,items in sorted(selectors.items()):
+        group = groups[items[0]['Category']]
+        topic = TOPICS_JA[group['Topic']] if ja else group['Topic']
+        activation = 'optin' if 'OptIn' in group else 'default'
+        cautions = group.get('Cautions') or ['Default']
+        keys = ' '.join(tag_key(c) for c in cautions)
+        eligibility = {limits.get(item['Id'], any_os) for item in items}
+        os_text = next(iter(eligibility)) if len(eligibility) == 1 else ('定義別' if ja else 'Varies')
+        count = f'{len(items)} 定義' if ja else f'{len(items)} definition' + ('s' if len(items) != 1 else '')
+        lines += [
+            f'<tr data-start="{activation}" data-tags="{keys}">',
+            f'<th scope="row"><small>{topic}</small><code>{html.escape(selector)}</code>',
+            f'<details><summary>{count}</summary>',
+            f'<p>{html.escape(group["Label"])}</p>',
+        ]
+        for item in sorted(items, key=lambda d:d['Id']):
+            key = item['Id']
+            target = slugify(key, '-')
+            lines.append(f'<p><a href="../catalogue/#{target}">{html.escape(key)}</a><br>{html.escape(item["Name"])}'
+                         f'<br><small>{html.escape(limits.get(key, any_os))}</small></p>')
+        lines += [
+            '</details></th>',
+            f'<td><span class="km-{activation}">{optin if activation == "optin" else default}</span></td>',
+            '<td>' + ''.join(f'<span class="km-tag">{tags[key]}</span>' for key in cautions) + '</td>',
+            '<td>' + ''.join(f'<span class="km-stage">{num} · {stage_labels[num-1]}</span>' for num in stages[selector]) + '</td>',
+            '<td>' + html.escape(os_text) + '</td></tr>',
+        ]
+    lines += ['</tbody></table></div></div>']
+    return '\n'.join(lines)
+
+
 def catalogue(lang='en'):
     data = yaml.safe_load((ROOT / 'artifacts/default.yaml').read_text())
+    policy = yaml.safe_load((ROOT / 'artifacts/groups.yaml').read_text())
+    limits = requirements(lang)
     groups = defaultdict(list)
     for item in data['Artifacts']:
         groups[item['Category']].append(item)
+    keys = [g['Category'] for g in policy]
+    if len(keys) != len(groups) or set(keys) != set(groups):
+        raise ValueError('Every catalogue category needs exactly one selection policy')
+    defaults = sum(len(g.get('Default', [])) for g in policy)
+    opt_in = len(data['Artifacts']) - defaults
+    topics = len({g['Topic'] for g in policy})
     if lang == 'ja':
         lines = ['# アーティファクト一覧', '',
                  f"Kumade の内蔵カタログには **{len(data['Artifacts'])} 個の収集定義**があります。このページは、ドキュメントをビルドするたびに"
                  '[組み込みのカタログ](https://github.com/Yamato-Security/kumade/blob/main/artifacts/default.yaml)から生成されます。', '',
-                 '収集定義は、1 つの ID にまとめたパスの検索条件です。既定では、`windows.dpapi` を除く該当する定義をすべて使用します。'
-                 'DPAPI のマスターキーと保存済みの資格情報は `-k`（`--dpapi`）を指定した場合だけ収集します。'
-                 '実際に取得できるファイルは端末によって異なります。'
-                 '稼働中のシステム情報や永続化の調査、オプションのスキャンは別に集計します。使用中のページファイルは `-m` で RAM と一緒に取得します。', '',
+                 f'収集定義は、1 つの ID にまとめたパスの検索条件です。**{defaults} 個**が既定で有効で、残りの **{opt_in} 個**は任意で追加できます。'
+                 f'[グループ一覧](https://github.com/Yamato-Security/kumade/blob/main/artifacts/groups.yaml)に従い、'
+                 f'{len(policy)} 個の選択項目を {topics} 分類に整理しています。'
+                 '同じ分類でも収集の設定は個別です。たとえば、Web ブラウザーの履歴は既定で有効ですが、'
+                 'プロファイル全体の収集には `--browser-profiles` が必要です。', '',
+                 '注意点は、取り扱い上の目安です。悪意の有無を判定するものではありません。'
+                 '稼働中のシステム情報、永続化の調査、追加スキャンは別に集計します。使用中のページファイルは `-m` で RAM と一緒に取得します。', '',
                  *checklist_coverage(lang),
                  '## パスの読み方 { #how-to-read-the-paths }', '',
                  '- **Volume** のパスは、選択した各ボリュームのルートからの相対パスです（例: `Windows/Prefetch/**`）。',
+                 '- **Volume exclusions** は該当の定義に限り、指定パスを除外します。名前付きストリームの場合は、それを含むファイルのパスを照合します。',
                  '- **Profile** のパスは、検出した各プロファイルからの相対パスです。該当するサービスのプロファイルも含み、ログオン中のユーザーに限りません。',
+                 '- **Profile roots** はユーザープロファイル内の起点です。それぞれの起点から **Under each root** の相対パスを照合します。',
                  '- **Raw NTFS** のパスは、ロック中のファイルや NTFS を直接読み取るときのメタファイルまたは名前付きストリームを示します。`:$J` は名前付きデータストリームを表します。',
                  '- 大文字と小文字は区別しません。`**` は配下のすべてのパスに一致します。標準のカタログの場所では、独自のアプリケーションのデータ、アクセスできないディレクトリ、リモートやクラウドにしかないデータを見逃すことがあります。',
                  '- データベースの収集定義では、ディレクトリのパターンが一致する場合はトランザクションログなども含みます。復旧に対応したパーサーのために、これらのファイルはまとめて保管してください。', '',
@@ -87,14 +218,19 @@ def catalogue(lang='en'):
         lines = ['# Artifact catalogue', '',
                  f"Kumade ships **{len(data['Artifacts'])} collection definitions** in its built-in catalog. This reference is generated from "
                  '[the embedded catalogue](https://github.com/Yamato-Security/kumade/blob/main/artifacts/default.yaml) on every documentation build.', '',
-                 'Each definition groups path patterns under one artifact ID. Kumade uses all applicable definitions by default except '
-                 '`windows.dpapi`. Add `-k` (`--dpapi`) to collect DPAPI master keys and saved credentials. '
-                 'Which files it can recover depends on the host. Live inventory, persistence hunting and optional scans '
-                 'are counted separately. Use `-m` to acquire active pagefiles alongside RAM.', '',
+                 f'Each definition groups path patterns under one ID. **{defaults} definitions** are on by default and **{opt_in}** are opt-in. '
+                 f'The [collection groups](https://github.com/Yamato-Security/kumade/blob/main/artifacts/groups.yaml) '
+                 f'give you {len(policy)} independent choices across {topics} topics. For example, browser history is on by default. '
+                 'Collecting full profiles under the same topic requires `--browser-profiles`.', '',
+                 'Handling guidance describes what a group can contain. Check the actual files before drawing conclusions. '
+                 'Live inventory, persistence hunting and additional scans are counted separately. '
+                 'Use `-m` to acquire active pagefiles alongside RAM.', '',
                  *checklist_coverage(lang),
                  '## How to read the paths', '',
                  '- **Volume** paths are relative to each selected volume root, for example `Windows/Prefetch/**`.',
+                 '- **Volume exclusions** remove matching paths from this definition only. For named streams, the path applies to the containing file.',
                  '- **Profile** paths are relative to each discovered profile, including applicable service profiles. They are not restricted to the logged-on user.',
+                 '- **Profile roots** lists starting directories in each user profile. Match each **Under each root** path relative to each of those directories.',
                  '- **Raw NTFS** paths identify metafiles or named streams for the locked-file/raw reader. `:$J` identifies a named data stream.',
                  '- Matching is case-insensitive. `**` covers descendant paths. Standard catalogue locations can miss custom application stores, inaccessible directories or remote/cloud-only data.',
                  '- Database definitions include companion logs where the directory patterns match them. Retain those files together for recovery-aware parsers.', '',
@@ -102,13 +238,38 @@ def catalogue(lang='en'):
                  'An explicit `--artifact` narrows disk scope. Live inventory still runs on a live host unless `--no-live-info` is supplied. '
                  '`Coverage.csv`, `DiscoveryIssues.csv` and `Errors.csv` explain missing, skipped, partial and failed collection. '
                  'See [collection guidance](index.md) and [verification](../output/verification.md).', '']
-    for group, items in sorted(groups.items()):
+    previous = None
+    for scope in policy:
+        topic = scope['Topic']
+        if topic != previous:
+            heading = TOPICS_JA[topic] if lang == 'ja' else topic
+            anchor = 'topic-' + topic.lower().replace(' ', '-')
+            lines += [f'## {heading} {{ #{anchor} }}', '']
+            previous = topic
+        group = scope['Category']
+        items = groups[group]
+        # Preserve links into the old catalogue from other guides and bookmarks.
         title = re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', group)
-        lines += ['## ' + title, '']
+        if group in ('AppX packages', 'WSL', 'VSS store files'):
+            title = group
+        if group == 'BrowserActivity':
+            title = 'Browser history and download records'
+        lines += ['### ' + title, '', '**' + scope['Label'] + '**' if title != scope['Label'] else '',
+                  '', selection_note(scope, lang), '']
         for item in sorted(items, key=lambda i: i['Id']):
             header = '| 対象 | 一致するパス |' if lang == 'ja' else '| Source | Matching paths |'
-            lines += ['### ' + item['Id'], '', item['Name'] + '.', '', header, '|---|---|']
-            for key, label in [('Patterns','Volume'), ('ProfilePatterns','Profile'), ('RawPaths','Raw NTFS')]:
+            selector = selector_for(scope, item)
+            os_label = limits.get(item['Id'], '制限なし' if lang == 'ja' else 'No OS filter')
+            link = '収集方針' if lang == 'ja' else 'Collection policy'
+            lines += ['#### ' + item['Id'], '', item['Name'] + '.', '',
+                      f'[{link}](policy.md) · {code(selector)} · {os_label}', '', header, '|---|---|']
+            for key, label in [
+                ('Patterns', 'Volume'),
+                ('ExcludePatterns', 'Volume exclusions'),
+                ('ProfileRoots', 'Profile roots'),
+                ('ProfilePatterns', 'Under each root' if item.get('ProfileRoots') else 'Profile'),
+                ('RawPaths', 'Raw NTFS'),
+            ]:
                 if item.get(key):
                     lines.append('| '+label+' | '+'<br>'.join(code(p)for p in item[key])+' |')
             if item['Id'] == 'windows.staging':
@@ -122,6 +283,9 @@ def catalogue(lang='en'):
                               'For other profiles, this definition matches only `.txt` and `.log` files directly in that folder. '
                               'In `Windows`, `Windows/Temp` and `Users/Public`, it matches only files directly in each folder with the extensions listed above.', '',
                               'Legitimate installers and logs can also match. Check the path, timestamps and contents before treating a file as suspicious.']
+            if item['Id'] == 'windows.thunderbird':
+                lines += ['', 'プロファイル全体には保存済みログイン情報も含まれるため、既定では収集しません。履歴やメールだけが必要な場合は、[通信関連の収集範囲](comms.md)を参照してください。'
+                          if lang == 'ja' else 'Off by default. Full profiles include saved logins. For history or mail alone, see [communication scope](comms.md).']
             if item['Id'] == 'windows.dpapi':
                 lines += ['', '既定では収集しません。`-k`（`--dpapi`）、ウィザードの質問への Yes、または `--artifact windows.dpapi` で収集します。'
                           if lang == 'ja' else 'Off by default. Collect it with `-k` (`--dpapi`), a Yes in the wizard or `--artifact windows.dpapi`.']
@@ -202,6 +366,9 @@ GENERATED = {
 
 
 def on_page_markdown(markdown, page, config, files):
+    marker = '<!-- generated: policy -->'
+    if marker in markdown:
+        return markdown.replace(marker, selection_table('ja' if page.file.src_path.endswith('.ja.md') else 'en'))
     build = GENERATED.get(markdown.strip())
     if build is None:
         return markdown

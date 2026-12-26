@@ -26,6 +26,10 @@
 
 これらは計画段階の見積もりです。取得の結果は、結果の概要で報告されます。通常の出力を抑えるには、`-w` と一緒に `-q` を指定します。
 
+**分類と収集範囲**　同じ分類に複数の質問があっても、回答はそれぞれ独立しています。たとえば **Web Browsers** の履歴を有効にしたまま、プロファイル全体の収集は無効にできます。`?` を入力すると、対象の ID、追加オプション、取り扱い上の注意点が表示されます。実際の読み取り順はファイルの揮発性で決まります。
+
+手順を自動化する場合は `--no-wizard` と必要なオプションを使ってください。今回の変更で質問の数と順序が変わりました。古い回答をそのまま標準入力に渡すと、意図しない項目を選択するおそれがあります。
+
 ### スクリプトから実行する { #running-from-a-script }
 
 `collect`、`collect-test`、`forensic-copy`、`hunt-persistence`、`live-info`、`scan-files`、`scan-processes` に `-b`（`--background`）を指定すると、質問を表示せず、標準出力には何も書き込みません。コマンドは収集が終わるまで待ちます。エラーとリモートでの検証の受領記録は、標準エラー出力に書き込まれます。SFTP では、一時的なパスワードを `--sftp-password-stdin` でパイプから渡してください。
@@ -42,6 +46,8 @@ $LASTEXITCODE
 稼働中の Windows でウィザードに回答をパイプで渡している場合は、以前の `Full partition imaging?` への回答を削除してください。ウィザードは RAM の取得から始まるようになりました。RAM の取得を利用できない場合、最初の入力は稼働中のシステム情報の質問への回答になります。RAM の取得を有効にすると、次に `Compress RAM dump?` を質問するため、その回答も用意してください。対応している Windows ホストでは、新しいスナップショットの作成と既存のスナップショットの読み取りに、それぞれ回答を用意してください。
 
 ## 既定値 { #defaults }
+
+[収集方針の一覧](collection/policy.md)では、ウィザードの各グループの指定名を確認できます。`-A` を指定すると、対象 OS に対応するカタログ定義がすべて選択された状態で始まります。ファイルとプロセスの YARA スキャンはそれぞれ個別に実行の有無とルールセットを選択できます。`-Y` を指定するとファイルスキャンの質問を省略します。
 
 表の行は、Kumade が証拠を取得する順序に従っています。スワップファイル、休止状態ファイル、既存のダンプは、最後のディスクのグループでまとめてコピーします。各手順の詳細は、[取得順序](acquisition-order.md)を参照してください。
 
@@ -60,6 +66,57 @@ $LASTEXITCODE
 | 休止状態ファイル（`hiberfil.sys`） | 有効。`--no-hibernation` で無効にします。 |
 | 既存のクラッシュダンプ（`Windows/MEMORY.DMP`） | 有効。`--no-crash-dump` で無効にします。 |
 | 既存のミニダンプ（`Windows/Minidump`） | 有効。`--no-minidumps` で無効にします。 |
+| 開発ツールと AI ツールのデータ | 既定で有効。`windows.developer` には `.claude`、`.codex`、シェルの履歴などが含まれます。会話や資格情報が残っていることがあります。 |
+| リモート接続と SSH | 既定で有効。`windows.ssh` は `.ssh` 内の秘密鍵も対象とします。RDP やリモートサポートの記録もこの項目で選択します。 |
+| クラウド同期のメタデータ | 既定で有効。`windows.cloudsync` は OneDrive と Google Drive の記録を対象とします。 |
+| [AI アシスタントの追加データ](collection/ai-assistants.md)（`windows.ai`） | 無効。`--ai` で有効にします。無効でも開発ツールやレジストリの収集対象に含まれるファイルがあります。 |
+| [アプリケーションの利用履歴](collection/apps.md)（`windows.apps`） | 無効。`--apps` でログ、データベース、履歴、設定を追加します。 |
+| [アプリケーションのコンテンツとキャッシュ](collection/apps.md)（`windows.app-content`） | 無効。`--app-content` で利用履歴とは別に追加できます。事前に容量を確認してください。 |
+| [通信履歴の追加収集](collection/comms.md)（`windows.comms`） | 無効。`--comms` でメッセージのデータベース、通話履歴、ログ、機密情報を含み得る Signal の設定を追加します。 |
+| [メールボックス、添付ファイル、録画、チャットのキャッシュ](collection/comms.md)（`windows.comms-content`） | 無効。`--comms-content` で個別に追加できます。メール、コラボレーションツール、任意で追加するブラウザーキャッシュの収集対象と重複したファイルは、合計に 1 回だけ加算します。 |
+| `INetCache` 内の Outlook と Office のファイル | 既定で有効。Outlook mailboxes and opened attachments で `Content.Outlook` を、File and folder opening artifacts で `Content.MSO` と `Content.Word` を収集します。ブラウザーのキャッシュとは別に選択できます。 |
+| [ブラウザーの閲覧履歴とダウンロード履歴](collection/browsers.md) | 主要なブラウザーでは既定で有効。Firefox のブックマークと旧 WebCache データベースを含みます。 |
+| [ブラウザーの利用履歴の追加収集](collection/browsers.md)（`windows.browser-activity`） | 無効。`--browser-activity` で対象製品を増やし、セッション、設定、拡張機能のメタデータを追加します。 |
+| [ブラウザーのキャッシュ、サイトデータ、拡張機能](collection/browsers.md)（`windows.browser-content`） | 無効。`--browser-content` で追加できます。事前に見積もり容量を確認してください。 |
+| [ブラウザーのプロファイル全体](collection/browsers.md)（`windows.browser-profiles`） | 無効。キャッシュ、Cookie、保存済みのログイン情報を収集する許可がある場合のみ `--browser-profiles` を使用します。重複したファイルは合計に 1 回だけ加算します。 |
+| [サーバーのログ、監査記録、トレースの追加収集](collection/servers.md)（`windows.server-logs`） | 無効。`--server-logs` で追加します。サーバーの役割と Windows イベントログは個別に指定します。 |
+| [サーバーの設定ファイル、Web ファイル、データ](collection/servers.md)（`windows.server-content`） | 無効。収集の許可がある場合のみ `--server-content` で追加します。データベースやエクスポート、ビルド成果物のサイズを確認してください。 |
+| [ソフトウェアのインストール、更新、利用状況](collection/software.md)（`windows.software`） | 無効。`--software` でインストールログ、更新履歴、パッケージの登録情報や設定を追加します。 |
+| [ソフトウェアのキャッシュ、Cortana のデータ、Android のユーザーディスク](collection/software.md)（`windows.software-content`） | 無効。`--software-content` を指定する前にユーザーディスクのサイズを確認してください。 |
+| [AppX パッケージのフォルダー全体](collection/software.md)（`windows.appx-packages`） | 無効。`--appx-packages` では他のグループが無効でも個人情報や大容量ファイルが含まれる場合があります。 |
+| [ストレージのメタデータ、パッケージのハイブ、同期記録](collection/storage.md)（`windows.storage`） | 無効。`--storage` には MFT ミラーも含まれます。 |
+| [署名カタログとカーネルライブダンプ](collection/storage.md)（`windows.storage-content`） | 無効。`--storage-content` には機密性の高いメモリの内容が含まれることがあります。 |
+| [WSL ファイルシステムとディスク](collection/storage.md)（`windows.wsl`） | 無効。`--wsl` で Linux ディストリビューション全体をコピーすることがあります。 |
+| [VSS の保存ファイル](collection/storage.md)（`windows.vss-store-files`） | 無効。`--vss-store-files` は既存の VSS ファイルをコピーします。スナップショットは作成しません。 |
+| [セキュリティ製品の追加ログ、スキャン記録、アプリケーション制御ポリシー](collection/security.md)（`windows.security-logs`） | 無効。`--security-logs` でログ、レポート、セキュリティ製品のデータベース、ポリシーを追加します。 |
+| [追加の隔離ファイル、調査対象のファイル、セキュリティ設定](collection/security.md)（`windows.security-content`） | 無効。`--security-content` にはマルウェアや個人情報が含まれることがあります。Defender の隔離データは既定の収集対象です。 |
+| [ネットワークと VPN のログ、デバイス記録、トレース](collection/network.md)（`windows.network-logs`） | 無効。`--network-logs` で診断ログやデバイスの利用履歴を追加します。 |
+| [ネットワーク設定、VPN プロファイル、スキャナーのファイル](collection/network.md)（`windows.network-profiles`） | 無効。`--network-profiles` には埋め込まれた機密情報が含まれることがあります。標準のネットワーク項目とは別に選択します。 |
+| [印刷待ちのジョブ](collection/network.md)（`windows.print-jobs`） | 無効。`--print-jobs` には文書全体が含まれることがあります。 |
+| [Apple MobileSync バックアップ](collection/network.md)（`windows.mobile-backups`） | 無効。`--mobile-backups` では個人情報を含む大容量の端末バックアップをコピーする場合があります。 |
+| [リモート接続ログとセッションデータベース](collection/remote.md)（`windows.remote-logs`） | 無効。`--remote-logs` で接続記録、エージェントの診断ログ、一部のイベントを追加します。 |
+| [リモートアクセスの設定](collection/remote.md)（`windows.remote-profiles`） | 無効。`--remote-profiles` には保存済みの認証情報が含まれる場合があります。 |
+| [リモートセッションの内容](collection/remote.md)（`windows.remote-content`） | 無効。`--remote-content` には録画、チャット、受信ファイル、クラッシュダンプが含まれる場合があります。 |
+| [リモートツールのプログラム](collection/remote.md)（`windows.remote-binaries`） | 無効。`--remote-binaries` で一部のプログラム、インストーラー、スクリプトを追加します。安全性が不明なため実行しないでください。 |
+| [Windows、管理エージェント、Office の追加ログ](collection/logs.md)（`windows.system-logs`） | 無効。`--system-logs` で Windows と管理エージェントのテキストログを追加します。 |
+| [Windows の診断トレースとパフォーマンスログ](collection/logs.md)（`windows.system-traces`） | 無効。`--system-traces` で保存済みの ETW トレースとパフォーマンスログを追加します。 |
+| [Windows エラー報告の添付ファイルとダンプ](collection/logs.md)（`windows.wer-content`） | 無効。`--wer-content` では障害発生時のメモリ内の機密情報が含まれる場合があります。 |
+| [アカウントのイベントとクライアントの診断ログ](collection/accounts.md)（`windows.account-logs`） | 無効。`--account-logs` でアカウント関連のイベントと診断ログを追加します。 |
+| [アカウント設定とエイリアス](collection/accounts.md)（`windows.account-profiles`） | 無効。`--account-profiles` で設定、プロファイル名、エイリアスの一部を追加します。 |
+| [アカウント関連のコマンド履歴と出力](collection/accounts.md)（`windows.account-history`） | 無効。`--account-history` ではクエリ、引数、実行結果が含まれる場合があります。 |
+| [起動スクリプト、Office ファイルと設定](collection/persistence.md)（`windows.startup-files`） | 無効。`--startup-files` で起動スクリプト、設定、Office プロジェクトを保存します。 |
+| [起動に関係するプログラムとライブラリ](collection/persistence.md)（`windows.startup-binaries`） | 無効。`--startup-binaries` で特定のプログラムとライブラリを収集します。 |
+| [Windows ドライバーのファイル](collection/persistence.md)（`windows.driver-files`） | 無効。`--driver-files` でシステムのドライバーフォルダーからファイルを収集します。 |
+| [WMI リポジトリの世代別バックアップ](collection/persistence.md)（`windows.wmi-backups`） | 無効。`--wmi-backups` で WMI の世代別バックアップを収集します。 |
+| [ファイル履歴と同期クライアントのメタデータ](collection/files.md)（`windows.file-activity`） | 無効。`--file-activity` でファイルの索引や同期メタデータを追加します。 |
+| [転送クライアントの履歴とキュー](collection/files.md)（`windows.transfer-history`） | 無効。`--transfer-history` でクライアント側の転送記録やキューを追加します。 |
+| [Office 復旧ファイル、画面キャプチャ、転送ファイルの一部](collection/files.md)（`windows.file-content`） | 無効。`--file-content` で Office の下書きや画面キャプチャなどを収集します。 |
+| [ローカルの同期フォルダーと Google ドライブのキャッシュ](collection/files.md)（`windows.sync-content`） | 無効。`--sync-content` でローカルの同期フォルダーやキャッシュを収集します。稼働中の Windows ではプレースホルダーのフォルダーをスキップするため、見積もりがゼロになる場合があります。 |
+| [実行やアプリの利用に関する追加の痕跡](collection/execution.md)（`windows.execution-traces`） | 無効。`--execution-traces` で利用ログ、索引、ショートカット、スケジュールされたジョブの定義を追加します。 |
+| [シェル履歴と Git の操作記録](collection/execution.md)（`windows.command-history`） | 無効。`--command-history` でシェル履歴と所定の作業フォルダー内の Git 記録を追加します。 |
+| [コマンド出力、トランスクリプト、ジョブの実行結果](collection/execution.md)（`windows.command-output`） | 無効。`--command-output` でトランスクリプト、ジョブ結果、一部の一時ファイルを追加します。 |
+| [保存されたクリップボード履歴と画像](collection/execution.md)（`windows.clipboard`） | 無効。`--clipboard` で保存済みの記録や画像を追加します。稼働中のクリップボードにはアクセスしません。 |
+| Thunderbird のプロファイル全体（`windows.thunderbird`） | 無効。保存済みログイン情報を含みます。専用の質問に Yes と答えて選択します。ディスクの収集対象をこの定義だけに絞るには `-a windows.thunderbird` を指定します。 |
 | DPAPI の鍵と保存済みの資格情報（`windows.dpapi`） | 無効。`-k` または `--dpapi` で有効にします。 |
 | ドライブ全体の PE エントロピー検出 | 無効。`-e` または `--high-entropy` で有効にします。 |
 | 署名のない EXE ファイルの収集 | 既定では無効です。[`-u` または `--unsigned-pe`](commands/collect.md#collect-unsigned-exe-files) で有効にします。 |
@@ -76,9 +133,9 @@ $LASTEXITCODE
 
 ### 機密性の高いファイルの収集範囲 { #sensitive-files }
 
-組み込みのカタログでは、`systemprofile` を独立したプロファイルとして扱います。**DPAPI keys and saved credentials** の既定の回答は No です。SYSTEM を含む各プロファイルの DPAPI マスターキー、保存済みの資格情報、資格情報コンテナーを収集するには、Yes と答えるか `-k`（`--dpapi`）を指定します。Windows エラー報告（WER）のレポートとミニダンプは **Process execution artifacts** で選択します。組み込みの WER 収集定義ではヒープダンプを除外します。
+組み込みのカタログでは、`systemprofile` を独立したプロファイルとして扱います。**DPAPI keys and saved credentials** の既定の回答は No です。SYSTEM を含む各プロファイルの DPAPI マスターキー、保存済みの資格情報、資格情報コンテナーを収集するには、Yes と答えるか `-k`（`--dpapi`）を指定します。Windows エラー報告（WER）のレポートとミニダンプは **Process execution artifacts** で選択します。ヒープダンプの収集には別途 `--wer-content` を指定します。
 
-**Network** の `windows.remoteaccess` は、リモートサポートツールのログと接続記録に加え、AnyDesk の `user.conf` と RustDesk の `RustDesk_local.toml` の 2 種類の設定ファイルを収集します。設定ファイルを除外するには、[カタログ](collection/catalogue.md)のコピーから該当するファイル名を削除し、`--catalog` でそのコピーを指定してください。
+**Remote Access** の `windows.remoteaccess` は、リモートサポートツールのログと接続記録に加え、AnyDesk の `user.conf` と RustDesk の `RustDesk_local.toml` の 2 種類の設定ファイルを収集します。`--remote-logs` を追加しても設定ファイルは対象に残ります。ディスク上の収集対象を[リモート接続ログ](collection/remote.md)に絞るには `-a windows.remote-logs` を指定します。製品単位で絞る場合は `-a windows.remote-logs.anydesk` のように指定します。
 
 ## 質問の例 { #example-questions }
 
@@ -94,12 +151,12 @@ Estimating transfer sizes from file and NTFS metadata…
 NTFS and file system artifacts (28.0 GiB; 12 files/streams)? (Y/n/?):
 Windows event logs (2.0 GiB; 180 files/streams)? (Y/n/?):
 Registry hives (310.0 MiB; 24 files/streams)? (Y/n/?):
-Windows Server User Access Logging (UAL) (0 B; 0 files/streams) skipped
+[Accounts and Credentials] Windows Server User Access Logging (UAL) (0 B; 0 files/streams) skipped
 Process-memory YARA scan? (y/N/?):
 Process execution artifacts (40.0 MiB; 212 files/streams)? (Y/n/?):
-Mail (0 B; 0 files/streams) skipped
-Hibernation file only (hiberfil.sys) (4.0 GiB; 1 files/streams)? (Y/n/?):
-Disk swapfile (swapfile.sys) (256.0 MiB; 1 files/streams)? (Y/n/?):
+[Communications] Outlook mailboxes and opened attachments (0 B; 0 files/streams) skipped
+[Memory] Hibernation file only (hiberfil.sys) (4.0 GiB; 1 files/streams)? (Y/n/?):
+[Memory] Disk swapfile (swapfile.sys) (256.0 MiB; 1 files/streams)? (Y/n/?):
 High-entropy PE scan? (y/N/?):
 Scan files with YARA and collect matches? (y/N/?):
 Collect unsigned EXE candidates? (y/N/?):
@@ -109,7 +166,7 @@ E01 output? (y/N/?):
 ZIP output? (y/N/?): y
 Encrypt ZIP with a post-quantum age public key? (y/N/?):
 Acquisition workers [4, ?]:
-Estimated transfer: 35.0 GiB (430 files/streams)
+Estimated transfer: 34.6 GiB (430 files/streams)
 Start collection? (Y/n/?):
 ```
 
@@ -127,6 +184,8 @@ UAL の行は、`Windows/System32/LogFiles/SUM` にあるファイルを数え�
 ## サイズの見積もり { #size-estimation }
 
 事前確認では、カタログに一致するファイルを検出し、通常のファイルシステムのメタデータからサイズを読み取ります。ロック中のファイルや、NTFS の直接読み取りでしか取得できない候補については、NTFS のメタデータを直接読み取って、ストリームの論理サイズを取得できます。質問を表示するためだけに、すべてのデータのハッシュ計算やコピーを行うことはありません。サイズが不明または読み取れない場合は、不明な項目として明示し、0 バイトの転送として表示することはありません。直接読み取りの候補が実際に存在しない場合は、0 バイトとして計算します。
+
+重複する場合、`[adds …]` はすでに選択したグループに含まれないファイルとストリームの容量と件数を示します。たとえば `--software` と `--storage` の両方が同じブート構成データベースに一致しても、収集するのは 1 回だけです。どの定義が一致したかは `Manifest.jsonl` の `ArtifactIds` で確認できます。
 
 1 つのファイルが複数のアーティファクトのファミリーに一致することがあるため、カテゴリごとのサイズは重複する場合があります。有効にした収集定義のいずれかに一致すれば、そのファイルは収集対象になります。最終的な合計では、計画した各ファイルやストリームを 1 回だけ数えます。稼働中の RAM の取得を選択した場合は、推定される RAM ダンプのサイズも合計に含め、ディスクと RAM の量を分けて表示します。Windows が物理メモリのサイズを報告できない場合、ウィザードは RAM をサイズ不明の項目として示します。圧縮する場合、RAM の量には `before compression` と表示します。圧縮後のファイルは通常これよりかなり小さくなります。対になるページングデータやダンプのヘッダーの分だけ、転送量が増える場合があります。収集元のパスが異なるもの、ハードリンク、異なる場所から収集した同じ内容のファイルは、通常の取得と同様に別々の観測として扱います。
 

@@ -42,6 +42,10 @@ with incomplete discovery is flagged if no files could be confirmed.
 These are plan estimates. The results summary reports acquisition outcomes. Use
 `-q` with `-w` to suppress routine output.
 
+**Choosing a scope.** Questions under the same topic are independent. For example, in **Web Browsers** you can keep history without collecting full profiles. Enter `?` for the matching IDs, options and handling guidance. Kumade still reads files in order of volatility.
+
+For automation, use `--no-wizard` with explicit options. The new questions change the order and number of prompts. Replaying an older list of answers could select unintended data.
+
 ### Running from a script
 
 Use `-b` (`--background`) with `collect`, `collect-test`, `forensic-copy`, `hunt-persistence`, `live-info`, `scan-files` or `scan-processes` to skip prompts and leave stdout empty. The command waits for collection
@@ -68,6 +72,8 @@ On supported Windows hosts, provide separate answers for creating a new snapshot
 
 ## Defaults
 
+Open the [collection policy table](collection/policy.md) for the selectors in each wizard group. `-A` starts with every compatible catalogue definition selected. File and process YARA scans each have a separate yes/no question and bundle choice. Use `-Y` to skip the file-scan question.
+
 The rows follow the order in which Kumade acquires the evidence. The swapfile,
 hibernation file and existing dumps are copied together in the last disk group.
 See [acquisition order](acquisition-order.md) for every step.
@@ -87,6 +93,57 @@ See [acquisition order](acquisition-order.md) for every step.
 | Hibernation file (`hiberfil.sys`) | On. Disable with `--no-hibernation`. |
 | Existing crash dump (`Windows/MEMORY.DMP`) | On. Disable with `--no-crash-dump`. |
 | Existing minidumps (`Windows/Minidump`) | On. Disable with `--no-minidumps`. |
+| Developer and AI tool state | On. `windows.developer` includes `.claude`, `.codex` and shell histories. These may contain chats or credentials. |
+| Remote connections and SSH files | On. `windows.ssh` can include private keys under `.ssh`. This choice also covers RDP and remote support records. |
+| Cloud sync metadata | On. `windows.cloudsync` covers OneDrive and Google Drive records. |
+| [Additional AI assistant data](collection/ai-assistants.md) (`windows.ai`) | Off. Enable with `--ai`. Existing developer and registry selections can still collect some of these files. |
+| [Additional application activity](collection/apps.md) (`windows.apps`) | Off. Use `--apps` for logs, databases, history and settings. |
+| [Application content and caches](collection/apps.md) (`windows.app-content`) | Off. Use `--app-content` to add selected content independently. Preview the size before including it. |
+| [Additional communication activity](collection/comms.md) (`windows.comms`) | Off. Use `--comms` for message databases, call history, logs and sensitive Signal settings. |
+| [Mailboxes, attachments, recordings and chat caches](collection/comms.md) (`windows.comms-content`) | Off. Use `--comms-content` independently. Mail, collaboration and optional browser caches can overlap. The total counts each file once. |
+| Outlook and Office files in `INetCache` | On by default. Use Outlook mailboxes and opened attachments for `Content.Outlook` and File and folder opening artifacts for `Content.MSO` and `Content.Word`. These choices work independently of browser caches. |
+| [Browser history and download records](collection/browsers.md) | On for common browsers. Includes Firefox bookmarks and legacy WebCache databases. |
+| [Additional browser activity](collection/browsers.md) (`windows.browser-activity`) | Off. Use `--browser-activity` for more browsers, sessions, settings and extension metadata. |
+| [Browser caches, site storage and extensions](collection/browsers.md) (`windows.browser-content`) | Off. Use `--browser-content`. Check the estimated size before including it. |
+| [Full browser profiles](collection/browsers.md) (`windows.browser-profiles`) | Off. Use `--browser-profiles` only when authorized to collect caches, cookies and saved logins. Overlapping files count once in the total. |
+| [Additional server logs, audit trails and traces](collection/servers.md) (`windows.server-logs`) | Off. Add `--server-logs`. Server role artifacts and Windows event logs remain separate choices. |
+| [Server settings, web files and data stores](collection/servers.md) (`windows.server-content`) | Off. Add `--server-content` only when authorized. Check the size of database files, exports and build artifacts. |
+| [Software installation, updates and activity](collection/software.md) (`windows.software`) | Off. Add `--software` for installation logs, update history, package registration and settings. |
+| [Software caches, Cortana data and Android user disk](collection/software.md) (`windows.software-content`) | Off. Check the size of the user disk before adding `--software-content`. |
+| [AppX package trees](collection/software.md) (`windows.appx-packages`) | Off. `--appx-packages` can include private data and large files even when other groups are off. |
+| [Storage metadata, package hives and sync records](collection/storage.md) (`windows.storage`) | Off. `--storage` includes the MFT mirror. |
+| [Signature catalogs and kernel live dumps](collection/storage.md) (`windows.storage-content`) | Off. `--storage-content` can include sensitive memory contents. |
+| [WSL filesystems and disks](collection/storage.md) (`windows.wsl`) | Off. `--wsl` can copy an entire Linux distribution. |
+| [VSS backing files](collection/storage.md) (`windows.vss-store-files`) | Off. `--vss-store-files` copies existing VSS files. It does not create a snapshot. |
+| [Additional security logs, scan records and application control policies](collection/security.md) (`windows.security-logs`) | Off. Use `--security-logs` to add logs, reports, security databases and policies. |
+| [Additional quarantine, suspect files and security settings](collection/security.md) (`windows.security-content`) | Off. `--security-content` may include malware or private data. The default Defender selection already includes its quarantine. |
+| [Network and VPN logs, device records and traces](collection/network.md) (`windows.network-logs`) | Off. `--network-logs` adds diagnostics and device activity. |
+| [Network settings, VPN profiles and scanner files](collection/network.md) (`windows.network-profiles`) | Off. `--network-profiles` can include embedded secrets. The standard Network category remains independent. |
+| [Pending print jobs](collection/network.md) (`windows.print-jobs`) | Off. `--print-jobs` can include complete documents. |
+| [Apple MobileSync backups](collection/network.md) (`windows.mobile-backups`) | Off. `--mobile-backups` may copy large, private device backups. |
+| [Remote access logs and session databases](collection/remote.md) (`windows.remote-logs`) | Off. `--remote-logs` adds connection records, agent diagnostics and selected events. |
+| [Remote access settings](collection/remote.md) (`windows.remote-profiles`) | Off. `--remote-profiles` can include saved credentials. |
+| [Remote session content](collection/remote.md) (`windows.remote-content`) | Off. `--remote-content` can include recordings, chats, received files and crash dumps. |
+| [Remote tool programs](collection/remote.md) (`windows.remote-binaries`) | Off. `--remote-binaries` adds selected programs, installers and scripts. Treat them as untrusted. |
+| [System logs](collection/logs.md) (`windows.system-logs`) | Off. `--system-logs` adds Windows and management agent text logs. |
+| [System traces](collection/logs.md) (`windows.system-traces`) | Off. `--system-traces` adds existing ETW and performance traces. |
+| [WER content](collection/logs.md) (`windows.wer-content`) | Off. `--wer-content` can include private memory from crashes. |
+| [Account logs](collection/accounts.md) (`windows.account-logs`) | Off. `--account-logs` adds account event channels and diagnostic logs. |
+| [Account profiles](collection/accounts.md) (`windows.account-profiles`) | Off. `--account-profiles` adds selected settings, profile names and aliases. |
+| [Account history](collection/accounts.md) (`windows.account-history`) | Off. `--account-history` may include queries, arguments and their output. |
+| [Startup files](collection/persistence.md) (`windows.startup-files`) | Off. `--startup-files` keeps startup scripts, settings and Office projects. |
+| [Startup binaries](collection/persistence.md) (`windows.startup-binaries`) | Off. `--startup-binaries` adds selected program and library paths. |
+| [Driver files](collection/persistence.md) (`windows.driver-files`) | Off. `--driver-files` adds driver files from the system drivers directory. |
+| [WMI backups](collection/persistence.md) (`windows.wmi-backups`) | Off. `--wmi-backups` adds numbered WMI repository backups. |
+| [File activity](collection/files.md) (`windows.file-activity`) | Off. `--file-activity` adds file indexes and sync client metadata. |
+| [Transfer history](collection/files.md) (`windows.transfer-history`) | Off. `--transfer-history` adds transfer client records and queues. |
+| [File content](collection/files.md) (`windows.file-content`) | Off. `--file-content` can include Office drafts and screenshots. |
+| [Sync content](collection/files.md) (`windows.sync-content`) | Off. `--sync-content` adds local sync folders and caches. Live Windows discovery skips placeholder folders, so the estimate can be zero. |
+| [Execution traces](collection/execution.md) (`windows.execution-traces`) | Off. `--execution-traces` adds usage logs, indexes, shortcuts and scheduled job definitions. |
+| [Command history](collection/execution.md) (`windows.command-history`) | Off. `--command-history` adds shell histories and Git records in selected workspaces. |
+| [Command output](collection/execution.md) (`windows.command-output`) | Off. `--command-output` adds transcripts, job results and selected temporary files. |
+| [Clipboard](collection/execution.md) (`windows.clipboard`) | Off. `--clipboard` adds saved records and pictures without reading the live clipboard. |
+| Full Thunderbird profiles (`windows.thunderbird`) | Off. Includes saved logins. Choose Yes separately or use `-a windows.thunderbird` to collect only this family from disk. |
 | DPAPI keys and saved credentials (`windows.dpapi`) | Off. Enable with `-k` or `--dpapi`. |
 | Full-drive PE entropy discovery | Off. Enable with `-e` or `--high-entropy`. |
 | Unsigned EXE collection | Off. Enable with [`-u` or `--unsigned-pe`](commands/collect.md#collect-unsigned-exe-files). |
@@ -119,12 +176,13 @@ into a container.
 The built-in catalog treats `systemprofile` as a profile. **DPAPI keys and saved credentials**
 defaults to No. Answer Yes, or pass `-k` (`--dpapi`), to collect the DPAPI master keys,
 saved credentials and vaults for SYSTEM and other profiles. Choose **Process execution artifacts** to collect Windows Error Reporting
-(WER) reports and minidumps. The WER rule skips heap dumps.
+(WER) reports and minidumps. Heap dumps require the separate `--wer-content` selection.
 
-Under **Network**, `windows.remoteaccess` collects remote support logs, connection
-records and selected client settings. To skip the settings, remove AnyDesk
-`user.conf` and RustDesk `RustDesk_local.toml` from a copy of the
-[catalog](collection/catalogue.md) and pass that copy to `--catalog`.
+Under **Remote Access**, `windows.remoteaccess` collects remote support logs, connection
+records and selected client settings, including AnyDesk `user.conf` and RustDesk
+`RustDesk_local.toml`. Adding `--remote-logs` keeps those settings. To limit disk
+selection to the [remote access logs](collection/remote.md), use `-a windows.remote-logs`.
+For a single product, use an ID such as `-a windows.remote-logs.anydesk`.
 
 ## Example questions
 
@@ -142,12 +200,12 @@ Estimating transfer sizes from file and NTFS metadata…
 NTFS and file system artifacts (28.0 GiB; 12 files/streams)? (Y/n/?):
 Windows event logs (2.0 GiB; 180 files/streams)? (Y/n/?):
 Registry hives (310.0 MiB; 24 files/streams)? (Y/n/?):
-Windows Server User Access Logging (UAL) (0 B; 0 files/streams) skipped
+[Accounts and Credentials] Windows Server User Access Logging (UAL) (0 B; 0 files/streams) skipped
 Process-memory YARA scan? (y/N/?):
 Process execution artifacts (40.0 MiB; 212 files/streams)? (Y/n/?):
-Mail (0 B; 0 files/streams) skipped
-Hibernation file only (hiberfil.sys) (4.0 GiB; 1 files/streams)? (Y/n/?):
-Disk swapfile (swapfile.sys) (256.0 MiB; 1 files/streams)? (Y/n/?):
+[Communications] Outlook mailboxes and opened attachments (0 B; 0 files/streams) skipped
+[Memory] Hibernation file only (hiberfil.sys) (4.0 GiB; 1 files/streams)? (Y/n/?):
+[Memory] Disk swapfile (swapfile.sys) (256.0 MiB; 1 files/streams)? (Y/n/?):
 High-entropy PE scan? (y/N/?):
 Scan files with YARA and collect matches? (y/N/?):
 Collect unsigned EXE candidates? (y/N/?):
@@ -157,7 +215,7 @@ E01 output? (y/N/?):
 ZIP output? (y/N/?): y
 Encrypt ZIP with a post-quantum age public key? (y/N/?):
 Acquisition workers [4, ?]:
-Estimated transfer: 35.0 GiB (430 files/streams)
+Estimated transfer: 34.6 GiB (430 files/streams)
 Start collection? (Y/n/?):
 ```
 
@@ -190,6 +248,8 @@ obtain logical stream lengths. It does not hash or copy every payload just to
 show a prompt. Missing/unreadable sizes remain explicit unknown items; they are
 never presented as known zero-byte transfers. Genuinely absent raw candidates
 contribute zero bytes.
+
+When groups overlap, `[adds …]` shows the extra bytes and file or stream count beyond earlier selections. For example, both `--software` and `--storage` can select the same boot configuration database. Kumade copies it once and records both IDs in the `ArtifactIds` field of `Manifest.jsonl`.
 
 Category sizes may overlap because a file can match several artifact families.
 A file still qualifies if any selected family matches it.

@@ -89,6 +89,7 @@ fn options() -> Options {
         ntfs_metadata: false,
         host_reserve: None,
         live_info: None,
+        html_summary: None,
         process_scan: None,
         early: None,
         file_scan: None,
@@ -149,9 +150,23 @@ fn yara_matched_bytes_changing_before_acquisition_are_marked_partial() {
     let (root, summary) = collect::collect(&plan, &out, &options()).unwrap();
     assert_eq!(summary.partial, 1);
     assert_eq!(verify::verify(&root).unwrap(), (2, false));
-    let text = fs::read_to_string(root.join(kumade::paths::scan_result("YaraFileDetections.csv")))
+    let mut report =
+        csv::Reader::from_path(root.join(kumade::paths::scan_result("YaraFileDetections.csv")))
+            .unwrap();
+    let matches = report
+        .headers()
+        .unwrap()
+        .iter()
+        .position(|k| k == "HashMatchesAnalysis")
         .unwrap();
-    assert_eq!(text.lines().filter(|s| s.ends_with(",false")).count(), 1);
+    assert_eq!(
+        report
+            .records()
+            .map(Result::unwrap)
+            .filter(|r| &r[matches] == "false")
+            .count(),
+        1
+    );
 }
 
 #[test]

@@ -33,6 +33,13 @@
 
 **ZIP を暗号化する場合**は分析用の端末で [`create-encryption-keys`](../commands/create-encryption-keys.md) を実行し、USB ドライブには `encryption-key.pub` だけをコピーする。収集後は分析用の端末で `private-encryption-key` を指定して [`decrypt`](../commands/decrypt.md) を実行する。[3 つのコマンドの使用例](../output/zip.md#post-quantum-encryption)を参照。
 
+**絞り込みの確認とレポートの保存。** 最初のコマンドで、対応する収集定義から `Sensitive`、`PotentiallyMalicious`、`Large` のいずれかのタグが付いた対象を外した計画を確認する。計画を確認してから 2 番目のコマンドを実行する。[フィルター](../collection/policy.md)が適用されるのはディスク上のアーティファクトで、ライブ情報には個人情報が残ることがある。別ファイルの [HTML レポート](../output/html-summary.md)は暗号化されないため、アクセスを制限した場所に毎回新しい名前で保存する。
+
+```powershell
+.\kumade.exe collect-test -A --exclude-sensitivity Sensitive,PotentiallyMalicious,Large -o E:\Plans\HOST01
+.\kumade.exe collect -w -A --exclude-sensitivity Sensitive,PotentiallyMalicious,Large --zip E:\Evidence --html-summary E:\Evidence\HOST01.html
+```
+
 ## 2. SFTP 経由でパーティションを DD または E01 として保存する { #partition-over-sftp }
 
 **アナリスト側の 64 ビット Linux または macOS** で、収集元から到達できる IP アドレスを指定して受信を開始する。受信用のバイナリに PATH を通し、証拠の保存先にはアクセスを制限した既存のディレクトリを使う。認証情報の有効期間は想定転送時間に合わせる。既定の上限は収集元ごとに、圧縮後の保存容量が 100 GiB、検証時の非圧縮データ量が 1,024 GiB。この例では 512 GiB のパーティションを想定し、圧縮で容量がほとんど減らなくても転送できるよう、両方を 550 GiB にしている。既定値で足りる項目は指定を省略できる。
@@ -144,22 +151,32 @@ $rules = Read-Host 'Path to the downloaded rules ZIP on this host'
 | 用途 | 短縮形と長い形式 | 対象コマンド |
 |---|---|---|
 | ドライブ指定 | `-D`, `--volume` | `collect`, `collect-test`, `list-vss`, `scan-files`, `hunt-persistence`, `sigma-scan` |
+| マウント済みディレクトリから読み込む | `-d`, `--source` | `collect`, `collect-test`, `hunt-persistence`, `sigma-scan` |
 | ディスクイメージの読み取り | `-i`, `--image` | `collect`, `collect-test`, `hunt-persistence`, `sigma-scan` |
 | オフラインのホスト名指定 | `-c`, `--computer` | `collect`, `collect-test`, `hunt-persistence`, `scan-files`, `sigma-scan` |
 | カタログ指定 | `-C`, `--catalog` | `collect`, `collect-test`, `list-artifacts` |
 | アーティファクトの選択（複数指定可） | `-a`, `--artifact` | `collect`, `collect-test` |
+| 全タグのうち収集元に対応するすべての定義を選択 | `-A`, `--all-artifacts` | `collect`, `collect-test` |
+| 収集ウィザードを省略 | `-w`, `--no-wizard` | `collect` |
 | DPAPI の鍵と保存済みの資格情報を含める（既定では無効） | `-k`, `--dpapi` | `collect`, `collect-test` |
 | ライブインベントリを省略 | `-L`, `--no-live-info` | `collect`, `collect-test` |
 | 永続化の調査と関連ファイルの収集を省略 | `-P`, `--no-persistence-files` | `collect`, `collect-test` |
 | 同一ボリュームへの出力を許可 | `-X`, `--allow-same-volume-output` | `collect`, `collect-test`, `scan-files`, `hunt-persistence` |
 | 計画の出力形式 | `-t`, `--plan-format` | `collect-test` |
-| ZIP 出力 | `-z`, `--zip` | `collect` |
-| age の公開鍵で ZIP を暗号化 | `-Z`, `--zip-recipient` | `collect --zip` |
+| [HTML サマリーを保存する](../output/html-summary.md) | `-H`, `--html-summary` | `collect` |
+| ZIP 出力 | `-z`, `--zip` | `collect`, `verify-delivery` |
+| age の公開鍵で ZIP を暗号化 | `-Z`, `--zip-recipient` | `collect`, `verify-delivery` |
 | VHDX または E01 出力 | `-x`, `--vhdx`<br>`-E`, `--e01` | `collect`, `verify-delivery` |
+| DumpIt で RAM を取得 | `-m`, `--memory` | `collect`, `collect-test` |
 | RAM の圧縮（`-m` が必要） | `-M`, `--memory-compress` | `collect`, `collect-test` |
 | 新規スナップショットから読み取る | `-S`, `--create-vss-snapshot` | `collect`, `forensic-copy` |
-| 過去のスナップショットも対象にする | `-H`, `--vss-snapshots` | `collect`, `collect-test` |
+| 全ボリュームのスナップショットを表示 | `-a`, `--all` | `list-vss` |
+| 過去のスナップショットも対象にする | `-s`, `--vss-snapshots` | `collect`, `collect-test` |
+| YARA で実行中のプロセスをスキャン | `-p`, `--scan-processes` | `collect`, `collect-test` |
 | YARA でファイルをスキャン | `-f`, `--scan-files` | `collect`, `collect-test` |
+| YARA ファイルスキャンの質問を省略 | `-Y`, `--no-yara-file-scan` | `collect`, `collect-test` |
+| エントロピーの高い PE ファイルの候補を収集 | `-e`, `--high-entropy` | `collect`, `collect-test` |
+| 実行ファイルの署名を確認 | `-u`, `--unsigned-pe` | `collect`, `collect-test` |
 | ローカルの YARA ルールまたは Forge パッケージの選択 | `-r`, `--yara-rules`<br>`-R`, `--yara-ruleset` | `collect`, `collect-test` |
 | ローカルルールの指定 | `-r`, `--rules` | `scan-files`, `scan-processes`, `sigma-scan` |
 | Forge パッケージの選択 | `-R`, `--ruleset` | `scan-files`, `scan-processes`, `update-rules` |

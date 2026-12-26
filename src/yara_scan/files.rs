@@ -176,6 +176,33 @@ pub struct Report {
     issues: Vec<Issue>,
 }
 
+pub(crate) struct MatchedTarget<'a> {
+    pub computer: &'a str,
+    pub source_id: &'a str,
+    pub path: &'a str,
+    pub sha256: &'a str,
+    pub level: &'static str,
+    pub rule: &'a str,
+}
+
+impl Report {
+    pub(crate) fn matched_targets(&self) -> impl Iterator<Item = MatchedTarget<'_>> {
+        self.matches
+            .iter()
+            .filter(|r| r.file.status == "Scanned")
+            .flat_map(|row| {
+                row.hits.iter().map(|hit| MatchedTarget {
+                    computer: &row.file.computer,
+                    source_id: &row.file.source_id,
+                    path: &row.file.file_path,
+                    sha256: &row.file.sha256,
+                    level: hit.rating.level,
+                    rule: &hit.rule,
+                })
+            })
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "PascalCase")]
 struct FileRow {
@@ -199,6 +226,7 @@ struct Hit {
     tags: String,
     metadata: String,
     match_locations: String,
+    rating: super::Rating,
 }
 
 impl Hit {
@@ -217,6 +245,7 @@ impl Hit {
             })
             .take(MAX_SAMPLES)
             .collect();
+        let (metadata, rating) = rule_metadata(scanner, rule);
         Self {
             rule: rule.name.into(),
             namespace: rule.namespace.into(),
@@ -226,7 +255,8 @@ impl Hit {
                 .map(|tag| scanner.get_string_symbol(*tag))
                 .collect::<Vec<_>>()
                 .join(" "),
-            metadata: rule_metadata(scanner, rule),
+            metadata,
+            rating,
             match_locations: serde_json::Value::Array(samples).to_string(),
         }
     }
@@ -234,15 +264,18 @@ impl Hit {
 
 #[derive(Debug, Clone)]
 struct Outcome {
+    details: super::image::Details,
     file: FileRow,
     hits: Vec<Hit>,
     before: Option<Fingerprint>,
     observation_id: Option<String>,
+    policy_excluded: bool,
 }
 
 impl Outcome {
     fn new(source: &Source, path: String, status: &'static str, note: impl Into<String>) -> Self {
         Self {
+            details: Default::default(),
             file: FileRow {
                 computer: source.computer.clone(),
                 source_id: source.id.clone(),
@@ -258,6 +291,7 @@ impl Outcome {
             hits: Vec::new(),
             before: None,
             observation_id: None,
+            policy_excluded: false,
         }
     }
 }
@@ -294,6 +328,8 @@ impl Drop for Permit<'_> {
 }
 
 struct Engine {
+    catalogs: std::sync::OnceLock<crate::pe_signature::Catalogs>,
+    excluded_paths: Vec<String>,
     scanner: Scanner,
     excludes: globset::GlobSet,
     buffers: Buffers,
@@ -301,13 +337,19 @@ struct Engine {
 }
 
 struct Evaluation {
+    details: super::image::Details,
     sha256: String,
     error: Option<String>,
     hits: Vec<Hit>,
 }
 
 impl Engine {
-    fn evaluate(&self, reader: &mut dyn ReadSeek, size: u64) -> Result<Option<Evaluation>> {
+    fn evaluate(
+        &self,
+        source: &Source,
+        reader: &mut dyn ReadSeek,
+        size: u64,
+    ) -> Result<Option<Evaluation>> {
         if size > self.max_bytes {
             return Ok(None);
         }
@@ -324,13 +366,24 @@ impl Engine {
             Ok(r) => (r, None),
             Err((e, r)) => (r, Some(e.to_string())),
         };
-        let hits = result
+        let hits: Vec<_> = result
             .rules
             .iter()
             .filter(|r| r.matched)
             .map(|rule| Hit::from_rule(&self.scanner, rule))
             .collect();
+        // Bind signatures to precisely the bytes scanned, including saved
+        // copies and locked files. No second open of a changing file.
+        let details = if hits.is_empty() {
+            Default::default()
+        } else {
+            super::image::inspect(&data, || {
+                self.catalogs
+                    .get_or_init(|| crate::unsigned_pe::yara_catalogs(source, &self.excluded_paths))
+            })
+        };
         Ok(Some(Evaluation {
+            details,
             sha256,
             error,
             hits,
@@ -357,7 +410,7 @@ impl Engine {
             }
         };
         let mut row = Outcome::new(source, path, "Scanned", "");
-        let evaluate = |r: &mut dyn ReadSeek, n| self.evaluate(r, n);
+        let evaluate = |r: &mut dyn ReadSeek, n| self.evaluate(source, r, n);
         let inspected = if let Some(copy) = copy {
             let mut preserved = source.clone();
             preserved.root = copy.root.clone();
@@ -401,6 +454,7 @@ impl Engine {
             row.file.status = "ScanError";
             row.file.note = e;
         }
+        row.details = result.details;
         row.file.sha256 = result.sha256;
         row.file.matches = result.hits.len();
         row.hits = result.hits;
@@ -741,7 +795,9 @@ fn scan(
         ui::field("Maximum file size", collect::human_bytes(max_bytes));
         ui::blank_line();
     }
-    let engine = Engine {
+    let mut engine = Engine {
+        catalogs: Default::default(),
+        excluded_paths: settings.excludes.clone(),
         scanner,
         excludes,
         buffers: Buffers {
@@ -756,6 +812,8 @@ fn scan(
     let progress = ui::scan_spinner(quiet);
     let state = Mutex::new((summary, tables));
     for source in input.sources {
+        // A snapshot/volume must never inherit another source’s catalogs.
+        engine.catalogs.take();
         if source.metadata_only {
             continue;
         }
@@ -815,7 +873,7 @@ fn scan(
     Ok(report)
 }
 
-fn path_source(root: PathBuf, computer: String) -> Source {
+pub(super) fn path_source(root: PathBuf, computer: String) -> Source {
     Source {
         id: "Input".into(),
         root,
@@ -1057,8 +1115,7 @@ pub(crate) fn augment_with_copies(
             .context("Unknown YARA source")?;
         let id = uuid::Uuid::new_v4().to_string();
         let size = f.size.context("Missing matched file size")?;
-        existing.insert(key, plan.files.len());
-        plan.files.push(model::PlannedFile {
+        let mut file = model::PlannedFile {
             id: id.clone(),
             source_id: f.source_id.clone(),
             source_path: source.root.join(&relative),
@@ -1067,8 +1124,16 @@ pub(crate) fn augment_with_copies(
             artifacts: vec![ARTIFACT.into()],
             before: row.before.clone(),
             app_exec_link: false,
+            max_bytes: None,
             expected_sha256: Some(f.sha256.clone()),
-        });
+        };
+        if !crate::selection::allow_extra(plan, &mut file)? {
+            row.policy_excluded = true;
+            *counts.get_mut(&f.source_id).unwrap() -= 1;
+            continue;
+        }
+        existing.insert(key, plan.files.len());
+        plan.files.push(file);
         row.observation_id = Some(id);
         report.selected_new += 1;
         report.selected_bytes = report

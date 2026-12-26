@@ -15,6 +15,10 @@ This is opt-in. The standalone command remains available; `collect --scan-proces
 
 ## Rules
 
+In `collect`, use `-p extended` to scan processes and add `-f core` for a separate file scan. Both are off by default, including with `-A`. See [YARA Forge bundle selection](collection/policy.md#choose-yara-forge-bundles).
+
+On a low-memory Windows 7 host, start with a local Core archive and `-T 1`. During our [Windows 7 tests](testing.md#windows-7-live-validation) the WinRM memory limit stopped larger rule packs before scanning began. An empty result directory after a failed compilation says nothing about process activity.
+
 The standard binary defaults to Core. A bundled binary defaults to its embedded pack. Extended and Full include broader hunting rules that require more analyst review and resources. A matching embedded pack is used offline when `--rules` is absent. Standard binaries download the selected pack; requesting a different set or dated release also downloads that pack over HTTPS. `--rules-release YYYYMMDD` makes the release selection repeatable; `latest` is convenient but changes over time. Keep the original ZIP or bundled executable and the hashes recorded in `RuleSource.json` for reproducibility. Archives are size limited and only the expected rule member is read; no archive paths are extracted. Local UTF-8 rules have includes disabled, so one supplied rule file cannot cause reads of arbitrary local files. All rules must compile; an error aborts the scan and is saved in `CompilationError.txt`. Warnings are saved in `CompilationWarnings.txt`. Rule console output is suppressed without changing its return value or condition semantics.
 
 Optional Core/Extended/Full binaries embed the exact compressed Forge ZIP. Rules retain their individual authors, source URLs and license notices; they are not relicensed under Kumade’s RPL. Bundled releases also provide the unmodified source ZIP and rule-notice metadata as separate assets.
@@ -33,7 +37,7 @@ provenance are still written to the requested results directory.
 
 ```powershell
 # Offline collection with a bundled binary:
-.\kumade-1.2.0-win-aarch64-yara-core.exe collect --no-wizard --scan-processes -o E:\Evidence
+.\kumade-1.3.0-win-aarch64-yara-core.exe collect --no-wizard --scan-processes -o E:\Evidence
 
 # Download the latest selected pack as one versioned ZIP:
 .\kumade.exe update-rules --ruleset core -o E:\YaraRules
@@ -81,6 +85,8 @@ with `extended` or `full` consistently. Features are mutually exclusive. Builds
 verify the archive hash before embedding it and never download during compilation.
 
 ## Results
+
+YARA detections include `Level`, `Score`, `Quality` and [image metadata](output/html-summary.md#inspect-a-matched-image) (`Signed`, `OriginalFileName`, `Publisher`, `SHA256` and `ImpHash`). See [how Kumade rates hits](output/html-summary.md#yara-levels) and [review alerts in the HTML report](output/html-summary.md#investigate-alerts).
 
 - `YaraDetections.csv` / `.jsonl`: one row per matching process/rule. Includes hostname, PID, verified image path, process creation time, rule/tags/metadata and up to 16 pattern/address/length/XOR-key locations (one first occurrence per pattern, so an early frequent pattern does not hide later patterns). XOR key 0 indicates no XOR transformation for that match. Raw process bytes are not saved.
 - `YaraProcesses.csv` / `.jsonl`: every selected/enumerated process, including failures, exits, timeouts and the collector exclusion. Read counts/bytes include module refetches, not unique memory coverage. Guard regions are explicitly counted and excluded.

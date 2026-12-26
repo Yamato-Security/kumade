@@ -70,6 +70,7 @@ fn print_rows(heading: &str, mut rows: Vec<(RowGroup, String)>) {
     }
 }
 
+#[derive(Clone, Copy, serde::Serialize)]
 enum Setting {
     Enabled,
     Disabled,
@@ -95,18 +96,16 @@ impl Setting {
     }
 }
 
-/// Describe the effective selection after discovery, before disk acquisition.
-pub fn print_collection_settings(
+type Settings = Vec<(String, Setting)>;
+
+// Both views describe the final wizard choices. Only the console includes
+// planned category sizes, the HTML report uses actual manifest records.
+fn settings(
     plan: &Plan,
-    rules: &kumade::catalog::Rules,
-    selected: &[String],
     options: &crate::CollectionArgs,
     history_empty: bool,
-) {
-    use kumade::wizard::{Sizes, incomplete_artifacts, ordered_categories};
-
-    ui::blank_line();
-    ui::heading("Collection settings:");
+) -> (Settings, Settings) {
+    let mut before = Vec::new();
     if let Some(live) = &plan.live_acquisition {
         let mut ram = "RAM capture".to_owned();
         if live.live_source
@@ -129,49 +128,25 @@ pub fn print_collection_settings(
             } else {
                 Setting::selected(enabled)
             };
-            setting.print(label);
+            before.push((label.to_owned(), setting));
         }
     }
-    Setting::selected(options.create_vss_snapshot).print("Copy from new VSS snapshot");
+    before.push((
+        "Copy from new VSS snapshot".into(),
+        Setting::selected(options.create_vss_snapshot),
+    ));
     let historical = if options.vss_snapshots.is_some() && history_empty {
         Setting::Skipped
     } else {
         Setting::selected(options.vss_snapshots.is_some())
     };
-    historical.print("Historical VSS snapshots");
+    before.push(("Historical VSS snapshots".into(), historical));
 
-    let selected: HashSet<_> = selected.iter().map(String::as_str).collect();
-    let incomplete = incomplete_artifacts(plan);
-    let sizes = Sizes::discover(plan);
-    for (name, ids, _) in ordered_categories(rules, |_| true) {
-        let included: HashSet<_> = ids
-            .into_iter()
-            .filter(|id| selected.contains(id.as_str()))
-            .collect();
-        if included.is_empty() {
-            Setting::Disabled.print(name);
-            continue;
-        }
-        let Ok(estimate) = sizes.selected(plan, &included) else {
-            Setting::Enabled.print(&format!("{name} [size estimate unavailable]"));
-            continue;
-        };
-        let mut label = estimate.category_label(name);
-        let setting = if estimate.files > 0 {
-            Setting::Enabled
-        } else if included.iter().any(|id| incomplete.contains(id.as_str())) {
-            label.push_str(" [discovery incomplete]");
-            Setting::Enabled
-        } else {
-            Setting::Skipped
-        };
-        setting.print(&label);
-    }
-    for (label, enabled) in [
-        ("Process-memory YARA scan", options.scan_processes),
+    let after = [
+        ("Process-memory YARA scan", options.scan_processes.is_some()),
         (
             "Scan files with YARA and collect matches",
-            options.scan_files,
+            options.scan_files.is_some(),
         ),
         (
             "Hunt persistence and collect the files it starts",
@@ -188,8 +163,71 @@ pub fn print_collection_settings(
         ("ZIP output", options.zip.is_some()),
         ("SFTP delivery", options.sftp.sftp.is_some()),
         ("S3 delivery", options.s3.s3.is_some()),
-    ] {
-        Setting::selected(enabled).print(label);
+    ]
+    .map(|(label, enabled)| (label.to_owned(), Setting::selected(enabled)))
+    .to_vec();
+    (before, after)
+}
+
+pub fn report_settings(
+    plan: &Plan,
+    options: &crate::CollectionArgs,
+    history_empty: bool,
+) -> serde_json::Value {
+    let (mut before, after) = settings(plan, options, history_empty);
+    before.extend(after);
+    serde_json::json!(before)
+}
+
+/// Describe the effective selection after discovery, before disk acquisition.
+pub fn print_collection_settings(
+    plan: &Plan,
+    rules: &kumade::catalog::Rules,
+    selected: &[String],
+    options: &crate::CollectionArgs,
+    history_empty: bool,
+) {
+    use kumade::wizard::{Sizes, incomplete_artifacts, ordered_categories};
+
+    ui::blank_line();
+    ui::heading("Collection settings:");
+    let (before, after) = settings(plan, options, history_empty);
+    for (label, setting) in before {
+        setting.print(&label);
+    }
+    let selected: HashSet<_> = selected.iter().map(String::as_str).collect();
+    let incomplete = incomplete_artifacts(plan);
+    let sizes = Sizes::discover(plan);
+    let mut prior = Vec::new();
+    for group in ordered_categories(rules, |_| true) {
+        let name = &group.title();
+        let included: HashSet<_> = group
+            .ids
+            .into_iter()
+            .filter(|id| selected.contains(id.as_str()))
+            .collect();
+        if included.is_empty() {
+            Setting::Disabled.print(name);
+            continue;
+        }
+        let Ok((estimate, added)) = sizes.with_overlap(plan, &included, &prior) else {
+            Setting::Enabled.print(&format!("{name} [size estimate unavailable]"));
+            continue;
+        };
+        prior.extend(included.iter().cloned());
+        let mut label = estimate.category_label(name, added);
+        let setting = if estimate.files > 0 {
+            Setting::Enabled
+        } else if included.iter().any(|id| incomplete.contains(id.as_str())) {
+            label.push_str(" [discovery incomplete]");
+            Setting::Enabled
+        } else {
+            Setting::Skipped
+        };
+        setting.print(&label);
+    }
+    for (label, setting) in after {
+        setting.print(&label);
     }
     ui::blank_line();
 }
@@ -278,17 +316,26 @@ pub fn print_lists(
     let families = catalog
         .artifacts
         .iter()
-        .map(|a| (a.id.as_str(), a.name.as_str()))
-        .chain(extra_pe.then_some((kumade::unsigned_pe::ARTIFACT, "Unsigned EXE candidates")))
-        .chain(extra_entropy.then_some((entropy::ARTIFACT, "High-entropy binaries")))
-        .chain(extra_yara.then_some((kumade::yara_scan::files::ARTIFACT, "YARA-matched files")))
+        .map(|a| (a.id.as_str(), a.name.as_str(), a.optional_bundle()))
+        .chain(extra_pe.then_some((
+            kumade::unsigned_pe::ARTIFACT,
+            "Unsigned EXE candidates",
+            None,
+        )))
+        .chain(extra_entropy.then_some((entropy::ARTIFACT, "High-entropy binaries", None)))
+        .chain(extra_yara.then_some((
+            kumade::yara_scan::files::ARTIFACT,
+            "YARA-matched files",
+            None,
+        )))
         .chain(extra_persistence.then_some((
             kumade::persistence::ARTIFACT,
             "Files that persistence entries start",
+            None,
         )));
     let metadata_only =
         !plan.sources.is_empty() && plan.sources.iter().all(|source| source.metadata_only);
-    for (id, name) in families {
+    for (id, name, bundle) in families {
         let yara_off =
             extra_yara && id == kumade::yara_scan::files::ARTIFACT && plan.file_scan.is_none();
         let pe_off = extra_pe && id == kumade::unsigned_pe::ARTIFACT && plan.unsigned_pe.is_none();
@@ -313,7 +360,15 @@ pub fn print_lists(
         }
         let mut line = format!(" - {name} [{id}] ( {summary} )");
         if group == RowGroup::Excluded {
-            let action = if persistence_off {
+            let action = if let Some(gate) = plan.coverage.iter().find(|c| {
+                c.artifact_id == id
+                    && (c.reason.starts_with("Requires ")
+                        || c.reason.starts_with("Collection policy omitted"))
+            }) {
+                gate.reason.clone()
+            } else if plan.policy.as_ref().is_some_and(|p| p.blocked(id)) {
+                "excluded by collection policy".into()
+            } else if persistence_off {
                 "remove -P or --no-persistence-files".to_owned()
             } else if pe_off {
                 "enable with -u or --unsigned-pe".to_owned()
@@ -326,6 +381,10 @@ pub fn print_lists(
                 "enable with -e or --high-entropy".to_owned()
             } else if metadata_only && !id.starts_with("windows.ntfs.") {
                 "select a full volume source with -d or --source".to_owned()
+            } else if let Some(group) =
+                bundle.filter(|group| !catalog.artifacts.iter().any(|a| a.id == group.id))
+            {
+                format!("select with -a {id} or add this group with {}", group.flag)
             } else {
                 let flag = match id {
                     "windows.hibernation" => Some("hibernation"),

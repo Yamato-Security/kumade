@@ -29,8 +29,50 @@ fn script_config(path: &str) -> bool {
         && parts[5] == "scripts"
 }
 
+fn sysvol_config(path: &str) -> bool {
+    let parts: Vec<_> = path.split('/').collect();
+    let tail = match parts.as_slice() {
+        ["windows", "sysvol" | "sysvol_dfsr", "domain", rest @ ..]
+        | ["windows", "sysvol" | "sysvol_dfsr", "sysvol", _, rest @ ..] => rest,
+        _ => return false,
+    };
+    matches!(tail,
+        ["policies", guid, "machine" | "user", "scripts", "scripts.ini" | "psscripts.ini"]
+        if guid.starts_with('{') && guid.ends_with('}')
+            && crate::persistence::engine::com::guid(guid).is_some()
+    )
+}
+
+// A bare script filename is relative to the phase folder beside the INI.
+// Never follow a reference into another directory or an external share.
+fn script_target(logical: &str, section: &str, command: &str) -> Option<String> {
+    let leaf = command
+        .strip_prefix('"')
+        .and_then(|s| s.strip_suffix('"'))
+        .unwrap_or(command);
+    if leaf.is_empty()
+        || leaf.contains(['/', '\\', ':', '"', '%', '*', '?'])
+        || leaf.ends_with(['.', ' '])
+    {
+        return None;
+    }
+    let phase = match section {
+        "startup" => "Startup",
+        "shutdown" => "Shutdown",
+        "logon" => "Logon",
+        "logoff" => "Logoff",
+        _ => return None,
+    };
+    let (dir, _) = logical.rsplit_once('/')?;
+    Some(format!(r"{}\{}\{}", dir.replace('/', "\\"), phase, leaf))
+}
+
 pub(super) fn gp_scripts(check: &mut Check<'_>) {
-    for file in check.files(script_config) {
+    let domain = check.definition.id == "sysvol_scripts";
+    for file in check.files(if domain { sysvol_config } else { script_config }) {
+        if domain && file.volume != check.ctx.system_drive() {
+            continue;
+        }
         check.sources += 1;
         let Some(bytes) = check.read(&file, 4 * 1024 * 1024) else {
             continue;
@@ -57,7 +99,12 @@ pub(super) fn gp_scripts(check: &mut Check<'_>) {
                 ),
             );
         }
-        let access = if file.logical.to_lowercase().contains("/machine/") {
+        let access = if file
+            .logical
+            .rsplit('/')
+            .nth(2)
+            .is_some_and(|s| s.eq_ignore_ascii_case("machine"))
+        {
             "SYSTEM"
         } else {
             "USER"
@@ -69,6 +116,18 @@ pub(super) fn gp_scripts(check: &mut Check<'_>) {
             f.description = format!(
                 "Group Policy {section} script; command and parameters recovered from configuration. Configuration does not prove execution."
             );
+            if domain {
+                if (access == "SYSTEM") != matches!(section.as_str(), "startup" | "shutdown") {
+                    continue;
+                }
+                if let Some(target) = script_target(&file.logical, &section, &command) {
+                    f.resolve_target =
+                        format!(r"{}:\{}", check.ctx.original_system_drive(), target);
+                }
+                f.description = format!(
+                    "Domain policy {section} command staged in SYSVOL. Verify the AD link, version, script extension and client logs before inferring application or execution."
+                );
+            }
             check.scan.findings.push(f);
         }
     }

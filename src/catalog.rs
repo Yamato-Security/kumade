@@ -15,7 +15,8 @@
 use anyhow::{Context, Result, ensure};
 use globset::{GlobBuilder, GlobMatcher};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, LazyLock};
 
 pub const DEFAULT_CATALOG: &str = include_str!("../artifacts/default.yaml");
 
@@ -27,6 +28,14 @@ pub struct Definition {
     pub category: String,
     #[serde(default)]
     pub patterns: Vec<String>,
+    /// Volume-relative exclusions apply only to this definition. For NTFS
+    /// streams they match the path of the file containing the stream.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exclude_patterns: Vec<String>,
+    /// Optional directories under each user profile. When present, every
+    /// ProfilePattern is relative to one of these directories.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub profile_roots: Vec<String>,
     #[serde(default)]
     pub profile_patterns: Vec<String>,
     #[serde(default)]
@@ -40,15 +49,25 @@ pub struct Catalog {
     pub artifacts: Vec<Definition>,
 }
 
+// Validate every pattern when loading a catalog, but only compile the regex
+// when its family is actually searched. Share it across cloned rule sets.
+type Matcher = Arc<LazyLock<GlobMatcher, Box<dyn FnOnce() -> GlobMatcher + Send + Sync>>>;
+
 #[derive(Clone)]
 pub struct Pattern {
-    whole: GlobMatcher,
+    whole: Matcher,
     required_extension: Option<&'static str>,
-    parts: Vec<Option<GlobMatcher>>,
+    parts: Vec<Option<Matcher>>,
 }
 
 impl Pattern {
     pub fn new(value: &str) -> Result<Self> {
+        Self::with_parts(value, &mut HashMap::new())
+    }
+
+    // Many selectors share profile components (AppData, Roaming, Code,
+    // workspaceStorage, ...). Compile each component only once per catalog.
+    fn with_parts<'a>(value: &'a str, parts_cache: &mut HashMap<&'a str, Matcher>) -> Result<Self> {
         ensure!(
             !value.starts_with('/')
                 && !value.contains('\\')
@@ -56,25 +75,39 @@ impl Pattern {
                 && !value.split('/').any(|p| p == ".." || p.is_empty()),
             "Invalid catalog path: {value}"
         );
-        fn compile(value: &str) -> Result<GlobMatcher> {
-            Ok(GlobBuilder::new(value)
+        fn matcher(value: &str) -> Result<Matcher> {
+            let glob = GlobBuilder::new(value)
                 .case_insensitive(true)
                 .literal_separator(true)
-                .build()?
-                .compile_matcher())
+                .build()?;
+            Ok(Arc::new(LazyLock::new(Box::new(move || {
+                glob.compile_matcher()
+            }))))
         }
         let parts = value
             .split('/')
             .map(|p| {
                 if p == "**" {
                     Ok(None)
+                } else if let Some(matcher) = parts_cache.get(p) {
+                    Ok(Some(Arc::clone(matcher)))
                 } else {
-                    compile(p).map(Some)
+                    let matcher = matcher(p)?;
+                    parts_cache.insert(p, Arc::clone(&matcher));
+                    Ok(Some(matcher))
                 }
             })
             .collect::<Result<_>>()?;
+        // Several browsers share the same relative filenames and subtrees.
+        let whole = if let Some(compiled) = parts_cache.get(value) {
+            Arc::clone(compiled)
+        } else {
+            let compiled = matcher(value)?;
+            parts_cache.insert(value, Arc::clone(&compiled));
+            compiled
+        };
         Ok(Self {
-            whole: compile(value)?,
+            whole,
             required_extension: None,
             parts,
         })
@@ -90,34 +123,17 @@ impl Pattern {
         }) && self.whole.is_match(path)
     }
     pub fn can_descend(&self, dir: &str) -> bool {
-        let pieces: Vec<_> = dir.split('/').filter(|v| !v.is_empty()).collect();
-        // NFA states avoid exponential recursion with repeated ** patterns.
-        let mut states = HashSet::from([0]);
-        for segment in pieces {
-            let mut expanded = states.clone();
-            for (i, part) in self.parts.iter().enumerate() {
-                if expanded.contains(&i) && part.is_none() {
-                    expanded.insert(i + 1);
-                }
+        // Only the part before the first ** can rule out a directory. Once
+        // reached, ** can consume the rest of this prefix, and matches()
+        // still checks the entire path of every file.
+        for (i, segment) in dir.split('/').filter(|s| !s.is_empty()).enumerate() {
+            match self.parts.get(i) {
+                Some(None) => return true,
+                Some(Some(m)) if m.is_match(segment) => {}
+                _ => return false,
             }
-            let mut next = HashSet::new();
-            for i in expanded {
-                match self.parts.get(i) {
-                    Some(None) => {
-                        next.insert(i);
-                    }
-                    Some(Some(m)) if m.is_match(segment) => {
-                        next.insert(i + 1);
-                    }
-                    _ => {}
-                }
-            }
-            if next.is_empty() {
-                return false;
-            }
-            states = next;
         }
-        !states.is_empty()
+        true
     }
 }
 
@@ -126,8 +142,311 @@ pub struct Rules {
     pub catalog: Catalog,
     pub sha256: String,
     pub files: Vec<Vec<Pattern>>,
+    exclusions: Vec<Vec<Pattern>>,
+    profile_roots: Vec<Vec<Pattern>>,
     pub profiles: Vec<Vec<Pattern>>,
     excluded_paths: Vec<Pattern>,
+}
+
+/// Optional application families in the windows.ai bundle. Recall policy
+/// remains in windows.registry.profiles, separate from the local Recall store.
+pub const AI_FAMILIES: [&str; 12] = [
+    "windows.ai.chatgpt",
+    "windows.ai.claude",
+    "windows.ai.cline",
+    "windows.ai.codex",
+    "windows.ai.copilot",
+    "windows.ai.cursor",
+    "windows.ai.gemini",
+    "windows.ai.msty",
+    "windows.ai.opencode",
+    "windows.ai.recall",
+    "windows.ai.roo-code",
+    "windows.ai.vscode",
+];
+
+/// An optional group has one CLI switch and an ID for focused collections.
+/// Only its individual definitions are counted in the coverage report.
+#[derive(Clone, Copy)]
+pub struct Bundle {
+    pub id: &'static str,
+    pub flag: &'static str,
+    pub description: &'static str,
+}
+
+impl Bundle {
+    pub const AI: Self = Self {
+        id: "windows.ai",
+        flag: "--ai",
+        description: "AI assistant",
+    };
+    pub const APPS: Self = Self {
+        id: "windows.apps",
+        flag: "--apps",
+        description: "application activity",
+    };
+    pub const CONTENT: Self = Self {
+        id: "windows.app-content",
+        flag: "--app-content",
+        description: "application content",
+    };
+    pub const COMMS: Self = Self {
+        id: "windows.comms",
+        flag: "--comms",
+        description: "communication activity",
+    };
+    pub const COMMS_CONTENT: Self = Self {
+        id: "windows.comms-content",
+        flag: "--comms-content",
+        description: "communication content",
+    };
+    pub const BROWSER_ACTIVITY: Self = Self {
+        id: "windows.browser-activity",
+        flag: "--browser-activity",
+        description: "browser activity",
+    };
+    pub const BROWSER_CONTENT: Self = Self {
+        id: "windows.browser-content",
+        flag: "--browser-content",
+        description: "browser content",
+    };
+    pub const BROWSER_PROFILES: Self = Self {
+        id: "windows.browser-profiles",
+        flag: "--browser-profiles",
+        description: "full browser profile",
+    };
+    pub const SERVER_LOGS: Self = Self {
+        id: "windows.server-logs",
+        flag: "--server-logs",
+        description: "server log",
+    };
+    pub const SERVER_CONTENT: Self = Self {
+        id: "windows.server-content",
+        flag: "--server-content",
+        description: "server content",
+    };
+    pub const SOFTWARE: Self = Self {
+        id: "windows.software",
+        flag: "--software",
+        description: "software activity",
+    };
+    pub const SOFTWARE_CONTENT: Self = Self {
+        id: "windows.software-content",
+        flag: "--software-content",
+        description: "software content",
+    };
+    pub const APPX_PACKAGES: Self = Self {
+        id: "windows.appx-packages",
+        flag: "--appx-packages",
+        description: "AppX package",
+    };
+    pub const STORAGE: Self = Self {
+        id: "windows.storage",
+        flag: "--storage",
+        description: "storage metadata",
+    };
+    pub const STORAGE_CONTENT: Self = Self {
+        id: "windows.storage-content",
+        flag: "--storage-content",
+        description: "storage content",
+    };
+    pub const WSL: Self = Self {
+        id: "windows.wsl",
+        flag: "--wsl",
+        description: "WSL",
+    };
+    pub const VSS_STORE_FILES: Self = Self {
+        id: "windows.vss-store-files",
+        flag: "--vss-store-files",
+        description: "VSS store file",
+    };
+    pub const SECURITY_LOGS: Self = Self {
+        id: "windows.security-logs",
+        flag: "--security-logs",
+        description: "security log",
+    };
+    pub const SECURITY_CONTENT: Self = Self {
+        id: "windows.security-content",
+        flag: "--security-content",
+        description: "security content",
+    };
+    pub const NETWORK_LOGS: Self = Self {
+        id: "windows.network-logs",
+        flag: "--network-logs",
+        description: "network log",
+    };
+    pub const NETWORK_PROFILES: Self = Self {
+        id: "windows.network-profiles",
+        flag: "--network-profiles",
+        description: "network profile",
+    };
+    pub const PRINT_JOBS: Self = Self {
+        id: "windows.print-jobs",
+        flag: "--print-jobs",
+        description: "print job",
+    };
+    pub const MOBILE_BACKUPS: Self = Self {
+        id: "windows.mobile-backups",
+        flag: "--mobile-backups",
+        description: "mobile backup",
+    };
+    pub const REMOTE_LOGS: Self = Self {
+        id: "windows.remote-logs",
+        flag: "--remote-logs",
+        description: "remote access log",
+    };
+    pub const REMOTE_PROFILES: Self = Self {
+        id: "windows.remote-profiles",
+        flag: "--remote-profiles",
+        description: "remote access profile",
+    };
+    pub const REMOTE_CONTENT: Self = Self {
+        id: "windows.remote-content",
+        flag: "--remote-content",
+        description: "remote session content",
+    };
+    pub const REMOTE_BINARIES: Self = Self {
+        id: "windows.remote-binaries",
+        flag: "--remote-binaries",
+        description: "remote tool program",
+    };
+    pub const SYSTEM_LOGS: Self = Self {
+        id: "windows.system-logs",
+        flag: "--system-logs",
+        description: "system logs",
+    };
+    pub const SYSTEM_TRACES: Self = Self {
+        id: "windows.system-traces",
+        flag: "--system-traces",
+        description: "system traces",
+    };
+    pub const WER_CONTENT: Self = Self {
+        id: "windows.wer-content",
+        flag: "--wer-content",
+        description: "WER attachment",
+    };
+    pub const ACCOUNT_LOGS: Self = Self {
+        id: "windows.account-logs",
+        flag: "--account-logs",
+        description: "account logs",
+    };
+    pub const ACCOUNT_PROFILES: Self = Self {
+        id: "windows.account-profiles",
+        flag: "--account-profiles",
+        description: "account profiles",
+    };
+    pub const ACCOUNT_HISTORY: Self = Self {
+        id: "windows.account-history",
+        flag: "--account-history",
+        description: "account history",
+    };
+    pub const STARTUP_FILES: Self = Self {
+        id: "windows.startup-files",
+        flag: "--startup-files",
+        description: "startup files",
+    };
+    pub const STARTUP_BINARIES: Self = Self {
+        id: "windows.startup-binaries",
+        flag: "--startup-binaries",
+        description: "startup binaries",
+    };
+    pub const DRIVER_FILES: Self = Self {
+        id: "windows.driver-files",
+        flag: "--driver-files",
+        description: "driver files",
+    };
+    pub const WMI_BACKUPS: Self = Self {
+        id: "windows.wmi-backups",
+        flag: "--wmi-backups",
+        description: "WMI backup",
+    };
+    pub const FILE_ACTIVITY: Self = Self {
+        id: "windows.file-activity",
+        flag: "--file-activity",
+        description: "file activity",
+    };
+    pub const TRANSFER_HISTORY: Self = Self {
+        id: "windows.transfer-history",
+        flag: "--transfer-history",
+        description: "transfer history",
+    };
+    pub const FILE_CONTENT: Self = Self {
+        id: "windows.file-content",
+        flag: "--file-content",
+        description: "file content",
+    };
+    pub const SYNC_CONTENT: Self = Self {
+        id: "windows.sync-content",
+        flag: "--sync-content",
+        description: "sync content",
+    };
+    pub const EXECUTION_TRACES: Self = Self {
+        id: "windows.execution-traces",
+        flag: "--execution-traces",
+        description: "execution traces",
+    };
+    pub const COMMAND_HISTORY: Self = Self {
+        id: "windows.command-history",
+        flag: "--command-history",
+        description: "command history",
+    };
+    pub const COMMAND_OUTPUT: Self = Self {
+        id: "windows.command-output",
+        flag: "--command-output",
+        description: "command output",
+    };
+    pub const CLIPBOARD: Self = Self {
+        id: "windows.clipboard",
+        flag: "--clipboard",
+        description: "clipboard",
+    };
+    pub const ALL: [Self; 45] = [
+        Self::AI,
+        Self::APPS,
+        Self::CONTENT,
+        Self::COMMS,
+        Self::COMMS_CONTENT,
+        Self::BROWSER_ACTIVITY,
+        Self::BROWSER_CONTENT,
+        Self::BROWSER_PROFILES,
+        Self::SERVER_LOGS,
+        Self::SERVER_CONTENT,
+        Self::SOFTWARE,
+        Self::SOFTWARE_CONTENT,
+        Self::APPX_PACKAGES,
+        Self::STORAGE,
+        Self::STORAGE_CONTENT,
+        Self::WSL,
+        Self::VSS_STORE_FILES,
+        Self::SECURITY_LOGS,
+        Self::SECURITY_CONTENT,
+        Self::NETWORK_LOGS,
+        Self::NETWORK_PROFILES,
+        Self::PRINT_JOBS,
+        Self::MOBILE_BACKUPS,
+        Self::REMOTE_LOGS,
+        Self::REMOTE_PROFILES,
+        Self::REMOTE_CONTENT,
+        Self::REMOTE_BINARIES,
+        Self::SYSTEM_LOGS,
+        Self::SYSTEM_TRACES,
+        Self::WER_CONTENT,
+        Self::ACCOUNT_LOGS,
+        Self::ACCOUNT_PROFILES,
+        Self::ACCOUNT_HISTORY,
+        Self::STARTUP_FILES,
+        Self::STARTUP_BINARIES,
+        Self::DRIVER_FILES,
+        Self::WMI_BACKUPS,
+        Self::FILE_ACTIVITY,
+        Self::TRANSFER_HISTORY,
+        Self::FILE_CONTENT,
+        Self::SYNC_CONTENT,
+        Self::EXECUTION_TRACES,
+        Self::COMMAND_HISTORY,
+        Self::COMMAND_OUTPUT,
+        Self::CLIPBOARD,
+    ];
 }
 
 pub const DISK_MEMORY_FAMILIES: [&str; 4] = [
@@ -142,18 +461,40 @@ impl Rules {
         self.catalog.artifacts.iter().any(|a| a.id == id)
     }
 
-    /// Old bundle IDs still select their members. Explicit custom definitions take precedence.
+    /// Exact custom IDs take precedence over the built-in shorthand.
+    pub fn bundle_members(&self, id: &str) -> Vec<&str> {
+        if Bundle::ALL.iter().any(|group| group.id == id) && !self.has_family(id) {
+            return self
+                .catalog
+                .artifacts
+                .iter()
+                .filter(|d| d.optional_bundle().is_some_and(|group| group.id == id))
+                .map(|d| d.id.as_str())
+                .collect();
+        }
+        let aliases: &[&str] = match id {
+            "windows.paging" => &DISK_MEMORY_FAMILIES,
+            "windows.crashdumps" => &["windows.crashdump", "windows.minidumps"],
+            _ => return Vec::new(),
+        };
+        if self.has_family(id) {
+            return Vec::new();
+        }
+        aliases
+            .iter()
+            .copied()
+            .filter(|key| self.has_family(key))
+            .collect()
+    }
+
+    /// Preserve unknown IDs so discovery reports a typo even in a mixed selection.
     pub fn expand_selection(&self, ids: &[String]) -> Vec<String> {
         let mut selected = Vec::new();
         for id in ids {
-            let aliases: &[&str] = match id.as_str() {
-                "windows.paging" => &DISK_MEMORY_FAMILIES,
-                "windows.crashdumps" => &["windows.crashdump", "windows.minidumps"],
-                _ => &[],
-            };
-            if !self.has_family(id) && aliases.iter().any(|key| self.has_family(key)) {
-                for &key in aliases {
-                    if self.has_family(key) && !selected.iter().any(|s| s == key) {
+            let aliases = self.bundle_members(id);
+            if !aliases.is_empty() {
+                for key in aliases {
+                    if !selected.iter().any(|s| s == key) {
                         selected.push(key.to_owned());
                     }
                 }
@@ -165,8 +506,11 @@ impl Rules {
     }
 
     pub fn load(text: &str) -> Result<Self> {
-        let catalog: Catalog =
-            serde_yaml_ng::from_str(text).context("Invalid acquisition catalog")?;
+        let catalog = if text == DEFAULT_CATALOG {
+            crate::collection_groups::BUILTIN.clone()
+        } else {
+            serde_yaml_ng::from_str(text).context("Invalid acquisition catalog")?
+        };
         Self::compile(catalog, crate::model::sha256(text.as_bytes()))
     }
 
@@ -178,7 +522,10 @@ impl Rules {
         ensure!(!catalog.artifacts.is_empty(), "Catalog has no artifacts");
         let mut ids = HashSet::new();
         let mut files = Vec::new();
+        let mut exclusions = Vec::new();
+        let mut profile_roots = Vec::new();
         let mut profiles = Vec::new();
+        let mut parts = HashMap::new();
         for d in &catalog.artifacts {
             ensure!(
                 d.id.chars()
@@ -198,13 +545,38 @@ impl Rules {
             files.push(
                 d.patterns
                     .iter()
-                    .map(|p| Pattern::new(p))
+                    .map(|p| Pattern::with_parts(p, &mut parts))
+                    .collect::<Result<_>>()?,
+            );
+            exclusions.push(
+                d.exclude_patterns
+                    .iter()
+                    .map(|p| Pattern::with_parts(p, &mut parts))
+                    .collect::<Result<_>>()?,
+            );
+            ensure!(
+                d.profile_roots.is_empty() || !d.profile_patterns.is_empty(),
+                "Artifact {} has ProfileRoots without ProfilePatterns",
+                d.id
+            );
+            profile_roots.push(
+                d.profile_roots
+                    .iter()
+                    .map(|root| {
+                        // The boundary between the root and the suffix must be
+                        // unambiguous. Recursive globs belong in the suffix only.
+                        ensure!(
+                            !root.contains("**") && !root.split('/').any(|s| s == "."),
+                            "Invalid fixed-depth profile root: {root}"
+                        );
+                        Pattern::with_parts(root, &mut parts)
+                    })
                     .collect::<Result<_>>()?,
             );
             profiles.push(
                 d.profile_patterns
                     .iter()
-                    .map(|p| Pattern::new(p))
+                    .map(|p| Pattern::with_parts(p, &mut parts))
                     .collect::<Result<_>>()?,
             );
             for p in &d.raw_paths {
@@ -226,6 +598,8 @@ impl Rules {
             catalog,
             sha256,
             files,
+            exclusions,
+            profile_roots,
             profiles,
             // The volume-root pagefile belongs to the RAM acquisition phase.
             excluded_paths: vec![Pattern::new("pagefile.sys")?],
@@ -257,18 +631,56 @@ impl Rules {
             .iter()
             .any(|pattern| pattern.matches(relative))
     }
+
+    pub(crate) fn excluded_by_definition(&self, index: usize, relative: &str) -> bool {
+        self.exclusions[index].iter().any(|m| m.matches(relative))
+    }
+
+    // Test a shared set of suffixes only inside a matching product directory.
+    // Avoid expanding every browser location × every filename into a regex.
+    fn profile_match(&self, i: usize, path: &str, directory: bool) -> bool {
+        let suffix_matches = |suffix: &str| {
+            self.profiles[i].iter().any(|pattern| {
+                if directory {
+                    pattern.can_descend(suffix)
+                } else {
+                    pattern.matches(suffix)
+                }
+            })
+        };
+        let roots = &self.profile_roots[i];
+        if roots.is_empty() {
+            return suffix_matches(path);
+        }
+        roots.iter().any(|root| {
+            let Some((end, _)) = path.match_indices('/').nth(root.parts.len() - 1) else {
+                // Still above, or at, the root. A file here cannot match a suffix.
+                return directory && root.can_descend(path);
+            };
+            root.matches(&path[..end]) && suffix_matches(&path[end + 1..])
+        })
+    }
+
     pub fn matching(&self, relative: &str, profile_relative: Option<&str>) -> Vec<usize> {
+        self.matching_in(relative, profile_relative, 0..self.files.len())
+    }
+
+    // Resolve the selected families once per source. In particular, a normal
+    // collection need not run the optional globs against every user's files.
+    pub(crate) fn matching_in(
+        &self,
+        relative: &str,
+        profile_relative: Option<&str>,
+        selected: impl Iterator<Item = usize>,
+    ) -> Vec<usize> {
         if self.disk_path_excluded(relative) {
             return Vec::new();
         }
-        self.files
-            .iter()
-            .zip(&self.profiles)
-            .enumerate()
-            .filter_map(|(i, (f, p))| {
-                (f.iter().any(|m| m.matches(relative))
-                    || profile_relative.is_some_and(|r| p.iter().any(|m| m.matches(r))))
-                .then_some(i)
+        selected
+            .filter(|&i| {
+                (self.files[i].iter().any(|m| m.matches(relative))
+                    || profile_relative.is_some_and(|r| self.profile_match(i, r, false)))
+                    && !self.excluded_by_definition(i, relative)
             })
             .collect()
     }
@@ -281,20 +693,21 @@ impl Rules {
         profile_relative: Option<&str>,
         only: &[String],
     ) -> bool {
-        let enabled = |i: usize| only.is_empty() || only.contains(&self.catalog.artifacts[i].id);
-        self.files
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| enabled(*i))
-            .flat_map(|(_, v)| v)
+        let selected = (0..self.files.len())
+            .filter(|&i| only.is_empty() || only.contains(&self.catalog.artifacts[i].id));
+        self.can_descend_in(relative, profile_relative, selected)
+    }
+
+    pub(crate) fn can_descend_in(
+        &self,
+        relative: &str,
+        profile_relative: Option<&str>,
+        mut selected: impl Iterator<Item = usize> + Clone,
+    ) -> bool {
+        selected
+            .clone()
+            .flat_map(|i| &self.files[i])
             .any(|m| m.can_descend(relative))
-            || profile_relative.is_some_and(|r| {
-                self.profiles
-                    .iter()
-                    .enumerate()
-                    .filter(|(i, _)| enabled(*i))
-                    .flat_map(|(_, v)| v)
-                    .any(|m| m.can_descend(r))
-            })
+            || profile_relative.is_some_and(|r| selected.any(|i| self.profile_match(i, r, true)))
     }
 }

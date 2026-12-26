@@ -17,9 +17,9 @@ mod plan_summary;
 use anyhow::{Context, Result, ensure};
 use clap::{Args, CommandFactory, Parser, Subcommand};
 use kumade::{
-    catalog::{DEFAULT_CATALOG, Rules},
+    catalog::{Bundle, DEFAULT_CATALOG, Rules},
     collect::{self, Options},
-    discovery, e01,
+    discovery, e01, html_summary,
     model::{Source, SourceDiscovery},
     paths, platform, ui, verify, vhdx,
     yara_scan::files as file_yara,
@@ -158,6 +158,223 @@ const IMAGE_CONFLICTS: [&str; 18] = [
     "e01_options",
 ];
 
+// Keep these groups as siblings on CollectionArgs. In debug builds clap's
+// generated argument builders can exhaust the 1 MiB Windows main stack if
+// every switch is in one struct. custom-collector also builds the CLI again
+// while validating the selected collection options.
+#[derive(Args, Clone)]
+struct ArtifactSelection {
+    /// Explicit acquisition catalog; executable-directory configs are never auto-loaded
+    #[arg(help_heading = "Artifact Selection", short = 'C', long)]
+    catalog: Option<PathBuf>,
+    /// Limit disk collection to these artifact families (repeatable). Live inventory runs unless --no-live-info is set
+    #[cfg_attr(
+        target_os = "linux",
+        arg(help = "Limit disk collection to these artifact families (repeatable)")
+    )]
+    #[arg(
+        help_heading = "Artifact Selection",
+        short = 'a',
+        long = "artifact",
+        value_name = "ID"
+    )]
+    artifacts: Vec<String>,
+    /// Add AI assistant activity and Windows Recall files (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    ai: bool,
+    /// Add Windows application history, logs and settings (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    apps: bool,
+    /// Add selected application content, recordings and caches (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    app_content: bool,
+    /// Add communication activity including sensitive Signal settings (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    comms: bool,
+    /// Add mailboxes, attachments, recordings and chat caches (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    comms_content: bool,
+    /// Add browser activity, sessions, settings and extension metadata (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    browser_activity: bool,
+    /// Add browser caches, site storage and extensions (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    browser_content: bool,
+    /// Add full browser profiles including sensitive data and caches (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    browser_profiles: bool,
+    /// Add server application logs, audit trails and diagnostic traces (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    server_logs: bool,
+    /// Add selected server settings, web files and large data stores (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    server_content: bool,
+    /// Add Windows installation, update, package registration and software activity records (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    software: bool,
+    /// Add package caches, Cortana databases and the Windows Subsystem for Android user disk (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    software_content: bool,
+    /// Add full AppX data trees, SystemApps and WindowsApps deletion folders, including private files (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    appx_packages: bool,
+}
+
+#[derive(Args, Clone)]
+struct DeviceAndNetworkSelection {
+    /// Add the MFT mirror, exported NTFS metadata, package hives, settings and sync records (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    storage: bool,
+    /// Add signature catalogs and kernel live dumps (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    storage_content: bool,
+    /// Add Windows Subsystem for Linux root filesystems and ext4.vhdx disks (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    wsl: bool,
+    /// Add existing VSS catalog and difference store files without creating or mounting snapshots (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    vss_store_files: bool,
+    /// Add security product logs, scan records and application control policies (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    security_logs: bool,
+    /// Add security product quarantine, suspect files and selected settings (may contain malware) (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    security_content: bool,
+    /// Add network and VPN logs, device records and transfer traces (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    network_logs: bool,
+    /// Add selected network settings, VPN profiles and netscan.xml files (may contain secrets) (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    network_profiles: bool,
+    /// Add print queue metadata and spool files (may contain complete documents) (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    print_jobs: bool,
+    /// Add Apple MobileSync backups (potentially large and private) (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    mobile_backups: bool,
+    /// Add remote access logs, session databases and selected event logs (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    remote_logs: bool,
+    /// Add selected remote access settings and saved connections (may contain secrets) (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    remote_profiles: bool,
+    /// Add remote session content, transfers and diagnostic files (large and private) (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    remote_content: bool,
+    /// Add selected remote tool programs, installers and deployed scripts (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    remote_binaries: bool,
+}
+
+#[derive(Args, Clone)]
+struct ActivitySelection {
+    /// Add Windows diagnostic, management agent and Office logs (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    system_logs: bool,
+    /// Add Windows ETW, power, performance and diagnostic traces (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    system_traces: bool,
+    /// Add Windows Error Reporting attachments and dumps (may contain memory) (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    wer_content: bool,
+    /// Add authentication channels and account client diagnostics (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    account_logs: bool,
+    /// Add client preferences, profile names and aliases (sensitive) (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    account_profiles: bool,
+    /// Add selected account command histories and output (sensitive) (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    account_history: bool,
+    /// Add startup settings, scripts and Office startup files (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    startup_files: bool,
+    /// Add selected program and library locations for persistence review (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    startup_binaries: bool,
+    /// Add *.sys files directly in System32\drivers (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    driver_files: bool,
+    /// Add numbered WMI repository backup files (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    wmi_backups: bool,
+    /// Add file history, recent items and sync client metadata (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    file_activity: bool,
+    /// Add transfer histories, queues, logs and selected client state (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    transfer_history: bool,
+    /// Add Office recovery, screenshots and selected transfer files (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    file_content: bool,
+    /// Add local synced files and caches (live Windows skips placeholder folders) (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    sync_content: bool,
+    /// Add CLR, compatibility, job, shortcut and application traces (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    execution_traces: bool,
+    /// Add shell histories and selected Git settings and reflogs (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    command_history: bool,
+    /// Add PowerShell transcripts, job results and temporary output (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    command_output: bool,
+    /// Add Windows and Clipboard Master history including images (default: off)
+    #[arg(help_heading = "Artifact Selection", long)]
+    clipboard: bool,
+    /// Include DPAPI master keys, saved credentials and vaults (default: off)
+    #[arg(help_heading = "Artifact Selection", short = 'k', long)]
+    dpapi: bool,
+}
+
+#[derive(Args, Clone)]
+struct DiskMemoryArgs {
+    /// Include swapfile.sys in disk collection (default: on)
+    #[arg(
+        help_heading = "Artifact Selection",
+        long,
+        conflicts_with = "no_swapfile"
+    )]
+    swapfile: bool,
+    /// Exclude swapfile.sys from disk and RAM acquisition
+    #[cfg_attr(
+        target_os = "linux",
+        arg(help = "Exclude swapfile.sys from disk collection")
+    )]
+    #[arg(help_heading = "Artifact Selection", long)]
+    no_swapfile: bool,
+    /// Include hiberfil.sys in disk collection (default: on)
+    #[arg(
+        help_heading = "Artifact Selection",
+        long,
+        conflicts_with = "no_hibernation"
+    )]
+    hibernation: bool,
+    /// Exclude hiberfil.sys from disk collection
+    #[arg(help_heading = "Artifact Selection", long)]
+    no_hibernation: bool,
+    /// Include Windows/MEMORY.DMP in disk collection (default: on)
+    #[arg(
+        help_heading = "Artifact Selection",
+        long,
+        conflicts_with = "no_crash_dump"
+    )]
+    crash_dump: bool,
+    /// Exclude Windows/MEMORY.DMP from disk collection
+    #[arg(help_heading = "Artifact Selection", long)]
+    no_crash_dump: bool,
+    /// Include Windows/Minidump files in disk collection (default: on)
+    #[arg(
+        help_heading = "Artifact Selection",
+        long,
+        conflicts_with = "no_minidumps"
+    )]
+    minidumps: bool,
+    /// Exclude Windows/Minidump files from disk collection
+    #[arg(help_heading = "Artifact Selection", long)]
+    no_minidumps: bool,
+}
+
 // clap treats a required option as satisfied when it conflicts with an option that is present,
 // so an option that requires --vhdx, --e01, --s3, --sftp, --create-vss-snapshot or --scan-processes would be
 // accepted and then ignored next to one of that option's alternatives (`-o DIR --vhdx-size-gib
@@ -253,24 +470,14 @@ struct CollectionArgs {
     #[arg(help_heading = "Input", long = "profile-root", value_name = "DIR")]
     profile_roots: Vec<PathBuf>,
 
-    /// Explicit acquisition catalog; executable-directory configs are never auto-loaded
-    #[arg(help_heading = "Artifact Selection", short = 'C', long)]
-    catalog: Option<PathBuf>,
-    /// Limit disk collection to these artifact families (repeatable). Live inventory runs unless --no-live-info is set
-    #[cfg_attr(
-        target_os = "linux",
-        arg(help = "Limit disk collection to these artifact families (repeatable)")
-    )]
-    #[arg(
-        help_heading = "Artifact Selection",
-        short = 'a',
-        long = "artifact",
-        value_name = "ID"
-    )]
-    artifacts: Vec<String>,
-    /// Include DPAPI master keys, saved credentials and vaults (default: off)
-    #[arg(help_heading = "Artifact Selection", short = 'k', long)]
-    dpapi: bool,
+    #[command(flatten)]
+    selection: ArtifactSelection,
+    #[command(flatten)]
+    devices: DeviceAndNetworkSelection,
+    #[command(flatten)]
+    activity: ActivitySelection,
+    #[command(flatten)]
+    policy: kumade::selection::Options,
 
     /// Output parent directory (required unless --zip, --vhdx, --e01, --sftp or --s3 is given); collect-test writes its plan here
     #[cfg_attr(
@@ -281,6 +488,14 @@ struct CollectionArgs {
     )]
     #[arg(help_heading = "Local Output", short, long, value_name = "DIR", required_unless_present_any = ["zip", "vhdx", "e01", "sftp", "s3"])]
     output: Option<PathBuf>,
+    /// Write a separate, unencrypted interactive report with paths and live data (new .html file)
+    #[arg(
+        help_heading = "Local Output",
+        short = 'H',
+        long,
+        value_name = "FILENAME"
+    )]
+    html_summary: Option<PathBuf>,
     /// Permit collection output or staging on a selected source volume (may overwrite recoverable evidence)
     #[arg(help_heading = "Local Output", short = 'X', long)]
     allow_same_volume_output: bool,
@@ -355,50 +570,8 @@ struct CollectionArgs {
     memory: bool,
     #[command(flatten, next_help_heading = "RAM Acquisition")]
     memory_options: kumade::memory::Args,
-    /// Include swapfile.sys in disk collection (default: on)
-    #[arg(
-        help_heading = "Artifact Selection",
-        long,
-        conflicts_with = "no_swapfile"
-    )]
-    swapfile: bool,
-    /// Exclude swapfile.sys from disk and RAM acquisition
-    #[cfg_attr(
-        target_os = "linux",
-        arg(help = "Exclude swapfile.sys from disk collection")
-    )]
-    #[arg(help_heading = "Artifact Selection", long)]
-    no_swapfile: bool,
-    /// Include hiberfil.sys in disk collection (default: on)
-    #[arg(
-        help_heading = "Artifact Selection",
-        long,
-        conflicts_with = "no_hibernation"
-    )]
-    hibernation: bool,
-    /// Exclude hiberfil.sys from disk collection
-    #[arg(help_heading = "Artifact Selection", long)]
-    no_hibernation: bool,
-    /// Include Windows/MEMORY.DMP in disk collection (default: on)
-    #[arg(
-        help_heading = "Artifact Selection",
-        long,
-        conflicts_with = "no_crash_dump"
-    )]
-    crash_dump: bool,
-    /// Exclude Windows/MEMORY.DMP from disk collection
-    #[arg(help_heading = "Artifact Selection", long)]
-    no_crash_dump: bool,
-    /// Include Windows/Minidump files in disk collection (default: on)
-    #[arg(
-        help_heading = "Artifact Selection",
-        long,
-        conflicts_with = "no_minidumps"
-    )]
-    minidumps: bool,
-    /// Exclude Windows/Minidump files from disk collection
-    #[arg(help_heading = "Artifact Selection", long)]
-    no_minidumps: bool,
+    #[command(flatten)]
+    disk_memory: DiskMemoryArgs,
 
     /// Skip the automatic live-response inventory (offline sources always skip it)
     #[cfg_attr(target_os = "linux", arg(hide = true))]
@@ -429,25 +602,29 @@ struct CollectionArgs {
     create_vss_snapshot: bool,
     /// Also collect from existing VSS snapshots. Omit SELECTION for all, or specify newest, a count per volume, or a GUID
     #[cfg_attr(target_os = "linux", arg(hide = true))]
-    #[arg(help_heading = "Volume Shadow Copies", short = 'H', long, num_args = 0..=1, default_missing_value = "all", value_name = "SELECTION", conflicts_with = "sources")]
+    #[arg(help_heading = "Volume Shadow Copies", short = 's', long, num_args = 0..=1, default_missing_value = "all", value_name = "SELECTION", conflicts_with = "sources")]
     vss_snapshots: Option<kumade::vss_history::Selection>,
     /// VSS snapshot creation deadline in seconds
     #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(help_heading = "Volume Shadow Copies", long, value_name = "SECONDS", requires = "create_vss_snapshot", value_parser = clap::value_parser!(u64).range(1..=3600))]
     vss_timeout: Option<u64>,
 
-    /// Scan live process memory after hot disk artifacts (default: off)
+    /// Scan live process memory after hot disk artifacts with an optional Forge bundle (default: off)
     #[cfg_attr(target_os = "linux", arg(hide = true))]
     #[arg(
         help_heading = "YARA Process Scanning",
         short = 'p',
         long,
+        num_args=0..=1, value_enum, value_name="BUNDLE",
         conflicts_with = "sources"
     )]
-    scan_processes: bool,
-    /// Scan files after catalog acquisition and collect every matching file (default: off)
-    #[arg(help_heading = "YARA File Scanning", short = 'f', long)]
-    scan_files: bool,
+    scan_processes: Option<Option<kumade::yara_scan::RuleSet>>,
+    /// Scan files with an optional Forge bundle and collect matching files (default: off)
+    #[arg(help_heading = "YARA File Scanning", short = 'f', long,num_args=0..=1,value_enum,value_name="BUNDLE")]
+    scan_files: Option<Option<kumade::yara_scan::RuleSet>>,
+    /// Keep file scanning off and skip its wizard question
+    #[arg(help_heading="YARA File Scanning",short='Y',long, conflicts_with_all=["scan_files","file_scan_options"])]
+    no_yara_file_scan: bool,
     /// Skip and report larger files during file scanning (default: 256 MiB)
     #[arg(help_heading="YARA File Scanning",long,value_name="MIB",requires="scan_files",value_parser=file_yara::parse_mib)]
     yara_max_file_mib: Option<u64>,
@@ -462,7 +639,7 @@ struct CollectionArgs {
         requires = "scan_files"
     )]
     yara_exclude: Vec<String>,
-    /// YARA Forge package for file or process scans (bundled selection by default, otherwise core)
+    /// Shared Forge bundle for enabled scans without their own bundle (bundled selection or core)
     #[arg(
         help_heading = "YARA Rules",
         short = 'R',
@@ -758,10 +935,41 @@ impl CollectionArgs {
             None
         }
     }
+    fn process_bundle(&self) -> kumade::yara_scan::RuleSet {
+        self.scan_processes
+            .flatten()
+            .or(self.yara_ruleset)
+            .unwrap_or_default()
+    }
+    fn file_bundle(&self) -> kumade::yara_scan::RuleSet {
+        self.scan_files
+            .flatten()
+            .or(self.yara_ruleset)
+            .unwrap_or_default()
+    }
+    fn record_scan_rules(&self, policy: &mut kumade::selection::Policy) {
+        let describe = |set: kumade::yara_scan::RuleSet| {
+            if self.yara_rules.is_some() {
+                "Local rules".to_owned()
+            } else {
+                set.name().to_owned()
+            }
+        };
+        policy.file_yara_rules = self.scan_files.map(|_| describe(self.file_bundle()));
+        policy.process_yara_rules = self.scan_processes.map(|_| describe(self.process_bundle()));
+    }
+    fn validate_scan_rules(&self) -> Result<()> {
+        ensure!(
+            self.yara_rules.is_none()
+                || (self.scan_processes.flatten().is_none() && self.scan_files.flatten().is_none()),
+            "A YARA Forge bundle cannot be used with --yara-rules. Use -f or -p without a bundle for local rules"
+        );
+        Ok(())
+    }
     fn file_scan_settings(&self, output: &Path) -> Option<file_yara::Settings> {
-        self.scan_files.then(|| file_yara::Settings {
+        self.scan_files.map(|_| file_yara::Settings {
             rules: self.yara_rules.clone(),
-            ruleset: self.yara_ruleset.unwrap_or_default(),
+            ruleset: self.file_bundle(),
             release: self.yara_release.clone().unwrap_or_else(|| "latest".into()),
             timeout: self.yara_file_timeout.unwrap_or(60),
             max_file_mib: self.yara_max_file_mib.unwrap_or(file_yara::DEFAULT_MAX_MIB),
@@ -961,7 +1169,8 @@ fn plan_help_arg(arg: clap::Arg) -> clap::Arg {
             .required(true)
             .help("Directory for the discovery plan"),
         Some(
-            "zip"
+            "html-summary"
+            | "zip"
             | "zip-recipient"
             | "zip-split-mib"
             | "vhdx"
@@ -1000,9 +1209,68 @@ fn pause_after_parse_error(args: &[std::ffi::OsString]) -> bool {
     })
 }
 
+/// Preserve existing combinations such as -wfp -R core or -wfo out. With
+/// optional bundle values clap would otherwise interpret "p" or "o" as a
+/// bundle attached to -f. Split only groups of known boolean switches, which
+/// may end with one short option that takes a value.
+fn expand_scan_switches(args: &mut Vec<std::ffi::OsString>) {
+    let start = match args.get(1).and_then(|s| s.to_str()) {
+        Some("collect" | "collect-test") => 2,
+        Some(s) if s.starts_with('-') => 1,
+        _ => return,
+    };
+    let end = args
+        .iter()
+        .position(|arg| arg == "--")
+        .unwrap_or(args.len());
+    let mut switches = None;
+    for i in (start..end).rev() {
+        let Some(short) = args[i].to_str().and_then(|s| s.strip_prefix('-')) else {
+            continue;
+        };
+        if !short.is_ascii()
+            || short.starts_with('-')
+            || short.len() < 2
+            || !short[..short.len() - 1].contains(['p', 'f'])
+        {
+            continue;
+        }
+        let (flags, valued) = switches.get_or_insert_with(|| {
+            let (valued, flags): (Vec<_>, Vec<_>) = Cli::command()
+                .get_arguments()
+                .filter_map(|a| Some((a.get_short()?, a.get_action().takes_values())))
+                .partition(|&(_, takes_values)| takes_values);
+            (
+                flags
+                    .into_iter()
+                    .map(|(short, _)| short)
+                    .chain(['p', 'f'])
+                    .collect::<HashSet<_>>(),
+                valued
+                    .into_iter()
+                    .map(|(short, _)| short)
+                    .filter(|short| !['p', 'f'].contains(short))
+                    .collect::<HashSet<_>>(),
+            )
+        });
+        let (head, last) = short.split_at(short.len() - 1);
+        let last = last.chars().next().expect("one ASCII character");
+        if head.chars().all(|ch| flags.contains(&ch))
+            && (flags.contains(&last) || valued.contains(&last))
+        {
+            let split: Vec<_> = short
+                .chars()
+                .map(|ch| std::ffi::OsString::from(format!("-{ch}")))
+                .collect();
+            args.splice(i..=i, split);
+        }
+    }
+}
+
 fn run() -> Result<u8> {
     let started_utc = kumade::model::utc_now();
     let mut args: Vec<_> = std::env::args_os().collect();
+    expand_scan_switches(&mut args);
     // Ignore a trailing option terminator when deciding whether a command is bare.
     let supplied = match args.as_slice() {
         [_, supplied @ .., end] if end == "--" => supplied,
@@ -1041,7 +1309,7 @@ fn run() -> Result<u8> {
         }
         Err(error) => error.exit(),
     };
-    let (mut options, plan_format) = match cli.command {
+    let (options, plan_format) = match cli.command {
         Some(Command::CreateEncryptionKeys { output }) => {
             ui::banner();
             let recipient = kumade::zip_output::create_encryption_keys(&output)?;
@@ -1168,15 +1436,50 @@ fn run() -> Result<u8> {
         Some(Command::ListArtifacts { catalog, .. }) => {
             ui::banner();
             let rules = rules(catalog.as_deref())?;
-            ui::status(&format!(
-                "{:<30} {:<24} {}",
-                "Artifact", "Category", "Description"
-            ));
-            for artifact in rules.catalog.artifacts {
-                ui::status(&format!(
-                    "{:<30} {:<24} {}",
-                    artifact.id, artifact.category, artifact.name
-                ));
+            let mut groups = kumade::wizard::ordered_categories(&rules, |_| true);
+            groups.sort_by_key(|g| (g.topic, g.option.is_some(), g.label));
+            let definitions: std::collections::HashMap<_, _> = rules
+                .catalog
+                .artifacts
+                .iter()
+                .map(|d| (d.id.as_str(), d))
+                .collect();
+            let width = definitions
+                .keys()
+                .map(|id| id.len())
+                .max()
+                .unwrap_or(0)
+                .clamp(30, 48);
+            let mut previous = None;
+            for group in groups {
+                if previous != Some(group.topic) {
+                    ui::blank_line();
+                    ui::heading(group.topic);
+                    previous = Some(group.topic);
+                }
+                let policy = group.option.unwrap_or("On by default");
+                let tags = kumade::collection_groups::sensitivity_tags(group.cautions)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                ui::status(&format!("  {} [{policy} · Tags: {tags}]", group.label));
+                for id in group.ids {
+                    let d = definitions[id.as_str()];
+                    let mut details = Vec::new();
+                    let stage = format!("Stage {}", 1 + kumade::ordering::artifact_priority(&id));
+                    if let Some(name) = d.selector() {
+                        details.push(name);
+                        details.push(&stage);
+                    }
+                    if let Some(os) = kumade::compatibility::requirement(&id) {
+                        details.push(os);
+                    }
+                    let suffix = if details.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" [{}]", details.join(" · "))
+                    };
+                    ui::status(&format!("    {id:<width$} {}{suffix}", d.name));
+                }
             }
             return Ok(0);
         }
@@ -1211,13 +1514,31 @@ fn run() -> Result<u8> {
         Some(Command::Collect(options)) => (options, None),
         None => (cli.options, None),
     };
+    run_collection(options, plan_format, started_utc)
+}
+
+fn run_collection(
+    mut options: CollectionArgs,
+    plan_format: Option<collect::PlanFormat>,
+    started_utc: String,
+) -> Result<u8> {
     ui::set_background(options.background);
     ui::set_pause_on_exit(options.pause_on_exit);
     options.quiet |= options.background;
     options.no_wizard |= options.background;
     let plan_only = plan_format.is_some();
+    ensure!(
+        !plan_only || options.html_summary.is_none(),
+        "--html-summary needs completed results. Use collect instead of collect-test"
+    );
+    let html_path = options
+        .html_summary
+        .as_deref()
+        .map(html_summary::output_path)
+        .transpose()?;
     // Check explicit inputs before any wizard, source discovery or acquisition.
     // Network access and rule compilation stay in their respective scan stages.
+    options.validate_scan_rules()?;
     if let Some(path) = &options.yara_rules {
         kumade::yara_rules::check_local(path)
             .with_context(|| format!("Cannot use --yara-rules '{}'", path.display()))?;
@@ -1272,7 +1593,8 @@ fn run() -> Result<u8> {
         options.threads > 0 && options.threads <= MAX_THREADS,
         "--threads must be between 1 and {MAX_THREADS}"
     );
-    let mut rules = rules(options.catalog.as_deref())?;
+    let mut rules = rules(options.selection.catalog.as_deref())?;
+    let mut policy = kumade::selection::Policy::new(&rules, &options.policy)?;
     // The destination is resolved before discovery so that live discovery can
     // leave the volume holding it out of scope.
     let destination = if options.s3.s3.is_some() {
@@ -1307,6 +1629,16 @@ fn run() -> Result<u8> {
             .transpose()?
     };
     let mut discovered = collection_scope(&options, &destination, staging_path.as_deref())?;
+    if let Some(path) = &html_path {
+        options.check_output_volume(path, &discovered.sources, None)?;
+        ensure!(
+            discovered
+                .sources
+                .iter()
+                .all(|source| source.permits_output(path)),
+            "The HTML summary must be outside the evidence source"
+        );
+    }
     let mut source_volume_used_bytes = if defer_staging {
         None
     } else {
@@ -1314,10 +1646,10 @@ fn run() -> Result<u8> {
     };
     let mut history = SourceDiscovery::default();
     ensure!(
-        !options.scan_processes || cfg!(windows),
+        options.scan_processes.is_none() || cfg!(windows),
         "Process-memory YARA scanning requires Windows"
     );
-    if options.scan_processes {
+    if options.scan_processes.is_some() {
         kumade::yara_scan::check_host()?;
     }
     // A bad persistence profile would otherwise only fail after acquisition.
@@ -1328,8 +1660,69 @@ fn run() -> Result<u8> {
         )
         .map_err(anyhow::Error::msg)?;
     }
-    let mut defaults = kumade::wizard::default_artifacts(&rules, &options.artifacts);
-    if options.dpapi {
+    let mut defaults = kumade::wizard::default_artifacts(&rules, &options.selection.artifacts);
+    let bundles = [
+        (options.selection.ai, Bundle::AI),
+        (options.selection.apps, Bundle::APPS),
+        (options.selection.app_content, Bundle::CONTENT),
+        (options.selection.comms, Bundle::COMMS),
+        (options.selection.comms_content, Bundle::COMMS_CONTENT),
+        (options.selection.browser_activity, Bundle::BROWSER_ACTIVITY),
+        (options.selection.browser_content, Bundle::BROWSER_CONTENT),
+        (options.selection.browser_profiles, Bundle::BROWSER_PROFILES),
+        (options.selection.server_logs, Bundle::SERVER_LOGS),
+        (options.selection.server_content, Bundle::SERVER_CONTENT),
+        (options.selection.software, Bundle::SOFTWARE),
+        (options.selection.software_content, Bundle::SOFTWARE_CONTENT),
+        (options.selection.appx_packages, Bundle::APPX_PACKAGES),
+        (options.devices.storage, Bundle::STORAGE),
+        (options.devices.storage_content, Bundle::STORAGE_CONTENT),
+        (options.devices.wsl, Bundle::WSL),
+        (options.devices.vss_store_files, Bundle::VSS_STORE_FILES),
+        (options.devices.security_logs, Bundle::SECURITY_LOGS),
+        (options.devices.security_content, Bundle::SECURITY_CONTENT),
+        (options.devices.network_logs, Bundle::NETWORK_LOGS),
+        (options.devices.network_profiles, Bundle::NETWORK_PROFILES),
+        (options.devices.print_jobs, Bundle::PRINT_JOBS),
+        (options.devices.mobile_backups, Bundle::MOBILE_BACKUPS),
+        (options.devices.remote_logs, Bundle::REMOTE_LOGS),
+        (options.devices.remote_profiles, Bundle::REMOTE_PROFILES),
+        (options.devices.remote_content, Bundle::REMOTE_CONTENT),
+        (options.devices.remote_binaries, Bundle::REMOTE_BINARIES),
+        (options.activity.system_logs, Bundle::SYSTEM_LOGS),
+        (options.activity.system_traces, Bundle::SYSTEM_TRACES),
+        (options.activity.wer_content, Bundle::WER_CONTENT),
+        (options.activity.account_logs, Bundle::ACCOUNT_LOGS),
+        (options.activity.account_profiles, Bundle::ACCOUNT_PROFILES),
+        (options.activity.account_history, Bundle::ACCOUNT_HISTORY),
+        (options.activity.startup_files, Bundle::STARTUP_FILES),
+        (options.activity.startup_binaries, Bundle::STARTUP_BINARIES),
+        (options.activity.driver_files, Bundle::DRIVER_FILES),
+        (options.activity.wmi_backups, Bundle::WMI_BACKUPS),
+        (options.activity.file_activity, Bundle::FILE_ACTIVITY),
+        (options.activity.transfer_history, Bundle::TRANSFER_HISTORY),
+        (options.activity.file_content, Bundle::FILE_CONTENT),
+        (options.activity.sync_content, Bundle::SYNC_CONTENT),
+        (options.activity.execution_traces, Bundle::EXECUTION_TRACES),
+        (options.activity.command_history, Bundle::COMMAND_HISTORY),
+        (options.activity.command_output, Bundle::COMMAND_OUTPUT),
+        (options.activity.clipboard, Bundle::CLIPBOARD),
+    ];
+    for (enabled, group) in bundles {
+        if enabled {
+            ensure!(
+                rules.has_family(group.id) || !rules.bundle_members(group.id).is_empty(),
+                "{} requires {} definitions in the selected catalog",
+                group.flag,
+                group.description
+            );
+            defaults.push(group.id.into());
+        }
+    }
+    if bundles.iter().any(|(enabled, _)| *enabled) {
+        defaults = rules.expand_selection(&defaults);
+    }
+    if options.activity.dpapi {
         let id = kumade::wizard::DPAPI;
         ensure!(
             rules.has_family(id),
@@ -1342,37 +1735,38 @@ fn run() -> Result<u8> {
     let disk_choices = [
         (
             "windows.swapfile",
-            options.swapfile,
-            options.no_swapfile,
+            options.disk_memory.swapfile,
+            options.disk_memory.no_swapfile,
             "--swapfile",
             "swapfile.sys",
         ),
         (
             "windows.hibernation",
-            options.hibernation,
-            options.no_hibernation,
+            options.disk_memory.hibernation,
+            options.disk_memory.no_hibernation,
             "--hibernation",
             "hiberfil.sys",
         ),
         (
             "windows.crashdump",
-            options.crash_dump,
-            options.no_crash_dump,
+            options.disk_memory.crash_dump,
+            options.disk_memory.no_crash_dump,
             "--crash-dump",
             "Windows/MEMORY.DMP",
         ),
         (
             "windows.minidumps",
-            options.minidumps,
-            options.no_minidumps,
+            options.disk_memory.minidumps,
+            options.disk_memory.no_minidumps,
             "--minidumps",
             "Windows/Minidump/**",
         ),
     ];
     let mut excluded_artifacts = Vec::new();
+    policy.resolve(&rules, &mut defaults, &mut excluded_artifacts);
     let mut pe_excludes = Vec::new();
     for (id, enable, disable, flag, path) in disk_choices {
-        if enable {
+        if enable && !policy.blocked(id) {
             ensure!(
                 rules.has_family(id),
                 "{flag} requires the {id} family in the selected catalog"
@@ -1394,7 +1788,8 @@ fn run() -> Result<u8> {
     // Both late scans honor the same pagefile boundary as catalog discovery.
     options.yara_exclude.push("pagefile.sys".into());
     options.entropy.entropy_exclude.push("pagefile.sys".into());
-    options.memory_options.no_memory_swapfile |= options.no_swapfile;
+    options.memory_options.no_memory_swapfile |=
+        options.disk_memory.no_swapfile || policy.blocked("windows.swapfile");
     let mut selected = defaults.clone();
     let mut preview_bytes = 0u64;
     if interactive {
@@ -1404,15 +1799,15 @@ fn run() -> Result<u8> {
             memory_compress: options.memory_options.memory_compress,
             memory_bytes: kumade::memory::physical_bytes().ok(),
             artifacts: defaults,
-            restrict_artifacts: !options.artifacts.is_empty(),
+            restrict_artifacts: !options.selection.artifacts.is_empty(),
             excluded_artifacts: excluded_artifacts.clone(),
             live_info: !options.no_live_info,
             vss: options.create_vss_snapshot,
             vss_snapshots: options.vss_snapshots.clone(),
             entropy: options.entropy.high_entropy,
             unsigned_pe: options.unsigned_pe,
-            yara: options.scan_processes,
-            file_yara: options.scan_files,
+            yara: options.scan_processes.is_some(),
+            file_yara: options.scan_files.is_some(),
             persistence: !options.no_persistence_files,
             local_yara: options.yara_rules.is_some(),
             // Only live Windows collections ask about RAM, VSS and process scans.
@@ -1428,7 +1823,9 @@ fn run() -> Result<u8> {
                 .then(|| kumade::yara_scan::check_host().err())
                 .flatten()
                 .map(|e| kumade::wizard::unavailable_reason(&e)),
-            yara_ruleset: options.yara_ruleset.unwrap_or_default(),
+            yara_ruleset: options.process_bundle(),
+            file_ruleset: options.file_bundle(),
+            no_yara_file_scan: options.no_yara_file_scan,
             output: if options.s3.s3.is_some() {
                 kumade::wizard::Output::S3
             } else if options.sftp.sftp.is_some() {
@@ -1482,11 +1879,17 @@ fn run() -> Result<u8> {
                 )?;
                 ui::status("Estimating transfer sizes from file and NTFS metadata…");
                 let ids = if choices.restrict_artifacts {
-                    choices.artifacts.as_slice()
+                    choices.artifacts.clone()
                 } else {
-                    &[]
+                    rules
+                        .catalog
+                        .artifacts
+                        .iter()
+                        .filter(|d| !choices.excluded_artifacts.contains(&d.id))
+                        .map(|d| d.id.clone())
+                        .collect()
                 };
-                discovery::build_plan(
+                discovery::build_plan_scoped(
                     discovered
                         .sources
                         .iter()
@@ -1494,8 +1897,9 @@ fn run() -> Result<u8> {
                         .cloned()
                         .collect(),
                     &rules,
-                    ids,
+                    &ids,
                     choices.memory,
+                    Some(policy.clone()),
                 )
             },
             &rules,
@@ -1544,10 +1948,13 @@ fn run() -> Result<u8> {
         options.vss_snapshots = choices.vss_snapshots;
         options.entropy.high_entropy = choices.entropy;
         options.unsigned_pe = choices.unsigned_pe;
-        options.scan_processes = choices.yara;
-        options.scan_files = choices.file_yara;
+        options.scan_processes = choices
+            .yara
+            .then_some((!choices.local_yara).then_some(choices.yara_ruleset));
+        options.scan_files = choices
+            .file_yara
+            .then_some((!choices.local_yara).then_some(choices.file_ruleset));
         options.no_persistence_files = !choices.persistence;
-        options.yara_ruleset = Some(choices.yara_ruleset);
         options.threads = choices.threads;
         if !options.remote() && options.archive_extension().is_none() {
             match choices.output {
@@ -1585,8 +1992,8 @@ fn run() -> Result<u8> {
             || !selected.is_empty()
             || options.entropy.high_entropy
             || options.unsigned_pe
-            || options.scan_processes
-            || options.scan_files
+            || options.scan_processes.is_some()
+            || options.scan_files.is_some()
             || options.memory
             || (options.live_input() && !options.no_live_info),
         "Nothing selected for collection. Select evidence with -a or --artifact, or use --hibernation."
@@ -1631,6 +2038,7 @@ fn run() -> Result<u8> {
     {
         ui::field("ZIP volumes", format!("{mib} MiB each (.001, .002, …)"));
     }
+    let encrypted_zip = zip_recipient.is_some();
     let image_zip = if options.zip.is_some() && (options.vhdx.is_some() || options.e01.is_some()) {
         Some(kumade::zip_output::image::Package::new(
             image_output.as_deref().context("Missing image path")?,
@@ -1644,7 +2052,7 @@ fn run() -> Result<u8> {
         .as_ref()
         .map(|package| package.output().to_owned())
         .or(image_output);
-    if options.scan_files
+    if options.scan_files.is_some()
         && !options.quiet
         && image_output.is_none()
         && !options.remote()
@@ -1665,6 +2073,30 @@ fn run() -> Result<u8> {
             .and_then(Path::parent)
             .unwrap_or(&destination);
         collect::check_destination_space(parent, preview_bytes, reserve_bytes)?;
+    }
+    if let Some(path) = &html_path {
+        // Never add an unsealed file to a run, overwrite a container or create
+        // a directory where the caller requested a report file.
+        let target = image_output.as_ref().unwrap_or(&destination);
+        ensure!(
+            !target.starts_with(path)
+                && !path.starts_with(destination.join(paths::run_name(computer, &started_utc)?))
+                && !image_output
+                    .as_ref()
+                    .is_some_and(|image| path.starts_with(image)),
+            "Choose a separate HTML summary path outside the collection"
+        );
+        collect::check_destination_space(
+            path.parent().context("Missing report directory")?,
+            0,
+            reserve_bytes,
+        )?;
+        if !options.quiet && (encrypted_zip || options.remote()) {
+            ui::diagnostic_field(
+                "Notice",
+                "The separate HTML summary is local and unencrypted. It can contain sensitive live response data.",
+            );
+        }
     }
     // Authenticate and verify the upload-only policy before collecting evidence.
     let mut phases = if options.s3.phased() {
@@ -1834,7 +2266,9 @@ fn run() -> Result<u8> {
             "The destination is on a live source volume. Output writes will change that volume; acquisition uses a frozen pre-write plan.",
         );
     }
-    let mut plan = kumade::wizard::build_plan(sources, &rules, &selected, options.memory)?;
+    options.record_scan_rules(&mut policy);
+    let mut plan =
+        discovery::build_plan_scoped(sources, &rules, &selected, options.memory, Some(policy))?;
     plan.source_volume_used_bytes = source_volume_used_bytes;
     plan.live_acquisition = Some(kumade::model::LiveAcquisition {
         live_source: options.live_input(),
@@ -1844,7 +2278,7 @@ fn run() -> Result<u8> {
         paired_pagefiles: options.memory && !options.memory_options.no_memory_pagefile,
         paired_swapfile: options.memory && !options.memory_options.no_memory_swapfile,
         live_info: live_options.is_some(),
-        process_yara: options.scan_processes,
+        process_yara: options.scan_processes.is_some(),
     });
     if let Some(capture) = &early {
         kumade::pagefile::deduplicate_plan(&mut plan, &capture.pagefiles()?);
@@ -1861,6 +2295,21 @@ fn run() -> Result<u8> {
         }
     }
     plan.issues.extend(discovered.issues);
+    #[cfg(windows)]
+    let scan_streams =
+        options.image.is_none() && (options.remote() || options.archive_extension().is_some());
+    #[cfg(windows)]
+    if scan_streams {
+        if options.archive_extension() == Some("zip") {
+            kumade::metadata::enable_inventory_privileges()?;
+        } else {
+            kumade::metadata::enable_privileges()?;
+        }
+        kumade::metadata::augment_streams(&mut plan)?;
+    }
+    kumade::selection::apply(&mut plan, 0)?;
+    #[cfg(windows)]
+    let initial_count = plan.files.len();
     let file_scan = options.file_scan_settings(&output);
     if plan_only && options.entropy.high_entropy {
         kumade::entropy::augment_plan(
@@ -1887,13 +2336,8 @@ fn run() -> Result<u8> {
         file_yara::augment_plan(&mut plan, settings, options.threads, options.quiet)?;
     }
     #[cfg(windows)]
-    if options.image.is_none() && (options.remote() || options.archive_extension().is_some()) {
-        if options.archive_extension() == Some("zip") {
-            kumade::metadata::enable_inventory_privileges()?;
-        } else {
-            kumade::metadata::enable_privileges()?;
-        }
-        kumade::metadata::augment_streams(&mut plan)?;
+    if plan_only && scan_streams && plan.files.len() > initial_count {
+        kumade::metadata::augment_new_streams(&mut plan, initial_count)?;
     }
     if !options.quiet {
         if plan_only {
@@ -1915,6 +2359,31 @@ fn run() -> Result<u8> {
             }
             ui::field("Sources", ui::count(plan.sources.len() as u64));
             ui::field("Artifacts", ui::count(rules.catalog.artifacts.len() as u64));
+        }
+        if let Some(policy) = &plan.policy {
+            for (id, target) in &policy.targets {
+                ui::field("Target OS", format!("{id} — {}", target.description()));
+            }
+            if let Some(rules) = &policy.file_yara_rules {
+                ui::field("File YARA rules", rules);
+            }
+            if let Some(rules) = &policy.process_yara_rules {
+                ui::field("Process YARA rules", rules);
+            }
+            if policy.omitted > 0 {
+                ui::field("Omitted by policy", ui::count(policy.omitted));
+            }
+            for (name, limit) in &policy.limits {
+                ui::field(
+                    "Size budget",
+                    format!(
+                        "{} ({} / {})",
+                        name,
+                        collect::human_bytes(limit.reserved_bytes),
+                        collect::human_bytes(limit.max_bytes)
+                    ),
+                );
+            }
         }
         ui::field("Planned files/streams", ui::count(plan.files.len() as u64));
         ui::field("Known bytes", collect::human_bytes(plan.known_bytes));
@@ -1950,7 +2419,11 @@ fn run() -> Result<u8> {
             },
         );
     }
+    let report = html_path
+        .as_ref()
+        .map(|_| std::sync::Arc::new(html_summary::Report::new(options.threads)));
     let collect_options = Options {
+        html_summary: report.clone(),
         remote: remote.clone(),
         threads: options.threads,
         reserve_bytes,
@@ -1970,10 +2443,10 @@ fn run() -> Result<u8> {
                 wmi_query: true,
             }
         }),
-        process_scan: if options.scan_processes {
+        process_scan: if options.scan_processes.is_some() {
             Some(kumade::yara_scan::Options {
                 output: PathBuf::new(),
-                ruleset: options.yara_ruleset.unwrap_or_default(),
+                ruleset: options.process_bundle(),
                 rules_release: options
                     .yara_release
                     .clone()
@@ -2047,6 +2520,20 @@ fn run() -> Result<u8> {
     if options.create_vss_snapshot && !options.quiet {
         ui::field("VSS cleanup", "Owned snapshot set released");
     }
+    let finish_collection = || -> Result<u8> {
+        let status = if summary.completeness == "Partial" {
+            3
+        } else {
+            0
+        };
+        if let (Some(report), Some(path)) = (&report, &html_path) {
+            let settings = plan_summary::report_settings(&plan, &options, history_empty);
+            let written =
+                report.publish(path, reserve_bytes, &summary, &rules, &selected, &settings);
+            report_result(path, written, report.omissions(), options.quiet)?;
+        }
+        Ok(status)
+    };
     if let Some(phases) = phases.take() {
         let (uri, bytes) = phases.complete_with_size(
             remote_root
@@ -2057,12 +2544,11 @@ fn run() -> Result<u8> {
         if !options.quiet {
             kumade::reduction::report_delivery(&uri, bytes, source_volume_used_bytes);
         }
+        if let Some(report) = &report {
+            report.saved(&uri, None, bytes);
+        }
         // Volatile capture and disk evidence remain available until trusted readback.
-        return Ok(if summary.completeness == "Partial" {
-            3
-        } else {
-            0
-        });
+        return finish_collection();
     }
     let mut receipt = Ok(());
     if let Some(target) = &remote {
@@ -2072,6 +2558,9 @@ fn run() -> Result<u8> {
         )?;
         // Print the receipt even in quiet mode: it is the operator's trust anchor.
         let destination = s3_delivery.as_deref().unwrap_or(&name);
+        if let Some(report) = &report {
+            report.saved(destination, None, bytes);
+        }
         receipt = (|| {
             ui::receipt_field("Remote delivery", destination)?;
             ui::receipt_field("Delivery SHA256", &digest)?;
@@ -2098,11 +2587,46 @@ fn run() -> Result<u8> {
     }
     receipt
         .context("Delivery completed, but its receipt could not be written to stdout or stderr")?;
-    Ok(if summary.completeness == "Partial" {
-        3
-    } else {
-        0
-    })
+    finish_collection()
+}
+
+// Called only after local storage or remote publication succeeds. A sidecar
+// write error must not trigger a second acquisition of volatile evidence.
+fn report_result(
+    path: &Path,
+    written: Result<()>,
+    omissions: &[html_summary::Omission],
+    quiet: bool,
+) -> Result<()> {
+    match written {
+        Ok(()) if !quiet => ui::field("HTML summary", path.display()),
+        Ok(()) => {}
+        Err(error) => ui::diagnostic_field(
+            "Warning",
+            &format!(
+                "Evidence saved, but could not write the HTML summary to '{}': {error:#}",
+                path.display()
+            ),
+        ),
+    }
+    for item in omissions {
+        ui::diagnostic_field(
+            if item.unverified {
+                "Integrity warning"
+            } else {
+                "Warning"
+            },
+            &format!(
+                "Omitted {} from the HTML summary. {}",
+                item.file, item.reason
+            ),
+        );
+    }
+    ensure!(
+        !omissions.iter().any(|item| item.unverified),
+        "Evidence saved, but one or more report inputs failed verification. Verify the collection before relying on it."
+    );
+    Ok(())
 }
 
 /// Parse a shortcut's collect arguments the way the shortcut will pass them.
@@ -2160,6 +2684,25 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn evidence_integrity_error_survives_a_report_write_failure() {
+        let path = Path::new("report.html");
+        let failure = || Err(anyhow::anyhow!("report volume full"));
+        let mut omitted = html_summary::Omission {
+            file: "LiveInfo/Processes.json".into(),
+            reason: "SHA-256 mismatch".into(),
+            unverified: true,
+        };
+        for written in [Ok(()), failure()] {
+            let error =
+                report_result(path, written, std::slice::from_ref(&omitted), true).unwrap_err();
+            assert!(error.to_string().contains("failed verification"));
+        }
+        omitted.unverified = false;
+        omitted.reason = "Unsupported table format".into();
+        report_result(path, failure(), &[omitted], true).unwrap();
+    }
 
     /// Parse a command line, adding the output directory that every collection requires unless
     /// the line already names a destination, so each case still tests its own condition.
@@ -2266,8 +2809,8 @@ mod tests {
                 panic!("not a collection: {args:?}");
             };
             assert!(options.no_wizard && options.pause_on_exit && options.memory);
-            assert!(options.scan_files && options.allow_same_volume_output);
-            assert_eq!(options.artifacts.len(), 3);
+            assert!(options.scan_files.is_some() && options.allow_same_volume_output);
+            assert_eq!(options.selection.artifacts.len(), 3);
             assert_eq!(options.threads, 3);
             if options.sftp.sftp.is_some() {
                 let parent = Some(Path::new(r"E:\Local stage"));
@@ -2276,6 +2819,116 @@ mod tests {
             }
         }
         assert!(parse_args(["kumade", "collect", "--pause-on-exit", "--background"]).is_err());
+    }
+
+    #[test]
+    fn old_grouped_scan_switches_still_work_without_changing_paths_or_bundle_values() {
+        for (input, expected) in [
+            (
+                "collect -wfp -R extended -o out",
+                "collect -w -f -p -R extended -o out",
+            ),
+            (
+                "collect-test -Apf -R full -o out",
+                "collect-test -A -p -f -R full -o out",
+            ),
+            ("-fp -o out", "-f -p -o out"),
+            ("collect -wfo out", "collect -w -f -o out"),
+            ("collect-test -fo out", "collect-test -f -o out"),
+            ("collect -fR core -o out", "collect -f -R core -o out"),
+            (
+                "collect -wpR extended -o out",
+                "collect -w -p -R extended -o out",
+            ),
+            ("collect -fcore -pfull -ofp", "collect -fcore -pfull -ofp"),
+            ("collect -o out -- -pf", "collect -o out -- -pf"),
+            ("scan-processes -pf", "scan-processes -pf"),
+        ] {
+            let mut args: Vec<_> = std::iter::once("kumade")
+                .chain(input.split_whitespace())
+                .map(std::ffi::OsString::from)
+                .collect();
+            expand_scan_switches(&mut args);
+            assert_eq!(
+                args[1..],
+                expected.split_whitespace().collect::<Vec<_>>(),
+                "{input}"
+            );
+        }
+    }
+
+    #[test]
+    fn yara_bundles_are_independent_and_all_artifacts_never_starts_scans() {
+        use kumade::yara_scan::RuleSet::{Core, Extended, Full};
+        for command in ["collect", "collect-test"] {
+            let parse = |args: &[&str]| {
+                let parsed =
+                    parse_args(["kumade", command].into_iter().chain(args.iter().copied()))
+                        .unwrap();
+                match parsed.command.unwrap() {
+                    Command::Collect(options) | Command::CollectTest { options, .. } => options,
+                    _ => unreachable!(),
+                }
+            };
+            for flags in [
+                &["-A"][..],
+                &["--all-artifacts", "-Y"],
+                &["--include-sensitivity", "PotentiallyMalicious"],
+                &["--include-category", "SuspiciousFiles"],
+            ] {
+                let c = parse(flags);
+                assert!(
+                    c.scan_processes.is_none()
+                        && c.file_scan_settings(Path::new("results")).is_none()
+                );
+                assert!(!c.entropy.high_entropy && !c.unsigned_pe && !c.memory);
+            }
+            let c = parse(&["-A", "-f", "core", "-p", "extended"]);
+            assert!(c.policy.all_artifacts);
+            assert_eq!(
+                c.file_scan_settings(Path::new("results")).unwrap().ruleset,
+                Core
+            );
+            assert_eq!(c.process_bundle(), Extended);
+            let mut plan_policy = kumade::selection::Policy::default();
+            c.record_scan_rules(&mut plan_policy);
+            assert_eq!(plan_policy.file_yara_rules.as_deref(), Some("core"));
+            assert_eq!(plan_policy.process_yara_rules.as_deref(), Some("extended"));
+            let c = parse(&["--scan-files=full", "-p", "-R", "core"]);
+            assert_eq!((c.file_bundle(), c.process_bundle()), (Full, Core));
+            let c = parse(&["-f", "-p", "-R", "extended"]);
+            assert_eq!((c.file_bundle(), c.process_bundle()), (Extended, Extended));
+            let c = parse(&["-Y", "-p", "core"]);
+            assert!(c.no_yara_file_scan && c.scan_files.is_none());
+            assert!(
+                parse(&["-f", "-p", "-r", "local.yar"])
+                    .validate_scan_rules()
+                    .is_ok()
+            );
+            assert!(
+                parse(&["-f", "core", "-r", "local.yar"])
+                    .validate_scan_rules()
+                    .is_err()
+            );
+            assert!(
+                parse(&["-p", "full", "-r", "local.yar"])
+                    .validate_scan_rules()
+                    .is_err()
+            );
+            for flags in [
+                &["-f", "-Y"][..],
+                &["-A", "-a", "windows.iis"],
+                &["-A", "-R", "full"],
+                &["-f", "unknown"],
+                &["-p", "unknown"],
+            ] {
+                assert!(
+                    parse_args(["kumade", command].into_iter().chain(flags.iter().copied()))
+                        .is_err(),
+                    "{command} {flags:?}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -2332,7 +2985,7 @@ mod tests {
         assert!(!bare.create_vss_snapshot);
 
         let cli =
-            parse_args(["kumade", "collect", "-S", "-H", "3", "--vss-timeout", "30"]).unwrap();
+            parse_args(["kumade", "collect", "-S", "-s", "3", "--vss-timeout", "30"]).unwrap();
         let Some(Command::Collect(options)) = cli.command else {
             panic!("expected collect")
         };
@@ -2432,7 +3085,7 @@ mod tests {
                         selected.push(match flag {
                             "dumpit_sha256" => "ab".repeat(32),
                             "map_drive" => "D=Volume-3".into(),
-                            "yara_ruleset" => "core".into(),
+                            "yara_ruleset" | "scan_files" | "scan_processes" => "core".into(),
                             "yara_release" => "latest".into(),
                             "entropy_scope" => "file".into(),
                             "entropy_coverage" => "standard".into(),
@@ -2502,7 +3155,13 @@ mod tests {
         // --map-drive also inherits every conflict of its required --image.
         assert_eq!(
             checked,
-            (7 + 9) * (outputs.len() - 1) + 2 * 3 + 2 * 4 + 1 + 2 * 20 + conflicts("image").len()
+            (7 + 9) * (outputs.len() - 1)
+                + 2 * 3
+                + 2 * 4
+                + 1
+                + 2 * 20
+                + conflicts("image").len()
+                + 3 // file scan options vs. -Y
         );
     }
 
@@ -2655,8 +3314,11 @@ mod tests {
             assert!(options.allow_same_volume_output);
             assert!(options.vhdx.is_none());
             assert!(options.no_live_info && options.no_persistence_files);
-            assert!(!options.scan_processes);
-            assert_eq!(options.artifacts, ["windows.prefetch", "windows.iis"]);
+            assert!(options.scan_processes.is_none());
+            assert_eq!(
+                options.selection.artifacts,
+                ["windows.prefetch", "windows.iis"]
+            );
         }
     }
 
@@ -2683,7 +3345,8 @@ mod tests {
                     "sftp" => 'F',
                     "s3" => 'B',
                     "create-vss-snapshot" => 'S',
-                    "vss-snapshots" => 'H',
+                    "vss-snapshots" => 's',
+                    "html-summary" => 'H',
                     "memory-compress" => 'M',
                     "scan-files" => 'f',
                     "rules" | "yara-rules" => 'r',
@@ -2751,9 +3414,9 @@ mod tests {
             panic!("expected collect")
         };
         assert!(options.no_wizard);
-        assert!(options.memory && options.hibernation);
+        assert!(options.memory && options.disk_memory.hibernation);
         assert!(options.create_vss_snapshot && options.vss_snapshots.is_some());
-        assert!(options.scan_processes && options.entropy.high_entropy);
+        assert!(options.scan_processes.is_some() && options.entropy.high_entropy);
         assert!(!options.no_live_info);
     }
 

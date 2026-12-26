@@ -1,0 +1,105 @@
+windows.comms-content.discord	Users/Alice/AppData/Roaming/discord/cache/Cache_Data/index
+windows.comms-content.outlook	Users/Alice/AppData/Local/Microsoft/Olk/Cache/index
+windows.comms-content.outlook	Users/Alice/AppData/Local/Microsoft/Olk/EBWebView/Default/IndexedDB/https_outlook_0.indexeddb.leveldb/CURRENT
+windows.comms-content.outlook	Users/Alice/AppData/Local/Microsoft/Outlook/example.nst
+windows.comms-content.outlook	Users/Alice/AppData/Local/Microsoft/Outlook/example.ost
+windows.comms-content.outlook	Users/Alice/AppData/Local/Microsoft/Outlook/example.pst
+windows.comms-content.outlook windows.browser-content.ie windows.browser-profiles.ie	Users/Alice/AppData/Local/Microsoft/Windows/INetCache/Content.Outlook/ABCD/report.xlsx
+windows.comms-content.outlook windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.OutlookForWindows_8wekyb3d8bbwe/LocalCache/Local/Microsoft/Olk/EBWebView/Default/Cache/index
+windows.comms-content.outlook	Users/Alice/Documents/Outlook Files/example.ost
+windows.comms-content.outlook	Users/Alice/Documents/Outlook Files/example.pst
+windows.comms-content.phone-link windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.YourPhone_8wekyb3d8bbwe/LocalCache/Indexed/Device/Photos/one.JPG
+windows.comms-content.session	Users/Alice/AppData/Roaming/Session/attachments.noindex/aa/test
+windows.comms-content.signal	Users/Alice/AppData/Roaming/Signal/attachments.noindex/01/item
+windows.comms-content.skype	Users/Alice/AppData/Roaming/Microsoft/Skype for Desktop/Cache/f_0001
+windows.comms-content.slack	Users/Alice/AppData/Roaming/Slack/Cache/Cache_Data/data_0
+windows.comms-content.teams windows.appx-packages.user	Users/Alice/AppData/Local/Packages/MSTeams_8wekyb3d8bbwe/LocalCache/Microsoft/MSTeams/Cache/index
+windows.comms-content.teams windows.appx-packages.user	Users/Alice/AppData/Local/Packages/MSTeams_8wekyb3d8bbwe/LocalCache/Microsoft/MSTeams/EBWebView/WV2Profile_tfw/Cache/Cache_Data/f_041
+windows.comms-content.teams	Users/Alice/AppData/Roaming/Microsoft/Teams/Cache/Cache_Data/f_123
+windows.comms-content.telegram	Users/Alice/Downloads/Telegram Desktop/subfolder/some.txt
+windows.comms-content.thunderbird	Users/Alice/AppData/Roaming/Thunderbird/Profiles/example.default/Attachments/one/two.pdf
+windows.comms-content.thunderbird	Users/Alice/AppData/Roaming/Thunderbird/Profiles/example.default/ImapMail/INBOX
+windows.comms-content.thunderbird	Users/Alice/AppData/Roaming/Thunderbird/Profiles/example.default/ImapMail/mail.example.org/INBOX
+windows.comms-content.thunderbird	Users/Alice/AppData/Roaming/Thunderbird/Profiles/example.default/Mail/INBOX
+windows.comms-content.thunderbird	Users/Alice/AppData/Roaming/Thunderbird/Profiles/example.default/Mail/maildir.example.org/INBOX/cur/one.eml
+windows.comms-content.thunderbird	Users/Alice/AppData/Roaming/Thunderbird/Profiles/example.default/Mail/maildir.example.org/INBOX/new/two.eml
+windows.comms-content.viber	Users/Alice/AppData/Roaming/ViberPC/account/Avatars/user.jpg
+windows.comms-content.viber	Users/Alice/AppData/Roaming/ViberPC/account/Backgrounds/background.png
+windows.comms-content.viber	Users/Alice/AppData/Roaming/ViberPC/account/Thumbnails/nested/123.jpg
+windows.comms-content.whatsapp windows.appx-packages.user	Users/Alice/AppData/Local/Packages/5319275A.WhatsAppDesktop_cv1g1gvanyjgm/LocalCache/Roaming/WhatsApp/Cache/Cache_Data/f_014
+windows.comms-content.whatsapp windows.appx-packages.user	Users/Alice/AppData/Local/Packages/5319275A.WhatsAppDesktop_cv1g1gvanyjgm/LocalState/profilePictures/example.jpg
+windows.comms-content.whatsapp windows.appx-packages.user	Users/Alice/AppData/Local/Packages/5319275A.WhatsAppDesktop_cv1g1gvanyjgm/LocalState/shared/transfers/download/note.docx
+windows.comms-content.whatsapp windows.appx-packages.user	Users/Alice/AppData/Local/Packages/5319275A.WhatsAppDesktop_cv1g1gvanyjgm/LocalState/shared/transfers/example.jpg
+windows.comms-content.whatsapp windows.appx-packages.user	Users/Alice/AppData/Local/Packages/5319275A.WhatsAppDesktop_cv1g1gvanyjgm/LocalState/shared/transfers/example.mp4
+windows.comms-content.whatsapp windows.appx-packages.user	Users/Alice/AppData/Local/Packages/5319275A.WhatsAppDesktop_cv1g1gvanyjgm/LocalState/shared/transfers/example.pdf
+windows.comms-content.whatsapp windows.appx-packages.user	Users/Alice/AppData/Local/Packages/5319275A.WhatsAppDesktop_cv1g1gvanyjgm/LocalState/shared/transfers/example.webp
+windows.comms-content.whatsapp	Users/Alice/AppData/Roaming/WhatsApp/Cache/Cache_Data/f_050
+windows.comms-content.zoom	Users/Alice/Documents/Zoom/meeting/zoom_0.mp4
+windows.comms.discord	Users/Alice/AppData/Roaming/discord/local storage/leveldb/000001.ldb
+windows.comms.discord	Users/Alice/AppData/Roaming/discord/logs/main.log
+windows.comms.hexchat	Users/Alice/AppData/Roaming/HexChat/logs/network/channel.log
+windows.comms.hexchat	Users/Alice/AppData/Roaming/HexChat/scrollback/channel.log
+windows.comms.icechat	Users/Alice/AppData/Local/IceChat Networks/IceChat/Logs/server/channel.log
+windows.comms.jabber	Users/Alice/AppData/Local/Cisco/Unified Communications/Jabber/CSF/History/account.db-shm
+windows.comms.jabber	Users/Alice/AppData/Local/Cisco/Unified Communications/Jabber/CSF/History/example.db
+windows.comms.mattermost	Users/Alice/AppData/Roaming/Mattermost/IndexedDB/https_server_0.indexeddb.leveldb/CURRENT
+windows.comms.mirc	Users/Alice/AppData/Roaming/mIRC/logs/channel.log
+windows.comms.outlook	Users/Alice/AppData/Local/Microsoft/Olk/Logs/olk.log
+windows.comms.outlook	Users/Alice/AppData/Local/Microsoft/Outlook/example.pab
+windows.comms.outlook windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.OutlookForWindows_8wekyb3d8bbwe/LocalCache/Local/Microsoft/Olk/Logs/recent.log
+windows.comms.outlook windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.OutlookForWindows_8wekyb3d8bbwe/LocalState/Logs/diagnostic.log
+windows.comms.outlook	Users/Alice/Documents/Outlook Files/example.pab
+windows.comms.phone-link windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.YourPhone_8wekyb3d8bbwe/LocalCache/Indexed/GUID/Database/contacts.sqlite
+windows.comms.phone-link windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.YourPhone_8wekyb3d8bbwe/LocalCache/Indexed/GUID/System/Database/phone.db
+windows.comms.phone-link windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.YourPhone_8wekyb3d8bbwe/LocalCache/Indexed/phone.db
+windows.comms.session	Users/Alice/AppData/Roaming/Session/logs/log.log
+windows.comms.session	Users/Alice/AppData/Roaming/Session/sql/db.sqlite
+windows.comms.signal	Users/Alice/AppData/Roaming/Signal/config.json
+windows.comms.signal	Users/Alice/AppData/Roaming/Signal/logs/log.log
+windows.comms.signal	Users/Alice/AppData/Roaming/Signal/sql/db.sqlite
+windows.comms.signal	Users/Alice/AppData/Roaming/Signal/sql/db.sqlite-wal
+windows.comms.skype windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.SkypeApp_kzf8qxf38zg5c/LocalState/account/main.db
+windows.comms.skype windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.SkypeApp_kzf8qxf38zg5c/LocalState/account/skype.db
+windows.comms.skype windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.SkypeApp_kzf8qxf38zg5c/LocalState/s4l-example.db
+windows.comms.skype	Users/Alice/AppData/Roaming/Microsoft/Skype for Desktop/IndexedDB/https_skype_0.indexeddb.leveldb/000005.ldb
+windows.comms.skype	Users/Alice/AppData/Roaming/Microsoft/Skype for Desktop/s4l-account.db
+windows.comms.skype	Users/Alice/AppData/Roaming/Skype/account/main.db
+windows.comms.slack	Users/Alice/AppData/Roaming/Slack/IndexedDB/https_slack_0.indexeddb.leveldb/000011.ldb
+windows.comms.slack	Users/Alice/AppData/Roaming/Slack/Local Storage/leveldb/LOCK
+windows.comms.slack	Users/Alice/AppData/Roaming/Slack/logs/app.log
+windows.comms.slack	Users/Alice/AppData/Roaming/Slack/storage/root-state.json
+windows.comms.slack	Users/Alice/AppData/Roaming/Slack/storage/slack-downloads
+windows.comms.sms-router	ProgramData/Microsoft/SmsRouter/MessageStore/SmsInterceptStore.db
+windows.comms.sms-router	ProgramData/Microsoft/SmsRouter/MessageStore/SmsInterceptStore.db-journal
+windows.comms.teams windows.appx-packages.user	Users/Alice/AppData/Local/Packages/MSTeams_8wekyb3d8bbwe/LocalCache/Microsoft/MSTeams/EBWebView/WV2Profile_tfw/IndexedDB/https_teams_0.indexeddb.leveldb/000002.ldb
+windows.comms.teams windows.appx-packages.user	Users/Alice/AppData/Local/Packages/MSTeams_8wekyb3d8bbwe/LocalCache/Microsoft/MSTeams/EBWebView/WV2Profile_tfw/Local Storage/leveldb/CURRENT
+windows.comms.teams windows.appx-packages.user	Users/Alice/AppData/Local/Packages/MSTeams_8wekyb3d8bbwe/LocalCache/Microsoft/MSTeams/Logs/client.log
+windows.comms.teams windows.appx-packages.user	Users/Alice/AppData/Local/Packages/MicrosoftTeams_8wekyb3d8bbwe/LocalCache/Microsoft/MSTeams/Logs/client.log
+windows.comms.teams	Users/Alice/AppData/Roaming/Microsoft/Teams/IndexedDB/https_teams.microsoft.com_0.indexeddb.leveldb/MANIFEST-000001
+windows.comms.teams	Users/Alice/AppData/Roaming/Microsoft/Teams/Local Storage/leveldb/000003.ldb
+windows.comms.teams	Users/Alice/AppData/Roaming/Microsoft/Teams/desktop-config.json
+windows.comms.teams	Users/Alice/AppData/Roaming/Microsoft/Teams/logs.txt
+windows.comms.telegram	Users/Alice/AppData/Roaming/Telegram Desktop/DebugLogs/log_start.txt
+windows.comms.telegram	Users/Alice/AppData/Roaming/Telegram Desktop/log.txt
+windows.comms.telegram	Users/Alice/AppData/Roaming/Telegram Desktop/log_start0.txt
+windows.comms.thunderbird	Users/Alice/AppData/Roaming/Thunderbird/Crash Reports/InstallTimeexample
+windows.comms.thunderbird	Users/Alice/AppData/Roaming/Thunderbird/Profiles/example.default/ImapMail/mail.example.org/INBOX.msf
+windows.comms.thunderbird	Users/Alice/AppData/Roaming/Thunderbird/Profiles/example.default/abook-1.sqlite
+windows.comms.thunderbird	Users/Alice/AppData/Roaming/Thunderbird/Profiles/example.default/abook.sqlite
+windows.comms.thunderbird	Users/Alice/AppData/Roaming/Thunderbird/Profiles/example.default/calendar-data/local.sqlite
+windows.comms.thunderbird	Users/Alice/AppData/Roaming/Thunderbird/Profiles/example.default/global-messages-db.sqlite
+windows.comms.thunderbird	Users/Alice/AppData/Roaming/Thunderbird/Profiles/example.default/history.sqlite
+windows.comms.thunderbird	Users/Alice/AppData/Roaming/Thunderbird/Profiles/example.default/places.sqlite
+windows.comms.thunderbird	Users/Alice/AppData/Roaming/Thunderbird/Profiles/example.default/prefs.js
+windows.comms.thunderbird	Users/Alice/AppData/Roaming/Thunderbird/profiles.ini
+windows.comms.viber	Users/Alice/AppData/Roaming/ViberPC/account/viber.db
+windows.comms.viber	Users/Alice/AppData/Roaming/ViberPC/config.db
+windows.comms.whatsapp windows.appx-packages.user	Users/Alice/AppData/Local/Packages/5319275A.WhatsAppDesktop_cv1g1gvanyjgm/LocalCache/Roaming/WhatsApp/IndexedDB/db/CURRENT
+windows.comms.whatsapp windows.appx-packages.user	Users/Alice/AppData/Local/Packages/5319275A.WhatsAppDesktop_cv1g1gvanyjgm/LocalCache/Roaming/WhatsApp/Local Storage/leveldb/CURRENT
+windows.comms.whatsapp windows.appx-packages.user	Users/Alice/AppData/Local/Packages/5319275A.WhatsAppDesktop_cv1g1gvanyjgm/LocalState/applog.txt
+windows.comms.whatsapp windows.appx-packages.user	Users/Alice/AppData/Local/Packages/5319275A.WhatsAppDesktop_cv1g1gvanyjgm/LocalState/messages.db
+windows.comms.whatsapp windows.appx-packages.user	Users/Alice/AppData/Local/Packages/5319275A.WhatsAppDesktop_cv1g1gvanyjgm/LocalState/rotatedLogs/applog.txt.20261001
+windows.comms.whatsapp	Users/Alice/AppData/Roaming/WhatsApp/IndexedDB/store.indexeddb.leveldb/000003.ldb
+windows.comms.whatsapp	Users/Alice/AppData/Roaming/WhatsApp/Local Storage/leveldb/LOG
+windows.comms.zoom	Users/Alice/AppData/Roaming/Zoom Plugin/example.json
+windows.comms.zoom	Users/Alice/AppData/Roaming/Zoom/logs/example.log

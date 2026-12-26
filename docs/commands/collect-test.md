@@ -4,6 +4,40 @@ Discover files and write a plan without copying evidence.
 
 Pass `--image FILE` to open an E01 or DD file directly. See [collecting from disk images](../collection/offline.md#disk-images).
 
+Use the [collection policy table](../collection/policy.md) to choose selectors, sensitivity tags, source OS and size limits. `-A` starts with all compatible catalogue definitions. Use `--include-category` and `--exclude-category` with either starting set.
+
+A plan with `-f core` runs the file scan to estimate the matching files. A plan with `-p extended` records the process-scan choice without reading process memory.
+
+Preview [AI assistant data](../collection/ai-assistants.md) with `--ai` to see the combined scope or `-a windows.ai` for the AI group alone.
+
+Preview [Windows application activity](../collection/apps.md) with `-a windows.apps` and larger content with `-a windows.app-content`. To see their effect on a normal plan, use `--apps` or `--app-content`.
+
+Preview [communication activity](../collection/comms.md) with `-a windows.comms` and content with `-a windows.comms-content`. Use `--comms` or `--comms-content` to see overlap with the normal collection. The activity group includes sensitive Signal settings. Full Thunderbird profiles require separate selection.
+
+Preview [additional browser activity](../collection/browsers.md), caches and full profiles separately with `-a windows.browser-activity`, `-a windows.browser-content` or `-a windows.browser-profiles`. To estimate the combined size with normal collection, use `--browser-activity`, `--browser-content` or `--browser-profiles`.
+
+Preview [server logs and content](../collection/servers.md) separately with `-a windows.server-logs` and `-a windows.server-content`. Add `--server-logs` or `--server-content` to include them in a normal plan.
+
+Preview [software and package evidence](../collection/software.md) with `--software`, `--software-content` or `--appx-packages`. Check the size and private data in package folders before collecting them.
+
+Preview [storage evidence](../collection/storage.md) with `--storage`, `--storage-content`, `--wsl` or `--vss-store-files`. Check the size of virtual disks and VSS backing files before collecting them.
+
+Preview [security logs](../collection/security.md) with `--security-logs` and additional quarantine files and settings with `--security-content`. Use `-a windows.security-logs` to focus the disk plan on logs without the default Defender quarantine.
+
+Estimate [network and VPN evidence](../collection/network.md) with `--network-logs` and `--network-profiles`. Preview `--print-jobs` and `--mobile-backups` separately before copying documents or device backups.
+
+Preview [remote access evidence](../collection/remote.md) with `--remote-logs`, `--remote-profiles`, `--remote-content` and `--remote-binaries`. Check the file list before copying private sessions or program files.
+
+Estimate [Windows logs and traces](../collection/logs.md) with `--system-logs` and `--system-traces`. Check `--wer-content` separately for large crash attachments.
+
+Preview [account activity](../collection/accounts.md) groups with `--account-logs`, `--account-profiles` or `--account-history`. Check which user profiles match before collection.
+
+Estimate [startup files, program locations, drivers or WMI backups](../collection/persistence.md) before collection. Files added by the hunt are outside this estimate.
+
+Estimate [file and transfer history](../collection/files.md) separately from `--file-content` and `--sync-content`. Local sync folders can be large.
+
+Preview [execution evidence](../collection/execution.md) and saved `--clipboard` data separately. The usual selection already includes some shell histories.
+
 Write the discovery plan to a local directory with `-o DIR`. Preview selected files and streams without copying their contents. The default format is JSON. Use `--plan-format csv` for spreadsheet output.
 Each source line gives its ID, computer, root, acquisition mode, and planned file/stream counts and sizes.
 Each artifact line gives its name, ID, and matches. Both lists show size first, followed by the file/stream count.
@@ -49,7 +83,7 @@ Read [size estimation](../collection-wizard.md#size-estimation).
 
 ## Full command help
 
-Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a different source/release revision.
+Snapshot from `kumade 1.3.0`. Check your binary's `--help` when using a different source/release revision.
 
 ??? info "Show Windows help"
 
@@ -62,7 +96,7 @@ Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a differen
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.2.0
+    Version: 1.3.0
 
     Discover files and write a plan without copying evidence
 
@@ -89,6 +123,51 @@ Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a differen
     Artifact Selection:
       -C, --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded
       -a, --artifact <ID>      Limit the disk artifacts included in the plan (repeatable)
+          --ai                 Add AI assistant activity and Windows Recall files (default: off)
+          --apps               Add Windows application history, logs and settings (default: off)
+          --app-content        Add selected application content, recordings and caches (default: off)
+          --comms              Add communication activity including sensitive Signal settings (default: off)
+          --comms-content      Add mailboxes, attachments, recordings and chat caches (default: off)
+          --browser-activity   Add browser activity, sessions, settings and extension metadata (default: off)
+          --browser-content    Add browser caches, site storage and extensions (default: off)
+          --browser-profiles   Add full browser profiles including sensitive data and caches (default: off)
+          --server-logs        Add server application logs, audit trails and diagnostic traces (default: off)
+          --server-content     Add selected server settings, web files and large data stores (default: off)
+          --software           Add Windows installation, update, package registration and software activity records (default: off)
+          --software-content   Add package caches, Cortana databases and the Windows Subsystem for Android user disk (default: off)
+          --appx-packages      Add full AppX data trees, SystemApps and WindowsApps deletion folders, including private files (default: off)
+          --storage            Add the MFT mirror, exported NTFS metadata, package hives, settings and sync records (default: off)
+          --storage-content    Add signature catalogs and kernel live dumps (default: off)
+          --wsl                Add Windows Subsystem for Linux root filesystems and ext4.vhdx disks (default: off)
+          --vss-store-files    Add existing VSS catalog and difference store files without creating or mounting snapshots (default: off)
+          --security-logs      Add security product logs, scan records and application control policies (default: off)
+          --security-content   Add security product quarantine, suspect files and selected settings (may contain malware) (default: off)
+          --network-logs       Add network and VPN logs, device records and transfer traces (default: off)
+          --network-profiles   Add selected network settings, VPN profiles and netscan.xml files (may contain secrets) (default: off)
+          --print-jobs         Add print queue metadata and spool files (may contain complete documents) (default: off)
+          --mobile-backups     Add Apple MobileSync backups (potentially large and private) (default: off)
+          --remote-logs        Add remote access logs, session databases and selected event logs (default: off)
+          --remote-profiles    Add selected remote access settings and saved connections (may contain secrets) (default: off)
+          --remote-content     Add remote session content, transfers and diagnostic files (large and private) (default: off)
+          --remote-binaries    Add selected remote tool programs, installers and deployed scripts (default: off)
+          --system-logs        Add Windows diagnostic, management agent and Office logs (default: off)
+          --system-traces      Add Windows ETW, power, performance and diagnostic traces (default: off)
+          --wer-content        Add Windows Error Reporting attachments and dumps (may contain memory) (default: off)
+          --account-logs       Add authentication channels and account client diagnostics (default: off)
+          --account-profiles   Add client preferences, profile names and aliases (sensitive) (default: off)
+          --account-history    Add selected account command histories and output (sensitive) (default: off)
+          --startup-files      Add startup settings, scripts and Office startup files (default: off)
+          --startup-binaries   Add selected program and library locations for persistence review (default: off)
+          --driver-files       Add *.sys files directly in System32\drivers (default: off)
+          --wmi-backups        Add numbered WMI repository backup files (default: off)
+          --file-activity      Add file history, recent items and sync client metadata (default: off)
+          --transfer-history   Add transfer histories, queues, logs and selected client state (default: off)
+          --file-content       Add Office recovery, screenshots and selected transfer files (default: off)
+          --sync-content       Add local synced files and caches (live Windows skips placeholder folders) (default: off)
+          --execution-traces   Add CLR, compatibility, job, shortcut and application traces (default: off)
+          --command-history    Add shell histories and selected Git settings and reflogs (default: off)
+          --command-output     Add PowerShell transcripts, job results and temporary output (default: off)
+          --clipboard          Add Windows and Clipboard Master history including images (default: off)
       -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition
@@ -98,6 +177,15 @@ Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a differen
           --no-crash-dump      Exclude Windows/MEMORY.DMP from disk collection
           --minidumps          Include Windows/Minidump files in disk collection (default: on)
           --no-minidumps       Exclude Windows/Minidump files from disk collection
+
+    Collection Policy:
+      -A, --all-artifacts              Select compatible catalog artifacts across all tags. Extra scans still require their own flags
+          --include-category <NAME>    Add categories or subcategories to the starting set (e.g. ServerRoles.IIS,Accounts.DPAPI)
+          --exclude-category <NAME>    Exclude categories or subcategories, including shared paths (repeatable)
+          --include-sensitivity <TAG>  Add definitions tagged Default, Sensitive, PotentiallyMalicious or Large
+          --exclude-sensitivity <TAG>  Veto matching payloads, including scan additions (repeatable)
+          --max-size <NAME=SIZE>       Limit total payload per category or subcategory, e.g. ServerRoles.IIS=512MiB (repeatable)
+          --target-os <OS>             Filter by the source Windows version (Auto, Any, Win7, Win11, Server2022, Client:BUILD, ...) [default: Auto]
 
     Local Output:
       -o, --output <DIR>               Directory for the discovery plan
@@ -121,19 +209,20 @@ Snapshot from `kumade 1.2.0`. Check your binary's `--help` when using a differen
           --live-info-timeout <LIVE_INFO_TIMEOUT>  Per-provider live-response deadline in seconds [default: 90]
 
     Volume Shadow Copies:
-      -H, --vss-snapshots [<SELECTION>]  Also collect from existing VSS snapshots. Omit SELECTION for all, or specify newest, a count per volume, or a GUID
+      -s, --vss-snapshots [<SELECTION>]  Also collect from existing VSS snapshots. Omit SELECTION for all, or specify newest, a count per volume, or a GUID
 
     YARA Process Scanning:
-      -p, --scan-processes  Scan live process memory after hot disk artifacts (default: off)
+      -p, --scan-processes [<BUNDLE>]  Scan live process memory after hot disk artifacts with an optional Forge bundle (default: off) [possible values: core, extended, full]
 
     YARA File Scanning:
-      -f, --scan-files                   Scan files after catalog acquisition and collect every matching file (default: off)
+      -f, --scan-files [<BUNDLE>]        Scan files with an optional Forge bundle and collect matching files (default: off) [possible values: core, extended, full]
+      -Y, --no-yara-file-scan            Keep file scanning off and skip its wizard question
           --yara-max-file-mib <MIB>      Skip and report larger files during file scanning (default: 256 MiB)
           --yara-file-timeout <SECONDS>  YARA evaluation deadline per file (default: 60 seconds)
           --yara-exclude <GLOB>          Skip a source-relative path glob during file scanning (repeatable)
 
     YARA Rules:
-      -R, --yara-ruleset <YARA_RULESET>  YARA Forge package for file or process scans (bundled selection by default, otherwise core) [possible values: core, extended, full]
+      -R, --yara-ruleset <YARA_RULESET>  Shared Forge bundle for enabled scans without their own bundle (bundled selection or core) [possible values: core, extended, full]
       -r, --yara-rules <PATH>            Use a local Forge ZIP, YARA file or directory for file or process scans
           --yara-release <YARA_RELEASE>  YARA Forge release tag for file or process scans (default: latest)
 

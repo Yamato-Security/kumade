@@ -65,9 +65,19 @@ IIS2heal を基にしたルールでは、次の 3 種類のリクエストに�
 
 一致は調査の手がかりであり、侵害の証明ではありません。ログを証拠として保全するには、`collect`（`windows.iis` アーティファクト系統）で収集してください。
 
+## HTML レポートで調べる { #review-sigma-alerts }
+
+```powershell
+.\kumade.exe sigma-scan --logs E:\Case\IISLogs -o E:\SigmaScan -H E:\Reports\Sigma.html
+```
+
+`-H`（`--html-summary`）を付けると、CSV または JSONL に加えて、単体で開ける HTML レポートを作成します。**All levels** で重要度を選び、**All log types** で IIS と HTTPERR を切り替えます。**Open rule** から同梱の YAML を、**Upstream** から元の検出ロジックを確認できます。
+
+レポートは暗号化されません。URL やクエリ文字列などの機密情報を含む場合があります。[収集時の自動解析と表示上限](../output/html-summary.md#review-sigma-alerts)も確認してください。
+
 ## コマンドヘルプ全文 { #full-command-help }
 
-`kumade 1.2.0` 時点のスナップショットです。別のソースやリリースのリビジョンを使う場合は、お使いのバイナリの `--help` を確認してください。
+`kumade 1.3.0` 時点のスナップショットです。別のソースやリリースのリビジョンを使う場合は、お使いのバイナリの `--help` を確認してください。
 
 ??? info "ヘルプ全文を表示"
 
@@ -80,7 +90,7 @@ IIS2heal を基にしたルールでは、次の 3 種類のリクエストに�
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.2.0
+    Version: 1.3.0
 
     Scan IIS web logs with Sigma rules, live or from offline evidence
 
@@ -104,8 +114,9 @@ IIS2heal を基にしたルールでは、次の 3 種類のリクエストに�
           --rule-notices  Print the sources and licenses of the built-in rules
 
     Output:
-      -o, --output <DIR>     New result directory (existing directories are refused)
-      -t, --format <FORMAT>  Result table format [default: csv] [possible values: csv, jsonl]
+      -o, --output <DIR>         New result directory (existing directories are refused)
+      -H, --html-summary <FILE>  Save a standalone, filterable HTML report of the Sigma results
+      -t, --format <FORMAT>      Result table format [default: csv] [possible values: csv, jsonl]
     ```
 
 [ヘルプのテキスト版をダウンロード](help/sigma-scan.txt)。

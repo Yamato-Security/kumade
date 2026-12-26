@@ -1094,7 +1094,7 @@
     "id": "ghost_task",
     "technique": "Ghost Scheduled Task",
     "mitre_id": "T1053.005",
-    "description": "A scheduled task registers itself three times: a TaskCache\\Tree key, a TaskCache\\Tasks key and an XML file under System32\\Tasks. A Tree key with no XML file keeps running while schtasks.exe and the Task Scheduler UI cannot show what it does, and a Tree or Tasks key missing its counterpart is the residue of a partially planted or partially deleted task. A task hidden by deleting its security descriptor is reported by hidden_scheduled_task instead, because Windows ships dozens of tasks that trip this check and none that trip that one, so the two cannot share an allowlist.",
+    "description": "A scheduled task registers itself three times: a TaskCache\\Tree key, a TaskCache\\Tasks key and an XML file under System32\\Tasks. A Tree key with no XML file keeps running while schtasks.exe and the Task Scheduler UI cannot show what it does, and a Tree or Tasks key missing its counterpart is the residue of a partially planted or partially deleted task. A task hidden by deleting its security descriptor is reported by hidden_scheduled_task separately so that a task under a Microsoft folder can still be examined.",
     "references": [
       "https://attack.mitre.org/techniques/T1053/005/"
     ],
@@ -1145,6 +1145,48 @@
     "hives": [
       "SOFTWARE"
     ]
+  },
+  {
+    "id": "sysvol_scripts",
+    "technique": "Domain Group Policy scripts",
+    "mitre_id": "T1484.001",
+    "description": "Startup, shutdown, logon and logoff commands in a domain policy’s SYSVOL scripts.ini or psscripts.ini. Verify policy scope, version, extensions and client logs before attributing execution.",
+    "references": [
+      "https://attack.mitre.org/techniques/T1484/001/"
+    ],
+    "implementation": "custom",
+    "targets": [],
+    "builtin_allow": [],
+    "builtin_block": [],
+    "hives": []
+  },
+  {
+    "id": "aspnet_command_page",
+    "technique": "ASP.NET command page",
+    "mitre_id": "T1505.003",
+    "description": "A page in the default IIS web root combines HTTP input, command execution and redirected output. A matching ASP.NET cache marker supports compilation. Check IIS and process logs for use.",
+    "references": [
+      "https://attack.mitre.org/techniques/T1505/003/"
+    ],
+    "implementation": "custom",
+    "targets": [],
+    "builtin_allow": [],
+    "builtin_block": [],
+    "hives": []
+  },
+  {
+    "id": "transient_service",
+    "technique": "Suspicious service installation history",
+    "mitre_id": "T1543.003",
+    "description": "Historical installation or deleted service evidence with a short service name and an executable directly under the Windows directory. Investigate remote execution and check the live service separately.",
+    "references": [
+      "https://attack.mitre.org/techniques/T1543/003/"
+    ],
+    "implementation": "custom",
+    "targets": [],
+    "builtin_allow": [],
+    "builtin_block": [],
+    "hives": []
   },
   {
     "id": "gp_scripts",
@@ -1212,10 +1254,10 @@
     "id": "hidden_scheduled_task",
     "technique": "Hidden Scheduled Task",
     "mitre_id": "T1053.005",
-    "description": "Tarrask hides a live scheduled task by deleting the SD value from its TaskCache\\Tree key. The task keeps its XML file, its TaskCache\\Tasks key, its triggers and its execution, but schtasks.exe and the Task Scheduler UI stop listing it. Every Tree key that registers a task carries an SD, so an absent or empty one is a deletion rather than a default. It is a check of its own because the ghost_task allowlist suppresses the Microsoft\\Windows folder, which is where a hidden task sits.",
+    "description": "Tarrask hides a live scheduled task by deleting the SD value from its TaskCache\\Tree key. The task keeps its XML file, its TaskCache\\Tasks key, its triggers and its execution, but schtasks.exe and the Task Scheduler UI stop listing it. A missing or empty SD warrants investigation. Windows 7 and Server 2008 R2 can lack SD values across the entire tree. Inspect task actions separately. It is a check of its own because the ghost_task allowlist suppresses the Microsoft\\Windows folder, which is where a hidden task sits.",
     "references": [
       "https://attack.mitre.org/techniques/T1053/005/",
-      "https://www.microsoft.com/en-us/security/blog/2022/04/12/tarrask-malware-uses-scheduled-task-defense-evasion/"
+      "https://www.microsoft.com/en-us/security/blog/2022/04/12/tarrask-malware-uses-scheduled-tasks-for-defense-evasion/"
     ],
     "implementation": "custom",
     "targets": [],
@@ -1800,6 +1842,21 @@
     ]
   },
   {
+    "id": "outlook_vba",
+    "technique": "Classic Outlook VBA project",
+    "mitre_id": "T1137",
+    "description": "Classic Outlook stores user VBA macros in VbaProject.OTM. Review the project for startup handlers. Its presence alone does not prove that a macro exists, ran or is malicious.",
+    "references": [
+      "https://learn.microsoft.com/en-us/troubleshoot/outlook/deployment/manage-distribute-outlook-vba-project",
+      "https://attack.mitre.org/techniques/T1137/"
+    ],
+    "implementation": "custom",
+    "targets": [],
+    "builtin_allow": [],
+    "builtin_block": [],
+    "hives": []
+  },
+  {
     "id": "platform_execute",
     "technique": "Platform Execute",
     "mitre_id": "T1547.001",
@@ -2300,6 +2357,32 @@
       {
         "path": "SYSTEM\\{controlset}\\Control\\Session Manager",
         "values": "S0InitialCommand",
+        "scope": "HKLM",
+        "recurse": false,
+        "include_wow64": false
+      }
+    ],
+    "builtin_allow": [],
+    "builtin_block": [],
+    "hives": [
+      "SYSTEM"
+    ]
+  },
+  {
+    "id": "safe_mode_alternate_shell",
+    "technique": "Safe Mode Alternate Shell",
+    "mitre_id": "T1547",
+    "description": "The active control set specifies the shell for Safe Mode with Command Prompt. Verify any custom command against the system baseline. This setting alone does not establish a Safe Mode boot or execution.",
+    "references": [
+      "https://learn.microsoft.com/windows-hardware/drivers/devtest/bcdedit--set",
+      "https://www.microsoftpressstore.com/articles/article.aspx?p=2201310&seqNum=2",
+      "https://attack.mitre.org/techniques/T1547/"
+    ],
+    "implementation": "declarative",
+    "targets": [
+      {
+        "path": "SYSTEM\\{controlset}\\Control\\SafeBoot",
+        "values": "AlternateShell",
         "scope": "HKLM",
         "recurse": false,
         "include_wow64": false

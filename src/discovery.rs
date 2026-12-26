@@ -20,7 +20,6 @@ use std::{
     path::{Path, PathBuf},
     time::SystemTime,
 };
-use walkdir::WalkDir;
 
 /// Already preserved unnamed streams are analyzed from their verified collected copy.
 #[derive(Clone)]
@@ -58,6 +57,15 @@ pub(crate) fn inspect_file<T>(
     match normal {
         Ok(v) => Ok(v),
         Err(error) => {
+            #[cfg(windows)]
+            if crate::boot_store::eligible(source, path, relative, &error) {
+                let store =
+                    crate::boot_store::read(source, path, relative, None).with_context(|| {
+                        format!("Locked boot store ({error:#}). Raw FAT32 inspection failed")
+                    })?;
+                let result = analyze(&mut std::io::Cursor::new(store.data), store.before.size)?;
+                return Ok((result, store.before, "RawFAT32".into()));
+            }
             // Do not mask analysis or changed-content failures by reading another version.
             let is_io = error
                 .chain()
@@ -152,7 +160,7 @@ pub fn scoped_directory_source(
         );
     }
     let mut profiles = Vec::new();
-    for base in ["Users", "Documents and Settings", "Windows/ServiceProfiles"] {
+    for base in ["Users", "Windows/ServiceProfiles"] {
         if metadata_only {
             break;
         }
@@ -237,11 +245,116 @@ pub fn find_case_path(root: &Path, relative: &Path) -> Result<Option<PathBuf>> {
     Ok(Some(current))
 }
 
+/// Check scope and reparse attributes *before* opening a directory. A
+/// WalkDir filter runs after read_dir, which can contact a cloud provider
+/// even when we then discard all the placeholder's children.
+fn walk_selected_files(
+    source: &Source,
+    should_descend: impl Fn(&Path) -> bool,
+    mut visit: impl FnMut(&Path, &fs::DirEntry) -> Result<()>,
+) -> Result<Vec<Issue>> {
+    // Raw NTFS candidates on metadata-only volumes are resolved separately.
+    if source.metadata_only && source.raw_device.is_some() {
+        return Ok(Vec::new());
+    }
+    let mut issues = Vec::new();
+    let mut report = |path: &Path, status: &str, reason: String| {
+        issues.push(Issue {
+            source_id: source.id.clone(),
+            path: path.display().to_string(),
+            status: status.into(),
+            reason,
+        });
+    };
+    let mut pending = vec![source.root.clone()];
+    while let Some(dir) = pending.pop() {
+        // Recheck a queued directory in case it changed since enumeration.
+        if dir != source.root {
+            match dir.symlink_metadata() {
+                Ok(meta) if meta.is_symlink() || crate::platform::is_reparse_point(&meta) => {
+                    report(
+                        &dir,
+                        "Excluded",
+                        "Skipped link or reparse directory, which may be a cloud placeholder"
+                            .into(),
+                    );
+                    continue;
+                }
+                Ok(_) => {}
+                Err(e) => {
+                    report(&dir, "Failed", format!("Cannot inspect directory: {e}"));
+                    continue;
+                }
+            }
+        }
+        let entries = match fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(e) => {
+                report(&dir, "Failed", format!("Directory enumeration failed: {e}"));
+                continue;
+            }
+        };
+        for item in entries {
+            let entry = match item {
+                Ok(entry) => entry,
+                Err(e) => {
+                    report(&dir, "Failed", format!("Directory enumeration failed: {e}"));
+                    continue;
+                }
+            };
+            let path = entry.path();
+            let ty = match entry.file_type() {
+                Ok(ty) => ty,
+                Err(e) => {
+                    report(
+                        &path,
+                        "Failed",
+                        format!("Cannot identify directory entry: {e}"),
+                    );
+                    continue;
+                }
+            };
+            #[cfg(windows)]
+            use std::os::windows::fs::FileTypeExt;
+            #[cfg(windows)]
+            let directory = ty.is_dir() || ty.is_symlink_dir();
+            #[cfg(not(windows))]
+            let directory = ty.is_dir();
+            if directory {
+                if should_descend(&path) {
+                    pending.push(path);
+                }
+            } else if ty.is_symlink() {
+                report(
+                    &path,
+                    "Excluded",
+                    "Symbolic link traversal is disabled".into(),
+                );
+            } else if ty.is_file() {
+                visit(&path, &entry)?;
+            }
+        }
+    }
+    Ok(issues)
+}
+
 pub fn build_plan(
     sources: Vec<Source>,
     rules: &Rules,
     only: &[String],
     memory: bool,
+) -> Result<Plan> {
+    build_plan_scoped(sources, rules, only, memory, None)
+}
+
+/// With an explicit policy, an empty selection means no catalogue collection.
+/// Internal unscoped callers continue to use an empty selection for every ID.
+pub fn build_plan_scoped(
+    sources: Vec<Source>,
+    rules: &Rules,
+    only: &[String],
+    memory: bool,
+    mut policy: Option<crate::selection::Policy>,
 ) -> Result<Plan> {
     let only = rules.expand_selection(only);
     for id in &only {
@@ -264,20 +377,52 @@ pub fn build_plan(
     // IIS log folders in applicationHost.config and NTDS folders in the registry.
     let mut configured_issues = Vec::new();
     let mut configured = BTreeMap::new();
-    crate::iis::configured_rules(
-        rules,
-        &sources,
-        &only,
-        &mut configured,
-        &mut configured_issues,
-    )?;
-    crate::ntds::configured_rules(
-        rules,
-        &sources,
-        &only,
-        &mut configured,
-        &mut configured_issues,
-    )?;
+    let unscoped = policy.is_none() && only.is_empty();
+    let selected: std::collections::HashSet<_> = only.iter().map(String::as_str).collect();
+    // Read redirected locations solely for matching if they have a veto or
+    // cap, even when only a different overlapping family is selected.
+    let mut configured_ids = only.clone();
+    if let Some(p) = &policy {
+        for id in [crate::iis::FAMILY, crate::ntds::FAMILY] {
+            if !selected.contains(id) && rules.has_family(id) && p.watches(id) {
+                configured_ids.push(id.into());
+            }
+        }
+    }
+    let systems = match policy.as_ref() {
+        Some(p)
+            if configured_ids
+                .iter()
+                .any(|id| crate::compatibility::requirement(id).is_some())
+                || !p.options.target_os.eq_ignore_ascii_case("Auto") =>
+        {
+            crate::compatibility::systems(&sources, &p.options.target_os)?
+        }
+        _ => BTreeMap::new(),
+    };
+    let mut iis_config_end = 0;
+    if unscoped || !configured_ids.is_empty() {
+        crate::iis::configured_rules(
+            rules,
+            &sources,
+            &configured_ids,
+            &mut configured,
+            &mut configured_issues,
+        )?;
+        iis_config_end = configured_issues.len();
+        crate::ntds::configured_rules(
+            rules,
+            &sources,
+            &configured_ids,
+            &systems,
+            &mut configured,
+            &mut configured_issues,
+        )?;
+    }
+    if let Some(p) = &mut policy {
+        p.targets = systems;
+        p.attach(rules, &configured, &sources);
+    }
     let mut plan = Plan {
         schema_version: SCHEMA_VERSION,
         created_utc: utc_now(),
@@ -286,10 +431,12 @@ pub fn build_plan(
         files: Vec::new(),
         coverage: Vec::new(),
         issues: configured_issues,
+        iis_discovery_issues: 0,
         known_bytes: 0,
         unknown_sizes: 0,
         memory_requested: memory,
         source_volume_used_bytes: None,
+        policy,
         live_acquisition: None,
         file_scan: None,
         persistence: None,
@@ -299,26 +446,26 @@ pub fn build_plan(
     let mut files: BTreeMap<(String, PathBuf, Option<String>), PlannedFile> = BTreeMap::new();
     for source in &plan.sources {
         let rules = configured.get(&source.id).unwrap_or(rules);
+        let target = plan.policy.as_ref().and_then(|p| p.targets.get(&source.id));
         let enabled = |i: usize| {
-            (only.is_empty() || only.contains(&rules.catalog.artifacts[i].id))
+            let id = rules.catalog.artifacts[i].id.as_str();
+            (unscoped || selected.contains(id))
+                && !plan.policy.as_ref().is_some_and(|p| p.blocked(id))
+                && target.and_then(|t| t.excluded(id)).is_none()
                 && (!source.metadata_only
                     || rules.catalog.artifacts[i].id.starts_with("windows.ntfs."))
         };
-        let profiles_enabled = rules
-            .profiles
-            .iter()
-            .enumerate()
-            .any(|(i, p)| enabled(i) && !p.is_empty());
-        let source_selection: Vec<_> = rules
-            .catalog
-            .artifacts
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| enabled(*i))
-            .map(|(_, d)| d.id.clone())
+        let source_selection: Vec<_> = (0..rules.catalog.artifacts.len())
+            .filter(|&i| enabled(i))
             .collect();
+        let profiles_enabled = source_selection
+            .iter()
+            .any(|&i| !rules.profiles[i].is_empty());
         let mut counts = vec![0_u64; rules.catalog.artifacts.len()];
-        if let Some(volume) = &source.image {
+        let first_issue = plan.issues.len();
+        if source_selection.is_empty() {
+            // No eligible IDs. Do not touch the directory or enumerate the image.
+        } else if let Some(volume) = &source.image {
             for file in volume.discover(
                 source,
                 rules,
@@ -343,89 +490,41 @@ pub fn build_plan(
                         .and_then(|r| paths::relative_text(r).ok())
                 })
             };
-            let walker = WalkDir::new(&source.root)
-                .follow_links(false)
-                .sort_by_file_name()
-                .into_iter()
-                .filter_entry(|e| {
-                    // NTFS system files on a live data volume are requested by raw
-                    // path below. Do not enumerate unrelated payloads or locked
-                    // system directories merely to rediscover those candidates.
-                    if source.metadata_only && source.raw_device.is_some() {
-                        return false;
-                    }
-                    if !e.file_type().is_dir() || e.depth() == 0 {
-                        return true;
-                    }
-                    if crate::platform::is_reparse_directory(e.path()) {
-                        return false;
-                    }
-                    let Ok(relative) = e.path().strip_prefix(&source.root) else {
-                        return false;
-                    };
-                    let Ok(text) = paths::relative_text(relative) else {
-                        return true;
-                    };
-                    let p = profile_relative(e.path());
-                    (profiles_enabled
-                        && source.profile_roots.iter().any(|r| r.starts_with(e.path())))
-                        || (!source_selection.is_empty()
-                            && rules.can_descend_selected(&text, p.as_deref(), &source_selection))
-                });
-            for entry in walker {
-                let entry = match entry {
-                    Ok(e) => e,
-                    Err(e) => {
-                        plan.issues.push(Issue {
-                            source_id: source.id.clone(),
-                            path: e
-                                .path()
-                                .map(|p| p.display().to_string())
-                                .unwrap_or_default(),
-                            status: "Failed".into(),
-                            reason: format!("Directory enumeration failed: {e}"),
-                        });
-                        continue;
-                    }
+            let should_descend = |path: &Path| {
+                let Ok(relative) = path.strip_prefix(&source.root) else {
+                    return false;
                 };
-                if entry.file_type().is_symlink() {
-                    plan.issues.push(Issue {
-                        source_id: source.id.clone(),
-                        path: entry.path().display().to_string(),
-                        status: "Excluded".into(),
-                        reason: "Symbolic link traversal is disabled".into(),
-                    });
-                    continue;
-                }
-                if !entry.file_type().is_file() {
-                    continue;
-                }
-                let relative = entry.path().strip_prefix(&source.root)?;
+                let Ok(text) = paths::relative_text(relative) else {
+                    return true;
+                };
+                let p = profile_relative(path);
+                (profiles_enabled && source.profile_roots.iter().any(|r| r.starts_with(path)))
+                    || rules.can_descend_in(&text, p.as_deref(), source_selection.iter().copied())
+            };
+            let issues = walk_selected_files(source, should_descend, |path, entry| {
+                let relative = path.strip_prefix(&source.root)?;
                 let text = match paths::relative_text(relative) {
                     Ok(p) => p,
                     Err(e) => {
                         plan.issues.push(Issue {
                             source_id: source.id.clone(),
-                            path: entry.path().display().to_string(),
+                            path: path.display().to_string(),
                             status: "Unsupported".into(),
                             reason: e.to_string(),
                         });
-                        continue;
+                        return Ok(());
                     }
                 };
-                let profile = profile_relative(entry.path());
-                let indexes: Vec<_> = rules
-                    .matching(&text, profile.as_deref())
-                    .into_iter()
-                    .filter(|i| enabled(*i))
-                    .collect();
+                let profile = profile_relative(path);
+                let indexes =
+                    rules.matching_in(&text, profile.as_deref(), source_selection.iter().copied());
                 if indexes.is_empty() {
-                    continue;
+                    return Ok(());
                 }
                 let (meta, app_exec_link) = match entry.metadata() {
                     Ok(m) => (
                         Some(fingerprint(&m)),
-                        crate::platform::is_app_exec_link(entry.path(), &m),
+                        crate::platform::is_app_exec_link(path, &m),
                     ),
                     Err(e) => {
                         plan.issues.push(Issue {
@@ -438,28 +537,51 @@ pub fn build_plan(
                     }
                 };
                 let key = (source.id.clone(), relative.to_owned(), None);
-                let ids = indexes
+                let ids: Vec<_> = indexes
                     .iter()
                     .map(|&i| {
                         counts[i] += 1;
                         rules.catalog.artifacts[i].id.clone()
                     })
                     .collect();
+                // Rapidly rotating files can reuse the same name. Record their
+                // IDs during planning so a reuse is visible even in directory
+                // output. Failure here must not prevent a later acquisition.
+                #[cfg(windows)]
+                let meta = if source.is_live_read()
+                    && crate::ordering::rotating_file(&text, &ids, meta.as_ref())
+                {
+                    crate::platform::open_source_attributes(path, &source.root)
+                        .and_then(|file| {
+                            let mut fp = fingerprint(&file.metadata()?);
+                            fp.identity = Some(crate::metadata::file_identity(&file)?);
+                            Ok(fp)
+                        })
+                        .ok()
+                        .or(meta)
+                } else {
+                    meta
+                };
                 files.insert(
                     key,
                     PlannedFile {
                         id: uuid::Uuid::new_v4().to_string(),
                         source_id: source.id.clone(),
-                        source_path: entry.path().to_owned(),
+                        source_path: path.to_owned(),
                         relative_path: relative.to_owned(),
                         stream: None,
                         artifacts: ids,
                         before: meta,
                         app_exec_link,
+                        max_bytes: None,
                         expected_sha256: None,
                     },
                 );
-            }
+                Ok(())
+            })?;
+            plan.issues.extend(issues);
+            // Files are sorted by the plan's BTreeMap. Keep issue order stable too.
+            plan.issues[first_issue..].sort_by(|a, b| a.path.cmp(&b.path));
             if source.raw_device.is_some() {
                 for (i, d) in rules
                     .catalog
@@ -473,7 +595,7 @@ pub fn build_plan(
                             .rsplit_once(':')
                             .map(|(b, s)| (b, Some(s.to_owned())))
                             .unwrap_or((raw.as_str(), None));
-                        if rules.disk_path_excluded(base) {
+                        if rules.disk_path_excluded(base) || rules.excluded_by_definition(i, base) {
                             continue;
                         }
                         let relative = PathBuf::from(base);
@@ -497,6 +619,7 @@ pub fn build_plan(
                                 artifacts: vec![d.id.clone()],
                                 before: None,
                                 app_exec_link: false,
+                                max_bytes: None,
                                 expected_sha256: None,
                             },
                         );
@@ -505,11 +628,47 @@ pub fn build_plan(
                 }
             }
         }
+        // Attribute gaps before discarding the configured log folders. A
+        // failure in another family must not turn a complete IIS scan partial.
+        if let Some(&iis) = source_selection
+            .iter()
+            .find(|&&i| rules.catalog.artifacts[i].id == crate::iis::FAMILY)
+        {
+            let failed = |i: &&Issue| matches!(i.status.as_str(), "Failed" | "Unsupported");
+            plan.iis_discovery_issues += plan.issues[..iis_config_end]
+                .iter()
+                .filter(failed)
+                .filter(|i| i.source_id == source.id)
+                .count();
+            plan.iis_discovery_issues += plan.issues[first_issue..]
+                .iter()
+                .filter(failed)
+                .filter(|i| {
+                    // Directory walks use absolute paths, image walks use relative paths.
+                    let path = Path::new(&i.path);
+                    let relative = path.strip_prefix(&source.root).unwrap_or(path);
+                    let text = relative.to_string_lossy().replace('\\', "/");
+                    !crate::sigma_scan::non_web_tree(Path::new(&text))
+                        && rules.files[iis]
+                            .iter()
+                            .any(|p| p.can_descend(&text) || p.matches(&text))
+                })
+                .count();
+        }
         let enumeration_incomplete = plan.issues.iter().any(|i| {
             i.source_id == source.id && (i.status == "Failed" || i.status == "Unsupported")
         });
         for (i, d) in rules.catalog.artifacts.iter().enumerate() {
-            let (status, reason) = if !enabled(i) {
+            let os_reason;
+            let (status, reason) = if plan.policy.as_ref().is_some_and(|p| p.blocked(&d.id)) {
+                ("Excluded", "Excluded by collection policy")
+            } else if selected.contains(d.id.as_str())
+                && let Some(t) = target
+                && let Some(required) = t.excluded(&d.id)
+            {
+                os_reason = format!("Requires {required}. Source: {}", t.description());
+                ("Excluded", os_reason.as_str())
+            } else if !enabled(i) {
                 (
                     "Excluded",
                     if source.metadata_only {

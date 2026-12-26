@@ -859,6 +859,7 @@ mod windows {
             quiet: options.quiet,
             verbose: options.verbose,
             ntfs_metadata: true,
+            html_summary: options.html_summary.clone(),
             process_scan: options.process_scan.clone(),
             early: options.early.clone(),
             entropy: late_entropy,
@@ -963,6 +964,11 @@ mod windows {
         image
             .finish()
             .with_context(|| format!("VHDX finalization failed: {}", path.display()))?;
+        if staging_limit.is_none()
+            && let Some(report) = &options.html_summary
+        {
+            report.saved(&path.to_string_lossy(), Some(1), fs::metadata(&path)?.len());
+        }
         if !options.quiet && staging_limit.is_none() {
             let bytes = fs::metadata(&path)?.len();
             ui::field(

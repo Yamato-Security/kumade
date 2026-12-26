@@ -67,6 +67,17 @@ fn record_rows(root: &Path) -> Result<Vec<Record>> {
         .collect()
 }
 
+fn assert_complete(root: &Path, summary: &kumade::model::Summary) {
+    assert_eq!(
+        summary.completeness,
+        "CompleteWithinSelectedPrototypeScope",
+        "{summary:?}\nDiscovery issues: {}\nAcquisition errors: {}",
+        fs::read_to_string(root.join(kumade::paths::record("DiscoveryIssues.csv")))
+            .unwrap_or_default(),
+        fs::read_to_string(root.join(kumade::paths::record("Errors.csv"))).unwrap_or_default(),
+    );
+}
+
 // Reuse the isolated NTFS volume so all three cases exercise the live CLI.
 fn check_wizard_destinations(volume: &str, root: &Path, other_volume: &Path) -> Result<()> {
     let staging = root.join("wizard-staging");
@@ -366,6 +377,7 @@ try {
         ntfs_metadata: false,
         host_reserve: None,
         live_info: None,
+        html_summary: None,
         process_scan: None,
         early: None,
         file_scan: None,
@@ -374,7 +386,7 @@ try {
         unsigned_pe: None,
     };
     let (root, summary) = collect::collect(&plan, &temp.path().join("direct"), &options)?;
-    assert_eq!(summary.completeness, "CompleteWithinSelectedPrototypeScope");
+    assert_complete(&root, &summary);
     let rows = record_rows(&root)?;
     let row = rows
         .iter()
@@ -435,14 +447,17 @@ try {
         "{planned:?}"
     );
     assert!(
-        planned.observations.iter().all(|o| o.status != "Error"),
+        planned
+            .observations
+            .iter()
+            .all(|o| !matches!(o.status.as_str(), "Error" | "EnumerationError")),
         "{planned:?}"
     );
     // Deferred scan after the selected artifacts, as `collect --high-entropy` runs it.
     let mut with_entropy = options.clone();
     with_entropy.entropy = Some(kumade::entropy::Settings::default());
     let (root, summary) = collect::collect(&plan, &temp.path().join("entropy"), &with_entropy)?;
-    assert_eq!(summary.completeness, "CompleteWithinSelectedPrototypeScope");
+    assert_complete(&root, &summary);
     let rows = record_rows(&root)?;
     let packed = rows
         .iter()
@@ -469,7 +484,10 @@ try {
         "{report:?}"
     );
     assert!(
-        report.iter().all(|r| r["AnalysisStatus"] != "Error"),
+        report.iter().all(|r| !matches!(
+            r["AnalysisStatus"].as_str(),
+            Some("Error" | "EnumerationError")
+        )),
         "{report:?}"
     );
     assert!(verify::verify(&root)?.1);

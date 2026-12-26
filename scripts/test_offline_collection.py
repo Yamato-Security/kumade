@@ -72,7 +72,7 @@ def check_collection(binary, root, label):
 
 
 def check_catalogue_examples(binary, work):
-    """Check the published path-selection comparison, including examples outside the catalog."""
+    """Check both published selections against the same set of example paths."""
     checklist = pathlib.Path(__file__).resolve().parents[1] / "docs/collector-artifact-coverage.csv"
     source = work / "checklist" / "C"
     output = work / "checklist-plan"
@@ -82,6 +82,7 @@ def check_catalogue_examples(binary, work):
         "$Secure:$SDS": "$SDS",
         r"$Extend\$RmMetadata\$TxfLog\$Tops:$T": "$T",
     }
+    examples = set()
     expected = {}
     with checklist.open(encoding="utf-8-sig", newline="") as f:
         for row in csv.DictReader(f):
@@ -96,8 +97,10 @@ def check_catalogue_examples(binary, work):
             with target.open("xb") as sample:
                 # Planning reads the SYSTEM hive for the NTDS folders of windows.dc.
                 sample.write(FILES.get(relative.as_posix(), b"example"))
+            name = target.relative_to(source).as_posix()
+            examples.add(name)
             if row["Kumade"] == "1":
-                expected[target.relative_to(source).as_posix()] = [row["Kumade catalog ID"]]
+                expected[name] = [row["Kumade catalog ID"]]
     run(binary, "collect-test", "-w", "-X", "-d", source, "-o", output)
     plan = json.loads((output / "Plan.json").read_text(encoding="utf-8"))
     actual = {entry["RelativePath"].replace("\\", "/"): entry["Artifacts"] for entry in plan["Files"]}
@@ -105,6 +108,15 @@ def check_catalogue_examples(binary, work):
         changed = sorted(k for k in actual.keys() | expected.keys() if actual.get(k) != expected.get(k))
         raise SystemExit(f"Checklist differs from the default plan or has duplicate entries: {changed}")
     print(f"Checked {len(actual)} default disk matches and catalog IDs against the comparison checklist")
+
+    # An opt-in path can match multiple definitions but must only be planned once.
+    output = work / "all-checklist-plan"
+    run(binary, "collect-test", "-w", "-X", "-A", "-d", source, "-o", output)
+    plan = json.loads((output / "Plan.json").read_text(encoding="utf-8"))
+    paths = {entry["RelativePath"].replace("\\", "/") for entry in plan["Files"]}
+    if paths != examples or len(paths) != len(plan["Files"]):
+        raise SystemExit(f"Checklist differs from the -A plan or has duplicate entries: {sorted(paths ^ examples)}")
+    print(f"Checked all {len(paths)} example paths with -A")
 
 
 def main():

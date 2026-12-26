@@ -22,22 +22,39 @@ After scope confirmation:
    initialization follow. VSS freezes a crash-consistent filesystem view; it
    does not freeze RAM or coordinate application writers.
 4. **Hot disk artifacts**, with a completion barrier between these groups:
-   - USN journal, including `$J` and `$Max`.
+   - USN journal, including `$J` and `$Max`, and Windows Search gather and crawl logs.
+     Search logs can rotate in seconds, so even a single worker opens them before the journal.
+     If selected, [small Windows content delivery cache entries](collection/software.md#interpretation-and-limits) join this batch.
    - NTFS `$LogFile`.
-   - `$MFT` and its mirror.
+   - `$MFT` and, with [`--storage`](collection/storage.md), `$MFTMirr`.
    - Windows event logs.
    - Registry hives, Amcache and recovery files.
    - Active databases/queues: SRUM, SUM, BITS, WMI, ActivitiesCache,
-     notifications, browser profile stores, SQL Server master and msdb
-     database files and the AD CS database folder (`CertLog`). Other
-     server-role files, such as SQL Server text logs, come later.
+     notifications, [browser history and active browser databases](collection/browsers.md), SQL Server master and msdb
+     database files, the AD CS database folder (`CertLog`) and any selected
+     [MongoDB WiredTiger files and journals](collection/servers.md).
+     Selected [Windows Update and AppX registration databases](collection/software.md)
+     and their journals also come early. Package registry hives belong to the registry stage.
+     Selected [endpoint security databases](collection/security.md) and their journals
+     also belong to this stage. Additional quarantine files normally follow other
+     forensic artifacts. An earlier match keeps its priority.
+     Selected [print jobs](collection/network.md) join the active queues because the spooler can delete files as jobs finish.
+     Apple device backups run in the bulk stage.
+     Selected [remote session databases](collection/remote.md) and their journals are copied in this stage.
+     Recordings and program files normally wait for the bulk stage. A matching startup file keeps its earlier priority.
+     Server logs come later, before bulk exports, build artifacts, package caches and virtual disks.
 5. **Optional process-memory YARA and remaining live inventory.** Slow software,
    Appx, DISM/patch inventories and other configuration queries do not postpone
    the hot disk groups above. YARA remains a live scan at its actual recorded
    time; it does not analyze a nonexistent saved RAM dump.
 6. **Remaining disk evidence.** Execution traces, other artifacts, then bulk
-   mail/chat/cache/recycle data and default swapfile, hibernation file, existing crash dump and minidumps. Active pagefiles are acquired during the RAM phase.
+   mail, chat, Office and browser caches, other profile files, recycle data and default swapfile, hibernation file, existing crash dump and minidumps. Active pagefiles are acquired during the RAM phase.
    Existing dump files are disk artifacts, distinct from capturing current RAM.
+   [Windows diagnostic logs and traces](collection/logs.md) normally follow execution traces. Extra WER dumps and attachments wait for the bulk stage.
+   [Account events](collection/accounts.md) keep the event-log priority. The AWS CLI history database and its SQLite recovery files use the active database stage.
+   [Startup files](collection/persistence.md) normally precede bulk copies of program files, drivers and numbered WMI backups. The hunt reuses verified files.
+   [Sync and transfer indexes](collection/files.md) and their journals precede bulk documents, even those with database extensions.
+   Selected [execution indexes and temporary command files](collection/execution.md) accompany active databases. Shell histories and job results follow with execution traces. Clipboard Master pictures stay in bulk.
 7. **[Persistence hunt](commands/hunt-persistence.md), optional entropy, [EXE signature checks](commands/collect.md#collect-unsigned-exe-files) and [YARA file scans](commands/scan-files.md), then additional files.**
    Core payloads are already preserved. The persistence hunt runs first, unless
    `--no-persistence-files` is given, and adds the files that persistence entries start. When a local copy is available, the scans

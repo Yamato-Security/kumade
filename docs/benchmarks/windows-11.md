@@ -113,7 +113,7 @@ With `-m`, the [memory provider](../memory-acquisition.md) produced a 3.99 GiB d
 
 **Compression saved 2.84 GiB** on disk compared with uncompressed RAM and the same paired files. Both configurations finished twice. Their time ranges overlap, so these measurements do not establish a consistent speed advantage.
 
-With `-S`, Windows created a new temporary snapshot. When `-S` was the only extra option, VSS omitted `swapfile.sys`. The snapshot-only runs also reported 10–11 metadata changes. Review the manifest even when the stored bytes pass verification. These tests cover newly created snapshots only. We did not benchmark historical snapshots (`-H`).
+With `-S`, Windows created a new temporary snapshot. When `-S` was the only extra option, VSS omitted `swapfile.sys`. The snapshot-only runs also reported 10–11 metadata changes. Review the manifest even when the stored bytes pass verification. These tests cover newly created snapshots only. We did not benchmark historical snapshots (`--vss-snapshots`).
 
 ### Same-volume writes and snapshot history { #snapshot-history }
 

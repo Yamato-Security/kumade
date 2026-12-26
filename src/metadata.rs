@@ -29,8 +29,8 @@ mod windows;
 pub(crate) use windows::volume_file_reference;
 #[cfg(windows)]
 pub use windows::{
-    augment_streams, enable_inventory_privileges, enable_privileges, file_identity,
-    usn_journal_live_bytes,
+    augment_new_streams, augment_streams, enable_inventory_privileges, enable_privileges,
+    file_identity, usn_journal_live_bytes,
 };
 
 pub const FILES: [&str; 2] = ["NTFS-Metadata.jsonl", "NTFS-Metadata.csv"];
@@ -130,6 +130,144 @@ struct Target {
 
 type RawVolumes = HashMap<PathBuf, Option<RawVolume>>;
 
+/// A backup-capable handle can read a file even when FindFirstStreamW
+/// refuses to list its streams. Only use the raw device belonging to this
+/// exact source. In particular, never fall back from a VSS view to live data.
+#[cfg(any(windows, test))]
+fn augment_streams_with(
+    plan: &mut Plan,
+    enumerate: impl Fn(&Path, &mut Vec<(String, u64)>) -> Result<()>,
+) -> Result<()> {
+    augment_new_streams_with(plan, 0, enumerate)
+}
+
+#[cfg(any(windows, test))]
+fn augment_new_streams_with(
+    plan: &mut Plan,
+    start: usize,
+    enumerate: impl Fn(&Path, &mut Vec<(String, u64)>) -> Result<()>,
+) -> Result<()> {
+    let mut known: BTreeSet<_> = plan
+        .files
+        .iter()
+        .filter_map(|f| {
+            f.stream.as_ref().map(|stream| {
+                (
+                    f.source_id.clone(),
+                    f.relative_path.clone(),
+                    stream.to_ascii_lowercase(),
+                )
+            })
+        })
+        .collect();
+    let mut volumes = RawVolumes::new();
+    let mut additions = Vec::new();
+    let mut streams = Vec::new();
+    let mut warnings: BTreeSet<_> = plan
+        .issues
+        .iter()
+        .filter(|i| {
+            i.reason
+                .starts_with("Alternate data streams could not be inventoried:")
+        })
+        .map(|i| (i.source_id.clone(), i.path.clone(), i.reason.clone()))
+        .collect();
+    for file in &plan.files[start..] {
+        // Raw-only NTFS system files already get their named streams from the catalog.
+        if file.stream.is_some() || file.before.is_none() {
+            continue;
+        }
+        streams.clear();
+        if let Err(error) = enumerate(&file.source_path, &mut streams) {
+            // Access denied, sharing violation or lock violation. Preserve
+            // partial results and the warning for unrelated API errors.
+            let locked = error
+                .downcast_ref::<std::io::Error>()
+                .is_some_and(|e| matches!(e.raw_os_error(), Some(5 | 32 | 33)));
+            let raw = plan
+                .sources
+                .iter()
+                .find(|s| {
+                    s.id == file.source_id && s.image.is_none() && !file.app_exec_link && locked
+                })
+                .and_then(|s| {
+                    s.raw_device.as_ref().filter(|device| {
+                        s.snapshot
+                            .as_ref()
+                            .is_none_or(|v| v.device_object == **device)
+                    })
+                });
+            let result = if let Some(device) = raw {
+                volumes
+                    .entry(device.clone())
+                    .or_insert_with(|| RawVolume::open(device).ok())
+                    .as_mut()
+                    .context("Cannot open source NTFS volume")
+                    .and_then(|volume| {
+                        volume.named_streams(
+                            &file.relative_path,
+                            file.before.as_ref().and_then(|v| v.identity.as_deref()),
+                        )
+                    })
+                    .map(|found| streams.extend(found))
+                    .with_context(|| {
+                        format!(
+                            "Windows stream query failed ({error:#}) and raw NTFS inventory failed"
+                        )
+                    })
+            } else {
+                Err(error)
+            };
+            if let Err(problem) = result {
+                let path = file.source_path.display().to_string();
+                let reason =
+                    format!("Alternate data streams could not be inventoried: {problem:#}");
+                // The post-hunt pass can revisit every file from the initial plan.
+                if warnings.insert((file.source_id.clone(), path.clone(), reason.clone())) {
+                    plan.issues.push(Issue {
+                        source_id: file.source_id.clone(),
+                        path,
+                        status: "Failed".into(),
+                        reason,
+                    });
+                }
+            }
+        }
+        for (stream, size) in streams.drain(..) {
+            if !known.insert((
+                file.source_id.clone(),
+                file.relative_path.clone(),
+                stream.to_ascii_lowercase(),
+            )) {
+                continue;
+            }
+            let mut item = file.clone();
+            item.id = uuid::Uuid::new_v4().to_string();
+            item.stream = Some(stream);
+            item.app_exec_link = false;
+            // An analysis digest for the unnamed stream never applies to its ADS.
+            item.expected_sha256 = None;
+            item.max_bytes = None;
+            item.before = Some(Fingerprint {
+                size,
+                ..file.before.clone().unwrap_or_default()
+            });
+            plan.known_bytes = plan
+                .known_bytes
+                .checked_add(size)
+                .context("Stream size overflow")?;
+            for coverage in plan.coverage.iter_mut().filter(|c| {
+                c.source_id == item.source_id && item.artifacts.contains(&c.artifact_id)
+            }) {
+                coverage.discovered += 1;
+            }
+            additions.push(item);
+        }
+    }
+    plan.files.extend(additions);
+    Ok(())
+}
+
 pub(crate) fn prepare(plan: &Plan, files: &[&PlannedFile]) -> Vec<Snapshot> {
     // Include each collected file's containing directories exactly once. Capture
     // these before payload writes and restore deepest first after all children.
@@ -187,8 +325,10 @@ pub(crate) fn prepare(plan: &Plan, files: &[&PlannedFile]) -> Vec<Snapshot> {
                 ..Default::default()
             };
             #[cfg(windows)]
-            match windows::capture(&target.source, &mut record) {
-                Ok(()) => record.capture_status = "Captured".into(),
+            // A raw device here already identifies an NTFS volume. Avoid an
+            // extra filesystem query for every file in the common live case.
+            match windows::capture(&target.source, &mut record, target.device.is_none()) {
+                Ok(status) => record.capture_status = status.into(),
                 Err(error) => capture_failed(&mut record, target.raw_only, &error, |record| {
                     target
                         .device
@@ -808,6 +948,198 @@ pub fn sddl_equivalent(captured: &str, actual: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    fn stream_plan(path: &str) -> super::Plan {
+        use crate::{catalog::Rules, discovery, model::Fingerprint};
+        let dir = tempfile::tempdir().unwrap();
+        let mut source = discovery::directory_source(dir.path(), "C", "HOST").unwrap();
+        source.raw_device = Some(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/ntfs-testfs1.img"),
+        );
+        let rules=Rules::load(&format!("SchemaVersion: 1\nArtifacts:\n - {{Id: test, Name: Test, Category: Test, RawPaths: ['{path}']}}")).unwrap();
+        let mut plan = discovery::build_plan(vec![source], &rules, &[], false).unwrap();
+        assert_eq!(plan.files.len(), 1);
+        plan.files[0].before = Some(Fingerprint::default());
+        plan.files[0].expected_sha256 = Some("not-an-ads-digest".into());
+        plan
+    }
+
+    #[test]
+    fn size_budget_covers_named_streams_and_preserves_the_base_dependency() {
+        use crate::{
+            catalog::{DEFAULT_CATALOG, Rules},
+            selection::{self, Options, Policy},
+        };
+        let rules = Rules::load(DEFAULT_CATALOG).unwrap();
+        for (cap, retained) in [(4, 2), (3, 1), (1, 0)] {
+            let mut p = stream_plan("example");
+            let base = &mut p.files[0];
+            base.artifacts = vec!["windows.prefetch".into()];
+            p.coverage[0].artifact_id = base.artifacts[0].clone();
+            base.before.as_mut().unwrap().size = 3;
+            p.known_bytes = 3;
+            p.unknown_sizes = 0;
+            p.policy = Some(
+                Policy::new(
+                    &rules,
+                    &Options {
+                        max_size: vec![format!("Execution.Prefetch={cap}")],
+                        ..Default::default()
+                    },
+                )
+                .unwrap(),
+            );
+            super::augment_streams_with(&mut p, |_, rows| {
+                rows.extend([("Zone.Identifier".into(), 1), ("Other".into(), 4)]);
+                Ok(())
+            })
+            .unwrap();
+            selection::apply(&mut p, 0).unwrap();
+            assert_eq!(p.files.len(), retained);
+            assert_eq!(p.coverage[0].discovered, retained as u64);
+            let policy = p.policy.unwrap();
+            assert_eq!(
+                p.known_bytes,
+                policy.limits["Execution.Prefetch"].reserved_bytes
+            );
+            assert_eq!(policy.omitted, 3 - retained as u64);
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "requires elevated Windows with the temp directory on a live NTFS volume"]
+    fn locked_file_named_stream_survives_live_raw_inventory() {
+        use super::*;
+        use std::fs;
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("evidence.txt");
+        fs::write(&file, b"normal data").unwrap();
+        let zone = b"[ZoneTransfer]\r\nZoneId=3\r\n";
+        fs::write(dir.path().join("evidence.txt:Zone.Identifier"), zone).unwrap();
+        let root = fs::canonicalize(&file).unwrap();
+        let path = root.to_str().unwrap().trim_start_matches(r"\\?\");
+        assert!(path.as_bytes()[0].is_ascii_alphabetic() && path[1..].starts_with(r":\"));
+        let device = PathBuf::from(format!(r"\\.\{}", &path[..2]));
+        let locked = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&file)
+            .unwrap();
+        let mut plan = stream_plan("locked");
+        plan.sources[0].raw_device = Some(device.clone());
+        plan.files[0].source_path = root.clone();
+        plan.files[0].relative_path = PathBuf::from(&path[3..]);
+        plan.files[0].before.as_mut().unwrap().identity = Some(file_identity(&locked).unwrap());
+        let mut simulated = plan.clone();
+        // Some Windows versions let FindFirstStreamW list a locked file.
+        augment_streams(&mut plan).unwrap();
+        augment_streams_with(&mut simulated, |_, _| {
+            Err(std::io::Error::from_raw_os_error(5).into())
+        })
+        .unwrap();
+        for plan in [&plan, &simulated] {
+            assert!(plan.issues.is_empty(), "{:?}", plan.issues);
+            let ads = plan
+                .files
+                .iter()
+                .find(|p| p.stream.as_deref() == Some("Zone.Identifier"))
+                .unwrap();
+            assert_eq!(ads.before.as_ref().unwrap().size, zone.len() as u64);
+            let mut volume = RawVolume::open(&device).unwrap();
+            let mut copied = Vec::new();
+            volume
+                .copy_file(&ads.relative_path, ads.stream.as_deref(), &mut copied)
+                .unwrap();
+            assert_eq!(copied, zone);
+        }
+    }
+
+    #[test]
+    fn raw_stream_inventory_recovers_denied_and_locked_named_data_once() {
+        use super::augment_streams_with;
+        for errno in [5, 32, 33] {
+            let mut plan = stream_plan("$Secure");
+            for _ in 0..2 {
+                augment_streams_with(&mut plan, |_, _| {
+                    Err(std::io::Error::from_raw_os_error(errno).into())
+                })
+                .unwrap();
+                assert!(plan.issues.is_empty(), "{:?}", plan.issues);
+                assert_eq!(plan.files.len(), 2);
+                assert_eq!(plan.files[1].stream.as_deref(), Some("$SDS"));
+                assert!(plan.files[1].expected_sha256.is_none());
+                assert_eq!(plan.coverage[0].discovered, 2);
+                let bytes = plan.files[1].before.as_ref().unwrap().size;
+                assert!(bytes > 0);
+                assert_eq!(plan.known_bytes, bytes);
+            }
+        }
+        let mut plan = stream_plan("file-with-12345");
+        augment_streams_with(&mut plan, |_, _| {
+            Err(std::io::Error::from_raw_os_error(5).into())
+        })
+        .unwrap();
+        assert!(plan.issues.is_empty(), "{:?}", plan.issues);
+        assert_eq!(plan.files.len(), 1);
+    }
+
+    #[test]
+    fn stream_inventory_never_uses_a_live_volume_for_a_snapshot() {
+        let mut plan = stream_plan("$Secure");
+        plan.sources[0].snapshot = Some(crate::vss::Snapshot {
+            snapshot_id: "shadow".into(),
+            snapshot_set_id: String::new(),
+            provider_id: String::new(),
+            original_volume: String::new(),
+            original_root: r"C:\".into(),
+            device_object: "another-volume".into(),
+            created_utc: String::new(),
+            attributes: 0,
+            consistency: String::new(),
+            writers_participated: None,
+            owned_by_collector: Some(false),
+        });
+        super::augment_streams_with(&mut plan, |_, _| {
+            Err(std::io::Error::from_raw_os_error(5).into())
+        })
+        .unwrap();
+        assert_eq!(plan.issues.len(), 1);
+        assert_eq!(plan.files.len(), 1);
+    }
+
+    #[test]
+    fn failed_stream_inventory_preserves_warnings_and_partial_entries_once() {
+        use super::augment_streams_with;
+        for (path, errno) in [("missing-record", 5), ("$Secure", 123)] {
+            let mut plan = stream_plan(path);
+            for _ in 0..2 {
+                augment_streams_with(&mut plan, |_, out| {
+                    out.push(("Zone.Identifier".into(), 43));
+                    Err(std::io::Error::from_raw_os_error(errno).into())
+                })
+                .unwrap();
+                assert_eq!(plan.issues.len(), 1);
+                assert_eq!(plan.issues[0].status, "Failed");
+                assert_eq!(
+                    plan.issues[0].reason.contains("raw NTFS inventory failed"),
+                    errno == 5
+                );
+                assert_eq!(plan.files.len(), 2);
+                assert_eq!(plan.known_bytes, 43);
+            }
+        }
+        let mut plan = stream_plan("$Secure");
+        plan.files[0].before.as_mut().unwrap().identity = Some("ntfs:12:99".into());
+        augment_streams_with(&mut plan, |_, _| {
+            Err(std::io::Error::from_raw_os_error(5).into())
+        })
+        .unwrap();
+        assert_eq!(plan.files.len(), 1);
+        assert!(plan.issues[0].reason.contains("identity changed"));
+    }
+
     #[test]
     fn remote_inventory_binds_generations_and_does_not_turn_absence_into_damage() {
         use super::*;
@@ -867,7 +1199,8 @@ mod tests {
     fn windows_capture_tags_metadata_open_failures() {
         let temp = tempfile::tempdir().unwrap();
         let mut snapshot = Snapshot::default();
-        let error = windows::capture(&temp.path().join("not-present"), &mut snapshot).unwrap_err();
+        let error =
+            windows::capture(&temp.path().join("not-present"), &mut snapshot, true).unwrap_err();
         assert!(error.is::<MetadataOpenFailed>());
         assert!(snapshot.attributes.is_none());
     }

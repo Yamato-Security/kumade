@@ -5,6 +5,8 @@ import hashlib
 import json
 import os
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 import shutil
 import socket
@@ -14,6 +16,23 @@ import threading
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
+
+
+@contextmanager
+def wait_for_upload(process, event, message):
+    # Drain both pipes while the test holds a server response. On Windows a
+    # collection summary can fill stdout before the expected PUT reaches us.
+    with ThreadPoolExecutor(max_workers=1) as reader:
+        output = reader.submit(process.communicate)
+        try:
+            if not event.wait(35):
+                if process.poll() is None:
+                    process.kill()
+                raise AssertionError((message, *output.result(timeout=15)))
+            yield output
+        finally:
+            if process.poll() is None:
+                process.kill()
 
 
 class Store(BaseHTTPRequestHandler):
@@ -107,20 +126,18 @@ def main(binary):
                        "--artifact", "windows.prefetch", "--reserve-mib", "0", "--s3-recovery-dir", recovery, *original]
             p = subprocess.Popen([str(binary), *map(str,collect)], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                  encoding="utf-8", env=dict(env, AWS_ACCESS_KEY_ID="WRITER"))
-            try:
-                if not server.final.wait(35):
+            with wait_for_upload(p, server.final, "Final delivery was never reached") as output:
+                try:
+                    ws, = recovery.iterdir()
+                    assert "Another uploader" in subprocess.run([str(binary), "resume-s3", "--workspace", str(ws), *original],
+                        env=dict(env, AWS_ACCESS_KEY_ID="WRITER"), encoding="utf-8", capture_output=True).stderr
+                    verify(ws, "hot-disk", root / "hot")
+                    assert (root / "hot/C" / hot).read_bytes() == hot.encode()
+                    assert not (root / "hot/C" / cold).exists()
+                    assert p.poll() is None
+                finally:
                     server.release.set()
-                    raise AssertionError(p.communicate(timeout=15))
-                ws, = recovery.iterdir()
-                assert "Another uploader" in subprocess.run([str(binary), "resume-s3", "--workspace", str(ws), *original],
-                    env=dict(env, AWS_ACCESS_KEY_ID="WRITER"), encoding="utf-8", capture_output=True).stderr
-                verify(ws, "hot-disk", root / "hot")
-                assert (root / "hot/C" / hot).read_bytes() == hot.encode()
-                assert not (root / "hot/C" / cold).exists()
-                assert p.poll() is None
-            finally:
-                server.release.set()
-                stdout, stderr = p.communicate(timeout=30)
+                stdout, stderr = output.result(timeout=30)
             assert p.returncode == 2 and "expected SHA-256" in stderr, (stdout, stderr)
             assert (ws / "collection-plan.json").is_file()
             keys = set(server.objects)

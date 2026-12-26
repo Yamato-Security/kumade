@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub const CONFIG: &str = "Windows/System32/inetsrv/config/applicationHost.config";
 const REDIRECTION: &str = "Windows/System32/inetsrv/config/redirection.config";
-const FAMILY: &str = "windows.iis";
+pub(crate) const FAMILY: &str = "windows.iis";
 const MAX_CONFIG: u64 = 16 * 1024 * 1024;
 
 fn parse_xml(text: &str) -> Result<Document<'_>> {

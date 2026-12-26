@@ -208,11 +208,13 @@ def main(binary):
             (path.parent / "Empty.pf").touch()
             stage = root / host / "stage"
             stage.mkdir()
-            result = run(["collect", "--allow-same-volume-output", "--s3-direct", "--s3", "s3://evidence-test/case/", "--source", source,
+            report = root / (host + ".html")
+            result = run(["collect", "-H", report, "--allow-same-volume-output", "--s3-direct", "--s3", "s3://evidence-test/case/", "--source", source,
                           "--computer", host, "--artifact", "windows.prefetch", "--background" if host == "HOST02" else "--no-wizard",
                           "--s3-staging-dir", stage, "--s3-part-mib", "5", "--reserve-mib", "0"], expected_code, host=host)
             if host == "HOST02":
                 assert not result.stdout, "Background collection wrote to stdout"
+            assert report.exists() == (expected_code == 0)
             if expected_code == 0:
                 assert not list(stage.iterdir())
             return result

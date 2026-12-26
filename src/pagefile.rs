@@ -225,6 +225,7 @@ fn input(computer: &str, kind: Kind, path: &Path) -> Result<Option<Input>> {
             ..Default::default()
         }),
         app_exec_link: false,
+        max_bytes: None,
         expected_sha256: None,
     };
     Ok(Some(Input { source, file }))
@@ -565,6 +566,7 @@ mod tests {
                 ..Default::default()
             }),
             app_exec_link: false,
+            max_bytes: None,
             expected_sha256: None,
         };
         let mut plan = Plan {
@@ -578,11 +580,13 @@ mod tests {
                 make("ads", r"C:\pagefile.sys", Some("other")),
             ],
             coverage: vec![],
+            iis_discovery_issues: 0,
             issues: vec![],
             known_bytes: 300,
             unknown_sizes: 0,
             memory_requested: true,
             source_volume_used_bytes: None,
+            policy: None,
             live_acquisition: None,
             file_scan: None,
             persistence: None,
@@ -632,6 +636,7 @@ mod tests {
                     ..Default::default()
                 }),
                 app_exec_link: false,
+                max_bytes: None,
                 expected_sha256: None,
             },
         };

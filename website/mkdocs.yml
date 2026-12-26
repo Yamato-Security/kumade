@@ -58,6 +58,8 @@ theme:
     - search.share
     - content.code.copy
     - content.tooltips
+extra_javascript:
+  - stylesheets/policy.js
 extra_css:
   - stylesheets/extra.css
 markdown_extensions:
@@ -124,7 +126,23 @@ plugins:
             Command list: コマンド一覧
             Collection: 収集
             Collection guide: 収集ガイド
+            Collection policy: 収集方針と分類一覧
             Artifact catalogue: アーティファクト一覧
+            AI assistants: AI アシスタント
+            Windows applications: Windows アプリケーション
+            Windows communications: Windows のメールとチャット
+            Windows browsers: Windows のブラウザー
+            Windows servers: Windows サーバー
+            Windows software: Windows ソフトウェア
+            Windows storage: Windows ストレージ
+            Windows security: Windows のセキュリティ
+            Windows network: Windows のネットワーク
+            Windows remote access: Windows のリモートアクセス
+            Windows diagnostic logs: Windows の診断ログ
+            Windows account activity: Windows のアカウント活動
+            Windows persistence evidence: Windows の永続化の証拠
+            Windows file activity and transfers: Windows のファイル操作と転送
+            Windows execution and command history: Windows の実行履歴とコマンド履歴
             Locked files and NTFS: ロック中のファイルと NTFS
             Offline directories and disk images: オフラインのディレクトリとディスクイメージ
             Live-system inventory: 稼働中のシステム情報
@@ -139,6 +157,7 @@ plugins:
             Output: 出力
             Output guide: 出力ガイド
             Directory layout: ディレクトリ構成
+            HTML summary: HTML サマリー
             ZIP archive: ZIP アーカイブ
             NTFS VHDX: NTFS 形式の VHDX
             Compressed E01: 圧縮 E01
@@ -213,7 +232,23 @@ nav:
       - verify-s3: commands/verify-s3.md
   - Collection:
       - Collection guide: collection/index.md
+      - Collection policy: collection/policy.md
       - Artifact catalogue: collection/catalogue.md
+      - AI assistants: collection/ai-assistants.md
+      - Windows applications: collection/apps.md
+      - Windows communications: collection/comms.md
+      - Windows browsers: collection/browsers.md
+      - Windows servers: collection/servers.md
+      - Windows software: collection/software.md
+      - Windows storage: collection/storage.md
+      - Windows security: collection/security.md
+      - Windows network: collection/network.md
+      - Windows remote access: collection/remote.md
+      - Windows diagnostic logs: collection/logs.md
+      - Windows account activity: collection/accounts.md
+      - Windows persistence evidence: collection/persistence.md
+      - Windows file activity and transfers: collection/files.md
+      - Windows execution and command history: collection/execution.md
       - Locked files and NTFS: collection/locked-files.md
       - Offline directories and disk images: collection/offline.md
       - Live-system inventory: live-info.md
@@ -228,6 +263,7 @@ nav:
   - Output:
       - Output guide: output/index.md
       - Directory layout: output/directory.md
+      - HTML summary: output/html-summary.md
       - ZIP archive: output/zip.md
       - NTFS VHDX: vhdx-output.md
       - Compressed E01: e01-output.md

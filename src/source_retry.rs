@@ -36,11 +36,38 @@ fn transient(error: &anyhow::Error) -> bool {
     })
 }
 
-pub(crate) fn read<T>(used: &mut u8, mut attempt: impl FnMut(bool) -> Result<T>) -> Result<T> {
+pub(crate) fn read<T>(used: &mut u8, attempt: impl FnMut(bool) -> Result<T>) -> Result<T> {
+    with_retries(used, false, attempt)
+}
+
+/// Only a file actually seen on a live source may momentarily disappear
+/// during rotation. Do not pause for absent optional paths or frozen sources.
+pub(crate) fn open<T>(
+    used: &mut u8,
+    seen_live: bool,
+    attempt: impl FnMut(bool) -> Result<T>,
+) -> Result<T> {
+    with_retries(used, seen_live, attempt)
+}
+
+pub(crate) fn not_found(error: &anyhow::Error) -> bool {
+    error
+        .downcast_ref::<io::Error>()
+        .is_some_and(|e| e.kind() == io::ErrorKind::NotFound)
+}
+
+fn with_retries<T>(
+    used: &mut u8,
+    retry_missing: bool,
+    mut attempt: impl FnMut(bool) -> Result<T>,
+) -> Result<T> {
     let mut retry = false;
     loop {
         match attempt(retry) {
-            Err(e) if (*used as usize) < DELAYS.len() && transient(&e) => {
+            Err(e)
+                if (*used as usize) < DELAYS.len()
+                    && (transient(&e) || (retry_missing && not_found(&e))) =>
+            {
                 let delay = DELAYS[*used as usize];
                 *used += 1;
                 std::thread::sleep(delay);
@@ -78,6 +105,30 @@ pub(crate) fn copy(
 mod tests {
     use super::*;
     use std::io::{Read, Seek, Write};
+
+    #[test]
+    fn missing_live_name_reappears_on_the_second_attempt() {
+        let mut used = 0;
+        let mut calls = 0;
+        let result = open(&mut used, true, |retry| {
+            calls += 1;
+            if retry {
+                Ok("reopened")
+            } else {
+                Err(io::Error::from(io::ErrorKind::NotFound).into())
+            }
+        });
+        assert_eq!((result.unwrap(), used, calls), ("reopened", 1, 2));
+    }
+
+    #[test]
+    fn no_missing_retry_for_optional_paths_or_after_open() {
+        let mut used = 0;
+        let missing = |_| -> Result<()> { Err(io::Error::from(io::ErrorKind::NotFound).into()) };
+        assert!(open(&mut used, false, missing).is_err());
+        assert!(read(&mut used, missing).is_err());
+        assert_eq!(used, 0);
+    }
 
     #[test]
     fn transient_ntfs_failure_after_delivering_bytes_does_not_repeat_or_skip_data() {

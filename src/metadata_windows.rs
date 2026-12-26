@@ -16,7 +16,6 @@ use super::{Snapshot, encode_ea, normalize_ea, sddl_equivalent, split_kernel_ea,
 use crate::model::*;
 use anyhow::{Context, Result, ensure};
 use std::{
-    collections::BTreeSet,
     fs::{File, OpenOptions},
     os::windows::{ffi::OsStrExt, fs::OpenOptionsExt, io::AsRawHandle},
     path::Path,
@@ -38,7 +37,8 @@ use windows_sys::Win32::{
             FSCTL_QUERY_USN_JOURNAL, FSCTL_SET_COMPRESSION, FSCTL_SET_SPARSE, USN_JOURNAL_DATA_V0,
         },
         SystemServices::{
-            ACCESS_FILTER_SECURITY_INFORMATION, ACCESS_SYSTEM_SECURITY,
+            ACCESS_FILTER_SECURITY_INFORMATION, ACCESS_SYSTEM_SECURITY, FILE_NAMED_STREAMS,
+            FILE_PERSISTENT_ACLS, FILE_SUPPORTS_EXTENDED_ATTRIBUTES,
             PROCESS_TRUST_LABEL_SECURITY_INFORMATION,
         },
         Threading::{GetCurrentProcess, OpenProcessToken},
@@ -411,7 +411,37 @@ pub(crate) fn volume_file_reference(file: &File) -> Result<(u32, u64)> {
     ))
 }
 
-pub fn capture(path: &Path, snapshot: &mut Snapshot) -> Result<()> {
+fn basic_fat32(fs: &[u16], flags: u32) -> bool {
+    flags & (FILE_NAMED_STREAMS | FILE_PERSISTENT_ACLS | FILE_SUPPORTS_EXTENDED_ATTRIBUTES) == 0
+        && fs
+            .split(|&c| c == 0)
+            .next()
+            .is_some_and(|name| name.iter().copied().eq("FAT32".encode_utf16()))
+}
+
+/// Only skip NTFS-specific checks on a positively identified FAT32 handle.
+/// An unsupported API or a failed query must not hide a real inventory error.
+fn has_fat32_metadata(file: &File) -> bool {
+    let mut flags = 0;
+    let mut fs = [0u16; 32];
+    // SAFETY: the file handle stays open, flags and the filesystem name are
+    // writable, and the name buffer length is specified in UTF-16 units.
+    let ok = unsafe {
+        GetVolumeInformationByHandleW(
+            file.as_raw_handle(),
+            ptr::null_mut(),
+            0,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            &mut flags,
+            fs.as_mut_ptr(),
+            fs.len() as u32,
+        )
+    };
+    ok != 0 && basic_fat32(&fs, flags)
+}
+
+pub fn capture(path: &Path, snapshot: &mut Snapshot, check_fs: bool) -> Result<&'static str> {
     let file = open_metadata(path, false).context(super::MetadataOpenFailed)?;
     let info = basic(
         &file,
@@ -423,6 +453,13 @@ pub fn capture(path: &Path, snapshot: &mut Snapshot) -> Result<()> {
     snapshot.change_filetime = Some(info.ChangeTime);
     snapshot.attributes = Some(info.FileAttributes);
     snapshot.source_file_id = Some(file_identity(&file)?);
+    if check_fs && has_fat32_metadata(&file) {
+        note(
+            snapshot,
+            "FAT32 stores basic file times and attributes. Named streams, persistent ACLs and extended attributes are unavailable.",
+        );
+        return Ok("FAT32Basic");
+    }
     let mut errors = Vec::new();
     match descriptor(&file) {
         Ok((data, mask)) => {
@@ -439,7 +476,7 @@ pub fn capture(path: &Path, snapshot: &mut Snapshot) -> Result<()> {
         Err(e) => errors.push(format!("extended attributes: {e:#}")),
     }
     ensure!(errors.is_empty(), "{}", errors.join("; "));
-    Ok(())
+    Ok("Captured")
 }
 
 pub fn restore(path: &Path, snapshot: &mut Snapshot) -> Result<()> {
@@ -485,9 +522,9 @@ pub fn restore(path: &Path, snapshot: &mut Snapshot) -> Result<()> {
     if original & FILE_ATTRIBUTE_ENCRYPTED != 0 {
         errors.push("Original EFS encryption cannot be reproduced with the source key".into());
     }
-    if snapshot.capture_status == "RawBasic" {
-        // NTFS system files: Windows exposes neither their security nor their
-        // extended attributes, so only times and attributes can be reproduced.
+    if matches!(snapshot.capture_status.as_str(), "RawBasic" | "FAT32Basic") {
+        // Raw NTFS system records and FAT32 files supply only basic attributes
+        // and times. Keep inherited destination security in both cases.
         ensure!(errors.is_empty(), "{}", errors.join("; "));
         return Ok(());
     }
@@ -651,129 +688,103 @@ pub fn usn_journal_live_bytes(device: &Path) -> Option<u64> {
 }
 
 pub fn augment_streams(plan: &mut Plan) -> Result<()> {
-    let mut known: BTreeSet<_> = plan
-        .files
-        .iter()
-        .filter_map(|f| {
-            f.stream.as_ref().map(|stream| {
-                (
-                    f.source_id.clone(),
-                    f.relative_path.clone(),
-                    stream.to_ascii_lowercase(),
-                )
-            })
-        })
-        .collect();
-    let mut additions = Vec::new();
-    for file in &plan.files {
-        // Raw-only candidates (no planning-time metadata) are NTFS system files
-        // that Windows refuses to open by name; their named streams come from
-        // the catalog, so enumeration would only report a spurious failure.
-        if file.stream.is_some() || file.before.is_none() {
-            continue;
+    super::augment_streams_with(plan, enumerate_streams)
+}
+
+/// Earlier streams have already been inventoried and budgeted. Never add one
+/// back after the analyst's policy omitted it.
+pub fn augment_new_streams(plan: &mut Plan, start: usize) -> Result<()> {
+    let first_stream = plan.files.len();
+    super::augment_new_streams_with(plan, start, enumerate_streams)?;
+    crate::selection::apply(plan, first_stream)
+}
+
+fn enumerate_streams(source: &Path, streams: &mut Vec<(String, u64)>) -> Result<()> {
+    let path = wide(source);
+    let mut data = WIN32_FIND_STREAM_DATA::default();
+    // SAFETY: terminated source path and correctly sized writable stream output.
+    let find = unsafe {
+        FindFirstStreamW(
+            path.as_ptr(),
+            FindStreamInfoStandard,
+            (&mut data as *mut WIN32_FIND_STREAM_DATA).cast(),
+            0,
+        )
+    };
+    if find == INVALID_HANDLE_VALUE {
+        let error = std::io::Error::last_os_error();
+        if error.raw_os_error() == Some(ERROR_HANDLE_EOF as i32) {
+            return Ok(());
         }
-        let path = wide(&file.source_path);
-        let mut data = WIN32_FIND_STREAM_DATA::default();
-        // SAFETY: terminated source path and correctly sized writable stream output.
-        let find = unsafe {
-            FindFirstStreamW(
-                path.as_ptr(),
-                FindStreamInfoStandard,
-                (&mut data as *mut WIN32_FIND_STREAM_DATA).cast(),
-                0,
-            )
-        };
-        if find == INVALID_HANDLE_VALUE {
-            let error = std::io::Error::last_os_error();
-            if error.raw_os_error() != Some(ERROR_HANDLE_EOF as i32) {
-                plan.issues.push(Issue {
-                    source_id: file.source_id.clone(),
-                    path: file.source_path.display().to_string(),
-                    status: "Failed".into(),
-                    reason: format!("Alternate data streams could not be inventoried: {error}"),
-                });
-            }
-            continue;
+        if matches!(
+            error.raw_os_error().map(|code| code as u32),
+            Some(ERROR_INVALID_PARAMETER | ERROR_NOT_SUPPORTED | ERROR_INVALID_FUNCTION)
+        ) && source.parent().is_some_and(|parent| {
+            crate::platform::open_source_attributes(source, parent)
+                .is_ok_and(|file| has_fat32_metadata(&file))
+        }) {
+            return Ok(());
         }
-        let result = (|| -> Result<()> {
-            loop {
-                let end = data
-                    .cStreamName
-                    .iter()
-                    .position(|&c| c == 0)
-                    .context("Unterminated NTFS stream name")?;
-                let name = String::from_utf16(&data.cStreamName[..end])?;
-                if name != "::$DATA" {
-                    let stream = name
-                        .strip_prefix(':')
-                        .and_then(|n| n.strip_suffix(":$DATA"))
-                        .context("Unsupported NTFS stream type")?;
-                    ensure!(
-                        !stream.is_empty() && data.StreamSize >= 0,
-                        "Invalid NTFS stream metadata"
-                    );
-                    if known.insert((
-                        file.source_id.clone(),
-                        file.relative_path.clone(),
-                        stream.to_ascii_lowercase(),
-                    )) {
-                        let mut item = file.clone();
-                        item.id = uuid::Uuid::new_v4().to_string();
-                        item.stream = Some(stream.into());
-                        item.app_exec_link = false;
-                        item.expected_sha256 = None; // The entropy digest belongs to unnamed DATA, not this ADS.
-                        let size = data.StreamSize as u64;
-                        item.before = Some(Fingerprint {
-                            size,
-                            ..file.before.clone().unwrap_or_default()
-                        });
-                        plan.known_bytes = plan
-                            .known_bytes
-                            .checked_add(size)
-                            .context("Stream size overflow")?;
-                        for coverage in plan.coverage.iter_mut().filter(|c| {
-                            c.source_id == item.source_id && item.artifacts.contains(&c.artifact_id)
-                        }) {
-                            coverage.discovered += 1;
-                        }
-                        additions.push(item);
-                    }
-                }
-                // SAFETY: live enumeration handle and full writable stream output.
-                if unsafe {
-                    FindNextStreamW(find, (&mut data as *mut WIN32_FIND_STREAM_DATA).cast())
-                } == 0
-                {
-                    let error = std::io::Error::last_os_error();
-                    ensure!(
-                        error.raw_os_error() == Some(ERROR_HANDLE_EOF as i32),
-                        "Stream enumeration failed: {error}"
-                    );
-                    break;
-                }
-            }
-            Ok(())
-        })();
-        // SAFETY: this function owns the successful FindFirstStreamW search handle.
-        unsafe {
-            FindClose(find);
-        }
-        if let Err(error) = result {
-            plan.issues.push(Issue {
-                source_id: file.source_id.clone(),
-                path: file.source_path.display().to_string(),
-                status: "Failed".into(),
-                reason: format!("Stream inventory incomplete: {error:#}"),
-            });
-        }
+        return Err(error.into());
     }
-    plan.files.extend(additions);
-    Ok(())
+    let result = (|| -> Result<()> {
+        loop {
+            let end = data
+                .cStreamName
+                .iter()
+                .position(|&c| c == 0)
+                .context("Unterminated NTFS stream name")?;
+            let name = String::from_utf16(&data.cStreamName[..end])?;
+            if name != "::$DATA" {
+                let stream = name
+                    .strip_prefix(':')
+                    .and_then(|n| n.strip_suffix(":$DATA"))
+                    .context("Unsupported NTFS stream type")?;
+                ensure!(
+                    !stream.is_empty() && data.StreamSize >= 0,
+                    "Invalid NTFS stream metadata"
+                );
+                streams.push((stream.to_owned(), data.StreamSize as u64));
+            }
+            // SAFETY: live enumeration handle and full writable stream output.
+            if unsafe { FindNextStreamW(find, (&mut data as *mut WIN32_FIND_STREAM_DATA).cast()) }
+                == 0
+            {
+                let error = std::io::Error::last_os_error();
+                if error.raw_os_error() != Some(ERROR_HANDLE_EOF as i32) {
+                    return Err(error.into());
+                }
+                break;
+            }
+        }
+        Ok(())
+    })();
+    // SAFETY: this function owns the successful FindFirstStreamW search handle.
+    unsafe {
+        FindClose(find);
+    }
+    result
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_confirmed_fat32_without_ntfs_features_uses_basic_inventory() {
+        let name: Vec<_> = "FAT32\0".encode_utf16().collect();
+        assert!(basic_fat32(&name, 0x0002_0206));
+        for flag in [
+            FILE_NAMED_STREAMS,
+            FILE_PERSISTENT_ACLS,
+            FILE_SUPPORTS_EXTENDED_ATTRIBUTES,
+        ] {
+            assert!(!basic_fat32(&name, flag));
+        }
+        for other in ["", "NTFS", "exFAT", "FAT32-test"] {
+            assert!(!basic_fat32(&other.encode_utf16().collect::<Vec<_>>(), 0));
+        }
+    }
 
     #[test]
     fn security_requests_keep_both_acls_and_stop_at_each_supported_mask() {

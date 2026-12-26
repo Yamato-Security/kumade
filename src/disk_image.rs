@@ -248,11 +248,25 @@ fn safe_name(name: &str) -> bool {
     !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', ':', '\0'])
 }
 
-const PROFILE_BASES: &[&str] = &["users", "documents and settings", "windows/serviceprofiles"];
+const PROFILE_BASES: &[&str] = &["users", "windows/serviceprofiles"];
 const SYSTEM_PROFILES: &[&str] = &[
     "windows/system32/config/systemprofile",
     "windows/syswow64/config/systemprofile",
 ];
+
+pub(crate) fn profile_relative(path: &str) -> Option<&str> {
+    for (position, _) in path.match_indices('/') {
+        let base = &path[..position];
+        if SYSTEM_PROFILES.iter().any(|s| base.eq_ignore_ascii_case(s))
+            || base.rsplit_once('/').is_some_and(|(parent, _)| {
+                PROFILE_BASES.iter().any(|s| parent.eq_ignore_ascii_case(s))
+            })
+        {
+            return Some(&path[position + 1..]);
+        }
+    }
+    None
+}
 
 fn record_number(meta: &Fingerprint) -> Result<u64> {
     Ok(meta
@@ -301,28 +315,22 @@ impl ImageVolume {
         &self,
         source: &Source,
         rules: &Rules,
-        selection: &[String],
+        selection: &[usize],
         counts: &mut [u64],
         issues: &mut Vec<Issue>,
     ) -> Result<Vec<PlannedFile>> {
         let disk = self.disk()?;
         let vol = &disk.volumes[self.index];
-        let selected: HashSet<&str> = selection.iter().map(String::as_str).collect();
         let mut raw_paths = BTreeMap::<String, Vec<(usize, Option<String>)>>::new();
         let mut profiles = false;
-        for (i, def) in rules
-            .catalog
-            .artifacts
-            .iter()
-            .enumerate()
-            .filter(|(_, d)| selected.contains(d.id.as_str()))
-        {
+        for &i in selection {
+            let def = &rules.catalog.artifacts[i];
             profiles |= !rules.profiles[i].is_empty();
             for raw in &def.raw_paths {
                 let (path, stream) = raw
                     .split_once(':')
                     .map_or((raw.as_str(), None), |(p, s)| (p, Some(s.to_owned())));
-                if !rules.disk_path_excluded(path) {
+                if !rules.disk_path_excluded(path) && !rules.excluded_by_definition(i, path) {
                     raw_paths
                         .entry(path.to_ascii_lowercase())
                         .or_default()
@@ -373,11 +381,11 @@ impl ImageVolume {
                 });
                 let mut streams = BTreeMap::<Option<String>, Vec<usize>>::new();
                 if !entry.directory {
-                    let matched: Vec<_> = rules
-                        .matching(&path, profile_path.as_deref())
-                        .into_iter()
-                        .filter(|i| selected.contains(rules.catalog.artifacts[*i].id.as_str()))
-                        .collect();
+                    let matched = rules.matching_in(
+                        &path,
+                        profile_path.as_deref(),
+                        selection.iter().copied(),
+                    );
                     if !matched.is_empty() {
                         streams.insert(None, matched);
                     }
@@ -402,7 +410,11 @@ impl ImageVolume {
                     descend = is_profile
                         || profile_base
                         || raw_paths.keys().any(|k| k.starts_with(&prefix))
-                        || rules.can_descend_selected(&path, child_profile.as_deref(), selection);
+                        || rules.can_descend_in(
+                            &path,
+                            child_profile.as_deref(),
+                            selection.iter().copied(),
+                        );
                 }
                 if let Some(raw) = raw_paths.get(&lower) {
                     for (i, stream) in raw {
@@ -473,6 +485,7 @@ impl ImageVolume {
                             app_exec_link: kind == Content::Alias && stream.is_none(),
                             stream,
                             before: Some(meta),
+                            max_bytes: None,
                             expected_sha256: None,
                             artifacts: ids
                                 .into_iter()

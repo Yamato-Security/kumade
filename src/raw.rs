@@ -198,6 +198,15 @@ pub(crate) fn filetime(ticks: u64) -> Option<String> {
         .map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Nanos, true))
 }
 
+#[derive(Default)]
+pub(crate) struct ReadConstraints {
+    pub expected_identity: Option<(u32, u64)>,
+    pub max_bytes: Option<u64>,
+    /// A stream on a live volume can grow after planning. Copy at most
+    /// max_bytes instead of refusing it.
+    pub live: bool,
+}
+
 impl RawVolume {
     pub fn open(path: &Path) -> Result<Self> {
         let file = crate::platform::open_source(path)
@@ -207,6 +216,52 @@ impl RawVolume {
         let mut ntfs = Ntfs::new(&mut device).context("Not a supported NTFS volume")?;
         ntfs.read_upcase_table(&mut device)?;
         Ok(Self { device, ntfs })
+    }
+
+    /// Enumerate named $DATA attributes without opening the protected file by name.
+    /// A failure walking even one attribute leaves the inventory incomplete.
+    #[cfg(any(windows, test))]
+    pub(crate) fn named_streams(
+        &mut self,
+        relative: &Path,
+        expected: Option<&str>,
+    ) -> Result<Vec<(String, u64)>> {
+        self.device.invalidate();
+        let file = locate(&self.ntfs, &mut self.device, relative)?;
+        ensure!(
+            !file.is_directory() && file.info()?.file_attributes().bits() & 0x400 == 0,
+            "Raw stream inventory does not follow directories or reparse points"
+        );
+        if let Some(id) = expected {
+            let record = file.file_record_number();
+            let sequence = file.sequence_number();
+            let volume = self.ntfs.serial_number() as u32;
+            let reference = u64::from(sequence) << 48 | record;
+            ensure!(
+                id == format!("ntfs:{record}:{sequence}")
+                    || id == format!("win:{volume:08x}:{reference:016x}"),
+                "NTFS identity changed before stream inventory"
+            );
+        }
+        let mut streams = Vec::new();
+        // attributes() walks $ATTRIBUTE_LIST extensions as well as the base record.
+        let mut attributes = file.attributes();
+        while let Some(item) = attributes.next(&mut self.device) {
+            let item = item?;
+            let attribute = item.to_attribute()?;
+            if attribute.ty()? == NtfsAttributeType::Data && attribute.name_length() > 0 {
+                let name = attribute
+                    .name()?
+                    .to_string()
+                    .context("Invalid UTF-16 stream name")?;
+                ensure!(
+                    !name.is_empty() && !name.contains(['\0', '\\', '/', ':']),
+                    "Invalid NTFS stream name"
+                );
+                streams.push((name, attribute.value_length()));
+            }
+        }
+        Ok(streams)
     }
 
     /// Inspect logical unnamed DATA through the same locked-file backend as acquisition.
@@ -339,7 +394,14 @@ impl RawVolume {
         writer: &mut W,
         attributes: impl FnMut(u32, &mut W) -> Result<()>,
     ) -> Result<RawResult> {
-        self.copy_with_retries(relative, stream, writer, attributes, &mut 0, None)
+        self.copy_with_retries(
+            relative,
+            stream,
+            writer,
+            attributes,
+            &mut 0,
+            ReadConstraints::default(),
+        )
     }
 
     pub(crate) fn copy_with_retries<W: Write>(
@@ -349,8 +411,9 @@ impl RawVolume {
         writer: &mut W,
         mut attributes: impl FnMut(u32, &mut W) -> Result<()>,
         retries: &mut u8,
-        expected_identity: Option<(u32, u64)>,
+        constraints: ReadConstraints,
     ) -> Result<RawResult> {
+        let expected_identity = constraints.expected_identity;
         let file = crate::source_retry::read(retries, |_| {
             self.device.invalidate();
             locate(&self.ntfs, &mut self.device, relative)
@@ -395,6 +458,11 @@ impl RawVolume {
             Ok(attr.value(&mut self.device)?)
         })?;
         let size = value.len();
+        ensure!(
+            constraints.live || constraints.max_bytes.is_none_or(|n| size <= n),
+            "NTFS stream grew beyond its --max-size reservation. No payload copied"
+        );
+        let len = constraints.max_bytes.map_or(size, |n| size.min(n));
         let before = Fingerprint {
             size,
             modified_ns: filetime(info.modification_time().nt_timestamp()),
@@ -412,9 +480,10 @@ impl RawVolume {
             };
         attributes(storage_attributes, writer)?;
         // A fragmented $J can end within a data run. Read only its advertised
-        // length and rebuild the cursor if a failed decode advanced it.
+        // (or live reserved) length and rebuild the cursor if a failed decode
+        // advanced it.
         let bytes =
-            crate::source_retry::copy(size, 1024 * 1024, retries, writer, |offset, retry, buf| {
+            crate::source_retry::copy(len, 1024 * 1024, retries, writer, |offset, retry, buf| {
                 if retry {
                     self.device.invalidate();
                     value = attr.value(&mut self.device)?;
@@ -552,13 +621,68 @@ mod time_tests {
                     &mut bytes,
                     |_, _| Ok(()),
                     &mut 0,
-                    Some(identity),
+                    super::ReadConstraints {
+                        expected_identity: Some(identity),
+                        ..Default::default()
+                    },
                 )
                 .err()
                 .expect("identity must be rejected");
             assert!(err.to_string().contains("identity differs"));
             assert!(bytes.is_empty());
         }
+    }
+
+    #[test]
+    fn raw_files_that_outgrow_their_budget_write_no_payload() {
+        use std::path::Path;
+        let mut raw = super::RawVolume::open(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ntfs-testfs1.img"),
+        )
+        .unwrap();
+        let mut bytes = Vec::new();
+        let err = raw
+            .copy_with_retries(
+                Path::new("$MFT"),
+                None,
+                &mut bytes,
+                |_, _| Ok(()),
+                &mut 0,
+                super::ReadConstraints {
+                    max_bytes: Some(1),
+                    ..Default::default()
+                },
+            )
+            .err()
+            .expect("reservation must be checked against the actual size");
+        assert!(err.to_string().contains("--max-size"));
+        assert!(bytes.is_empty());
+    }
+
+    #[test]
+    fn live_raw_files_that_outgrow_their_budget_copy_the_reserved_length() {
+        use std::path::Path;
+        let mut raw = super::RawVolume::open(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ntfs-testfs1.img"),
+        )
+        .unwrap();
+        let mut bytes = Vec::new();
+        let copied = raw
+            .copy_with_retries(
+                Path::new("$MFT"),
+                None,
+                &mut bytes,
+                |_, _| Ok(()),
+                &mut 0,
+                super::ReadConstraints {
+                    max_bytes: Some(1024),
+                    live: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert!(copied.before.size > 1024);
+        assert_eq!((copied.bytes, bytes.len()), (1024, 1024));
     }
 
     #[test]

@@ -149,13 +149,7 @@ pub(super) fn wmi(check: &mut Check<'_>) {
             .expect("escaped class hash")
         })
         .collect();
-    for file in check.files(|p| {
-        matches!(
-            p,
-            "windows/system32/wbem/repository/objects.data"
-                | "windows/system32/wbem/repository/fs/objects.data"
-        )
-    }) {
+    for file in check.files(|p| p == "windows/system32/wbem/repository/objects.data") {
         check.sources += 1;
         if !check.safe_file(&file) {
             continue;

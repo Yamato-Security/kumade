@@ -1,0 +1,99 @@
+# Conservative discovery gates. No entry means search on every supported
+# Windows build. Unknown build or product never disqualifies a definition.
+# One entry per ID. Keep the English and Japanese labels together.
+- Label: Server
+  Japanese: Server
+  Product: Server
+  Ids:
+    - windows.dc
+    - windows.adcs
+    - windows.dhcpdns
+    - windows.server-content.adcs
+    - windows.server-logs.exchange
+    - windows.server-content.exchange
+    - windows.server-logs.sharepoint
+    - windows.server-content.sharepoint
+    # Google Password Sync runs on AD domain controllers.
+    - windows.server-logs.google-sync
+    - windows.server-logs.entra
+    - windows.server-logs.azure-iis
+- Label: Server 2012+
+  Japanese: Server 2012 以降
+  Product: Server
+  MinBuild: 9200
+  Ids: [windows.sum]
+- Label: Windows 7 / Server 2008 R2
+  Japanese: Windows 7 / Server 2008 R2
+  MinBuild: 7600
+  MaxBuild: 7601
+  Ids: [windows.registry.syscache]
+- Label: Windows 8 / Server 2012+
+  Japanese: Windows 8 / Server 2012 以降
+  MinBuild: 9200
+  Ids:
+    - windows.srum
+    - windows.swapfile
+    - windows.registry.packages
+    - windows.notifications
+    - windows.apps.onenote
+    - windows.app-content.onenote
+    - windows.execution-traces.onenote
+    - windows.software.apprepository
+    - windows.software.package-registry
+    - windows.storage.package-hives
+    - windows.software-content.store-cache
+    - windows.appx-packages.machine
+    - windows.appx-packages.user
+    - windows.appx-packages.deleted
+    - windows.file-activity.file-history
+    - windows.execution-traces.app-history
+    - windows.execution-traces.winappxrt
+- Label: Windows 10 / Server 2016+
+  Japanese: Windows 10 / Server 2016 以降
+  MinBuild: 10240
+  Ids:
+    - windows.appx-packages.system
+    - windows.execution-traces.capability
+    - windows.execution-traces.event-transcript
+    - windows.software-content.cortana
+    - windows.intune
+    - windows.apps.to-do
+    - windows.comms.phone-link
+    - windows.comms-content.phone-link
+    - windows.remote-logs.quick-assist
+    - windows.remote-content.quick-assist
+- Label: Windows 10
+  Japanese: Windows 10
+  Product: Client
+  MinBuild: 10240
+  MaxBuild: 21999
+  Ids:
+    - windows.browser-activity.edge-legacy
+    - windows.browser-content.edge-legacy
+    - windows.browser-profiles.edge-legacy
+- Label: Windows 10 1607 / Server 2016+
+  Japanese: Windows 10 1607 / Server 2016 以降
+  MinBuild: 14393
+  Ids: [windows.wsl.rootfs, windows.command-history.wsl, windows.startup-files.wsl, windows.activities]
+- Label: Windows 10 1809 / Server 2019+
+  Japanese: Windows 10 1809 / Server 2019 以降
+  MinBuild: 17763
+  Ids: [windows.ai.chatgpt, windows.clipboard.windows, windows.software.winget]
+- Label: Windows 10 1903+ / Server build 18362+
+  Japanese: Windows 10 1903 以降 / Server ビルド 18362 以降
+  MinBuild: 18362
+  Ids: [windows.wsl.disks, windows.storage.wsl-config, windows.software.terminal, windows.startup-files.terminal]
+- Label: Windows 11
+  Japanese: Windows 11
+  MinBuild: 22000
+  Product: Client
+  Ids: [windows.notepad, windows.apps.notepad, windows.software.wsa, windows.software-content.wsa, windows.execution-traces.app-compat]
+- Label: Build 22621+ (Windows 11 22H2+)
+  Japanese: ビルド 22621 以降（Windows 11 22H2 以降）
+  MinBuild: 22621
+  Ids: [windows.pca]
+- Label: Windows 11 24H2+
+  Japanese: Windows 11 24H2 以降
+  MinBuild: 26100
+  Product: Client
+  Ids: [windows.ai.recall]

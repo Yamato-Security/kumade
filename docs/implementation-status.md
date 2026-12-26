@@ -14,7 +14,11 @@ verification. Splitting the stable modules into workspace crates remains possibl
 | No arguments | Display help without starting collection |
 | `check-support` | Describe compiled capabilities and unfinished providers |
 | `list-artifacts` | List embedded or explicitly supplied acquisition definitions |
-| `collect-test` | Discover matching files and write a fresh `Plan.json` without copying payloads |
+| `collect-test` | Preview the acquisition without copying payloads. Write `Plan.json` or choose CSV with `--plan-format csv`. |
+| [`create-encryption-keys`](commands/create-encryption-keys.md) | Generate a key pair for encrypted collections on the analyst’s computer |
+| [`custom-collector`](commands/custom-collector.md) | Save a collection configuration in a portable Windows shortcut |
+| [`decrypt`](commands/decrypt.md) | Recover an authenticated plaintext ZIP with the analyst’s private key |
+| [`sigma-scan`](commands/sigma-scan.md) | Check live or offline IIS and HTTPERR logs against Sigma rules |
 | `list-vss` | List existing local shadow copies and their UTC creation times |
 | `verify` | Verify sealed metadata, observation accounting and every referenced payload |
 | `forensic-copy` | Copy a logical partition to an external drive or stream it to an SFTP receiver. Local SHA-256 readback is optional. SFTP always hashes and the receiver verifies. Windows also supports VSS. |
@@ -26,7 +30,7 @@ verification. Splitting the stable modules into workspace crates remains possibl
 | `update-rules` | Download and validate a compressed YARA Forge ruleset |
 | `resume-s3` | Resume uploads from a retained hybrid or fully staged S3 workspace |
 | `verify-s3` | Verify an S3 collection independently and optionally restore its files |
-| `verify-delivery` | Verify a revoked SFTP delivery and optionally restore a working copy |
+| `verify-delivery` | Verify an SFTP delivery after revocation, then optionally restore files or export a VHDX or E01 |
 
 `collect` also accepts `--vhdx FILE` and optional `--vhdx-size-gib GIB` on
 Windows. The new dynamic NTFS image holds the acquisition directly. Available
@@ -76,6 +80,8 @@ Check `Coverage.csv` to see which artifacts the selection covered.
 
 ## Windows qualification
 
+A [live Windows 7 Enterprise x64 test](testing.md#windows-7-live-validation) covered the legacy x64 build and the x86 build under WOW64. The supported baseline remains Windows 7 SP1. Native 32-bit Windows still needs separate validation.
+
 The Windows x64 target is compile-checked locally with MinGW and tested with
 MSVC in platform CI using offline fixtures. This does not establish runtime
 correctness of privilege, volume, locked-file or
@@ -90,8 +96,8 @@ No live company system or private company evidence is used in platform CI.
 
 ## Remaining milestones
 
-1. Broader Windows runtime and filename/metadata qualification, directory-mode
-   ADS discovery, inaccessible-directory raw enumeration,
+1. Broader Windows runtime and filename/metadata qualification, raw enumeration of
+   inaccessible directories,
    custom event-log locations. Active pagefile discovery is implemented for RAM-paired acquisition.
 2. Broader memory-provider/Windows-version qualification and independent timing/range
    validation. External DumpIt and paired active-pagefile acquisition are implemented;
@@ -100,7 +106,7 @@ No live company system or private company evidence is used in platform CI.
    Existing copies are listed by `list-vss` and collected with `--vss-snapshots`.
 4. Extend [read-only structural validation](output/analysis.md#per-file-structural-validation) beyond the five core families covered by the Windows compatibility job.
 5. Disk-backed planning, device-aware concurrency and resuming interrupted local acquisitions.
-6. Portable definition import, streaming archives and additional cloud destinations.
+6. Portable definition import and additional cloud destinations.
 
 All proposed full-profile definitions should receive positive/versioned fixtures
 and independent comparison before a release claims broad production coverage.

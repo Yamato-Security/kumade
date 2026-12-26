@@ -64,6 +64,7 @@ fn options() -> Options {
         ntfs_metadata: false,
         host_reserve: None,
         live_info: None,
+        html_summary: None,
         process_scan: None,
         early: None,
         file_scan: None,
@@ -219,6 +220,468 @@ fn iis_logs_follow_applicationhost_config_and_aspnet_files_are_planned() {
 }
 
 #[test]
+fn optional_product_definitions_match_their_examples_and_stay_opt_in() {
+    use std::collections::BTreeSet;
+    let catalog = rules();
+    let groups = [
+        "windows.apps",
+        "windows.app-content",
+        "windows.comms",
+        "windows.comms-content",
+        "windows.browser-activity",
+        "windows.browser-content",
+        "windows.browser-profiles",
+        "windows.server-logs",
+        "windows.server-content",
+        "windows.software",
+        "windows.software-content",
+        "windows.appx-packages",
+        "windows.storage",
+        "windows.storage-content",
+        "windows.wsl",
+        "windows.vss-store-files",
+        "windows.security-logs",
+        "windows.security-content",
+        "windows.network-logs",
+        "windows.network-profiles",
+        "windows.print-jobs",
+        "windows.mobile-backups",
+        "windows.remote-logs",
+        "windows.remote-profiles",
+        "windows.remote-content",
+        "windows.remote-binaries",
+        "windows.system-logs",
+        "windows.system-traces",
+        "windows.wer-content",
+        "windows.account-logs",
+        "windows.account-profiles",
+        "windows.account-history",
+        "windows.startup-files",
+        "windows.startup-binaries",
+        "windows.driver-files",
+        "windows.wmi-backups",
+        "windows.file-activity",
+        "windows.transfer-history",
+        "windows.file-content",
+        "windows.sync-content",
+        "windows.execution-traces",
+        "windows.command-history",
+        "windows.command-output",
+        "windows.clipboard",
+    ];
+    let in_scope = |id: &str| {
+        id == "windows.ntfs.mirror"
+            || id
+                .rsplit_once('.')
+                .is_some_and(|(group, _)| groups.contains(&group))
+    };
+    let selected = catalog.expand_selection(&groups.map(str::to_owned));
+    let defaults = kumade::wizard::default_artifacts(&catalog, &[]);
+    let mut checked = BTreeSet::new();
+    for line in include_str!("fixtures/windows-apps.tsv")
+        .lines()
+        .chain(include_str!("fixtures/windows-comms.tsv").lines())
+        .chain(include_str!("fixtures/windows-browsers.tsv").lines())
+        .chain(include_str!("fixtures/windows-servers.tsv").lines())
+        .chain(include_str!("fixtures/windows-software.tsv").lines())
+        .chain(include_str!("fixtures/windows-storage.tsv").lines())
+        .chain(include_str!("fixtures/windows-security.tsv").lines())
+        .chain(include_str!("fixtures/windows-network.tsv").lines())
+        .chain(include_str!("fixtures/windows-remote.tsv").lines())
+        .chain(include_str!("fixtures/windows-logs.tsv").lines())
+        .chain(include_str!("fixtures/windows-accounts.tsv").lines())
+        .chain(include_str!("fixtures/windows-persistence.tsv").lines())
+        .chain(include_str!("fixtures/windows-files.tsv").lines())
+        .chain(include_str!("fixtures/windows-execution.tsv").lines())
+    {
+        let (ids, path) = line.split_once('\t').unwrap();
+        // Include the service and system profiles used by both directory
+        // discovery and the disk-image reader.
+        let profile = path
+            .strip_prefix("Users/")
+            .or_else(|| path.strip_prefix("Windows/ServiceProfiles/"))
+            .and_then(|relative| relative.split_once('/'))
+            .map(|(_, tail)| tail)
+            .or_else(|| path.strip_prefix("Windows/System32/config/systemprofile/"))
+            .or_else(|| path.strip_prefix("Windows/SysWOW64/config/systemprofile/"));
+        let actual = catalog
+            .matching(path, profile)
+            .into_iter()
+            .map(|idx| catalog.catalog.artifacts[idx].id.as_str())
+            .filter(|id| in_scope(id))
+            .collect::<Vec<_>>();
+        let expected = ids.split_whitespace().collect::<Vec<_>>();
+        assert_eq!(actual, expected, "{path}");
+        checked.extend(expected);
+    }
+    assert_eq!(checked, selected.iter().map(String::as_str).collect());
+    for definition in &catalog.catalog.artifacts {
+        let id = definition.id.as_str();
+        if in_scope(id) {
+            assert!(checked.contains(id), "Missing example for {id}");
+            assert!(!defaults.contains(&definition.id), "{id} should be opt-in");
+            let group = definition.optional_bundle().unwrap();
+            let expected_group = if id == "windows.ntfs.mirror" {
+                "windows.storage"
+            } else {
+                id.rsplit_once('.').unwrap().0
+            };
+            assert_eq!(expected_group, group.id);
+        }
+    }
+}
+
+#[test]
+fn portable_remote_profiles_do_not_require_a_whole_volume_walk() {
+    let rules = rules();
+    let selected = rules.expand_selection(&["windows.remote-profiles".into()]);
+    assert!(rules.can_descend_selected("Tools/Admin", None, &selected));
+    assert!(!rules.can_descend_selected("Other", None, &selected));
+    assert!(!rules.can_descend_selected("Tools/Admin/Other", None, &selected));
+    for folder in [
+        "Documents/My Music",
+        "Documents/My Pictures",
+        "Documents/My Videos",
+    ] {
+        assert!(!rules.can_descend_selected(
+            &format!("Users/Alice/{folder}"),
+            Some(folder),
+            &selected
+        ));
+    }
+}
+
+#[test]
+fn network_preview_prunes_unrelated_trees_and_respects_backup_scope() {
+    let rules = rules();
+    let profiles = rules.expand_selection(&["windows.network-profiles".into()]);
+    assert!(rules.can_descend_selected("Tools/Scanner", None, &profiles));
+    assert!(!rules.can_descend_selected("Unrelated", None, &profiles));
+    assert!(!rules.can_descend_selected("Tools/Scanner/unrelated", None, &profiles));
+
+    for name in ["My Music", "My Pictures", "My Videos"] {
+        let folder = format!("Documents/{name}");
+        assert!(!rules.can_descend_selected(
+            &format!("Users/Alice/{folder}"),
+            Some(&folder),
+            &profiles
+        ));
+    }
+
+    let backup = "Users/Alice/Apple/MobileSync/Backup";
+    let suffix = backup.strip_prefix("Users/Alice/");
+    let defaults = kumade::wizard::default_artifacts(&rules, &[]);
+    let logs = rules.expand_selection(&["windows.network-logs".into()]);
+    let mobile = rules.expand_selection(&["windows.mobile-backups".into()]);
+    assert!(!rules.can_descend_selected(backup, suffix, &defaults));
+    assert!(!rules.can_descend_selected(backup, suffix, &logs));
+    assert!(rules.can_descend_selected(backup, suffix, &mobile));
+}
+
+#[test]
+fn volume_exclusions_are_local_to_one_definition_including_raw_streams() {
+    let catalog = r#"
+SchemaVersion: 1
+Artifacts:
+ - Id: one
+   Name: One
+   Category: Test
+   Patterns: ['Windows/*']
+   ProfilePatterns: ['*.evt']
+   ExcludePatterns: ['Windows/*.evt', 'Users/*/Old.evt']
+   RawPaths: ['Windows/Old.evt:Data']
+ - Id: two
+   Name: Two
+   Category: Test
+   Patterns: ['Windows/*']
+   RawPaths: ['Windows/Old.evt:Data']
+"#;
+    let rules = Rules::load(catalog).unwrap();
+    assert_eq!(rules.matching("Windows/Old.EVT", None), [1]);
+    assert_eq!(rules.matching("Windows/New.evtx", None), [0, 1]);
+    assert!(
+        rules
+            .matching("Users/Alice/Old.evt", Some("Old.evt"))
+            .is_empty()
+    );
+    assert_eq!(
+        rules.matching("Users/Alice/Keep.evt", Some("Keep.evt")),
+        [0]
+    );
+    assert!(Rules::load(&catalog.replace("Windows/*.evt", "../*.evt")).is_err());
+    let root = tempfile::tempdir().unwrap();
+    let mut source = discovery::directory_source(root.path(), "C", "HOST").unwrap();
+    source.raw_device = Some(ntfs_image());
+    let p = discovery::build_plan(vec![source], &rules, &[], false).unwrap();
+    assert_eq!(p.files.len(), 1);
+    assert_eq!(p.files[0].artifacts, ["two"]);
+}
+
+#[test]
+fn storage_on_a_metadata_only_volume_requests_only_the_raw_mirror() {
+    let temp = tempfile::tempdir().unwrap();
+    fs::write(temp.path().join("ext4.vhdx"), b"private").unwrap();
+    let mut source = discovery::scoped_directory_source(temp.path(), "D", "HOST", true).unwrap();
+    source.raw_device = Some(ntfs_image());
+    source.live = true;
+    let rules = rules();
+    let ids = rules.expand_selection(&["windows.storage".into(), "windows.wsl".into()]);
+    let p = discovery::build_plan(vec![source], &rules, &ids, false).unwrap();
+    assert_eq!(p.files.len(), 1);
+    assert_eq!(p.files[0].relative_path, Path::new("$MFTMirr"));
+    assert_eq!(p.files[0].artifacts, ["windows.ntfs.mirror"]);
+}
+
+#[test]
+fn profile_roots_bound_suffixes_and_leave_volume_patterns_independent() {
+    let catalog = r#"
+SchemaVersion: 1
+Artifacts:
+  - Id: test
+    Name: test
+    Category: Local
+    Patterns: ['system/note']
+    ProfileRoots: ['AppData/Local/{One,Two}/User Data/*', 'portable']
+    ProfilePatterns: ['history', 'sessions/**']
+"#;
+    let rules = Rules::load(catalog).unwrap();
+    assert_eq!(rules.matching("system/note", None), [0]);
+    for path in [
+        "appdata/LOCAL/Two/user data/日本語/History",
+        "AppData/Local/One/User Data/Default/Sessions/id/tab",
+        "portable/HISTORY",
+    ] {
+        assert_eq!(rules.matching("other", Some(path)), [0]);
+        for (pos, _) in path.match_indices('/') {
+            assert!(rules.can_descend("other", Some(&path[..pos])), "{path}");
+        }
+    }
+    for path in [
+        "History",
+        "portable",
+        "portable2/history",
+        "portable/sub/history",
+        "AppData/Local/One/User Data/History",
+        "AppData/Local/Other/User Data/A/History",
+    ] {
+        assert!(rules.matching("other", Some(path)).is_empty(), "{path}");
+    }
+    assert!(!rules.can_descend("other", Some("portable/cache")));
+    for invalid in [
+        "**",
+        "a/**/b",
+        "a/../c",
+        "/absolute",
+        "d:/test",
+        "a//b",
+        "./here",
+        "a/",
+        "a\\b",
+    ] {
+        assert!(
+            Rules::load(&catalog.replace("'portable'", &format!("'{invalid}'"))).is_err(),
+            "{invalid}"
+        );
+    }
+    assert!(Rules::load(&catalog.replace("['history', 'sessions/**']", "[]")).is_err());
+}
+
+#[test]
+fn app_aliases_respect_custom_catalogs_and_preserve_unknown_ids() {
+    let rules = Rules::load(r#"
+SchemaVersion: 1
+Artifacts:
+  - {Id: windows.apps, Name: Custom, Category: Local, Patterns: ['old/*']}
+  - {Id: windows.apps.notes, Name: Notes, Category: Applications, Patterns: ['notes/*']}
+  - {Id: windows.apps.local, Name: Existing, Category: Local, Patterns: ['files/*']}
+  - {Id: unrelated, Name: Other, Category: Applications, Patterns: ['other/*']}
+  - {Id: windows.app-content.photos, Name: Photos, Category: Application content, Patterns: ['photos/*']}
+"#).unwrap();
+    assert_eq!(
+        rules.expand_selection(&["windows.apps".into()]),
+        ["windows.apps"]
+    );
+    assert_eq!(
+        rules.expand_selection(&["windows.app-content".into(), "unknown".into()]),
+        ["windows.app-content.photos", "unknown"]
+    );
+    assert_eq!(
+        kumade::wizard::default_artifacts(&rules, &[]),
+        ["windows.apps", "windows.apps.local", "unrelated"]
+    );
+}
+
+#[test]
+fn directory_prefix_matching_stops_at_the_first_recursive_component() {
+    let fixed = Pattern::new("AppData/{Roaming,Local}/vendor*/logs/*.txt").unwrap();
+    assert!(fixed.can_descend(""));
+    assert!(fixed.can_descend("appdata/LOCAL/vendor 2/logs"));
+    assert!(!fixed.can_descend("AppData/LocalLow/vendor 2"));
+    assert!(!fixed.can_descend("AppData/Local/vendor 2/logs/file.txt/nested"));
+    let recursive = Pattern::new("var/*/pods/**/instance/**/out.log").unwrap();
+    assert!(recursive.can_descend("var/log/pods/a/b"));
+    assert!(!recursive.can_descend("var/log/unrelated/a"));
+    assert!(recursive.matches("var/log/pods/a/b/instance/out.log"));
+    assert!(!recursive.matches("var/log/pods/a/b/out.log"));
+    assert!(Pattern::new("**/logs/**").unwrap().can_descend("deep/path"));
+    assert!(
+        Pattern::new("AppData/logs/[bad").is_err(),
+        "invalid patterns must fail at load time"
+    );
+}
+
+#[test]
+fn ai_catalog_covers_each_product_and_only_its_selected_stores() {
+    use kumade::catalog::AI_FAMILIES;
+    let r = rules();
+    let ids = r.expand_selection(&["windows.ai".into(), "windows.ai.codex".into()]);
+    assert_eq!(ids, AI_FAMILIES);
+    assert_eq!(
+        r.catalog
+            .artifacts
+            .iter()
+            .filter(|d| d.category == "AI assistants")
+            .map(|d| d.id.as_str())
+            .collect::<Vec<_>>(),
+        AI_FAMILIES
+    );
+    let check = |volume_path: &str, profile: Option<&str>, expected: &str| {
+        let matches: Vec<_> = r
+            .matching(volume_path, profile)
+            .into_iter()
+            .map(|i| r.catalog.artifacts[i].id.as_str())
+            .filter(|id| AI_FAMILIES.contains(id))
+            .collect();
+        if expected.is_empty() {
+            assert!(
+                matches.is_empty(),
+                "{volume_path} unexpectedly matched {matches:?}"
+            );
+        } else {
+            assert_eq!(matches, [format!("windows.ai.{expected}")], "{volume_path}");
+        }
+    };
+    for edition in ["Code", "Code - Insiders"] {
+        let home = format!("AppData/Roaming/{edition}/User");
+        for dir in [
+            "workspaceStorage/group",
+            "globalStorage",
+            "profiles/named/globalStorage",
+            "profiles/builtin/agents/globalStorage",
+        ] {
+            for suffix in ["", ".backup", "-wal", "-shm", "-journal"] {
+                let path = format!("{home}/{dir}/state.vscdb{suffix}");
+                check(&path, Some(&path), "vscode");
+            }
+        }
+        for (relative, app) in [
+            ("workspaceStorage/group/workspace.json", "vscode"),
+            ("workspaceStorage/group/chatSessions/chat.jsonl", "vscode"),
+            (
+                "workspaceStorage/group/GitHub.copilot-chat/transcripts/one.jsonl",
+                "copilot",
+            ),
+            (
+                "workspaceStorage/group/GitHub.copilot-chat/transcripts/unrelated.txt",
+                "",
+            ),
+            ("workspaceStorage/group/other/state.vscdb", ""),
+            ("workspaceStorage/group/state.vscdb.notes", ""),
+            ("globalStorage/other/state.vscdb", ""),
+            ("globalStorage/storage.json", ""),
+            ("profiles/name/globalStorage/other.db", ""),
+        ] {
+            let path = format!("{home}/{relative}");
+            check(&path, Some(&path), app);
+        }
+    }
+    check("ProgramData/Cursor/hooks.json", None, "cursor");
+    check(
+        "ProgramData/gemini-cli/policies/managed.toml",
+        None,
+        "gemini",
+    );
+    check("Other/ProgramData/Cursor/hooks.json", None, "");
+    for (application, path) in [
+        (
+            "chatgpt",
+            "AppData/Local/Packages/OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0/SystemAppData/Helium/User.dat.LOG1",
+        ),
+        (
+            "chatgpt",
+            "AppData/Local/Packages/OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0/LocalCache/Roaming/ChatGPT/Local Storage/leveldb/000012.ldb",
+        ),
+        ("claude", ".claude.json.backup.1"),
+        ("claude", ".claude/projects/project/subagents/agent.jsonl"),
+        (
+            "claude",
+            "AppData/Local/Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude/local-agent-mode-sessions/root/turn.json",
+        ),
+        ("cline", "Documents/Cline/Rules/team/instructions.md"),
+        (
+            "cline",
+            "AppData/Roaming/Code/User/globalStorage/saoudrizwan.claude-dev/tasks/4/ui_messages.json",
+        ),
+        ("codex", ".codex/archived_sessions/rollout.jsonl"),
+        ("codex", ".codex/state_5.sqlite-wal"),
+        ("copilot", ".copilot/command-history-state.json"),
+        ("copilot", ".copilot/command-history-state/history.json"),
+        (
+            "cursor",
+            ".cursor/projects/work/agent-transcripts/session/turn.jsonl",
+        ),
+        (
+            "cursor",
+            "AppData/Roaming/Cursor/User/workspaceStorage/id/state.vscdb-shm",
+        ),
+        (
+            "gemini",
+            ".gemini/extensions/project/.gemini-extension-install.json",
+        ),
+        ("gemini", ".gemini/tmp/a/chats/session.jsonl"),
+        ("msty", "AppData/Roaming/Msty/chat.db-journal"),
+        ("opencode", ".local/share/opencode/opencode.db-wal"),
+        (
+            "opencode",
+            ".local/share/opencode/snapshot/project/objects/aa/01",
+        ),
+        (
+            "recall",
+            "AppData/Local/CoreAIPlatform.00/UKP/id/ImageStore/today/picture",
+        ),
+        (
+            "recall",
+            "AppData/Local/CoreAIPlatform.00/UKP/id/ukg.db-shm",
+        ),
+        (
+            "roo-code",
+            "AppData/Roaming/Code/User/globalStorage/rooveterinaryinc.roo-cline/checkpoints/project/a",
+        ),
+        (
+            "vscode",
+            "AppData/Roaming/Code/User/workspaceStorage/1/chatEditingSessions/session/edits.json",
+        ),
+        (
+            "vscode",
+            "AppData/Roaming/Code/User/globalStorage/emptyWindowChatSessions/a.json",
+        ),
+        ("", ".codex/auth.json"),
+        ("", ".claude/sessions/other.key"),
+        ("", ".claude/plugins/cache/src/manifest.json"),
+        ("", ".gemini/extensions/project/index.js"),
+        ("", ".local/share/opencode/auth.json"),
+        (
+            "",
+            "AppData/Roaming/Code/User/workspaceStorage/id/other/file.txt",
+        ),
+        ("", "AppData/Local/Packages/Other/Settings/settings.dat"),
+        ("", "Documents/UKP/id/ukg.db"),
+    ] {
+        check(&format!("Users/Example/{path}"), Some(path), application);
+    }
+}
+
+#[test]
 fn default_catalog_collects_incident_files_with_bounded_scope() {
     let root = TempDir::new().unwrap();
     let included = [
@@ -325,7 +788,12 @@ fn remote_support_collects_logs_and_selected_settings_only() {
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, b"fixture").unwrap();
     }
-    let p = plan(discovery::directory_source(root.path(), "C", "HOST01").unwrap());
+    // Check the normal selection here. An unfiltered catalog preview also
+    // includes the optional remote logs and profiles.
+    let rules = rules();
+    let defaults = kumade::wizard::default_artifacts(&rules, &[]);
+    let source = discovery::directory_source(root.path(), "C", "HOST01").unwrap();
+    let p = discovery::build_plan(vec![source], &rules, &defaults, false).unwrap();
     for path in included {
         assert!(
             p.files
@@ -389,7 +857,12 @@ fn system_profile_downloads_certificates_and_temp_files_stay_collected() {
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, b"fixture").unwrap();
     }
-    let p = plan(discovery::directory_source(root.path(), "C", "HOST01").unwrap());
+    // A preview of every definition also includes optional Cryptnet metadata.
+    // Check the exact IDs selected in a default collection.
+    let rules = rules();
+    let defaults = kumade::wizard::default_artifacts(&rules, &[]);
+    let source = discovery::directory_source(root.path(), "C", "HOST01").unwrap();
+    let p = discovery::build_plan(vec![source], &rules, &defaults, false).unwrap();
     for (family, path) in &included {
         assert!(
             p.files
@@ -1057,6 +1530,60 @@ fn raw_ntfs_hidden_metadata_and_missing_stream() {
         .err()
         .unwrap();
     assert!(kumade::raw::is_missing(&error));
+}
+
+#[test]
+fn skipped_sync_directory_is_reported_without_following_its_target() {
+    let (temp, source) = fixture();
+    let parent = temp.path().join("source/Users/test");
+    let outside = temp.path().join("outside");
+    let link = parent.join("OneDrive - Example");
+    fs::create_dir(&outside).unwrap();
+    fs::write(outside.join("outside.txt"), b"outside").unwrap();
+    fs::create_dir(parent.join("OneDrive")).unwrap();
+    fs::write(parent.join("OneDrive/local.txt"), b"local").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&outside, &link).unwrap();
+    #[cfg(windows)]
+    assert!(
+        std::process::Command::new("cmd")
+            .args(["/D", "/C", "mklink", "/J"])
+            .arg(&link)
+            .arg(&outside)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+
+    let rules = rules();
+    let plan = discovery::build_plan(
+        vec![source.clone()],
+        &rules,
+        &["windows.sync-content.onedrive".into()],
+        false,
+    )
+    .unwrap();
+    assert_eq!(plan.files.len(), 1);
+    assert!(plan.files[0].relative_path.ends_with("OneDrive/local.txt"));
+    assert_eq!(plan.issues.len(), 1);
+    let issue = &plan.issues[0];
+    assert_eq!(issue.source_id, "C");
+    assert_eq!(issue.status, "Excluded");
+    assert!(Path::new(&issue.path).ends_with("Users/test/OneDrive - Example"));
+    #[cfg(windows)]
+    {
+        assert!(issue.reason.contains("reparse directory"));
+        let other = discovery::build_plan(
+            vec![source],
+            &rules,
+            &["windows.sync-content.box".into()],
+            false,
+        )
+        .unwrap();
+        assert!(other.issues.is_empty());
+        fs::remove_dir(link).unwrap();
+    }
 }
 
 #[cfg(unix)]

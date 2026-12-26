@@ -1,0 +1,83 @@
+windows.mobile-backups.apple	Users/Alice/AppData/Roaming/Apple Computer/Mobilesync/Backup/fake-id/Manifest.db
+windows.mobile-backups.apple	Users/Alice/AppData/Roaming/Apple/Mobilesync/Backup/fake-id/Manifest.db
+windows.mobile-backups.apple	Users/Alice/Apple/Mobilesync/Backup/00008030/device/09/data
+windows.mobile-backups.apple	Users/Alice/Apple/Mobilesync/Backup/fake-id/Manifest.db
+windows.network-logs.apple	ProgramData/Apple Computer/iTunes/iPodDevices.xml
+windows.network-logs.apple	Users/Alice/AppData/Local/Apple Computer/iTunes/iPodDevices.xml
+windows.network-logs.apple	Users/Alice/AppData/Roaming/Apple Computer/Logs/CrashReporter/MobileDevice/Device/Example.ips
+windows.network-logs.cisco	ProgramData/Cisco/Cisco Secure Client/VPN/Logs/history.log.1
+windows.network-logs.cisco	Users/Alice/AppData/Local/Cisco/Cisco AnyConnect Secure Mobility Client/ac.log
+windows.network-logs.cryptnet	Users/Alice/AppData/LocalLow/Microsoft/CryptnetUrlCache/MetaData/BCAAA
+windows.network-logs.cryptnet	Users/Alice/AppData/LocalLow/Microsoft/CryptnetUrlCache/MetaData/DDDDD
+windows.network-logs.delivery-optimization windows.system-traces.diagnostics	Windows/ServiceProfiles/NetworkService/AppData/Local/Microsoft/Windows/DeliveryOptimization/Logs/dosvc.etl.1
+windows.network-logs.devices	Windows/System32/winevt/Logs/Microsoft-Windows-DriverFrameworks-UserMode%4Operational.evtx
+windows.network-logs.devices	Windows/System32/winevt/Logs/Microsoft-Windows-Kernel-PnP%4Configuration.evtx
+windows.network-logs.devices	Windows/inf/setupapi.app.log
+windows.network-logs.devices	Windows/inf/setupapi.custom.log
+windows.network-logs.devices	Windows/inf/setupapi.dev.log
+windows.network-logs.devices	Windows/inf/setupapi.offline.log
+windows.network-logs.expressvpn	Users/Alice/AppData/Roaming/ExpressVPN/Logs/ExpressVPN.log
+windows.network-logs.expressvpn	Users/Alice/AppData/Roaming/ExpressVPN/log-2026.txt
+windows.network-logs.firewall	Windows/System32/LogFiles/Firewall/pfirewall.log
+windows.network-logs.firewall	Windows/System32/LogFiles/Firewall/pfirewall.log.old
+windows.network-logs.firewall	Windows/System32/winevt/Logs/Microsoft-Windows-Windows Firewall With Advanced Security%4Firewall.evtx
+windows.network-logs.forticlient	Program Files (x86)/Fortinet/FortiClient/logs/trace/sslvpnlibr_1.log
+windows.network-logs.forticlient	Program Files/Fortinet/FortiClient/logs/trace/FortiVPN.log
+windows.network-logs.forticlient	Users/Alice/AppData/Local/FortiClient/logs/trace/FortiTray.log
+windows.network-logs.globalprotect	Program Files (x86)/Palo Alto Networks/GlobalProtect/PanGPS.log.old
+windows.network-logs.globalprotect	Program Files/Palo Alto Networks/GlobalProtect/PanGPS.4.log
+windows.network-logs.globalprotect	Users/Alice/AppData/Local/Palo Alto Networks/GlobalProtect/PanGPA.1.log
+windows.network-logs.globalprotect	Users/Alice/AppData/Local/Palo Alto Networks/GlobalProtect/PanGPA.log.3
+windows.network-logs.ivanti	Program Files (x86)/Pulse Secure/Logging/service.log.old
+windows.network-logs.ivanti	ProgramData/Ivanti Secure Access Client/Logging/events.log
+windows.network-logs.ivanti	ProgramData/Pulse Secure/Logging/debuglog.log
+windows.network-logs.ivanti	Users/Alice/AppData/Local/Pulse Secure/Logging/PulseClient.log
+windows.network-logs.ivanti	Users/Alice/AppData/Roaming/Pulse Secure/Logging/debuglog.log
+windows.network-logs.ivanti	Users/Alice/AppData/Roaming/Pulse Secure/Setup Client/day.log
+windows.network-logs.mullvad	ProgramData/Mullvad VPN/daemon.old.log
+windows.network-logs.mullvad	Users/Alice/AppData/Local/Mullvad VPN/main.log
+windows.network-logs.mullvad	Users/Alice/AppData/Roaming/Mullvad VPN/logs/frontend.log
+windows.network-logs.openvpn	Program Files/OpenVPN/log/sample.log.1
+windows.network-logs.openvpn	Users/Alice/AppData/Roaming/OpenVPN Connect/log/openvpn.log
+windows.network-logs.openvpn	Users/Alice/OpenVPN/log/day.log
+windows.network-logs.printservice	Windows/System32/winevt/Logs/Microsoft-Windows-PrintService%4Operational.evtx
+windows.network-logs.protonvpn	Program Files (x86)/Proton/VPN/v4.5.0/ServiceData/Logs/service-logs-1.txt
+windows.network-logs.protonvpn	Program Files/Proton/VPN/v4.5.0/ServiceData/Logs/service-logs.txt
+windows.network-logs.protonvpn	Users/Alice/AppData/Local/Proton/Proton VPN/Logs/client-logs.txt
+windows.network-logs.protonvpn	Users/Alice/AppData/Local/ProtonVPN/Logs/client-logs.txt
+windows.network-logs.wlan	Windows/System32/winevt/Logs/Microsoft-Windows-WLAN-AutoConfig%4Operational.evtx
+windows.network-logs.zscaler	ProgramData/Zscaler/logs/ZSATunnel.log
+windows.network-logs.zscaler	Users/Alice/AppData/Local/Zscaler/Logs/ZSATray.log
+windows.network-logs.zscaler	Users/Alice/AppData/Local/Zscaler/ZSATray.log.1
+windows.network-profiles.cisco	ProgramData/Cisco/Cisco AnyConnect Secure Mobility Client/Profile/test.xml
+windows.network-profiles.cisco	ProgramData/Cisco/Cisco Secure Client/VPN/Profile/test.xml
+windows.network-profiles.hosts	Windows/System32/drivers/etc/Hosts
+windows.network-profiles.hosts	Windows/System32/drivers/etc/Lmhosts
+windows.network-profiles.hosts	Windows/System32/drivers/etc/services
+windows.network-profiles.mullvad	Users/Alice/AppData/Local/Mullvad VPN/gui_settings.json
+windows.network-profiles.mullvad	Users/Alice/AppData/Roaming/Mullvad VPN/gui_settings.json
+windows.network-profiles.openvpn	Program Files (x86)/OpenVPN/config/example.ovpn
+windows.network-profiles.openvpn	Program Files/OpenVPN/config-auto/home.ovpn
+windows.network-profiles.openvpn	Users/Alice/OpenVPN/config/client/Work.OVPN
+windows.network-profiles.openvpn	Users/Alice/OpenVPN/config/example.ovpn
+windows.network-profiles.protonvpn	Users/Alice/AppData/Local/Proton/Proton VPN/Storage/GlobalSettings.json
+windows.network-profiles.protonvpn	Users/Alice/AppData/Local/Proton/Proton VPN/Storage/Profiles.example.bin
+windows.network-profiles.protonvpn	Users/Alice/AppData/Local/Proton/Proton VPN/Storage/RecentConnections.example.bin
+windows.network-profiles.protonvpn	Users/Alice/AppData/Local/Proton/Proton VPN/Storage/Servers.example.bin
+windows.network-profiles.protonvpn	Users/Alice/AppData/Local/Proton/Proton VPN/Storage/UserSettings.example.json
+windows.network-profiles.softperfect	Program Files (x86)/SoftPerfect Network Scanner/netscan.xml
+windows.network-profiles.softperfect	Tools/SoftPerfect/netscan.xml
+windows.network-profiles.softperfect	Users/Alice/AppData/Local/Temp/netscan.xml
+windows.network-profiles.softperfect	Users/Alice/AppData/Roaming/SoftPerfect Network Scanner/netscan.xml
+windows.network-profiles.softperfect	Users/Alice/Desktop/tools/netscan.xml
+windows.network-profiles.softperfect	Users/Alice/Documents/SoftPerfect Network Scanner/netscan.xml
+windows.network-profiles.softperfect	Users/Alice/Documents/netscan.xml
+windows.network-profiles.softperfect	Users/Alice/Downloads/netscan.xml
+windows.network-profiles.softperfect	Windows/Temp/portable/NETSCAN.XML
+windows.network-profiles.softperfect	netscan.xml
+windows.network-profiles.wireguard	Program Files/WireGuard/Data/Configurations/example.conf.dpapi
+windows.network-profiles.wlan	ProgramData/Microsoft/Wlansvc/Profiles/Interfaces/00f89434-e11d-4c58-ab82-000012345678/00f89434-e11d-4c58-ab82-000012345678.xml
+windows.print-jobs.shadow	Windows/System32/spool/PRINTERS/00042.SHD
+windows.print-jobs.shadow	Windows/System32/spool/PRINTERS/fp00001.shd
+windows.print-jobs.spool	Windows/System32/spool/PRINTERS/00042.SPL
+windows.print-jobs.spool	Windows/System32/spool/PRINTERS/fp00001.spl

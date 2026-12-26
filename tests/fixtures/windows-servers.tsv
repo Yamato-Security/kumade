@@ -1,0 +1,187 @@
+windows.server-content.adcs	Windows/CAPolicy.inf
+windows.server-content.adselfservice	ManageEngine/ADSelfService Plus/bin/service.cer
+windows.server-content.adselfservice	ManageEngine/ADSelfService Plus/lib/tomcat-ant.jar
+windows.server-content.adselfservice	ManageEngine/ADSelfService Plus/webapps/adssp/help/admin-guide/reports/ReportGenerate.jsp
+windows.server-content.adselfservice	ManageEngine/ADSelfService Plus/webapps/adssp/html/error.jsp
+windows.server-content.adselfservice	ManageEngine/ADSelfService Plus/webapps/adssp/html/promotion/adap.jsp
+windows.server-content.adselfservice	ManageEngine/ADSelfService Plus/webapps/adssp/html/promotion/selfsdp.jspx
+windows.server-content.adselfservice	Program Files/ManageEngine/ADSelfService Plus/lib/tomcat-ant.jar
+windows.server-content.cleo	LexiCom/hosts/main.xml
+windows.server-content.cleo	Program Files (x86)/VLTrader/autorun/healthcheck.txt
+windows.server-content.cleo	VLTrader/hosts/60282967-dc91-40ef-a34c-38e992509c2c.xml
+windows.server-content.crushftp	Windows/Temp/Anydesk/AnyDesk.exe
+windows.server-content.crushftp	Windows/Temp/mesch.exe
+windows.server-content.cyberark	Program Files (x86)/PrivateArk/Server/Conf/dbparm.ini
+windows.server-content.cyberark	Program Files (x86)/PrivateArk/Server/Conf/paragent.ini
+windows.server-content.exchange	Program Files/Microsoft/Exchange Server/V15/FrontEnd/HttpProxy/owa/auth/App_Web_x.a01b5678.compiled
+windows.server-content.filezilla	Users/Alice/AppData/Roaming/FileZilla Server/settings.xml
+windows.server-content.goanywhere	Program Files/GoAnywhere/WebRoot/admin/test.jsp
+windows.server-content.goanywhere	Program Files/Linoma Software/GoAnywhere/WebRoot/view.jsp
+windows.server-content.goanywhere	Windows/jwunst.exe
+windows.server-content.goanywhere	Windows/test.txt
+windows.server-content.goanywhere	Windows/zato_be.exe
+windows.server-content.mongodb	Program Files/MongoDB/Server/8.0/data/collection-0.wt
+windows.server-content.mongodb	data/db/WiredTiger.wt
+windows.server-content.mongodb	data/db/journal/WiredTigerLog.0000000001
+windows.server-content.moveit	MOVEitTransfer/wwwroot/_human2.aspx
+windows.server-content.moveit	MOVEitTransfer/wwwroot/human2.aspx
+windows.server-content.oracle	app/oracle/admin/TST/dpdump/export.dmp
+windows.server-content.redis	Program Files/Redis/conf/redis.conf
+windows.server-content.redis	Program Files/Redis/conf/redis.windows.conf
+windows.server-content.sap	usr/sap/QA1/D01/data/reginfo
+windows.server-content.sap	usr/sap/TST/D00/data/reginfo
+windows.server-content.sap	usr/sap/TST/D00/data/secinfo
+windows.server-content.sap	usr/sap/TST/J00/j2ee/cluster/apps/sap.com/irj/servlet_jsp/irj/root/.webhelper.jsp
+windows.server-content.sap	usr/sap/TST/J00/j2ee/cluster/apps/sap.com/irj/servlet_jsp/irj/root/app.jsp
+windows.server-content.sap	usr/sap/TST/J00/j2ee/cluster/apps/sap.com/irj/servlet_jsp/irj/root/cache.jsp
+windows.server-content.sap	usr/sap/TST/J00/j2ee/cluster/apps/sap.com/irj/servlet_jsp/irj/root/helper.jsp
+windows.server-content.sap	usr/sap/TST/J00/j2ee/cluster/apps/sap.com/irj/servlet_jsp/irj/work/sync/trace.class
+windows.server-content.sap	usr/sap/TST/J00/j2ee/cluster/apps/sap.com/irj/servlet_jsp/irj/work/trace.class
+windows.server-content.sap	usr/sap/saprouter/saprouttab
+windows.server-content.sharepoint	Program Files/Common Files/Microsoft Shared/Web Server Extensions/15/TEMPLATE/LAYOUTS/spinstall0.aspx
+windows.server-content.sharepoint	Program Files/Common Files/Microsoft Shared/Web Server Extensions/16/TEMPLATE/LAYOUTS/debug_dev.js
+windows.server-content.sharepoint	Program Files/Common Files/Microsoft Shared/Web Server Extensions/16/TEMPLATE/LAYOUTS/spinstall0.aspx
+windows.server-content.sharepoint	Program Files/Common Files/Microsoft Shared/Web Server Extensions/16/TEMPLATE/LAYOUTS/spinstall7.aspx
+windows.server-content.teamcity	ProgramData/4800-84DC-063A6A41C5C
+windows.server-content.teamcity	ProgramData/Forest64.exe
+windows.server-content.teamcity	TeamCity/conf/teamcity-startup.properties
+windows.server-content.teamcity	Users/Alice/.BuildServer/config/main-config.xml
+windows.server-content.teamcity	Users/Alice/.BuildServer/config/projects/demo/project-config.xml
+windows.server-content.teamcity	Users/Alice/.BuildServer/plugins/plugin.zip
+windows.server-content.teamcity	Users/Alice/.BuildServer/system/artifacts/project/test.zip
+windows.server-content.teamcity	Windows/System32/AclNumsInvertHost.dll
+windows.server-content.veeam	Backup/Example/job.vbm
+windows.server-content.veeam	Users/Alice/Downloads/Debug/Debug/Veeamhax/README.md
+windows.server-content.veeam	Users/Alice/Downloads/Debug/Debug/net6.0/CVE-2023-27532.exe
+windows.server-content.veeam	Users/Alice/Downloads/veeam-creds-main/README.md
+windows.server-logs.adselfservice	ManageEngine/ADSelfService Plus/logs/access_log_2026-02-05.txt
+windows.server-logs.adselfservice	ManageEngine/ADSelfService Plus/logs/event.log
+windows.server-logs.apache	Apache24/logs/access.log.1
+windows.server-logs.apache	Program Files/Apache Software Foundation/Apache2.4/logs/error_log
+windows.server-logs.apache	WAMP64/logs/apache_access.log.1
+windows.server-logs.apache	xampp/apache/logs/error.log.1
+windows.server-logs.azure-iis	Resources/Directory/Site1/LogFiles/Web/W3SVC2/u_ex260203.log
+windows.server-logs.cleo	Harmony/logs/logs_2026.xml
+windows.server-logs.cleo	LexiCom/logs/LexiCom.dbg
+windows.server-logs.cleo	LexiCom/logs/LexiCom.xml
+windows.server-logs.cleo	LexiCom/logs/logs_2026.xml
+windows.server-logs.cleo	Program Files (x86)/VLTrader/logs/logs_2026.xml
+windows.server-logs.cleo	VLTrader/logs/logs_2026.xml
+windows.server-logs.commvault	Program Files/Commvault/ContentStore/Log Files/EvMgrS.log
+windows.server-logs.confluence	Atlassian/Application Data/Confluence/logs/sample.log.1
+windows.server-logs.confluence	Program Files/Atlassian/Confluence/logs/example.log
+windows.server-logs.crushftp	CrushFTP11/CrushFTP.log
+windows.server-logs.crushftp	CrushFTP2/CrushFTP.log
+windows.server-logs.cyberark	Program Files (x86)/CyberArk/PSM/Logs/Components/example.log
+windows.server-logs.cyberark	Program Files (x86)/CyberArk/PSM/Logs/PSMConsole.log
+windows.server-logs.cyberark	Program Files (x86)/CyberArk/PSM/Logs/PSMTrace.log
+windows.server-logs.cyberark	Program Files (x86)/CyberArk/Password Manager/Logs/CACPMScanner.log
+windows.server-logs.cyberark	Program Files (x86)/CyberArk/Password Manager/Logs/History/example.log
+windows.server-logs.cyberark	Program Files (x86)/CyberArk/Password Manager/Logs/PMConsole.log
+windows.server-logs.cyberark	Program Files (x86)/CyberArk/Password Manager/Logs/ThirdParty/example.log
+windows.server-logs.cyberark	Program Files (x86)/CyberArk/Password Manager/Logs/pm.log
+windows.server-logs.cyberark	Program Files (x86)/CyberArk/Password Manager/Logs/pm_error.log
+windows.server-logs.cyberark	Program Files (x86)/PrivateArk/Server/Logs/Archive/ARCexample.log
+windows.server-logs.cyberark	Program Files (x86)/PrivateArk/Server/Logs/italog.log
+windows.server-logs.cyberark	Program Files (x86)/PrivateArk/Server/Logs/old/italog.01.log
+windows.server-logs.cyberark	Program Files (x86)/PrivateArk/Server/Logs/trace.d1
+windows.server-logs.cyberark	Windows/Temp/PVWA/CyberArk.WebApplication.log
+windows.server-logs.cyberark	Windows/Temp/PVWA/CyberArk.WebSession.example.log
+windows.server-logs.cyberark	Windows/Temp/PVWA/CyberArk.WebTasksEngine.log
+windows.server-logs.cyberark	Windows/Temp/PVWA/PVWA.App.log
+windows.server-logs.cyberark	Windows/Temp/PVWA/old/example.log
+windows.server-logs.delinea	Program Files/Thycotic Software Ltd/Distributed Engine/log/app.log
+windows.server-logs.delinea	Users/Alice/AppData/Roaming/Thycotic/log/SS-RDPWin.log
+windows.server-logs.delinea	inetpub/wwwroot/SecretServer/log/app.log
+windows.server-logs.duo	Program Files (x86)/Duo Security Authentication Proxy/log/authproxy.log
+windows.server-logs.duo	Program Files/Duo Security Authentication Proxy/log/authproxy.log
+windows.server-logs.duo	ProgramData/Duo Security/duo.log.1
+windows.server-logs.entra	ProgramData/AADConnect/trace.log
+windows.server-logs.entra	ProgramData/Microsoft/Azure AD Connect Authentication Agent/Trace/trace.log
+windows.server-logs.entra	ProgramData/Microsoft/Azure AD Connect Provisioning Agent/Trace/trace.log
+windows.server-logs.entra	ProgramData/Microsoft/Microsoft AAD private network connector/Trace/trace.etl
+windows.server-logs.exchange	ExchangeSetupLogs/ExchangeSetup.log
+windows.server-logs.exchange	Program Files/Microsoft/Exchange Server/V15/Logging/ClientAccess.log
+windows.server-logs.exchange	Program Files/Microsoft/Exchange Server/V15/Logging/HttpProxy/Ews/HttpProxy_1.log
+windows.server-logs.exchange	Program Files/Microsoft/Exchange Server/V15/TransportRoles/Logs/MessageTracking.log
+windows.server-logs.exchange	Program Files/Microsoft/Exchange Server/V15/TransportRoles/Logs/MessageTracking/MSGTRK20260501-1.LOG
+windows.server-logs.filezilla	Program Files (x86)/FileZilla Server/Logs/sample.log.1
+windows.server-logs.goanywhere	Program Files/Fortra/GoAnywhere/userdata/logs/goanywhere.log
+windows.server-logs.goanywhere	Program Files/GoAnywhere/userdata/logs/system.log
+windows.server-logs.google-sync	Windows/ServiceProfiles/NetworkService/AppData/Local/Google/Google Apps Password Sync/Tracing/password_sync_service/trace.log
+windows.server-logs.google-sync	Windows/System32/config/systemprofile/AppData/Local/Google/Google Apps Password Sync/Tracing/lsass/trace.log
+windows.server-logs.manageengine	ManageEngine/AccessManagerPlus/logs/serverout0.txt
+windows.server-logs.manageengine	ManageEngine/PAM360/logs/access_log_2026-02-05.txt
+windows.server-logs.mongodb	MongoDB/log/sample.log.1
+windows.server-logs.mongodb	Program Files/MongoDB/Server/7.0/log/sample.log.1
+windows.server-logs.mongodb	Program Files/MongoDB/Server/7.0/logs/sample.log.1
+windows.server-logs.mongodb	Program Files/MongoDB/Server/8.0/log/mongod.log
+windows.server-logs.mongodb	ProgramData/MongoDB/log/mongod.log.3
+windows.server-logs.mongodb	data/log/sample.log.1
+windows.server-logs.moveit	MOVEitTransfer/Logs/DMZ_ISAPI.log
+windows.server-logs.moveit	MOVEitTransfer/Logs/DMZ_SSH.log
+windows.server-logs.moveit	MOVEitTransfer/Logs/DMZ_WEB.OL3
+windows.server-logs.moveit	MOVEitTransfer/Logs/DMZ_WEB.log
+windows.server-logs.moveit	MOVEitTransfer/Logs/DMZ_WebAPI.log
+windows.server-logs.moveit	MOVEitTransfer/Logs/SFTPServer.log
+windows.server-logs.nakivo	Program Files/NAKIVO Backup & Replication/Director/logs/0/backup.log
+windows.server-logs.nakivo	Program Files/NAKIVO Backup & Replication/Director/logs/0/controller-physical.log
+windows.server-logs.nakivo	Program Files/NAKIVO Backup & Replication/Director/logs/backup.log.1
+windows.server-logs.nginx	nginx/logs/access.log.1
+windows.server-logs.nginx	nginx/logs/example.log
+windows.server-logs.okta	Program Files (x86)/Okta/Okta AD Agent/logs/agent.log
+windows.server-logs.okta	Program Files (x86)/Okta/Okta RADIUS Agent/current/logs/radius.log
+windows.server-logs.okta	Program Files/Okta/Okta LDAP Agent/logs/agent.log
+windows.server-logs.okta	Windows/System32/config/systemprofile/AppData/Local/Okta Device Access/Logs/trace.log
+windows.server-logs.oracle	app/oracle/admin/TST/adump/audit.aud
+windows.server-logs.oracle	app/oracle/admin/TST/dpdump/export.log
+windows.server-logs.oracle	app/oracle/audit/TST/example.bin
+windows.server-logs.oracle	app/oracle/diag/rdbms/test/test1/trace/alert_test1.log
+windows.server-logs.oracle	app/oracle/diag/tnslsnr/LAB/listener/alert/log.xml
+windows.server-logs.oracle	app/oracle/diag/tnslsnr/LAB/listener/trace/listener.log
+windows.server-logs.oracle	app/oracle/product/19.0.0/dbhome_1/rdbms/audit/audit.aud
+windows.server-logs.qlik	ProgramData/Qlik/Sense/Log/Proxy/example.log
+windows.server-logs.qlik	ProgramData/Qlik/Sense/Log/Proxy/example.txt
+windows.server-logs.qlik	ProgramData/Qlik/Sense/Log/Scheduler/example.log
+windows.server-logs.qlik	ProgramData/Qlik/Sense/Log/Scheduler/example.txt
+windows.server-logs.sap	usr/sap/TST/D00/log/audit_2026-02-05
+windows.server-logs.sap	usr/sap/TST/D00/log/sec/audit_2026-02-05
+windows.server-logs.sap	usr/sap/TST/D00/work/access_log2
+windows.server-logs.sap	usr/sap/TST/D00/work/dev_icm
+windows.server-logs.sap	usr/sap/TST/D00/work/dev_rd
+windows.server-logs.sap	usr/sap/TST/D00/work/gw_log2
+windows.server-logs.sap	usr/sap/TST/J00/j2ee/cluster/server0/log/applications_example.log
+windows.server-logs.sap	usr/sap/TST/J00/j2ee/cluster/server0/log/defaultTrace2.trc
+windows.server-logs.sap	usr/sap/TST/J00/j2ee/cluster/server0/log/system/httpaccess/responses2.trc
+windows.server-logs.sap	usr/sap/TST/J00/j2ee/cluster/server0/log/system/security_auditexample.log
+windows.server-logs.sap	usr/sap/saprouter/dev_rout
+windows.server-logs.servicenow	Program Files/ServiceNow/MID Server/agent/logs/agent0.log.1
+windows.server-logs.servicenow	Program Files/ServiceNow/MID Server/agent/logs/wrapper.log
+windows.server-logs.servicenow	Program Files/ServiceNow/Node 01/agent/logs/agent0.log.2
+windows.server-logs.sharepoint	Program Files/Common Files/Microsoft Shared/Web Server Extensions/15/LOGS/example.log
+windows.server-logs.sharepoint	Program Files/Common Files/Microsoft Shared/Web Server Extensions/16/LOGS/example.log
+windows.server-logs.splunk	Program Files/SplunkUniversalForwarder/var/log/splunk/splunkd.log
+windows.server-logs.teamcity	TeamCity/logs/teamcity-activities.log.1
+windows.server-logs.teamcity	TeamCity/logs/teamcity-auth.log.1
+windows.server-logs.teamcity	TeamCity/logs/teamcity-javaLogging-1.log
+windows.server-logs.teamcity	TeamCity/logs/teamcity-server.log.1
+windows.server-logs.tomcat	Program Files (x86)/Apache Software Foundation/Tomcat 9.0/logs/access_log.2026-02-05.txt
+windows.server-logs.tomcat	Program Files (x86)/Apache Software Foundation/Tomcat 9.0/logs/catalina.out
+windows.server-logs.tomcat	Program Files (x86)/Apache Software Foundation/Tomcat 9.0/logs/site2/access_log.2026-02-05.txt
+windows.server-logs.tomcat	Program Files (x86)/Apache Software Foundation/Tomcat 9.0/logs/site2/catalina.out
+windows.server-logs.tomcat	Program Files/Apache Software Foundation/Tomcat 9.0/logs/access_log.2026-02-05.txt
+windows.server-logs.tomcat	Program Files/Apache Software Foundation/Tomcat 9.0/logs/catalina.out
+windows.server-logs.tomcat	Program Files/Apache Software Foundation/Tomcat 9.0/logs/site2/access_log.2026-02-05.txt
+windows.server-logs.tomcat	Program Files/Apache Software Foundation/Tomcat 9.0/logs/site2/catalina.out
+windows.server-logs.tomcat	ProgramData/Apache Software Foundation/Tomcat 9.0/logs/access_log.2026-02-05.txt
+windows.server-logs.tomcat	ProgramData/Apache Software Foundation/Tomcat 9.0/logs/catalina.out
+windows.server-logs.tomcat	ProgramData/Apache Software Foundation/Tomcat 9.0/logs/site2/access_log.2026-02-05.txt
+windows.server-logs.tomcat	ProgramData/Apache Software Foundation/Tomcat 9.0/logs/site2/catalina.out
+windows.server-logs.tomcat	apache-tomcat-11.0.0/logs/localhost_access_log.2026-05-10.txt
+windows.server-logs.veeam	ProgramData/Veeam/Backup/Audit/LAB/example.csv
+windows.server-logs.veeam	ProgramData/Veeam/Backup/Audit/actions.csv
+windows.server-logs.veeam	ProgramData/Veeam/Backup/Example/Job.Task.log
+windows.server-logs.veeam	ProgramData/Veeam/Backup/job/task.log.2
+windows.server-logs.veeam	ProgramData/Veeam/Setup/Temp/Example/Job.Task.log
+windows.server-logs.veeam	Users/Alice/AppData/Local/Veeam/Backup/Example/Job.Task.log
+windows.server-logs.veritas	Program Files/Veritas/Backup Exec/Data/BEX_2.xml

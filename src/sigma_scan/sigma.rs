@@ -121,6 +121,7 @@ pub(super) struct Correlation {
 
 #[derive(Default)]
 pub(super) struct RuleSet {
+    pub bundled_paths: HashMap<String, &'static str>,
     detections: Vec<Detection>,
     pub correlations: Vec<Correlation>,
     engine: CorrelationEngine,
@@ -357,7 +358,7 @@ pub(super) fn load(extra: Option<&Path>) -> Result<RuleSet> {
             &mut ids,
             &mut rules,
             &mut pending,
-            true,
+            Some(file.path),
         )?;
         ensure!(
             file.correlation || count == 1,
@@ -397,7 +398,7 @@ pub(super) fn load(extra: Option<&Path>) -> Result<RuleSet> {
                 &mut ids,
                 &mut rules,
                 &mut pending,
-                false,
+                None,
             )?;
         }
     }
@@ -561,12 +562,15 @@ fn add(
     ids: &mut HashSet<String>,
     rules: &mut RuleSet,
     pending: &mut Vec<Pending>,
-    bundled: bool,
+    bundled_path: Option<&'static str>,
 ) -> Result<usize> {
     let mut count = 0;
     for doc in serde_yaml_ng::Deserializer::from_str(data) {
         let mut doc =
             Value::deserialize(doc).with_context(|| format!("Invalid Sigma YAML in {source}"))?;
+        if let (Some(path), Some(id)) = (bundled_path, doc["id"].as_str()) {
+            rules.bundled_paths.insert(id.to_owned(), path);
+        }
         if doc.get("correlation").is_some() {
             let rule = sigma_rust::correlation::parse_correlation_rule_from_yaml(
                 &serde_yaml_ng::to_string(&doc)?,
@@ -591,7 +595,7 @@ fn add(
             pending.push(Pending {
                 rule,
                 source: source.to_owned(),
-                bundled,
+                bundled: bundled_path.is_some(),
             });
             continue;
         }

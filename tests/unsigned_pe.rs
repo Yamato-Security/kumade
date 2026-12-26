@@ -22,26 +22,10 @@ use std::{
 };
 use tempfile::tempdir;
 
-// Inert PE32. No program, loader, entry point or code. There is a 512-byte
-// alignment gap before the only section. See fixtures/SOURCES.md.
-fn pe() -> Vec<u8> {
-    let mut b = vec![0u8; 1536];
-    b[..2].copy_from_slice(b"MZ");
-    b[60] = 128;
-    b[128..130].copy_from_slice(b"PE");
-    b[132..134].copy_from_slice(&0x14cu16.to_le_bytes());
-    b[134] = 1;
-    b[148] = 224;
-    b[150] = 2;
-    b[152..154].copy_from_slice(&0x10bu16.to_le_bytes());
-    b[212..216].copy_from_slice(&512u32.to_le_bytes());
-    b[244] = 16;
-    b[376..381].copy_from_slice(b".data");
-    b[392..396].copy_from_slice(&512u32.to_le_bytes());
-    b[396..400].copy_from_slice(&1024u32.to_le_bytes());
-    b[1097] = 42;
-    b
-}
+#[path = "fixtures/inert_pe.rs"]
+mod inert_pe;
+use inert_pe::pe;
+
 fn decode(text: &str) -> Vec<u8> {
     STANDARD
         .decode(text.split_whitespace().collect::<String>())
@@ -501,4 +485,106 @@ fn malformed_pe_is_reported_and_does_not_block_remaining_evidence() {
             .contains("broken.exe")
     );
     assert_eq!(verify::verify(&dir).unwrap(), (1, false));
+}
+
+#[test]
+fn yara_preserves_hashes_and_distinguishes_catalog_embedded_and_uncertain_signatures() {
+    let t = tempdir().unwrap();
+    let root = t.path().join("C");
+    let cat = root.join("Windows/System32/CatRoot/catalog");
+    fs::create_dir_all(&cat).unwrap();
+    fs::write(
+        cat.join("test.cat"),
+        decode(include_str!("fixtures/pe-catalog.b64")),
+    )
+    .unwrap();
+    fs::write(
+        t.path().join("test.yar"),
+        "rule Hit { condition: uint16(0) == 0x5a4d }",
+    )
+    .unwrap();
+    fs::write(root.join("catalog.exe"), pe()).unwrap();
+    fs::write(root.join("embedded.exe"), signed()).unwrap();
+    let mut damaged = signed();
+    damaged[1097] ^= 1;
+    fs::write(root.join("damaged.exe"), damaged).unwrap();
+    // Inert DLL with one import. This metadata is reported even when the
+    // matching rule has no dependency on the YARA PE module.
+    let mut dll = pe();
+    dll[151] = 0x20;
+    for (offset, n) in [
+        (184, 4096u32),
+        (188, 512),
+        (384, 512),
+        (388, 4096),
+        (256, 4096),
+        (260, 40),
+        (1024, 4160),
+        (1036, 4192),
+        (1040, 4176),
+        (1088, 4224),
+        (1104, 4224),
+    ] {
+        dll[offset..offset + 4].copy_from_slice(&n.to_le_bytes());
+    }
+    dll[1097] = 0;
+    dll[1120..1132].copy_from_slice(b"KERNEL32.dll");
+    dll[1154..1166].copy_from_slice(b"GetTickCount");
+    fs::write(root.join("fixture.dll"), &dll).unwrap();
+    let scan = |name: &str| {
+        success(
+            t.path(),
+            &[
+                "scan-files",
+                "-q",
+                "-d",
+                "C",
+                "-c",
+                "HOST",
+                "-r",
+                "test.yar",
+                "-o",
+                name,
+            ],
+        );
+        let mut reader =
+            csv::Reader::from_path(t.path().join(name).join("YaraDetections.csv")).unwrap();
+        let rows: Vec<std::collections::HashMap<String, String>> =
+            reader.deserialize().map(Result::unwrap).collect();
+        rows
+    };
+    let hits = scan("scan");
+    assert_eq!(hits.len(), 4);
+    let get = |name: &str| hits.iter().find(|r| r["FilePath"] == name).unwrap();
+    for (name, kind) in [
+        ("embedded.exe", "Embedded Authenticode"),
+        ("catalog.exe", "Windows catalog"),
+    ] {
+        let row = get(name);
+        assert_eq!(row["Signed"], "Yes");
+        assert_eq!(row["SignatureEvidence"], kind);
+        assert!(!row["Publisher"].is_empty());
+        assert_eq!(row["SignerGroup"], "Unknown"); // self-signed fixture
+        assert!(row["ImpHash"].is_empty());
+    }
+    assert_eq!(get("damaged.exe")["Signed"], "Unknown");
+    assert!(get("damaged.exe")["Publisher"].is_empty());
+    let row = get("fixture.dll");
+    assert_eq!(row["Signed"], "No");
+    assert_eq!(row["SHA256"], model::sha256(&dll));
+    assert_eq!(row["ImpHash"], "27abfd9cfda7519d5efb3f08a2a4f3ce"); // YARA + pefile
+    fs::write(cat.join("additional.cat"), b"corrupt").unwrap();
+    let rows = scan("incomplete");
+    assert_eq!(
+        rows.iter()
+            .find(|r| r["FilePath"] == "fixture.dll")
+            .unwrap()["Signed"],
+        "Unknown"
+    );
+    assert_eq!(
+        rows.iter()
+            .find(|r| r["FilePath"] == "catalog.exe")
+            .unwrap()["Signed"],
+        "Yes"
+    );
 }

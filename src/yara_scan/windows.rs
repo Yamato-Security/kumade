@@ -342,6 +342,95 @@ pub fn scan(
     (row, found)
 }
 
+/// These signatures describe the current image on disk, never arbitrary
+/// memory belonging to the process. Only use the OS-reported local path.
+/// Inspect once per image per scan, and only for processes with a hit.
+pub(super) fn image_signatures(results: &mut [(ProcessResult, Vec<Detection>)]) {
+    use std::collections::HashMap;
+    let mut images = HashMap::new();
+    let mut indexes = HashMap::new();
+    for (process, hits) in results {
+        if hits.is_empty() || process.image_path.is_empty() {
+            continue;
+        }
+        let (details, sha256) = images.entry(&process.image_path).or_insert_with(|| {
+            local_signature(&process.image_path, &mut indexes).unwrap_or_default()
+        });
+        for row in hits {
+            let signature = &details.signature;
+            row.signed = signature.signed;
+            row.publisher.clone_from(&signature.signer);
+            row.original_file_name
+                .clone_from(&details.original_file_name);
+            row.imp_hash.clone_from(&details.imp_hash);
+            row.sha256.clone_from(sha256);
+            row.signer_group = signature.group;
+            row.signature_evidence = signature.evidence;
+        }
+    }
+}
+
+fn local_signature(
+    image: &str,
+    indexes: &mut std::collections::HashMap<u8, std::sync::OnceLock<crate::pe_signature::Catalogs>>,
+) -> Option<(super::image::Details, String)> {
+    use crate::{discovery, platform, unsigned_pe};
+    use windows_sys::Win32::{
+        Storage::FileSystem::GetDriveTypeW, System::WindowsProgramming::DRIVE_FIXED,
+    };
+    let [drive, b':', b'\\', ..] = image.as_bytes() else {
+        return None;
+    };
+    if !drive.is_ascii_alphabetic() || image[3..].contains([':', '/', '\u{fffd}', '\0']) {
+        return None;
+    }
+    let volume = [*drive as u16, b':' as u16, b'\\' as u16, 0];
+    // SAFETY: the drive root is a terminated UTF-16 buffer.
+    if unsafe { GetDriveTypeW(volume.as_ptr()) } != DRIVE_FIXED {
+        return None;
+    }
+    let root = platform::canonicalize(Path::new(&image[..3])).ok()?;
+    let mut path = root.clone();
+    for part in image[3..].split('\\') {
+        if matches!(part, "" | "." | "..") {
+            return None;
+        }
+        path.push(part);
+        let meta = path.symlink_metadata().ok()?;
+        if meta.is_symlink() || platform::is_reparse_point(&meta) {
+            return None;
+        }
+    }
+    let source = files::path_source(root, String::new());
+    let entry = indexes.entry(drive.to_ascii_uppercase()).or_default();
+    let (signature, _, _) = discovery::inspect_file(
+        &source,
+        &path,
+        Path::new(&image[3..]),
+        &mut Default::default(),
+        |r, n| {
+            ensure!(
+                n <= files::DEFAULT_MAX_MIB * 1024 * 1024,
+                "Process image exceeds signature limit"
+            );
+            let mut bytes = Vec::new();
+            bytes.try_reserve_exact(n as usize)?;
+            bytes.resize(n as usize, 0);
+            r.read_exact(&mut bytes)?;
+            ensure!(
+                r.read(&mut [0])? == 0,
+                "Process image changed during inspection"
+            );
+            let details = super::image::inspect(&bytes, || {
+                entry.get_or_init(|| unsigned_pe::yara_catalogs(&source, &[]))
+            });
+            Ok((details, crate::model::sha256(&bytes)))
+        },
+    )
+    .ok()?;
+    Some(signature)
+}
+
 pub(super) fn enable_debug_privilege() -> Result<()> {
     use windows_sys::Win32::{
         Foundation::{ERROR_NOT_ALL_ASSIGNED, LUID, SetLastError},
@@ -407,6 +496,45 @@ pub(super) fn enable_debug_privilege() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn image_signatures_skip_network_device_and_relative_paths() {
+        for path in [
+            r"\\server\share\app.exe",
+            r"\\?\UNC\host\a.exe",
+            r"\Device\Volume\A",
+            r"C:foo.exe",
+            r".\a.exe",
+            r"C:\folder\..\app.exe",
+            r"C:\foo.exe:stream",
+        ] {
+            assert!(local_signature(path, &mut Default::default()).is_none());
+        }
+    }
+
+    #[test]
+    #[ignore = "Validate on a native Windows host with its own security catalogs"]
+    fn native_microsoft_image_signatures() {
+        let mut index = Default::default();
+        let mut recognized = 0;
+        let root = std::env::var("SystemRoot").unwrap();
+        for name in ["svchost.exe", "cmd.exe", "kernel32.dll", "ntdll.dll"] {
+            let (details, sha256) =
+                local_signature(&format!(r"{root}\System32\{name}"), &mut index).unwrap();
+            println!("{name} {details:?} {sha256}");
+            let sig = &details.signature;
+            assert_eq!(sha256.len(), 64);
+            if name == "cmd.exe" {
+                assert!(details.original_file_name.eq_ignore_ascii_case("cmd.exe"));
+                assert_eq!(details.imp_hash.len(), 32);
+            }
+            if sig.group == "Microsoft" {
+                assert_eq!(sig.signed, "Yes");
+                recognized += 1;
+            }
+        }
+        assert!(recognized >= 2);
+    }
+
     #[test]
     fn failed_memory_fetch_is_accounted_for_without_zero_filling() {
         // SAFETY: current process pseudo-handle is always live and is immediately duplicated.

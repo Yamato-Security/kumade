@@ -1,0 +1,101 @@
+windows.appx-packages.deleted	Program Files/WindowsApps/Deleted-test/Example/Folder/sample.txt
+windows.appx-packages.machine	ProgramData/Packages/Example/Settings/Example.dat
+windows.appx-packages.system	Windows/SystemApps/Example/Synthetic/file.dll
+windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Example.Synthetic_0123456789abc/AC/INetCookies/Nested/Synthetic.dat
+windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Example/SomeFolder/test.txt
+windows.software-content.cortana windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.Windows.Cortana_abc/LocalState/ESEDatabase_CortanaCoreInstance/edb.log
+windows.software-content.cortana windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.Windows.Cortana_cw5n1h2txyewy/AppData/Indexed DB/IndexedDB.edb
+windows.software-content.cortana windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.Windows.Cortana_cw5n1h2txyewy/LocalState/ESEDatabase_CortanaCoreInstance/CortanaCoreDb.dat
+windows.software-content.npm	Users/Alice/AppData/Local/npm-cache/_cacache/index-v5/a/b
+windows.software-content.npm	Users/Alice/AppData/Roaming/npm-cache/_cacache/content-v2/sha512/01/02/synthetic
+windows.software-content.store-cache windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Example.Synthetic_0123456789abc/AC/INetCache/Nested/Synthetic.dat
+windows.software-content.store-cache windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Example.Synthetic_0123456789abc/AppData/CacheStorage/CacheStorage.edb
+windows.software-content.store-cache windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Example/AppData/CacheStorage/edb.chk
+windows.software-content.wsa windows.appx-packages.user	Users/Alice/AppData/Local/Packages/MicrosoftCorporationII.WindowsSubsystemForAndroid_8wekyb3d8bbwe/LocalCache/userdata.vhdx
+windows.software.apprepository	ProgramData/Microsoft/Windows/AppRepository/Packages/Demo/StateRepository-Demo.srd-journal
+windows.software.apprepository	ProgramData/Microsoft/Windows/AppRepository/Packages/Demo/bin/StateRepository-Deployment.srd-shm
+windows.software.apprepository	ProgramData/Microsoft/Windows/AppRepository/Packages/StateRepository-Example.srd
+windows.software.apprepository	ProgramData/Microsoft/Windows/AppRepository/StateRepository-Deployment.srd
+windows.software.apprepository	ProgramData/Microsoft/Windows/AppRepository/StateRepository-Machine.srd
+windows.software.apprepository	ProgramData/Microsoft/Windows/AppRepository/StateRepository-Machine.srd-wal
+windows.software.bcd windows.storage.bcd	Boot/BCD
+windows.software.bcd windows.storage.bcd	Boot/BCD.LOG
+windows.software.bcd windows.storage.bcd	Boot/BCD.LOG1
+windows.software.bcd windows.storage.bcd	Boot/BCD.LOG2
+windows.software.bcd windows.storage.bcd	EFI/Microsoft/Boot/BCD
+windows.software.bcd windows.storage.bcd	EFI/Microsoft/Boot/BCD.LOG
+windows.software.bcd windows.storage.bcd	EFI/Microsoft/Boot/BCD.LOG1
+windows.software.bcd windows.storage.bcd	EFI/Microsoft/Boot/BCD.LOG2
+windows.software.bcd windows.storage.bcd	EFI/Microsoft/Recovery/BCD
+windows.software.bcd windows.storage.bcd	EFI/Microsoft/Recovery/BCD.LOG
+windows.software.bcd windows.storage.bcd	EFI/Microsoft/Recovery/BCD.LOG1
+windows.software.bcd windows.storage.bcd	EFI/Microsoft/Recovery/BCD.LOG2
+windows.software.catroot	Windows/System32/catroot2/edb.chk
+windows.software.catroot	Windows/System32/catroot2/{F750E6C3-38EE-11D1-85E5-00C04FC295EE}/catdb
+windows.software.catroot	Windows/System32/catroot2/{F750E6C3-38EE-11D1-85E5-00C04FC295EE}/catdb.jfm
+windows.software.chocolatey	ProgramData/chocolatey/logs/chocolatey.log
+windows.software.config	Windows/System32/CONFIG.NT
+windows.software.cyberduck	Users/Alice/AppData/Roaming/Cyberduck/Bookmarks/Example.duck
+windows.software.cyberduck	Users/Alice/AppData/Roaming/Cyberduck/History/Example.duck
+windows.software.cyberduck	Users/Alice/AppData/Roaming/Cyberduck/Transfers/Synthetic.test
+windows.software.cyberduck	Users/Alice/AppData/Roaming/Cyberduck/cyberduck.log
+windows.software.cyberduck	Users/Alice/AppData/Roaming/Cyberduck/mountainduck.log
+windows.software.cyberduck windows.appx-packages.user	Users/Alice/AppData/Local/Packages/iterate.37637C3DE32E5_gr99yradmgg3r/LocalCache/Roaming/Cyberduck/Bookmarks/Demo.duck
+windows.software.cyberduck windows.appx-packages.user	Users/Alice/AppData/Local/Packages/iterate.37637C3DE32E5_gr99yradmgg3r/LocalCache/Roaming/Cyberduck/History/Example.duck
+windows.software.mandatory-profiles	Users/Alice/NTUSER.MAN
+windows.software.mandatory-profiles	Users/Alice/NTUSER.MAN.LOG1
+windows.software.npm windows.software-content.npm	Users/Alice/AppData/Local/npm-cache/_logs/install.log
+windows.software.npm windows.software-content.npm	Users/Alice/AppData/Roaming/npm-cache/_logs/install.log
+windows.software.package-registry	Program Files/WindowsApps/Demo/Registry.dat.LOG2
+windows.software.package-registry	Program Files/WindowsApps/Example.Synthetic_0123456789abc/Registry.dat
+windows.software.package-registry windows.appx-packages.system	Windows/SystemApps/Demo/registry.dat.LOG
+windows.software.package-registry windows.appx-packages.system	Windows/SystemApps/Example.Synthetic_0123456789abc/Registry.dat
+windows.software.package-registry windows.appx-packages.user windows.storage.package-hives	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/Registry.dat.LOG1
+windows.software.package-registry windows.appx-packages.user windows.storage.package-hives	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/User.dat
+windows.software.package-registry windows.appx-packages.user windows.storage.package-hives	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/User.dat.LOG1
+windows.software.package-registry windows.appx-packages.user windows.storage.package-hives	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/User.dat.LOG2
+windows.software.package-registry windows.appx-packages.user windows.storage.package-hives	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/UserClasses.dat
+windows.software.package-registry windows.appx-packages.user windows.storage.package-hives	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/UserClasses.dat.LOG1
+windows.software.package-registry windows.appx-packages.user windows.storage.package-hives	Users/Alice/AppData/Local/Packages/Demo/SystemAppData/Helium/UserClasses.dat.LOG2
+windows.software.package-registry windows.appx-packages.user windows.storage.package-hives	Users/Alice/AppData/Local/Packages/Example.Synthetic_0123456789abc/SystemAppData/Helium/Registry.dat
+windows.software.power	ProgramData/Microsoft/Windows/Power Efficiency Diagnostics/Example/energy-report.xml
+windows.software.security	Windows/security/Database/edb.chk
+windows.software.security	Windows/security/Database/edb.log
+windows.software.security	Windows/security/Database/edbres00001.jrs
+windows.software.security	Windows/security/Database/edbtmp.log
+windows.software.security	Windows/security/Database/secedit.jfm
+windows.software.security	Windows/security/Database/secedit.sdb
+windows.software.security	Windows/security/templates/spsecupd.sdb
+windows.software.setup	$WINDOWS.~BT/Sources/Panther/setupact.LOG
+windows.software.setup	$WINDOWS.~BT/Sources/Panther/setuperr.log
+windows.software.shims	Windows/AppPatch/AppPatch64/Custom/Synthetic1.sdb
+windows.software.shims	Windows/AppPatch/Custom/Custom64/Synthetic11.sdb
+windows.software.shims	Windows/AppPatch/Custom/Custom64/Synthetic4.sdb
+windows.software.shims	Windows/AppPatch/Custom/Nested/Fix.sdb
+windows.software.shims	Windows/AppPatch/Custom/Synthetic10.sdb
+windows.software.shims	Windows/AppPatch/Custom/Synthetic3.sdb
+windows.software.shims	Windows/AppPatch/CustomSDB/Synthetic2.sdb
+windows.software.shims	Windows/AppPatch/drvmain.sdb
+windows.software.shims	Windows/AppPatch/frxmain.sdb
+windows.software.shims	Windows/AppPatch/msimain.sdb
+windows.software.shims	Windows/AppPatch/pcamain.sdb
+windows.software.shims	Windows/AppPatch/sysmain.sdb
+windows.software.terminal windows.startup-files.terminal	Users/Alice/AppData/Local/Microsoft/Windows Terminal/settings.json
+windows.software.terminal windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.WindowsTerminalCanary_8wekyb3d8bbwe/LocalState/settings.json
+windows.software.terminal windows.appx-packages.user windows.startup-files.terminal	Users/Alice/AppData/Local/Packages/Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe/LocalState/settings.json
+windows.software.terminal windows.appx-packages.user windows.startup-files.terminal	Users/Alice/AppData/Local/Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState/settings.json
+windows.software.tiles	Users/Alice/AppData/Local/Microsoft/Windows/RoamingTiles/Nested/Synthetic.dat
+windows.software.tiles	Users/Alice/AppData/Local/TileDataLayer/Database/EDB00123.log
+windows.software.tiles	Users/Alice/AppData/Local/TileDataLayer/Database/vedatamodel.edb
+windows.software.updates	ProgramData/USOPrivate/UpdateStore/store.db
+windows.software.updates	ProgramData/USOPrivate/UpdateStore/store.db-wal
+windows.software.updates	Windows/SoftwareDistribution/DataStore/DataStore.edb
+windows.software.updates	Windows/SoftwareDistribution/DataStore/DataStore.jfm
+windows.software.updates	Windows/SoftwareDistribution/DataStore/Logs/edb.chk
+windows.software.updates	Windows/SoftwareDistribution/DataStore/Logs/edb.log
+windows.software.updates	Windows/SoftwareDistribution/DataStore/Logs/edbres00001.jrs
+windows.software.winget	Users/Alice/AppData/Local/Microsoft/WinGet/Settings/settings.json
+windows.software.winget windows.appx-packages.user	Users/Alice/AppData/Local/Packages/Microsoft.DesktopAppInstaller_8wekyb3d8bbwe/LocalState/settings.json
+windows.software.wsa windows.appx-packages.user	Users/Alice/AppData/Local/Packages/MicrosoftCorporationII.WindowsSubsystemForAndroid_8wekyb3d8bbwe/LocalCache/test.ico
+windows.software.wsa windows.appx-packages.user	Users/Alice/AppData/Local/Packages/MicrosoftCorporationII.WindowsSubsystemForAndroid_8wekyb3d8bbwe/LocalCache/test.png
+windows.software.wsa windows.appx-packages.user	Users/Alice/AppData/Local/Packages/MicrosoftCorporationII.WindowsSubsystemForAndroid_8wekyb3d8bbwe/LocalState/diagnostics/logcat/test.log

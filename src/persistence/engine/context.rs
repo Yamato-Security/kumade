@@ -86,6 +86,7 @@ pub struct Context {
     externals: std::collections::HashSet<PathBuf>,
     /// Kumade: catalog member hashes, indexed once per computer.
     pub(crate) catalogs: OnceLock<super::resolver::CatalogIndex>,
+    pub(super) system_history: OnceLock<super::timeline::SystemHistory>,
 }
 
 #[derive(Default)]
@@ -446,6 +447,7 @@ impl Context {
             metadata_cache: Mutex::new(HashMap::new()),
             externals: Default::default(),
             catalogs: OnceLock::new(),
+            system_history: OnceLock::new(),
         })
     }
 
@@ -520,7 +522,7 @@ impl Context {
         let file = self.files.iter().find(|file| file.physical == source)?;
         let mut parts = file.logical.split('/');
         while let Some(part) = parts.next() {
-            if ["Users", "Documents and Settings", "ServiceProfiles"]
+            if ["Users", "ServiceProfiles"]
                 .iter()
                 .any(|name| part.eq_ignore_ascii_case(name))
             {
@@ -763,6 +765,7 @@ fn volume_root_name(name: &str) -> bool {
         "Program Files",
         "Program Files (x86)",
         "ProgramData",
+        "inetpub",
         "$MFT",
         "$Extend",
     ]
@@ -862,7 +865,7 @@ fn hive_identity(logical: &str, standalone: bool) -> Option<(String, String)> {
             return Some((name, "standalone_user".into()));
         }
         let lower: Vec<_> = components.iter().map(|s| s.to_ascii_lowercase()).collect();
-        let user_at = if matches!(lower[0].as_str(), "users" | "documents and settings") {
+        let user_at = if lower[0] == "users" {
             Some(1)
         } else if lower.starts_with(&["windows".into(), "serviceprofiles".into()]) {
             Some(2)

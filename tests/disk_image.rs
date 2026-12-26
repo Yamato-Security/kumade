@@ -157,6 +157,55 @@ fn closing_the_progress_reader_does_not_interrupt_acquisition() {
 }
 
 #[test]
+fn storage_recovers_mft_mirror_bytes_from_dd_and_segmented_e01() {
+    let t = tempdir().unwrap();
+    let root = t.path();
+    fs::write(root.join("mirror.dd"), NTFS).unwrap();
+    segmented(&root.join("mirror.E01"));
+    // The mirror on this test volume is contiguous. Also confirmed with icat 1-128-1.
+    let cluster_size =
+        usize::from(u16::from_le_bytes([NTFS[11], NTFS[12]])) * usize::from(NTFS[13]);
+    let offset = u64::from_le_bytes(NTFS[56..64].try_into().unwrap()) as usize * cluster_size;
+    let expected = &NTFS[offset..offset + 4096];
+    assert_eq!(
+        sha256(expected),
+        "20df67e8342e73ae2e110ef3f85390a46ef06c8ef2ad136d8a4161c0d412d03f"
+    );
+    for (input, out) in [("mirror.dd", "raw"), ("mirror.E01", "ewf")] {
+        success(
+            root,
+            &[
+                "collect",
+                "-w",
+                "-P",
+                "-i",
+                input,
+                "-a",
+                "windows.storage",
+                "--reserve-mib",
+                "0",
+                "-o",
+                out,
+            ],
+        );
+        let run = fs::read_dir(root.join(out))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let plan: Plan = serde_json::from_slice(
+            &fs::read(run.join(kumade::paths::record("Plan.json"))).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(plan.files.len(), 1);
+        assert_eq!(plan.files[0].artifacts, ["windows.ntfs.mirror"]);
+        assert_eq!(fs::read(run.join("Volume-1/$MFTMirr")).unwrap(), expected);
+        success(root, &["verify", run.to_str().unwrap()]);
+    }
+}
+
+#[test]
 fn collect_raw_and_segmented_e01_agrees_with_independent_ntfs_reader() {
     let tmp = tempdir().unwrap();
     let root = tmp.path();
@@ -365,13 +414,36 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
             for path in [
                 "/Users",
                 "/Users/Alice",
+                "/Boot",
+                "/MOVEitTransfer",
+                "/MOVEitTransfer/Logs",
+                "/MOVEitTransfer/wwwroot",
+                "/Users/Alice/.codex",
+                "/Users/Alice/.codex/sessions",
                 "/Users/Alice/AppData",
+                "/Users/Alice/AppData/Roaming",
+                "/Users/Alice/AppData/Roaming/Signal",
+                "/Users/Alice/AppData/Roaming/Signal/sql",
+                "/Users/Alice/AppData/Roaming/Signal/attachments.noindex",
+                "/Users/Alice/AppData/Roaming/Signal/attachments.noindex/01",
+                "/Users/Alice/AppData/Roaming/TeraCopy",
+                "/Users/Alice/AppData/Roaming/TeraCopy/History",
+                "/Users/Alice/Videos",
                 "/Users/Alice/AppData/Local",
+                "/Users/Alice/AppData/Local/npm-cache",
+                "/Users/Alice/AppData/Local/npm-cache/_logs",
                 "/Users/Alice/AppData/Local/Microsoft",
+                "/Users/Alice/AppData/Local/Microsoft/Edge Beta",
+                "/Users/Alice/AppData/Local/Microsoft/Edge Beta/User Data",
+                "/Users/Alice/AppData/Local/Microsoft/Edge Beta/User Data/Profile 1",
+                "/Users/Alice/AppData/Local/Microsoft/Edge Beta/User Data/Profile 1/Cache",
                 "/Users/Alice/AppData/Local/Microsoft/Group Policy",
                 "/Users/Alice/AppData/Local/Microsoft/Group Policy/History",
                 "/Windows",
                 "/Windows/System32",
+                "/Windows/System32/config",
+                "/Documents and Settings",
+                "/Documents and Settings/Old",
                 "/Windows/System32/CatRoot",
                 "/Windows/System32/CatRoot/Example",
                 "/Windows/System32/winevt",
@@ -388,6 +460,55 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
                     "/Windows/System32/CatRoot/Example/fixture.cat",
                     b"damaged catalog".as_slice(),
                 ),
+                (
+                    "/Users/Alice/.codex/sessions/rollout.jsonl",
+                    payload.as_slice(),
+                ),
+                (
+                    "/Users/Alice/AppData/Roaming/TeraCopy/History/job.db-wal",
+                    payload.as_slice(),
+                ),
+                ("/Boot/BCD.LOG2", payload.as_slice()),
+                ("/Users/Alice/.wslconfig", payload.as_slice()),
+                ("/Documents and Settings/Old/NTUSER.DAT", hive.as_slice()),
+                ("/Windows/System32/config/SecEvent.evt", payload.as_slice()),
+                ("/Windows/System32/config/ModernHive", hive.as_slice()),
+                (
+                    "/Users/Alice/AppData/Local/npm-cache/_logs/install.log",
+                    payload.as_slice(),
+                ),
+                (
+                    "/Users/Alice/AppData/Local/npm-cache/large-cache-item",
+                    payload.as_slice(),
+                ),
+                ("/MOVEitTransfer/Logs/DMZ_WEB.OL2", payload.as_slice()),
+                ("/MOVEitTransfer/wwwroot/human2.aspx", payload.as_slice()),
+                ("/Users/Alice/Videos/vlc-video.avi", payload.as_slice()),
+                (
+                    "/Users/Alice/AppData/Local/Microsoft/Edge Beta/User Data/Profile 1/History-wal",
+                    payload.as_slice(),
+                ),
+                (
+                    "/Users/Alice/AppData/Local/Microsoft/Edge Beta/User Data/Profile 1/Cache/item",
+                    payload.as_slice(),
+                ),
+                (
+                    "/Users/Alice/AppData/Local/Microsoft/Edge Beta/User Data/Profile 1/Login Data",
+                    payload.as_slice(),
+                ),
+                (
+                    "/Users/Alice/AppData/Roaming/Signal/sql/db.sqlite-wal",
+                    payload.as_slice(),
+                ),
+                (
+                    "/Users/Alice/AppData/Roaming/Signal/config.json",
+                    br#"{"synthetic":true}"#.as_slice(),
+                ),
+                (
+                    "/Users/Alice/AppData/Roaming/Signal/attachments.noindex/01/attachment",
+                    payload.as_slice(),
+                ),
+                ("/Users/Alice/.codex/other.txt", payload.as_slice()),
                 ("/Users/Alice/NTUSER.DAT", hive.as_slice()),
                 (
                     "/Users/Alice/AppData/Local/Microsoft/Group Policy/History/Registry.xml",
@@ -422,6 +543,19 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
             "--artifact",
             "windows.gpo",
             "--artifact",
+            "windows.apps.teracopy",
+            "--artifact",
+            "windows.comms.signal",
+            "--artifact",
+            "windows.browser-activity.edge",
+            "--server-logs",
+            "--software",
+            "--storage",
+            "--artifact",
+            "windows.registry.system",
+            "--artifact",
+            "windows.ai.codex",
+            "--artifact",
             "windows.eventlogs",
             "--zip",
             "triage.zip",
@@ -432,6 +566,21 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
     let mut zip = zip::ZipArchive::new(fs::File::open(root.join("triage.zip")).unwrap()).unwrap();
     let names: Vec<_> = zip.file_names().map(|n| n.unwrap().into_owned()).collect();
     assert!(!names.iter().any(|n| n.ends_with("/unrelated.txt")));
+    assert!(
+        !names
+            .iter()
+            .any(|n| n.ends_with("/Old/NTUSER.DAT") || n.ends_with("/SecEvent.evt"))
+    );
+    assert!(!names.iter().any(|n| n.ends_with("/vlc-video.avi")));
+    assert!(!names.iter().any(|n| n.ends_with("/human2.aspx")));
+    assert!(!names.iter().any(|n| n.ends_with("/large-cache-item")));
+    assert!(
+        !names
+            .iter()
+            .any(|n| n.ends_with("/Cache/item") || n.ends_with("/Login Data"))
+    );
+    assert!(!names.iter().any(|n| n.ends_with("/01/attachment")));
+    assert!(!names.iter().any(|n| n.ends_with("/.codex/other.txt")));
     // Signing catalogs must be read from the image even if collection does not include them.
     assert!(!names.iter().any(|n| n.ends_with("fixture.cat")));
     let summary = names
@@ -441,6 +590,40 @@ fn zip_from_gpt_uses_volume_and_profile_patterns_and_omits_unselected_files() {
     let report: serde_json::Value = serde_json::from_reader(zip.by_name(summary).unwrap()).unwrap();
     assert_eq!(report["Catalogs"], 1);
     for (path, expected) in [
+        ("/Volume-1/Boot/BCD.LOG2", payload.as_slice()),
+        ("/Volume-1/Users/Alice/.wslconfig", payload.as_slice()),
+        (
+            "/Volume-1/Windows/System32/config/ModernHive",
+            hive.as_slice(),
+        ),
+        (
+            "/Volume-1/Users/Alice/AppData/Local/npm-cache/_logs/install.log",
+            payload.as_slice(),
+        ),
+        (
+            "/Volume-1/MOVEitTransfer/Logs/DMZ_WEB.OL2",
+            payload.as_slice(),
+        ),
+        (
+            "/Volume-1/Users/Alice/.codex/sessions/rollout.jsonl",
+            payload.as_slice(),
+        ),
+        (
+            "/Volume-1/Users/Alice/AppData/Roaming/Signal/sql/db.sqlite-wal",
+            payload.as_slice(),
+        ),
+        (
+            "/Volume-1/Users/Alice/AppData/Roaming/Signal/config.json",
+            br#"{"synthetic":true}"#.as_slice(),
+        ),
+        (
+            "/Volume-1/Users/Alice/AppData/Roaming/TeraCopy/History/job.db-wal",
+            payload.as_slice(),
+        ),
+        (
+            "/Volume-1/Users/Alice/AppData/Local/Microsoft/Edge Beta/User Data/Profile 1/History-wal",
+            payload.as_slice(),
+        ),
         ("/Volume-1/Users/Alice/NTUSER.DAT", hive.as_slice()),
         (
             "/Volume-1/Users/Alice/AppData/Local/Microsoft/Group Policy/History/Registry.xml",

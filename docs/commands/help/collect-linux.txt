@@ -6,7 +6,7 @@
 ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
     by Yamato Security
 
-Version: 1.2.0
+Version: 1.3.0
 
 Collect DFIR artifacts
 
@@ -31,6 +31,51 @@ Input:
 Artifact Selection:
   -C, --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded
   -a, --artifact <ID>      Limit disk collection to these artifact families (repeatable)
+      --ai                 Add AI assistant activity and Windows Recall files (default: off)
+      --apps               Add Windows application history, logs and settings (default: off)
+      --app-content        Add selected application content, recordings and caches (default: off)
+      --comms              Add communication activity including sensitive Signal settings (default: off)
+      --comms-content      Add mailboxes, attachments, recordings and chat caches (default: off)
+      --browser-activity   Add browser activity, sessions, settings and extension metadata (default: off)
+      --browser-content    Add browser caches, site storage and extensions (default: off)
+      --browser-profiles   Add full browser profiles including sensitive data and caches (default: off)
+      --server-logs        Add server application logs, audit trails and diagnostic traces (default: off)
+      --server-content     Add selected server settings, web files and large data stores (default: off)
+      --software           Add Windows installation, update, package registration and software activity records (default: off)
+      --software-content   Add package caches, Cortana databases and the Windows Subsystem for Android user disk (default: off)
+      --appx-packages      Add full AppX data trees, SystemApps and WindowsApps deletion folders, including private files (default: off)
+      --storage            Add the MFT mirror, exported NTFS metadata, package hives, settings and sync records (default: off)
+      --storage-content    Add signature catalogs and kernel live dumps (default: off)
+      --wsl                Add Windows Subsystem for Linux root filesystems and ext4.vhdx disks (default: off)
+      --vss-store-files    Add existing VSS catalog and difference store files without creating or mounting snapshots (default: off)
+      --security-logs      Add security product logs, scan records and application control policies (default: off)
+      --security-content   Add security product quarantine, suspect files and selected settings (may contain malware) (default: off)
+      --network-logs       Add network and VPN logs, device records and transfer traces (default: off)
+      --network-profiles   Add selected network settings, VPN profiles and netscan.xml files (may contain secrets) (default: off)
+      --print-jobs         Add print queue metadata and spool files (may contain complete documents) (default: off)
+      --mobile-backups     Add Apple MobileSync backups (potentially large and private) (default: off)
+      --remote-logs        Add remote access logs, session databases and selected event logs (default: off)
+      --remote-profiles    Add selected remote access settings and saved connections (may contain secrets) (default: off)
+      --remote-content     Add remote session content, transfers and diagnostic files (large and private) (default: off)
+      --remote-binaries    Add selected remote tool programs, installers and deployed scripts (default: off)
+      --system-logs        Add Windows diagnostic, management agent and Office logs (default: off)
+      --system-traces      Add Windows ETW, power, performance and diagnostic traces (default: off)
+      --wer-content        Add Windows Error Reporting attachments and dumps (may contain memory) (default: off)
+      --account-logs       Add authentication channels and account client diagnostics (default: off)
+      --account-profiles   Add client preferences, profile names and aliases (sensitive) (default: off)
+      --account-history    Add selected account command histories and output (sensitive) (default: off)
+      --startup-files      Add startup settings, scripts and Office startup files (default: off)
+      --startup-binaries   Add selected program and library locations for persistence review (default: off)
+      --driver-files       Add *.sys files directly in System32\drivers (default: off)
+      --wmi-backups        Add numbered WMI repository backup files (default: off)
+      --file-activity      Add file history, recent items and sync client metadata (default: off)
+      --transfer-history   Add transfer histories, queues, logs and selected client state (default: off)
+      --file-content       Add Office recovery, screenshots and selected transfer files (default: off)
+      --sync-content       Add local synced files and caches (live Windows skips placeholder folders) (default: off)
+      --execution-traces   Add CLR, compatibility, job, shortcut and application traces (default: off)
+      --command-history    Add shell histories and selected Git settings and reflogs (default: off)
+      --command-output     Add PowerShell transcripts, job results and temporary output (default: off)
+      --clipboard          Add Windows and Clipboard Master history including images (default: off)
   -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
       --swapfile           Include swapfile.sys in disk collection (default: on)
       --no-swapfile        Exclude swapfile.sys from disk collection
@@ -41,8 +86,18 @@ Artifact Selection:
       --minidumps          Include Windows/Minidump files in disk collection (default: on)
       --no-minidumps       Exclude Windows/Minidump files from disk collection
 
+Collection Policy:
+  -A, --all-artifacts              Select compatible catalog artifacts across all tags. Extra scans still require their own flags
+      --include-category <NAME>    Add categories or subcategories to the starting set (e.g. ServerRoles.IIS,Accounts.DPAPI)
+      --exclude-category <NAME>    Exclude categories or subcategories, including shared paths (repeatable)
+      --include-sensitivity <TAG>  Add definitions tagged Default, Sensitive, PotentiallyMalicious or Large
+      --exclude-sensitivity <TAG>  Veto matching payloads, including scan additions (repeatable)
+      --max-size <NAME=SIZE>       Limit total payload per category or subcategory, e.g. ServerRoles.IIS=512MiB (repeatable)
+      --target-os <OS>             Filter by the source Windows version (Auto, Any, Win7, Win11, Server2022, Client:BUILD, ...) [default: Auto]
+
 Local Output:
   -o, --output <DIR>                 Output directory for a local collection or discovery plan; collect also supports --zip, --sftp or --s3
+  -H, --html-summary <FILENAME>      Write a separate, unencrypted interactive report with paths and live data (new .html file)
   -X, --allow-same-volume-output     Permit collection output or staging on a selected source volume (may overwrite recoverable evidence)
       --reserve-mib <RESERVE_MIB>    Keep this much destination space free (MiB) [default: 2048]
   -z, --zip [<FILE_OR_DIR>]          Save a verified ZIP archive (directory or filename; default: Kumade-Results beside the executable)
@@ -50,13 +105,14 @@ Local Output:
       --zip-split-mib <MIB>          Split the ZIP into numbered files of at most this many MiB: NAME.zip.001, NAME.zip.002, …
 
 YARA File Scanning:
-  -f, --scan-files                   Scan files after catalog acquisition and collect every matching file (default: off)
+  -f, --scan-files [<BUNDLE>]        Scan files with an optional Forge bundle and collect matching files (default: off) [possible values: core, extended, full]
+  -Y, --no-yara-file-scan            Keep file scanning off and skip its wizard question
       --yara-max-file-mib <MIB>      Skip and report larger files during file scanning (default: 256 MiB)
       --yara-file-timeout <SECONDS>  YARA evaluation deadline per file (default: 60 seconds)
       --yara-exclude <GLOB>          Skip a source-relative path glob during file scanning (repeatable)
 
 YARA Rules:
-  -R, --yara-ruleset <YARA_RULESET>  YARA Forge package for file or process scans (bundled selection by default, otherwise core) [possible values: core, extended, full]
+  -R, --yara-ruleset <YARA_RULESET>  Shared Forge bundle for enabled scans without their own bundle (bundled selection or core) [possible values: core, extended, full]
   -r, --yara-rules <PATH>            Use a local Forge ZIP, YARA file or directory for file or process scans
       --yara-release <YARA_RELEASE>  YARA Forge release tag for file or process scans (default: latest)
 

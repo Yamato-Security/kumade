@@ -1,0 +1,118 @@
+windows.appx-packages.user windows.file-content.screen-clips	Users/Alice/AppData/Local/Packages/Microsoft.ScreenSketch_Example/TempState/Snips/clip.png
+windows.appx-packages.user windows.file-content.screen-clips	Users/Alice/AppData/Local/Packages/MicrosoftWindows.Client.CBS_Example/TempState/ScreenClip/example.json
+windows.file-activity.box	Users/Alice/AppData/Local/Box Sync/Logs/sync.log
+windows.file-activity.box	Users/Alice/AppData/Local/Box Sync/syncdb.db
+windows.file-activity.box	Users/Alice/AppData/Local/Box/Box/data/model.db
+windows.file-activity.box	Users/Alice/AppData/Local/Box/Box/data/model.db-shm
+windows.file-activity.dropbox	Users/Alice/AppData/Local/Dropbox/host.dbx
+windows.file-activity.dropbox	Users/Alice/AppData/Local/Dropbox/info.json
+windows.file-activity.dropbox	Users/Alice/AppData/Local/Dropbox/instance1/sync/aggregation.dbx
+windows.file-activity.dropbox	Users/Alice/AppData/Local/Dropbox/instance1/sync_history.db
+windows.file-activity.dropbox	Users/Alice/AppData/Local/Dropbox/instance2/filecache.dbx-wal
+windows.file-activity.dropbox	Users/Alice/AppData/Local/Dropbox/instance2/sync/nucleus.sqlite3-shm
+windows.file-activity.dropbox	Users/Alice/AppData/Local/Dropbox/machine_storage/tray-thumbnails.db
+windows.file-activity.dropbox	Users/Alice/AppData/Roaming/Dropbox/config.db
+windows.file-activity.faststone	Users/Alice/AppData/Local/FastStone/FSIV/FSIV.db
+windows.file-activity.faststone	Users/Alice/AppData/Local/FastStone/FSIV/FSIV.db-wal
+windows.file-activity.file-history	Users/Alice/AppData/Local/Microsoft/Windows/FileHistory/Configuration/Catalog1.edb
+windows.file-activity.file-history	Users/Alice/AppData/Local/Microsoft/Windows/FileHistory/Configuration/Catalog2.edb
+windows.file-activity.file-history	Users/Alice/AppData/Local/Microsoft/Windows/FileHistory/Configuration/Config1.xml
+windows.file-activity.file-history	Users/Alice/AppData/Local/Microsoft/Windows/FileHistory/Configuration/EDB00001.log
+windows.file-activity.google-drive	Users/Alice/AppData/Local/Google/Drive/snapshot.db
+windows.file-activity.google-drive	Users/Alice/AppData/Local/Google/Drive/user_default/cloud_graph/cloud_graph.db
+windows.file-activity.google-drive	Users/Alice/AppData/Local/Google/Drive/user_default/sync_config.db-journal
+windows.file-activity.google-drive	Users/Alice/AppData/Local/Google/Drive/user_default/sync_config.log.1
+windows.file-activity.google-drive	Users/Alice/AppData/Local/Google/DriveFS/123/metadata_sqlite_db-wal
+windows.file-activity.google-drive	Users/Alice/AppData/Local/Google/DriveFS/123/mirror_sqlite.db
+windows.file-activity.google-drive	Users/Alice/AppData/Local/Google/DriveFS/Logs/drive_fs.log
+windows.file-activity.google-drive	Users/Alice/AppData/Local/Google/DriveFS/root_preference_sqlite.db-journal
+windows.file-activity.megasync	Users/Alice/AppData/Local/Mega Limited/MEGAsync/MEGAsync.cfg
+windows.file-activity.megasync	Users/Alice/AppData/Local/Mega Limited/MEGAsync/logs/MEGAsync.log.1
+windows.file-activity.megasync	Users/Alice/AppData/Local/Mega Limited/MEGAsync/megaclient_statecache1.db
+windows.file-activity.megasync	Users/Alice/AppData/Local/Mega Limited/MEGAsync/megaclient_statecache1.db-wal
+windows.file-activity.nextcloud	Users/Alice/AppData/Local/Nextcloud/Nextcloud.log
+windows.file-activity.nextcloud	Users/Alice/AppData/Roaming/Nextcloud/Nextcloud.cfg
+windows.file-activity.nextcloud	Users/Alice/Nextcloud - Work/._sync_sample.db-wal
+windows.file-activity.nextcloud	Users/Alice/Nextcloud/.sync_example.db
+windows.file-activity.office	Users/Alice/AppData/Roaming/Microsoft/Office/Recent/Document.lnk
+windows.file-activity.office	Users/Alice/AppData/Roaming/Microsoft/Office/Recent/index.dat
+windows.file-activity.onedrive	Users/Analyst 検証/AppData/Local/Microsoft/OneDrive/setup/logs/setup.log
+windows.file-activity.owncloud	Users/Alice/AppData/Local/ownCloud/ownCloud.log
+windows.file-activity.owncloud	Users/Alice/AppData/Roaming/ownCloud/ownCloud.cfg
+windows.file-activity.owncloud	Users/Alice/ownCloud - Work/._sync_sample.db-wal
+windows.file-activity.owncloud	Users/Alice/ownCloud/.sync_example.db
+windows.file-activity.pcloud	Users/Alice/AppData/Local/pCloud/data.db
+windows.file-activity.pcloud	Users/Alice/AppData/Local/pCloud/data.db-shm
+windows.file-activity.sharex	Users/Alice/Documents/ShareX/History.db-wal
+windows.file-activity.sharex	Users/Alice/Documents/ShareX/History.json
+windows.file-activity.skydrive	Users/Alice/AppData/Local/Microsoft/SkyDrive/logs/client.log
+windows.file-activity.skydrive	Users/Alice/AppData/Local/Microsoft/SkyDrive/settings/ApplicationSettings.xml
+windows.file-activity.skydrive	Users/Alice/AppData/Local/Microsoft/SkyDrive/settings/sync.ini
+windows.file-activity.tablacus	Users/Alice/AppData/Local/Temp/Explorer/config/window1.xml
+windows.file-activity.tablacus	Users/Alice/AppData/Local/Temp/Tablacus/config/remember.xml
+windows.file-content.acetext	Users/Alice/Documents/Example.atc
+windows.file-content.office	Users/Alice/AppData/Local/Microsoft/Office/16.0/OfficeFileCache/cache/item.fsD
+windows.file-content.office	Users/Alice/AppData/Local/Microsoft/Office/UnsavedFiles/book.xlsb
+windows.file-content.office	Users/Alice/AppData/Roaming/Microsoft/Excel/book.xar
+windows.file-content.office	Users/Alice/AppData/Roaming/Microsoft/PowerPoint/Copy.tmp
+windows.file-content.office	Users/Alice/AppData/Roaming/Microsoft/Publisher/document.pub
+windows.file-content.office	Users/Alice/AppData/Roaming/Microsoft/Word/Recovered/document.asd
+windows.file-content.screen-clips	Users/Alice/Documents/ShareX/Screenshots/2026-09/sample.png
+windows.file-content.screen-clips	Users/Alice/Pictures/Screenshots/snippet.png
+windows.file-content.staging	ProgramData/artx5v/report.xml
+windows.file-content.staging	ProgramData/dsn_line.txt
+windows.file-content.staging	ProgramData/p1.ps1
+windows.file-content.staging	ProgramData/svcmon32.exe
+windows.file-content.staging	Windows/Temp/wdiag2.exe
+windows.file-content.staging	rwx/RogueWinRM.exe
+windows.file-content.transfer	Users/Alice/AppData/Local/Freenet/downloads/example.txt
+windows.file-content.transfer	Users/Alice/AppData/Local/SoulseekQt/Soulseek Chat Logs/example.txt
+windows.file-content.transfer	Users/Alice/AppData/Roaming/nicotine/incomplete/test.part
+windows.file-content.transfer	Users/Alice/Documents/FrostWire/Torrent Data/sample.txt
+windows.file-content.transfer	Users/Analyst 検証/AppData/Local/Freenet/Example.bak
+windows.sync-content.box	Users/Alice/Box Sync/Report.pdf
+windows.sync-content.box	Users/Alice/Box/Work/entry.pdf
+windows.sync-content.dropbox	Users/Alice/Dropbox (Personal)/Report.pdf
+windows.sync-content.dropbox	Users/Alice/Dropbox/Example.docx
+windows.sync-content.google-drive	Users/Alice/AppData/Local/Google/Drive/user_default/TempData/123/change_buffer/temp.db
+windows.sync-content.google-drive	Users/Alice/AppData/Local/Google/DriveFS/123/content_cache/ab/file.db
+windows.sync-content.google-drive	Users/Alice/AppData/Local/Google/DriveFS/lost_and_found/123/report.docx
+windows.sync-content.google-drive	Users/Alice/Google Drive (Work)/Documents/example.txt
+windows.sync-content.google-drive	Users/Alice/Google Drive/Documents/example.txt
+windows.sync-content.onedrive	Users/Alice/OneDrive - Example/Documents/file.docx
+windows.sync-content.onedrive	Users/Alice/OneDrive/Example.txt
+windows.transfer-history.aspera	Users/Alice/.aspera/connect/var/log/session.log
+windows.transfer-history.aspera	Users/Alice/AppData/Local/Aspera/Aspera Connect/var/log/transfer.log
+windows.transfer-history.emule	Users/Alice/AppData/Local/eMule/config/server.met
+windows.transfer-history.emule	Users/Alice/AppData/Local/eMule/logs/transfer.log
+windows.transfer-history.freenet	Users/Alice/AppData/Local/Freenet/node.db
+windows.transfer-history.freenet	Users/Alice/AppData/Local/Freenet/samplecompleted.list.uploads
+windows.transfer-history.frostwire	Users/Alice/.frostwire5/frostwire.props
+windows.transfer-history.frostwire	Users/Alice/.frostwire5/itunes.props
+windows.transfer-history.gigatribe	Users/Alice/AppData/Local/Shalsoft/GigaTribe/index.db
+windows.transfer-history.gigatribe	Users/Alice/AppData/Local/Shalsoft/settings.ini
+windows.transfer-history.newsbin	Users/Alice/AppData/Local/Newsbin/Downloaded.db3
+windows.transfer-history.newsbin	Users/Alice/AppData/Local/Newsbin/Downloaded.db3-journal
+windows.transfer-history.newsleecher	Users/Alice/AppData/Roaming/NewsLeecher/downloaded.dat
+windows.transfer-history.nicotine	Users/Alice/AppData/Roaming/nicotine/buddyfileindex.db
+windows.transfer-history.nicotine	Users/Alice/AppData/Roaming/nicotine/buddyfiles.db-wal
+windows.transfer-history.nicotine	Users/Alice/AppData/Roaming/nicotine/buddymtimes.db
+windows.transfer-history.nicotine	Users/Alice/AppData/Roaming/nicotine/buddystreams.db
+windows.transfer-history.nicotine	Users/Alice/AppData/Roaming/nicotine/buddywordindex.db
+windows.transfer-history.nicotine	Users/Alice/AppData/Roaming/nicotine/config/preferences.ini
+windows.transfer-history.nicotine	Users/Alice/AppData/Roaming/nicotine/downloads.json
+windows.transfer-history.nicotine	Users/Alice/AppData/Roaming/nicotine/logs/transfers.log
+windows.transfer-history.nicotine	Users/Alice/AppData/Roaming/nicotine/uploads.json.old
+windows.transfer-history.nicotine	Users/Alice/AppData/Roaming/nicotine/usershares/selection.db
+windows.transfer-history.nzbget	ProgramData/NZBGet/nzb/item.nzb
+windows.transfer-history.nzbget	ProgramData/NZBGet/nzbget.log
+windows.transfer-history.qbittorrent	Users/Alice/AppData/Local/qBittorrent/BT_backup/sample.fastresume
+windows.transfer-history.qbittorrent	Users/Alice/AppData/Local/qBittorrent/BT_backup/sample.torrent
+windows.transfer-history.qbittorrent	Users/Alice/AppData/Local/qBittorrent/GeoDB/GeoLite2-Country.mmdb
+windows.transfer-history.qbittorrent	Users/Alice/AppData/Local/qBittorrent/logs/qbittorrent.log
+windows.transfer-history.qbittorrent	Users/Alice/AppData/Local/qBittorrent/torrents.db
+windows.transfer-history.qbittorrent	Users/Alice/AppData/Local/qBittorrent/torrents.db-wal
+windows.transfer-history.qbittorrent	Users/Alice/AppData/Roaming/qBittorrent/qBittorrent.ini
+windows.transfer-history.sabnzbd	Users/Alice/AppData/Local/sabnzbd/admin/history1.db-shm
+windows.transfer-history.sabnzbd	Users/Alice/AppData/Local/sabnzbd/logs/sabnzbd.log
+windows.transfer-history.soulseek	Users/Alice/AppData/Local/SoulseekQt/1/state.dat

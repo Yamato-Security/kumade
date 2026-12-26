@@ -27,6 +27,10 @@ Use the native package for the host architecture. See
 '''),
     'collect': ('Collect DFIR artifacts', r'''Pass `--image FILE` to open an E01 or DD file directly. See [collecting from disk images](../collection/offline.md#disk-images).
 
+Use the [collection policy table](../collection/policy.md) to choose selectors, sensitivity tags, source OS and size limits. `-A` starts with all compatible catalogue definitions. Use `--include-category` and `--exclude-category` with either starting set.
+
+Both YARA scans stay off until you enable them. On live Windows, `-f core -p extended` selects Core for files and Extended for processes. See [YARA Forge bundle selection](../collection/policy.md#choose-yara-forge-bundles).
+
 Use an elevated, native Windows build for live/raw evidence. With no source,
 Kumade discovers fixed volumes and uses its artifact catalog to select evidence. Add `--include-recovery-partitions` to include Windows recovery partitions (WinRE), or name one explicitly with `--volume`.
 Use `-d` to specify an offline source. Repeat `-a` (`--artifact`) to select multiple disk artifact families. On a live host, `-L` (`--no-live-info`) skips the live inventory.
@@ -39,6 +43,10 @@ On live Windows, the wizard starts with RAM capture. To image an entire partitio
 .\kumade.exe collect --no-wizard --volume C: --create-vss-snapshot --vhdx E:\Evidence
 .\kumade.exe collect -w --volume C: --hibernation -o E:\Evidence
 ```
+
+Add `-H E:\Reports\HOST01.html` or `--html-summary E:\Reports\HOST01.html` to write a [standalone HTML summary](../output/html-summary.md) alongside the collection. The report is a separate local file. It contains paths and any captured live inventory in plaintext, even with encrypted ZIP output. For historical VSS snapshots use `-s` or `--vss-snapshots`.
+
+When the collection includes IIS W3C or HTTPERR logs, the report also shows [Sigma alerts](../output/html-summary.md#review-sigma-alerts). The report can contain sensitive request URIs and query strings.
 
 Write to a separate volume whenever possible. `-X` (`--allow-same-volume-output`) permits writing to a source volume, which can overwrite recoverable evidence. Even with space left on the drive, Windows can [delete older snapshots](../benchmarks/windows-11.md#snapshot-history) when the shadow storage quota fills. Live S3 recovery still requires a separate volume.
 
@@ -55,6 +63,36 @@ unless `--no-wizard` or `--background` is given. Read [the wizard](../collection
 [collection guide](../collection/index.md), [RAM](../memory-acquisition.md),
 [hibernation](../hibernation-acquisition.md), [S3 delivery and recovery](../S3.md)
 and [output guide](../output/index.md).
+
+Add `--ai` for [AI assistant activity and Windows Recall](../collection/ai-assistants.md). Use `-a windows.ai` for the AI group or `-a windows.ai.codex` for one product. The existing developer and registry definitions still apply when selected.
+
+Add `--apps` for [Windows application activity](../collection/apps.md) or `--app-content` for selected documents, backups, recordings and caches. Both default to off. Select one product with `-a windows.apps.teracopy` or a whole group with `-a windows.apps` or `-a windows.app-content`.
+
+Add `--comms` for [communication activity](../collection/comms.md) or `--comms-content` for mailboxes, attachments and recordings. Both default to off. To limit disk scope to one client, use a selector such as `-a windows.comms.zoom`. The activity group includes sensitive Signal settings. Full Thunderbird profiles require separate selection.
+
+[Core browser history and download records](../collection/browsers.md) are on by default. Add more browsers and session records with `--browser-activity`, caches and site storage with `--browser-content` or full profiles with `--browser-profiles`. Full profiles can include saved logins and cookies. To limit activity to Edge, use `-a windows.browser-activity.edge`.
+
+For [Windows servers](../collection/servers.md), use `--server-logs` to add application logs and `--server-content` to add selected settings, web files and larger stores. Both are off by default. To select only Exchange logs on disk, use `-a windows.server-logs.exchange`.
+
+For [Windows software](../collection/software.md), add installation and update evidence with `--software`. Use `--software-content` for selected caches and larger stores or `--appx-packages` for recursive package trees. All three default to off. Limit disk collection to the AppX registration databases with `-a windows.software.apprepository`.
+
+[Windows storage](../collection/storage.md) adds the MFT mirror, boot records, package hives and sync settings with `--storage`. Request catalogs and kernel live dumps with `--storage-content`, Linux filesystems with `--wsl` or existing VSS backing files with `--vss-store-files`. All four default to off.
+
+Add [security product logs and application control policies](../collection/security.md) with `--security-logs`. Select `--security-content` separately for additional quarantine stores, suspect files and settings. The default Defender selection already includes its quarantine.
+
+Add [network and VPN logs](../collection/network.md) with `--network-logs`. Choose `--network-profiles`, `--print-jobs` and `--mobile-backups` separately for sensitive settings, print data and Apple device backups.
+
+Start a [remote access investigation](../collection/remote.md) with `--remote-logs`. Add `--remote-profiles` for saved connections, `--remote-content` for session content or `--remote-binaries` for program files and scripts.
+
+Add [Windows diagnostics](../collection/logs.md) with `--system-logs` and `--system-traces`. Use `--wer-content` only when you need crash attachments that can contain private memory.
+
+Use [account activity](../collection/accounts.md) options to add logs (`--account-logs`) or settings (`--account-profiles`). Add `--account-history` separately if authorized to collect command data.
+
+Keep [additional persistence evidence](../collection/persistence.md) with `--startup-files`, `--startup-binaries`, `--driver-files` or `--wmi-backups`. These selections work independently of the hunt threshold.
+
+Use [file and transfer history](../collection/files.md) options `--file-activity` and `--transfer-history` for client records. Select `--file-content` or `--sync-content` separately when authorized to copy content.
+
+Select [execution evidence](../collection/execution.md) with `--execution-traces`, `--command-history`, `--command-output` and `--clipboard`. Check the scope of sensitive histories before collecting.
 
 Use `-Z` or `--zip-recipient` with `--zip` to [encrypt the entire ZIP](../output/zip.md#post-quantum-encryption) with a post-quantum age public key. For example, `.\kumade.exe collect -w --zip E:\Evidence -Z .\encryption-key.pub` writes a `.zip.age` file. Use [`create-encryption-keys`](create-encryption-keys.md) and [`decrypt`](decrypt.md) on the analyst workstation. Keep the private key there.
 
@@ -134,6 +172,8 @@ On the endpoint, pass the public key to `collect --zip` with `-Z`. Back on the a
 
 The questions follow the [collection wizard](../collection-wizard.md) in the same order. Then the wizard asks where to save the results and how to start the shortcut. Each question shows its default in capitals, for example `(y/N/?)`. Press Enter to accept the default, enter `?` to explain the question, or enter `q` to cancel. Nothing on the computer that runs `custom-collector` is checked or discovered, so the wizard shows no size estimates. It also runs on Linux and macOS.
 
+File and process scans are optional. The shortcut saves each [YARA Forge bundle choice](../collection/policy.md#choose-yara-forge-bundles). A target with a different embedded pack may need network access to download the selected bundle.
+
 The shortcut runs `collect --no-wizard --pause-on-exit` with the flags for your answers. `--pause-on-exit` keeps the console window open at the end, so the person who opened it can read the results. Before saving the file, `custom-collector` shows the command and checks that it parses.
 
 - **ZIP and directory output** accept a local folder such as `E:\Evidence` or a network share such as `\\server\share\Evidence`. For a directory, specify the full path. For ZIP, press Enter to save in `Kumade-Results` beside the program.
@@ -184,7 +224,7 @@ For a read-only source, add `--verify-sha256` to compare the acquired stream's S
 with an independent readback of the saved image. A live volume can change
 during either mode. See [partition imaging](../forensic-copy.md).
 '''),
-    'hunt-persistence': ('Find persistence entries, rate how suspicious they are and save them as CSV', r'''`hunt-persistence` checks the places where Windows starts programs automatically: Run keys, services, scheduled tasks, startup folders, WMI event subscriptions, COM hijacks, Winlogon, Image File Execution Options, LSA packages, Office add-ins and more, 131 checks in all. Its checks and default severity profile build on Juntei's `persistence-hunter` and Hexastrike's PyrsistenceSniper. [`collect`](collect.md) runs the same hunt by default and also collects the files that define or are launched by these entries.
+    'hunt-persistence': ('Find persistence entries, rate how suspicious they are and save them as CSV', r'''`hunt-persistence` checks the places where Windows starts programs automatically: Run keys, services, scheduled tasks, startup folders, WMI event subscriptions, COM hijacks, Winlogon, Image File Execution Options, LSA packages, Office add-ins and more, 136 checks in all. Its checks and default severity profile build on Juntei's `persistence-hunter` and Hexastrike's PyrsistenceSniper. [`collect`](collect.md) runs the same hunt by default and also collects the files that define or are launched by these entries.
 
 ## Choose the input
 
@@ -192,7 +232,7 @@ Run an elevated, native Windows build to hunt the running system, and save the r
 
 ```powershell
 .\kumade.exe hunt-persistence -o E:\IR\Persistence
-.\kumade.exe hunt-persistence --volume C: --min-severity medium -o E:\IR\Alerts
+.\kumade.exe hunt-persistence --volume C: --min-severity medium -o E:\IR\Review
 ```
 
 To repeat a check against saved evidence, use `-d` for a mounted Windows volume or `--image` for a raw `.dd` file or the first `.E01` segment. Set `--computer` to the source computer. These inputs use only the saved WMI repository.
@@ -204,11 +244,31 @@ To repeat a check against saved evidence, use `-d` for a mounted Windows volume 
 
 ## How entries are rated
 
-- `MEDIUM` and `HIGH` are alerts. An entry is `MEDIUM` when no allow rule covers it. `HIGH` comes from block rules in your own profile. The built-in profile has none.
-- `LOW` means that an allow rule matched the entry but its required signer was not found. `INFO` means that the entry and its signer match an allow rule, for example a Microsoft-signed built-in service.
+Filter `Disposition` for `Alert` to see just the suspicious entries. `TriageReason` explains each decision. The console groups alerts for one identified target. The results table keeps the individual registrations.
+
+| Disposition | What it means |
+|---|---|
+| `Alert` | A specific warning, such as a task starting a script that imitates a Windows process, raises a Medium alert. A profile block or independent corroboration can raise it to High. |
+| `Review` | The profile did not recognize this entry, or a file match warrants a closer look. Review the path, arguments and signer. These Medium entries do not count as alerts. |
+| `Inventory` | An expected or lower-priority entry. Verify the file if other evidence raises concern. |
+
+`ProfileSeverity` keeps the original profile rating. A full allow match gives `INFO`, a partial match gives `LOW`, no match gives `MEDIUM` and a block gives `HIGH`. `Severity` includes the additional checks. The summary counts all entries in `Alerts`, `NeedsReview` and `Inventory` before filtering.
+
+The built-in profile recognizes specific Group Policy extensions and Windows Media Center tasks by registration, command, resolved path and PE original filename. Those checks cannot prove that a binary is genuine. A suspicious path can still override a broad built-in allow match.
+
+On Windows 7 and Server 2008 R2 builds 7600 and 7601, a whole TaskCache tree can lack per-task `SD` values. Kumade checks the evidence hive for the OS version and multiple paired registrations. With a consistent tree and no descriptors, these entries stay in inventory. An empty descriptor, a missing value in a mixed tree, or an unknown version still warrants investigation. Task actions and missing task registrations are checked separately.
+
+Two distinct suspicious mechanisms, such as a Run key and a service, can raise the same target to High. They must agree on computer, `TargetSourceId`, resolved path and SHA-256. Repeated entries of the same kind do not raise severity.
+
 - Kumade hashes each program or script that an entry starts where it is, and reads the signer from its embedded signature. For built-in programs without one, the Windows catalogs supply the signer. Signer metadata does not validate a certificate chain. Kumade never executes the target. When a target cannot be opened directly and its size is unknown or above 512 MiB, Kumade streams the hash without staging a copy. `SignerStatus` then reads `streamed_hash_only`.
 - `--profile` replaces the built-in allow/block profile with your own YAML profile. `--min-severity` leaves lower entries out of the findings table, and the summary still counts them.
 - Change times come from the System, Security, Task Scheduler and Sysmon event logs. Logs larger than 512 MiB are skipped, and `--no-timeline` skips this step. Windows x86 reads event logs with `hayabusa-evtx` at microsecond precision. The 64-bit builds retain the seventh fractional digit when present. For a live hunt, match the build to Windows (x86, x64 or ARM64) to avoid file-system redirection.
+
+### Check historical and staged activity
+
+- **Domain policies.** Inspect `scripts.ini` and `psscripts.ini` under SYSVOL. A policy pointing to a staged EXE without an observed signature deserves review, especially if catalog evidence is incomplete. Check the policy link, version, script extension and client logs before concluding the script ran.
+- **ASP.NET pages.** Kumade checks pages in the default IIS web root for request input, shell launch and redirected output together. A matching virtual path in the root application's compilation cache raises the priority. The compiled copy can be older than the current page. Confirm actual use in IIS and process logs. Inputs larger than 2 MiB or of unknown size are skipped and reported in coverage.
+- **Historical services.** A short mixed-case service name and a matching pattern of executable directly under the Windows directory can indicate temporary service execution. Compare System event 7045 with deleted SYSTEM hive keys. `--no-timeline` skips the event records. An installation or a deleted key alone cannot establish execution or continuing access.
 
 ## Read the results
 
@@ -223,6 +283,12 @@ Exit code `0` means the hunt completed within its scope. Code `3` means the hunt
 
 ## Collect the files
 
+To preserve specific [startup files and settings](../collection/persistence.md#how-collection-and-hunting-work-together) regardless of severity, use `collect --startup-files`. For example, the built-in profile records `VbaProject.OTM` as `INFO` and leaves its macros for manual review.
+
+During `collect`, an optional [YARA scan](../output/html-summary.md#investigate-alerts) can strengthen a finding. A Medium or stronger file match requires the same computer, source, path and SHA-256. On offline sources, Kumade links the collection label to the hostname read from the SYSTEM hive for that hunt. This still requires the same source ID, file path and SHA-256. An inventory entry with only a Medium file match moves to review. Other qualifying matches raise the entry to High. Process memory can strengthen an existing alert only at the same absolute image path on the same live host. Shared services can hold unrelated data in memory.
+
+Kumade selects persistence files before this correlation. A later priority change does not rerun file selection. The file scan has its own collection settings.
+
 `collect` hunts persistence after the selected artifacts are saved, reading their verified copies where it can. It then collects every file at `LOW` or above that an entry is or starts, such as programs, scripts, task definitions, startup items and PowerShell profiles. A file that is already part of the collection is not copied twice. The collection's `ScanResults` folder also holds `Persistence.csv`, `PersistenceCoverage.csv`, `PersistenceSummary.json` and, when WMI persistence is found, `WmiSubscriptions.txt`. All of them are sealed with the collection.
 
 ```powershell
@@ -236,6 +302,8 @@ Exit code `0` means the hunt completed within its scope. Code `3` means the hunt
     'list-artifacts': ('List supported DFIR artifacts', r'''Inspect the embedded catalogue before narrowing a collection. This lists
 acquisition definitions, not every matching file on the computer.
 
+Look for a selector such as `ServerRoles.IIS`, its acquisition stage and any source OS requirement. See [collection policy](../collection/policy.md).
+
 ```powershell
 .\kumade.exe list-artifacts --builtin
 .\kumade.exe list-artifacts --catalog .\custom-catalogue.yaml
@@ -244,6 +312,12 @@ acquisition definitions, not every matching file on the computer.
 Use an explicit `--catalog` to select custom definitions. Kumade does not
 silently load a catalogue found beside the executable. See the
 [generated catalogue reference](../collection/catalogue.md).
+
+Each topic lists the available choices, how to enable them and their IDs. **On by default** marks the normal selection. The tags describe how to handle the data. `Default` means no special handling tag applies. `Sensitive` warns of possible private data, `Large` of potentially high volume, and `PotentiallyMalicious` of untrusted content. An opt-in definition can have the `Default` tag.
+
+For built-in IDs, renaming `Category` in a custom catalogue keeps the original opt-in requirement. New custom IDs are generally enabled by default. Giving them the name of a restricted category alone cannot protect them. Review the paths with `collect-test` before acquiring evidence.
+
+In a custom definition, `ExcludePatterns` filters volume-relative paths for just that definition. For example, `Windows/System32/config/*.evt` excludes old event logs from the registry selection. For a named stream, match the path of its containing file. Other definitions can still select the file.
 '''),
     'list-vss': ('List local Volume Shadow Copies', r'''List local VSS snapshots without creating or deleting them.
 
@@ -273,6 +347,40 @@ are explicit rather than empty success. See [live inventory](../live-info.md)
 and its [generated field reference](../collection/live-datasets.md).
 '''),
     'collect-test': ('Discover files and write a plan without copying evidence', r'''Pass `--image FILE` to open an E01 or DD file directly. See [collecting from disk images](../collection/offline.md#disk-images).
+
+Use the [collection policy table](../collection/policy.md) to choose selectors, sensitivity tags, source OS and size limits. `-A` starts with all compatible catalogue definitions. Use `--include-category` and `--exclude-category` with either starting set.
+
+A plan with `-f core` runs the file scan to estimate the matching files. A plan with `-p extended` records the process-scan choice without reading process memory.
+
+Preview [AI assistant data](../collection/ai-assistants.md) with `--ai` to see the combined scope or `-a windows.ai` for the AI group alone.
+
+Preview [Windows application activity](../collection/apps.md) with `-a windows.apps` and larger content with `-a windows.app-content`. To see their effect on a normal plan, use `--apps` or `--app-content`.
+
+Preview [communication activity](../collection/comms.md) with `-a windows.comms` and content with `-a windows.comms-content`. Use `--comms` or `--comms-content` to see overlap with the normal collection. The activity group includes sensitive Signal settings. Full Thunderbird profiles require separate selection.
+
+Preview [additional browser activity](../collection/browsers.md), caches and full profiles separately with `-a windows.browser-activity`, `-a windows.browser-content` or `-a windows.browser-profiles`. To estimate the combined size with normal collection, use `--browser-activity`, `--browser-content` or `--browser-profiles`.
+
+Preview [server logs and content](../collection/servers.md) separately with `-a windows.server-logs` and `-a windows.server-content`. Add `--server-logs` or `--server-content` to include them in a normal plan.
+
+Preview [software and package evidence](../collection/software.md) with `--software`, `--software-content` or `--appx-packages`. Check the size and private data in package folders before collecting them.
+
+Preview [storage evidence](../collection/storage.md) with `--storage`, `--storage-content`, `--wsl` or `--vss-store-files`. Check the size of virtual disks and VSS backing files before collecting them.
+
+Preview [security logs](../collection/security.md) with `--security-logs` and additional quarantine files and settings with `--security-content`. Use `-a windows.security-logs` to focus the disk plan on logs without the default Defender quarantine.
+
+Estimate [network and VPN evidence](../collection/network.md) with `--network-logs` and `--network-profiles`. Preview `--print-jobs` and `--mobile-backups` separately before copying documents or device backups.
+
+Preview [remote access evidence](../collection/remote.md) with `--remote-logs`, `--remote-profiles`, `--remote-content` and `--remote-binaries`. Check the file list before copying private sessions or program files.
+
+Estimate [Windows logs and traces](../collection/logs.md) with `--system-logs` and `--system-traces`. Check `--wer-content` separately for large crash attachments.
+
+Preview [account activity](../collection/accounts.md) groups with `--account-logs`, `--account-profiles` or `--account-history`. Check which user profiles match before collection.
+
+Estimate [startup files, program locations, drivers or WMI backups](../collection/persistence.md) before collection. Files added by the hunt are outside this estimate.
+
+Estimate [file and transfer history](../collection/files.md) separately from `--file-content` and `--sync-content`. Local sync folders can be large.
+
+Preview [execution evidence](../collection/execution.md) and saved `--clipboard` data separately. The usual selection already includes some shell histories.
 
 Write the discovery plan to a local directory with `-o DIR`. Preview selected files and streams without copying their contents. The default format is JSON. Use `--plan-format csv` for spreadsheet output.
 Each source line gives its ID, computer, root, acquisition mode, and planned file/stream counts and sizes.
@@ -397,6 +505,16 @@ The result directory holds two tables:
 - `2` indicates an error such as an invalid input path, or a completed search that found no IIS web logs.
 
 A match is a lead to investigate, not proof of compromise. To keep the logs as evidence, collect them with `collect` (the `windows.iis` artifact family).
+
+## Review Sigma alerts
+
+```powershell
+.\kumade.exe sigma-scan --logs E:\Case\IISLogs -o E:\SigmaScan -H E:\Reports\Sigma.html
+```
+
+Add `-H` (`--html-summary`) to save a standalone HTML report alongside the CSV or JSONL tables. Use **All levels** to select a severity and **All log types** to switch between IIS and HTTPERR. Choose **Open rule** for the bundled YAML and **Upstream** for the detection it was based on.
+
+Treat this unencrypted report as evidence. URLs and query strings may contain sensitive information. See [automatic analysis during collection and report limits](../output/html-summary.md#review-sigma-alerts).
 '''),
     'scan-files': ('Scan live Windows volumes, a directory or a file with YARA', r'''Use `scan-files` for a report without copying the matches. Use [`collect --scan-files`](collect.md) to preserve matching files alongside the normal evidence. Both use Boreal, the same Rust YARA engine as Juntei. [`scan-processes`](scan-processes.md) examines live process memory separately.
 
@@ -432,9 +550,13 @@ With `-d` or `-f`, Kumade uses ordinary file access on Windows, Linux and macOS.
 | `YaraDetections.csv` | One row per matching rule and file. Review tags, metadata and the first byte offset per pattern for up to 16 patterns. The report omits matched bytes. |
 | `Summary.json` | Check the rule source and hash, settings, warnings, scanned files, incomplete files and matches. `RunStarted.json` identifies the input roots. A missing summary means the run did not finish. |
 
+YARA detections include `Level`, `Score`, `Quality` and [image metadata](../output/html-summary.md#inspect-a-matched-image) (`Signed`, `OriginalFileName`, `Publisher`, `SHA256` and `ImpHash`). See [how Kumade rates hits](../output/html-summary.md#yara-levels) and [review alerts in the HTML report](../output/html-summary.md#investigate-alerts).
+
 Select `-t jsonl` for JSON Lines tables. Exit code `0` means the selected scope completed, `3` means a partial scan (including no eligible files), and `2` means a setup or command error. A rule match alone does not change the exit code. Investigate the file and its context before treating it as malicious.
 
 ## Preserve matching files
+
+Add `-f core` to a collection to scan files. Add `-p extended` for a separate live process scan. See [bundle selection and limits on additional copies](../collection/policy.md#choose-yara-forge-bundles).
 
 ```powershell
 .\kumade.exe collect-test --volume C: --scan-files --yara-rules E:\Rules -o E:\Plans\HOST01
@@ -458,7 +580,7 @@ After confirming which run to skip, add a source-relative exclusion such as `--y
 
 ## Verify the collection
 
-In a collection, hot evidence and ordinary catalog files come first. A combined process and file scan reuses the same compiled rules with separate evaluation settings. Kumade scans available preserved copies and reads other files from the selected source. Each new matching path enters the normal copy, hashing and delivery workflow once, regardless of the number of hits.
+In a collection, hot evidence and ordinary catalog files come first. File and process scans can each use a different YARA Forge bundle. When they share a rule source, Kumade can reuse the compiled rules with separate evaluation settings. Kumade scans available preserved copies and reads other files from the selected source. Each new matching path enters the normal copy, hashing and delivery workflow once, regardless of the number of hits.
 
 Review `YaraFileSummary.json` and `YaraFileDetections.csv` in the collection's `ScanResults` folder. Use `ObservationId` to join the detections to the manifest. Compare `SHA256` with `AcquiredSHA256`. A false `HashMatchesAnalysis` means the bytes differ, for example because the source changed after upload. The collection is partial. A blank comparison means no captured hash was available. Check `DiscoveryIssues.csv` for failures and oversized files. Protect the output and avoid executing recovered files.
 '''),
@@ -478,8 +600,9 @@ Use [`scan-files`](scan-files.md) to check files on disk. For both hunts in one 
 See [process-memory scanning](../yara-process-scan.md) for evaluator semantics,
 chunk boundaries and rule-selection limitations.
 
-Integrated collection uses `--scan-processes --yara-ruleset full`, not the
-standalone `--ruleset` spelling. Its result files are sealed with the collection.
+YARA detections include `Level`, `Score`, `Quality` and [image metadata](../output/html-summary.md#inspect-a-matched-image) (`Signed`, `OriginalFileName`, `Publisher`, `SHA256` and `ImpHash`). See [how Kumade rates hits](../output/html-summary.md#yara-levels) and [review alerts in the HTML report](../output/html-summary.md#investigate-alerts).
+
+Use `--ruleset` with the standalone command. In a collection, use `--scan-processes full` to select Full for processes and optionally `--scan-files core` to select Core for files. The results are sealed with the collection. See [bundle selection](../collection/policy.md#choose-yara-forge-bundles).
 '''),
     'update-rules': ('Download or update a compressed YARA Forge rule package', r'''Download one versioned Core, Extended or Full ZIP and validate its release-asset
 SHA-256 and compilation before saving it. Existing different contents are refused.
@@ -559,6 +682,17 @@ def main():
     def run(*options):
         result = subprocess.run([str(binary), *options], check=True, capture_output=True, encoding="utf-8", env=env)
         return '\n'.join(line.rstrip() for line in result.stdout.splitlines()).strip()+'\n'
+    # Use the same ID-based priority as the wizard. Some paths within a
+    # selector are acquired sooner, e.g. a live DB in a large profile.
+    stages = {}
+    for line in run('list-artifacts','--builtin').splitlines():
+        match = re.search(r'\[([A-Za-z0-9]+\.[A-Za-z0-9]+) · Stage ([0-9]+)(?: · .*)?\]$',line)
+        if match:
+            stages.setdefault(match[1], set()).add(int(match[2]))
+    if not stages:
+        raise SystemExit('No acquisition stages in list-artifacts --builtin')
+    (ROOT/'website/collection-stages.json').write_text('{\n'+',\n'.join(
+        f'  "{selector}": {sorted(values)}' for selector,values in sorted(stages.items()))+'\n}\n')
     version = run('--version').strip()
     destination = ROOT/'docs/commands'
     help_dir = destination/'help'

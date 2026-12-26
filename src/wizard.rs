@@ -86,8 +86,9 @@ packed, encrypted or obfuscated, and collect them. It reads many files and can t
 a long time. The results are packing candidates, not malware verdicts.";
     pub const FILE_YARA: &str =
         "After the selected artifacts are saved, scan the files on the selected sources with
-YARA and collect every match, even outside the artifact catalog. Files larger than
-256 MiB are skipped and reported.";
+YARA. Matching files outside the artifact catalog are eligible for collection.
+Exclusions and size budgets still apply. The scan skips and reports files larger
+than 256 MiB by default. Choose the file bundle separately from the process scan.";
     pub const UNSIGNED_PE: &str =
         "Check .exe files for a missing or unverifiable signature, including Windows catalog
 signatures, and collect the candidates for review. An unsigned file is not proof of
@@ -152,6 +153,8 @@ pub struct Choices {
     pub unsigned_pe: bool,
     pub yara: bool,
     pub file_yara: bool,
+    pub no_yara_file_scan: bool,
+    pub file_ruleset: crate::yara_scan::RuleSet,
     /// Hunt persistence and collect the files its entries are or start.
     pub persistence: bool,
     pub yara_ruleset: crate::yara_scan::RuleSet,
@@ -182,8 +185,17 @@ impl Estimate {
         Ok(())
     }
 
-    pub fn category_label(self, name: &str) -> String {
-        format!("{name} ({}; {} files/streams)", self.label(), self.files)
+    pub fn category_label(self, name: &str, added: Estimate) -> String {
+        let label = format!("{name} ({}; {} files/streams)", self.label(), self.files);
+        if added.files == self.files {
+            label
+        } else {
+            format!(
+                "[adds {} / {} files/streams] {label}",
+                added.label(),
+                added.files
+            )
+        }
     }
 
     pub fn label(self) -> String {
@@ -228,8 +240,24 @@ impl Sizes {
         }
         Self(sizes)
     }
+    pub(crate) fn size(&self, file: &crate::model::PlannedFile) -> Option<u64> {
+        self.0.get(&file.id).copied().flatten()
+    }
     pub fn selected(&self, plan: &Plan, ids: &HashSet<String>) -> Result<Estimate> {
+        self.with_overlap(plan, ids, &[]).map(|(total, _)| total)
+    }
+
+    /// Count a stream once even if more than one definition in this choice
+    /// matches. Show how much accepting the choice would add to prior answers.
+    pub fn with_overlap(
+        &self,
+        plan: &Plan,
+        ids: &HashSet<String>,
+        prior: &[String],
+    ) -> Result<(Estimate, Estimate)> {
+        let prior: HashSet<_> = prior.iter().collect();
         let mut out = Estimate::default();
+        let mut additional = Estimate::default();
         for file in plan
             .files
             .iter()
@@ -237,15 +265,16 @@ impl Sizes {
         {
             if let Some(&size) = self.0.get(&file.id) {
                 out.add_file(size)?;
+                if !file.artifacts.iter().any(|id| prior.contains(id)) {
+                    additional.add_file(size)?;
+                }
             }
         }
-        Ok(out)
+        Ok((out, additional))
     }
 }
 
-/// DPAPI master keys and saved credentials let an analyst decrypt user secrets.
-/// Collect them only on request, with `--dpapi` or an explicit `--artifact`.
-pub const DPAPI: &str = "windows.dpapi";
+pub use crate::collection_groups::{DPAPI, THUNDERBIRD};
 
 pub fn default_artifacts(rules: &Rules, explicit: &[String]) -> Vec<String> {
     let ids: Vec<String> = if explicit.is_empty() {
@@ -254,7 +283,7 @@ pub fn default_artifacts(rules: &Rules, explicit: &[String]) -> Vec<String> {
             .catalog
             .artifacts
             .iter()
-            .filter(|d| d.id != "windows.paging" && d.id != DPAPI)
+            .filter(|d| d.activation().is_none())
             .map(|d| d.id.clone())
             .collect()
     } else {
@@ -291,11 +320,13 @@ pub fn build_plan(
         sources,
         files: vec![],
         coverage,
+        iis_discovery_issues: 0,
         issues: vec![],
         known_bytes: 0,
         unknown_sizes: 0,
         memory_requested: memory,
         source_volume_used_bytes: None,
+        policy: None,
         live_acquisition: None,
         file_scan: None,
         persistence: None,
@@ -501,59 +532,77 @@ pub fn unavailable_reason(error: &anyhow::Error) -> String {
         None => "it is unavailable".into(),
     }
 }
-fn display_category(s: &str) -> &str {
-    match s {
-        "EventLogs" => "Windows event logs",
-        "Registry" => "Registry hives",
-        "FileExistence" => "File existence artifacts",
-        "FileSystem" => "NTFS and file system artifacts",
-        "ProcessExecution" => "Process execution artifacts",
-        "FileAndFolderOpening" => "File and folder opening artifacts",
-        "SecurityProducts" => "Security product artifacts",
-        "Credentials" => "DPAPI keys and saved credentials",
-        "BrowserActivity" => "Browser artifacts",
-        "ServerRoles" => "Server role artifacts",
-        "OperatingSystem" => "Operating system logs",
-        "Paging" => "Custom paging artifacts",
-        "Hibernation" => "Hibernation file only (hiberfil.sys)",
-        "Swapfile" => "Disk swapfile (swapfile.sys)",
-        "CrashDump" => "Existing Windows crash dump (MEMORY.DMP)",
-        "Minidumps" => "Existing Windows minidumps",
-        "CrashDumps" => "Existing Windows crash dumps and minidumps",
-        "Memory" => "Other memory artifacts",
-        _ => s,
+/// Each question represents one independent choice. Display topics can span
+/// both default and opt-in groups and never determine what the user selects.
+#[derive(serde::Serialize)]
+pub struct ChoiceGroup<'a> {
+    pub label: &'a str,
+    pub topic: &'a str,
+    pub option: Option<&'static str>,
+    pub cautions: &'static [crate::collection_groups::Caution],
+    pub ids: Vec<String>,
+    #[serde(skip)]
+    pub priority: usize,
+}
+
+impl ChoiceGroup<'_> {
+    pub fn title(&self) -> String {
+        if self
+            .label
+            .get(..self.topic.len())
+            .is_some_and(|s| s.eq_ignore_ascii_case(self.topic))
+        {
+            self.label.to_owned()
+        } else {
+            format!("[{}] {}", self.topic, self.label)
+        }
     }
 }
 
-/// Catalog categories in acquisition order, with the earliest disk group of each.
-pub fn ordered_categories(
-    rules: &Rules,
-    include: impl Fn(&str) -> bool,
-) -> Vec<(&str, Vec<String>, usize)> {
-    let mut categories: Vec<(&str, Vec<String>, usize)> = Vec::new();
+/// Keep version 1 custom labels and their own groups. A custom default and
+/// an opt-in bundle with the same display name must never share a question.
+pub fn ordered_categories(rules: &Rules, include: impl Fn(&str) -> bool) -> Vec<ChoiceGroup<'_>> {
+    let mut categories: Vec<ChoiceGroup<'_>> = Vec::new();
+    let mut indices = HashMap::new();
     for d in &rules.catalog.artifacts {
         if !include(&d.id) {
             continue;
         }
-        let category = match d.id.as_str() {
-            "windows.paging" => "Paging",
-            "windows.hibernation" => "Hibernation",
-            _ => &d.category,
-        };
-        let priority = crate::ordering::artifact_priority(&d.id);
-        match categories.iter_mut().find(|(name, _, _)| *name == category) {
-            Some((_, ids, earliest)) => {
-                ids.push(d.id.clone());
-                *earliest = (*earliest).min(priority);
-            }
-            None => categories.push((category, vec![d.id.clone()], priority)),
-        }
+        let group = d.group();
+        let option = d.activation_hint(rules);
+        let key = group.map_or(d.category.as_str(), |g| g.category.as_str());
+        let position = *indices
+            .entry((key, option, group.is_some()))
+            .or_insert_with(|| {
+                let label = match d.id.as_str() {
+                    "windows.paging" => "Custom paging artifacts",
+                    _ => group.map_or(
+                        match key {
+                            "Memory" => "Other memory artifacts",
+                            "CrashDumps" => "Existing Windows crash dumps and minidumps",
+                            _ => key,
+                        },
+                        |g| g.label.as_str(),
+                    ),
+                };
+                categories.push(ChoiceGroup {
+                    label,
+                    topic: d.topic(),
+                    option,
+                    cautions: d.cautions(),
+                    ids: Vec::new(),
+                    priority: usize::MAX,
+                });
+                categories.len() - 1
+            });
+        let entry = &mut categories[position];
+        entry.priority = entry
+            .priority
+            .min(crate::ordering::artifact_priority(&d.id));
+        entry.ids.push(d.id.clone());
     }
-    // Stable: categories in the same group keep their catalog order.
-    categories.sort_by_key(|(_, _, priority)| *priority);
-    for (name, _, _) in &mut categories {
-        *name = display_category(name);
-    }
+    // Stable across ties. Disk reads still use each file's own priority.
+    categories.sort_by_key(|g| g.priority);
     categories
 }
 
@@ -659,7 +708,18 @@ pub fn finish_with_preview<R: BufRead, W: Write>(
         choices.yara = false;
     }
 
-    let plan = preflight(&choices)?;
+    let mut plan = preflight(&choices)?;
+    if let Some(p) = &plan.policy {
+        if !p.limits.is_empty() {
+            prompt.say("Category estimates show matches before size limits. The combined estimate applies your limits.",WHITE)?;
+        }
+        for (id, source) in &p.targets {
+            prompt.say(
+                &format!("Target OS: {id} — {}", source.description()),
+                WHITE,
+            )?;
+        }
+    }
     let sizes = Sizes::discover(&plan);
     let incomplete = incomplete_artifacts(&plan);
     ask_categories(
@@ -667,10 +727,10 @@ pub fn finish_with_preview<R: BufRead, W: Write>(
         rules,
         &mut choices,
         live_windows,
-        |category, ids| {
+        |category, ids, prior| {
             let set = ids.iter().cloned().collect();
-            let estimate = sizes.selected(&plan, &set)?;
-            let mut label = estimate.category_label(category);
+            let (estimate, added) = sizes.with_overlap(&plan, &set, prior)?;
+            let mut label = estimate.category_label(category, added);
             if estimate.files == 0 {
                 if !ids.iter().any(|id| incomplete.contains(id.as_str())) {
                     return Ok(Category::Skip(format!("{label} skipped")));
@@ -699,7 +759,24 @@ pub fn finish_with_preview<R: BufRead, W: Write>(
         _ => {}
     }
     choices.threads = prompt.number("Acquisition workers", choices.threads, 128, help::WORKERS)?;
-    let disk = sizes.selected(&plan, &choices.artifacts.iter().cloned().collect())?;
+    let selected = choices.artifacts.iter().cloned().collect::<HashSet<_>>();
+    if plan.policy.is_some() {
+        // The preview considered optional families so their sizes could be
+        // shown. Only reserve bytes for the choices the examiner accepted.
+        plan.files.retain_mut(|f| {
+            f.artifacts.retain(|id| selected.contains(id));
+            !f.artifacts.is_empty()
+        });
+        plan.known_bytes = plan
+            .files
+            .iter()
+            .filter_map(|f| f.before.as_ref())
+            .map(|b| b.size)
+            .sum();
+        plan.unknown_sizes = plan.files.iter().filter(|f| f.before.is_none()).count() as u64;
+        crate::selection::apply(&mut plan, 0)?;
+    }
+    let disk = sizes.selected(&plan, &selected)?;
     if live_windows && choices.memory {
         let mut total = disk;
         total.add_file(choices.memory_bytes)?;
@@ -818,6 +895,8 @@ pub fn shortcut_choices<R: BufRead, W: Write>(
         yara: false,
         file_yara: false,
         persistence: true,
+        no_yara_file_scan: false,
+        file_ruleset: Default::default(),
         yara_ruleset: crate::yara_scan::RuleSet::default(),
         output: Output::Zip,
         output_explicit: true,
@@ -827,7 +906,7 @@ pub fn shortcut_choices<R: BufRead, W: Write>(
     };
     ask_volatile(prompt, &mut choices, true)?;
     ask_vss(prompt, &mut choices)?;
-    ask_categories(prompt, rules, &mut choices, true, |category, _| {
+    ask_categories(prompt, rules, &mut choices, true, |category, _, _| {
         Ok(Category::Ask(category.to_owned()))
     })?;
     ask_late_scans(prompt, &mut choices, true, false)?;
@@ -879,7 +958,7 @@ pub(crate) fn ask_categories<R: BufRead, W: Write>(
     rules: &Rules,
     choices: &mut Choices,
     live_windows: bool,
-    mut label: impl FnMut(&str, &[String]) -> Result<Category>,
+    mut label: impl FnMut(&str, &[String], &[String]) -> Result<Category>,
 ) -> Result<()> {
     let selected: HashSet<_> = choices.artifacts.iter().cloned().collect();
     let categories = ordered_categories(rules, |id| {
@@ -891,17 +970,36 @@ pub(crate) fn ask_categories<R: BufRead, W: Write>(
     });
     choices.artifacts.clear();
     let mut yara_asked = !live_windows;
-    for (category, ids, priority) in categories {
-        if !yara_asked && priority > HOT_DISK_GROUPS {
+    for category in categories {
+        if !yara_asked && category.priority > HOT_DISK_GROUPS {
             ask_yara(prompt, choices)?;
             yara_asked = true;
         }
-        match label(category, &ids)? {
-            Category::Skip(message) => prompt.say(&message, ORANGE)?,
-            Category::Ask(text) => {
-                let default = ids.iter().any(|id| selected.contains(id));
-                if prompt.yes(&text, default, &category_help(rules, &ids))? {
-                    choices.artifacts.extend(ids);
+        let title = category.title();
+        // A preselected subset must not opt its unselected siblings in.
+        let (on, off): (Vec<_>, Vec<_>) = category
+            .ids
+            .into_iter()
+            .partition(|id| selected.contains(id));
+        let split = !on.is_empty() && !off.is_empty();
+        for (default, ids) in [(true, on), (false, off)] {
+            if ids.is_empty() {
+                continue;
+            }
+            let name = if split {
+                format!(
+                    "{title} ({})",
+                    if default { "selected" } else { "remaining" }
+                )
+            } else {
+                title.clone()
+            };
+            match label(&name, &ids, &choices.artifacts)? {
+                Category::Skip(message) => prompt.say(&message, ORANGE)?,
+                Category::Ask(text) => {
+                    if prompt.yes(&text, default, &category_help(rules, &ids))? {
+                        choices.artifacts.extend(ids);
+                    }
                 }
             }
         }
@@ -914,7 +1012,17 @@ pub(crate) fn ask_categories<R: BufRead, W: Write>(
 
 /// The catalog definitions a category question covers.
 fn category_help(rules: &Rules, ids: &[String]) -> String {
-    let mut text = String::from("This category collects these catalog definitions:");
+    let mut text = String::new();
+    let first = rules.catalog.artifacts.iter().find(|d| ids.contains(&d.id));
+    let group = first.and_then(|d| d.group());
+    if let Some(d) = first {
+        if let Some(flag) = d.activation_hint(rules) {
+            text.push_str(&format!("Off by default. Select with {flag}.\n"));
+        }
+        let tags = crate::collection_groups::sensitivity_tags(d.cautions()).collect::<Vec<_>>();
+        text.push_str(&format!("Sensitivity tags: {}.\n", tags.join(", ")));
+    }
+    text.push_str("This category collects these catalog definitions:");
     for artifact in rules
         .catalog
         .artifacts
@@ -922,6 +1030,19 @@ fn category_help(rules: &Rules, ids: &[String]) -> String {
         .filter(|artifact| ids.contains(&artifact.id))
     {
         text.push_str(&format!("\n- {} ({})", artifact.name, artifact.id));
+        if let Some(key) = artifact.selector() {
+            text.push_str(&format!(" [{key}]"));
+        }
+        if let Some(os) = crate::compatibility::requirement(&artifact.id) {
+            text.push_str(&format!(" [{os}]"));
+        }
+    }
+    if let Some(help) = group.and_then(|g| g.help.as_deref()) {
+        text.push('\n');
+        text.push_str(help);
+    }
+    if ids.iter().any(|id| id == "windows.comms.signal") {
+        text.push_str("\nSignal config.json can contain sensitive key material. Protect it together with the message database. Kumade does not decrypt messages.");
     }
     if ids.iter().any(|id| id == "windows.swapfile") {
         text.push_str("\nThis choice affects disk collection only. RAM capture also copies the active swapfile by default.");
@@ -939,13 +1060,14 @@ pub(crate) fn ask_late_scans<R: BufRead, W: Write>(
 ) -> Result<()> {
     if file_scans {
         choices.entropy = prompt.yes("High-entropy PE scan", choices.entropy, help::ENTROPY)?;
-        choices.file_yara = prompt.yes(
-            "Scan files with YARA and collect matches",
-            choices.file_yara,
-            help::FILE_YARA,
-        )?;
-        if choices.file_yara && !choices.yara && !choices.local_yara {
-            ask_ruleset(prompt, choices)?;
+        choices.file_yara = !choices.no_yara_file_scan
+            && prompt.yes(
+                "Scan files with YARA and collect matches",
+                choices.file_yara,
+                help::FILE_YARA,
+            )?;
+        if choices.file_yara && !choices.local_yara {
+            choices.file_ruleset = ask_ruleset(prompt, "File scan", choices.file_ruleset)?;
         }
         if choices.file_yara && estimates {
             prompt.say("Additional YARA matches are unknown until scanning and excluded from the size estimate.", WHITE)?;
@@ -976,29 +1098,31 @@ fn ask_yara<R: BufRead, W: Write>(prompt: &mut Prompt<R, W>, choices: &mut Choic
         help::PROCESS_YARA,
     )?;
     if choices.yara && !choices.local_yara {
-        ask_ruleset(prompt, choices)?;
+        choices.yara_ruleset = ask_ruleset(prompt, "Process scan", choices.yara_ruleset)?;
     }
     Ok(())
 }
 
 fn ask_ruleset<R: BufRead, W: Write>(
     prompt: &mut Prompt<R, W>,
-    choices: &mut Choices,
-) -> Result<()> {
-    let default = match choices.yara_ruleset {
+    scan: &str,
+    selected: crate::yara_scan::RuleSet,
+) -> Result<crate::yara_scan::RuleSet> {
+    let default = match selected {
         crate::yara_scan::RuleSet::Core => 1,
         crate::yara_scan::RuleSet::Extended => 2,
         crate::yara_scan::RuleSet::Full => 3,
     };
-    choices.yara_ruleset = match prompt.number(
-        "YARA Forge rules (1 Core, 2 Extended, 3 Full)",
-        default,
-        3,
-        help::RULESET,
-    )? {
-        1 => crate::yara_scan::RuleSet::Core,
-        2 => crate::yara_scan::RuleSet::Extended,
-        _ => crate::yara_scan::RuleSet::Full,
-    };
-    Ok(())
+    Ok(
+        match prompt.number(
+            &format!("{scan} YARA Forge rules (1 Core, 2 Extended, 3 Full)"),
+            default,
+            3,
+            help::RULESET,
+        )? {
+            1 => crate::yara_scan::RuleSet::Core,
+            2 => crate::yara_scan::RuleSet::Extended,
+            _ => crate::yara_scan::RuleSet::Full,
+        },
+    )
 }

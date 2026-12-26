@@ -1146,8 +1146,7 @@ pub fn augment_with_copies(
             .find(|s| s.id == row.source_id)
             .expect("known source");
         let id = uuid::Uuid::new_v4().to_string();
-        existing.insert(key, plan.files.len());
-        plan.files.push(PlannedFile {
+        let mut file = PlannedFile {
             id: id.clone(),
             source_id: row.source_id.clone(),
             source_path: source.root.join(&relative),
@@ -1156,8 +1155,16 @@ pub fn augment_with_copies(
             artifacts: vec![ARTIFACT.into()],
             before: row.fingerprint.clone(),
             app_exec_link: false,
+            max_bytes: None,
             expected_sha256: Some(analysis.sha256.clone()),
-        });
+        };
+        if !crate::selection::allow_extra(plan, &mut file)? {
+            row.status = "Excluded".into();
+            row.reason = "Collection policy omitted this payload".into();
+            continue;
+        }
+        existing.insert(key, plan.files.len());
+        plan.files.push(file);
         row.observation_id = Some(id);
         row.status = "Selected".into();
         counts.selected_new += 1;

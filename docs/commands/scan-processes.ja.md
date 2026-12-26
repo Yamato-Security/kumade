@@ -12,13 +12,15 @@
 
 同梱のルールパックが指定と一致する場合は、オフラインで読み込みます。標準のバイナリは Core をダウンロードします。結果を再現できるようにするには、リリースを固定するか、ローカルの ZIP またはルールのソースを指定してください。保護されたプロセスやアクセスできないプロセス、読み取れなかった範囲、スキャン中に終了したプロセス、タイムアウトは、結果に記録されたまま残ります。一致は調査の手がかりであり、一致しないことは安全の証明にはなりません。評価の仕組み、チャンクの境界、ルール選択の制限については、[プロセスメモリの YARA スキャン](../yara-process-scan.md)を参照してください。
 
-収集に組み込んで実行する場合は、単体実行時の `--ruleset` ではなく、`--scan-processes --yara-ruleset full` のように指定します。その結果ファイルは、収集結果と一緒にシールされます。
+YARA の検出結果には `Level`、`Score`、`Quality` と[イメージ情報](../output/html-summary.md#inspect-a-matched-image)（`Signed`、`OriginalFileName`、`Publisher`、`SHA256`、`ImpHash`）が含まれます。[重大度の判定方法](../output/html-summary.md#yara-levels)と [HTML レポートでのアラートの調べ方](../output/html-summary.md#investigate-alerts)を参照してください。
+
+単体実行では `--ruleset` を使います。収集に組み込む場合は `--scan-processes full` でプロセスに Full を指定します。必要に応じて `--scan-files core` を追加すると、ファイルには Core が使われます。結果ファイルは収集結果と一緒にシールされます。[ルールセットの選択](../collection/policy.md#choose-yara-forge-bundles)を参照してください。
 
 ディスク上のファイルには [`scan-files`](scan-files.md) を使います。プロセスとファイルを 1 回の収集で調べるには `collect -w -p --scan-files -o E:\Evidence` を指定します。
 
 ## コマンドヘルプ全文 { #full-command-help }
 
-`kumade 1.2.0` 時点のスナップショットです。別のソースやリリースのリビジョンを使う場合は、お使いのバイナリの `--help` を確認してください。
+`kumade 1.3.0` 時点のスナップショットです。別のソースやリリースのリビジョンを使う場合は、お使いのバイナリの `--help` を確認してください。
 
 ??? info "ヘルプ全文を表示"
 
@@ -31,7 +33,7 @@
     ┗┛┗━┻━━━┻┛┗┛┗┻┛ ┗┻━━━┻━━━┛
         by Yamato Security
 
-    Version: 1.2.0
+    Version: 1.3.0
 
     Scan running Windows processes with YARA Forge or local YARA rules
 
