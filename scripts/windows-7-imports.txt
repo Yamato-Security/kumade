@@ -125,6 +125,7 @@ kernel32.dll!GetSystemInfo
 kernel32.dll!GetSystemTimeAsFileTime
 kernel32.dll!GetSystemWindowsDirectoryW
 kernel32.dll!GetTempPathW
+kernel32.dll!GetVolumeInformationByHandleW
 kernel32.dll!GetVolumeInformationW
 kernel32.dll!GetVolumeNameForVolumeMountPointW
 kernel32.dll!GetVolumePathNamesForVolumeNameW
