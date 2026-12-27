@@ -1279,6 +1279,56 @@ fn collect_and_verify_round_trip_preserves_source_bytes() {
     }
 }
 #[test]
+fn offline_dpapi_fixture_is_acquired_and_verified_even_when_hidden_on_windows() {
+    // A synthetic profile on a temporary volume tree. No real key material.
+    let (temp, source) = fixture();
+    let relative = Path::new(
+        "Users/test/AppData/Roaming/Microsoft/Protect/S-1-5-21-1-2-3-1001/00000000-0000-0000-0000-000000000001",
+    );
+    let path = source.root.join(relative);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let data = b"synthetic offline fixture";
+    let mut file = File::options();
+    file.write(true).create_new(true);
+    #[cfg(windows)]
+    let flags = {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM,
+        };
+        let flags = FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM;
+        file.attributes(flags);
+        flags
+    };
+    file.open(&path).unwrap().write_all(data).unwrap();
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        assert_eq!(
+            fs::metadata(&path).unwrap().file_attributes() & flags,
+            flags
+        );
+    }
+
+    let plan =
+        discovery::build_plan(vec![source], &rules(), &["windows.dpapi".into()], false).unwrap();
+    assert_eq!(plan.files.len(), 1);
+    assert!(plan.files[0].relative_path.ends_with(relative));
+    let (root, summary) =
+        collect::collect(&plan, &temp.path().join("results"), &options()).unwrap();
+    assert_eq!(summary.collected, 1);
+    let records = read_records(&root);
+    assert_eq!(records.len(), 1);
+    let row = &records[0];
+    assert_eq!(row.artifact_ids, "windows.dpapi");
+    assert_eq!(row.status, "Acquired");
+    assert!(row.verified);
+    let stored = root.join(row.relative_output_path.as_ref().unwrap());
+    assert_eq!(fs::read(stored).unwrap(), data);
+    assert_eq!(verify::verify(&root).unwrap(), (1, true));
+}
+
+#[test]
 fn payload_tampering_is_detected() {
     let (temp, s) = fixture();
     let (root, _) = collect::collect(&plan(s), &temp.path().join("results"), &options()).unwrap();

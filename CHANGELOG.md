@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Document the default and exclusion settings for the sensitive DPAPI group. Add regression tests for these settings and for a synthetic offline file marked Hidden and System on Windows. Collection behavior is unchanged.
+
 ## 1.3.0 — Christmas Release — 2026-12-25
 
 The built-in catalog now has **816 definitions** across 22 topics. Kumade enables 59 by default and offers 757 more as opt-ins. Use `kumade collect-test -A -o E:\Plan` to preview all compatible definitions before narrowing the scope.

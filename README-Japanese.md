@@ -99,6 +99,8 @@ Kumade の[内蔵カタログ](https://yamato-security.github.io/kumade/ja/colle
 
     [Windows のアカウント活動](https://yamato-security.github.io/kumade/ja/collection/accounts/)ではイベントとクライアントログ（`--account-logs`）、設定とエイリアス（`--account-profiles`）、コマンド履歴（`--account-history`）を分けて選択できます。いずれも既定では無効です。
 
+    **DPAPI マスターキー、保存済みの資格情報、Windows 資格情報保管庫のファイル**（`windows.dpapi`）は、[機密情報を含む独立したグループ](https://yamato-security.github.io/kumade/ja/collection/accounts/#protect-the-results)です。既定では収集しませんが、すべてのアーティファクトを選ぶと収集対象に含まれます。
+
     [Windows の永続化の証拠](https://yamato-security.github.io/kumade/ja/collection/persistence/)として起動ファイル、バイナリ、ドライバー、WMI バックアップを追加できます。Persistence Hunter はセーフモードのシェルと従来版 Outlook の VBA プロジェクトも確認します。
 
     [Windows のファイル操作と転送](https://yamato-security.github.io/kumade/ja/collection/files/)では、索引や転送履歴を、文書の復旧データ、画面キャプチャ、同期フォルダーの内容と分けて選択できます。
