@@ -403,6 +403,8 @@ fn explicit_flags_run_default_inspection_actions() {
         "windows.prefetch",
         "Web Browsers",
         "Browser history and download records [On by default · Tags: Sensitive]",
+        "DPAPI keys and saved credentials [--dpapi · Tags: Sensitive]",
+        "windows.dpapi",
         "[On by default · Tags: Default]",
         "[--browser-profiles · Tags: Sensitive, Large]",
         "[-a windows.thunderbird",
@@ -1746,7 +1748,7 @@ fn ai_selection_is_additive_or_targeted_and_keeps_shared_files_once() {
 }
 
 #[test]
-fn dpapi_files_are_planned_only_with_the_dpapi_flag() {
+fn dpapi_planning_respects_opt_in_and_explicit_exclusions() {
     let temp = tempfile::tempdir().unwrap();
     let source = temp.path().join("source");
     let protect = Path::new("Users/analyst/AppData/Roaming/Microsoft/Protect/S-1-5-21-1/key");
@@ -1786,6 +1788,16 @@ fn dpapi_files_are_planned_only_with_the_dpapi_flag() {
     assert_eq!(plan("default", &[]), (false, true));
     assert_eq!(plan("short", &["-k"]), (true, true));
     assert_eq!(plan("long", &["--dpapi"]), (true, true));
+    // Both fixtures are sensitive. Only one belongs to Accounts.DPAPI.
+    assert_eq!(plan("all", &["-A"]), (true, true));
+    assert_eq!(
+        plan("excluded", &["-A", "--exclude-category", "Accounts.DPAPI"]),
+        (false, true)
+    );
+    assert_eq!(
+        plan("sensitive", &["-A", "--exclude-sensitivity", "Sensitive"]),
+        (false, false)
+    );
     // An explicit scope stays narrow. --dpapi only adds the DPAPI family to it.
     assert_eq!(
         plan("narrow", &["-a", "windows.prefetch", "--dpapi"]),

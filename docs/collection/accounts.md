@@ -35,7 +35,9 @@ Correlate command times and the selected subscription with provider audit record
 
 ## Protect the results
 
-All three groups can contain private information, including secrets embedded in logs, arguments or configuration files. Limit access to the results. The new groups do not select password vaults, dedicated key files or token caches, and they do not enable `--dpapi`. Other selections can overlap. The standard collection already covers some developer settings and registry data. A full package selection can include authentication state.
+Restrict access to the results. Logs, command arguments and configuration files can contain secrets. None of these three groups selects password vaults, dedicated key files or token caches, or enables `--dpapi`. The standard collection includes some developer settings and registry data. A full package selection may also include authentication state.
+
+Kumade tags `Accounts.DPAPI` (`windows.dpapi`) as `Sensitive`. This separate group covers DPAPI master keys, Credential Manager files and Windows Vault files. It is off by default. If you select all artifacts, use `--exclude-category Accounts.DPAPI` to omit this group or `--exclude-sensitivity Sensitive` to omit all groups with that tag. Review the plan before collecting. The tag filter cannot remove secrets embedded in other files.
 
 ## References
 

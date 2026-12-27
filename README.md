@@ -110,6 +110,8 @@ for Kumade's measurements.
 
     [Windows account activity](https://yamato-security.github.io/kumade/collection/accounts/) separates event and client logs (`--account-logs`), preferences and aliases (`--account-profiles`), and command history (`--account-history`). All three are off by default.
 
+    **DPAPI master keys, saved credentials and Windows Vault files** (`windows.dpapi`) are a separate [sensitive group](https://yamato-security.github.io/kumade/collection/accounts/#protect-the-results). Kumade leaves this group off by default. The all-artifacts selection includes it.
+
     [Windows persistence evidence](https://yamato-security.github.io/kumade/collection/persistence/) adds optional startup files, binaries, drivers and WMI backups. Persistence Hunter also checks the Safe Mode shell and classic Outlook VBA projects.
 
     [Windows file activity and transfers](https://yamato-security.github.io/kumade/collection/files/) separates indexes and transfer histories from recovered documents, screenshots and local sync folders.
