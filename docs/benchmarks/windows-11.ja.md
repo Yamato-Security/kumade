@@ -6,6 +6,8 @@ Windows 11 Pro ARM64 の仮想マシン 1 台で **63 回**ライブ収集を実
 
 [集計 CSV](Windows-11-Summary.csv) · [実行ごとの CSV](Windows-11-Runs.csv) · [スキャン件数 CSV](Windows-11-Scans.csv) · [測定環境 JSON](Windows-11-Environment.json) · [ファイルスキャン CSV](Windows-11-FileScans.csv)
 
+CPU とメモリへの影響は、メモリ 32 GiB の別の仮想マシンで測定した[バックグラウンド収集のベンチマーク](background-collection.md)をご覧ください。
+
 各行は、1 回のみの測定ではその値、複数回では中央値を示します。差の基準は `C:` を既定設定で収集したときの中央値です。**ファイル長の合計**と、実際に割り当てられた**ディスク使用量**を分けて記載しました。差を計算した後で各値を丸めています。**完全 / 実行数**の分子は終了コード `0` の回数です。終了コード `3` については[収集範囲と検証](#verification)を参照してください。
 
 ## 既定の収集と永続化の調査 { #default-collection }

@@ -1,12 +1,14 @@
 # Benchmarks { #benchmarks }
 
+**[Background collection on Windows 11](background-collection.md)** · In a separate test on 28 December 2026, the updated `-b` reduced average CPU across the VM from **54.7% to 36.8%**. Collection took **1m 32s** instead of **56s**. [Explore the interactive report](windows-11-priority.html){ target="_blank" rel="noopener" }.
+
+## Collection options and output size { #what-was-measured }
+
 **2026-12-15** · Windows 11 Pro ARM64 · 4 vCPUs · 4 GiB RAM · Kumade [`4158bae`](https://github.com/Yamato-Security/kumade/commit/4158bae06588e29a751343cee34131aaa2fa1e78)
 
 The median of 7 default collections on `C:` was **1m 06s**. The files totaled **7.60 GiB** and used **5.10 GiB on NTFS**. Sparse files account for much of the difference.
 
 The collection with EXE signature checks (`-u`) took **1m 33s**. The scan selected **567 extra files** (2.24 GiB) after removing paths already in the plan. [See how a narrower scan changes the result](windows-11.md#unsigned-executables).
-
-## What was measured { #what-was-measured }
 
 We ran **63 collections**. Each row shows a single measurement or the median of repeated runs. The last column shows complete runs divided by total runs. Storage checks passed for 62. Read about the [verification exception](windows-11.md#verification) before comparing formats.
 

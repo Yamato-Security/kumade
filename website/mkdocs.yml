@@ -169,6 +169,7 @@ plugins:
             Benchmarks: ベンチマーク
             Performance overview: 性能の概要
             Windows 11 results: Windows 11 での測定結果
+            Background collection: バックグラウンド収集
             Validation history: 検証の履歴
             Resources: リソース
             Further reading: 参考資料
@@ -275,6 +276,7 @@ nav:
   - Benchmarks:
       - Performance overview: benchmarks/index.md
       - Windows 11 results: benchmarks/windows-11.md
+      - Background collection: benchmarks/background-collection.md
       - Validation history: testing.md
   - Resources:
       - Further reading: resources/index.md

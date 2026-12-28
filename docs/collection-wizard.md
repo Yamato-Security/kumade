@@ -97,7 +97,7 @@ Kumade caps acquisition at two workers, even with `-T 8`. A request for one stay
 
 In `Kumade/Run.json`, check `LowPriorityRequested`, `AcquisitionWorkers` and `PriorityAdjustments`. The latter records the accepted CPU and I/O policies and any warnings. If the OS refuses an adjustment, Kumade also warns on stderr and continues with the worker cap. The selection, hashing and verification steps stay the same. Longer collection times can increase the window for live files to change.
 
-[Compare collection times at normal and low priority](benchmarks/index.md#background-acquisition).
+[Compare collection times on Windows and Linux](benchmarks/index.md#background-acquisition) · [See CPU and memory use during Windows 11 collection](benchmarks/background-collection.md)
 
 ## Defaults
 

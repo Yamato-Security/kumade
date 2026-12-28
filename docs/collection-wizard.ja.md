@@ -72,7 +72,7 @@ $LASTEXITCODE
 
 `Kumade/Run.json` の `LowPriorityRequested`、`AcquisitionWorkers`、`PriorityAdjustments` を確認してください。最後の項目に、OS が受け付けた CPU と I/O の設定および警告が記録されます。OS が設定を拒否しても、標準エラー出力に警告を表示し、ワーカー数の上限を維持して収集を続けます。収集対象やハッシュ計算、検証の手順は変わりません。収集時間が延びると、稼働中のファイルが途中で変化する可能性が高くなります。
 
-[通常の優先度と低優先度での収集時間を比較する](benchmarks/index.md#background-acquisition)。
+[Windows と Linux の収集時間を比較する](benchmarks/index.md#background-acquisition) · [Windows 11 で収集中の CPU とメモリの使用量を確認する](benchmarks/background-collection.md)
 
 ## 既定値 { #defaults }
 

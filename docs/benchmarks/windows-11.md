@@ -6,6 +6,8 @@ We ran **63 live collections** on one Windows 11 Pro ARM64 VM. Kumade marked **3
 
 [Summary CSV](Windows-11-Summary.csv) · [Individual runs CSV](Windows-11-Runs.csv) · [Scan counts CSV](Windows-11-Scans.csv) · [Test environment JSON](Windows-11-Environment.json) · [File scan CSV](Windows-11-FileScans.csv)
 
+For CPU and memory measurements on a separate 32 GiB VM, see the [background collection benchmark](background-collection.md).
+
 Each row shows a single measurement or the median of repeated runs. Changes are relative to the median of the default `C:` runs. **Length** sums file lengths. **On disk** measures the space allocated to those files. Times and sizes are rounded after calculating each difference. **Complete / runs** shows how many collections finished with exit code `0`. Check the [coverage notes](#verification) for exit code `3`.
 
 ## Default collection and persistence { #default-collection }

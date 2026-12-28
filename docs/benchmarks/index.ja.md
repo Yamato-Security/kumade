@@ -1,12 +1,14 @@
 # ベンチマーク { #benchmarks }
 
+**[Windows 11 でのバックグラウンド収集](background-collection.md)** · 2026 年 12 月 28 日の別のテストでは、`-b` の動作変更により、仮想マシン全体の平均 CPU 使用率は **54.7% から 36.8%** に下がり、収集時間は **56 秒から 1 分 32 秒** に延びました。[グラフで測定結果を確認する（英語）](windows-11-priority.html){ target="_blank" rel="noopener" }。
+
+## 収集オプションと出力サイズ { #what-was-measured }
+
 **2026-12-15** · Windows 11 Pro ARM64 · 4 vCPU · メモリ 4 GiB · Kumade [`4158bae`](https://github.com/Yamato-Security/kumade/commit/4158bae06588e29a751343cee34131aaa2fa1e78)
 
 `C:` を既定の設定で 7 回収集したところ、所要時間の中央値は **1m 06s** でした。ファイルの長さの合計は **7.60 GiB**、NTFS 上の使用量は **5.10 GiB** でした。差の主な要因はスパースファイルです。
 
 EXE の署名検査（`-u`）を加えた収集には **1m 33s** かかりました。すでに収集予定のパスを除くと、**567 ファイル**（2.24 GiB）が追加の収集対象になりました。[対象を絞った場合の比較](windows-11.md#unsigned-executables)も参考にしてください。
-
-## 測定内容 { #what-was-measured }
 
 **63 回の収集**のうち 62 回が保存後の検証に合格しました。表には、1 回のみの測定ではその値、複数回では中央値を示します。右端の列は、実行回数に対して Kumade が完全と判定した回数を示します。出力形式を比較する際は[検証に失敗したケース](windows-11.md#verification)も確認してください。
 
