@@ -126,12 +126,6 @@ jobs:
           toolchain: 1.100.0
           components: rustfmt, clippy
           targets: aarch64-pc-windows-msvc
-      - name: Measure background acquisition on the Windows x64 runner for issue 31
-        if: github.head_ref == 'feat/31-acquisition-priority'
-        run: |
-          cargo build --locked --release --bin kumade
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python scripts/benchmark_priority.py --binary target/release/kumade.exe
       - run: cargo clippy --locked --all-targets --target aarch64-pc-windows-msvc -- -D warnings
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --all-targets -- -D warnings

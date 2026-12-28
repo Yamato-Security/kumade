@@ -555,6 +555,7 @@ fn background_zip_uses_final_archive_size_and_keeps_the_sidecar_local() {
     let output = collect(root)
         .args([
             "-b",
+            "-T8",
             "-a",
             "windows.prefetch",
             "--zip",
@@ -582,7 +583,22 @@ fn background_zip_uses_final_archive_size_and_keeps_the_sidecar_local() {
             .unwrap()
             .contains(&json!(["ZIP output", "Enabled"]))
     );
-    let archive = zip::ZipArchive::new(fs::File::open(zip).unwrap()).unwrap();
+    assert!(
+        run["settings"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(["Low priority requested", "Enabled"]))
+    );
+    let mut archive = zip::ZipArchive::new(fs::File::open(zip).unwrap()).unwrap();
+    let record = archive
+        .file_names()
+        .map(Result::unwrap)
+        .find(|name| name.ends_with("Kumade/Run.json"))
+        .unwrap()
+        .into_owned();
+    let metadata: Value = serde_json::from_reader(archive.by_name(&record).unwrap()).unwrap();
+    assert_eq!(metadata["LowPriorityRequested"], true);
+    assert_eq!(metadata["AcquisitionWorkers"], 2);
     assert!(
         !archive
             .file_names()

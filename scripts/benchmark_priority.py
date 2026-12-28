@@ -26,6 +26,7 @@ import os
 from pathlib import Path
 import platform
 import random
+import shutil
 import statistics
 import subprocess
 import tempfile
@@ -71,6 +72,11 @@ def main():
     binary = args.binary.resolve(strict=True)
     print(platform.platform(), os.cpu_count(), "logical CPUs,", args.files, "x 2 MiB", flush=True)
     with tempfile.TemporaryDirectory(prefix="kumade-priority-") as tmp:
+        # Keep space for the source, one complete collection and its metadata.
+        source_mib = args.files * 2
+        required_mib = 2 * source_mib + 64
+        if shutil.disk_usage(tmp).free < required_mib * 1024 * 1024:
+            parser.error(f"Need at least {required_mib} MiB free on the temporary volume")
         source = Path(tmp) / "C"
         folder = source / "Windows" / "Prefetch"
         folder.mkdir(parents=True)
