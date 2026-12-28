@@ -153,7 +153,7 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
           --command-history    Add shell histories and selected Git settings and reflogs (default: off)
           --command-output     Add PowerShell transcripts, job results and temporary output (default: off)
           --clipboard          Add Windows and Clipboard Master history including images (default: off)
-      -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
+      -k, --dpapi              Include DPAPI master keys, saved credentials, vaults and browser keys (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition
           --hibernation        Include hiberfil.sys in disk collection (default: on)

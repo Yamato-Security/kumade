@@ -37,7 +37,9 @@ Correlate command times and the selected subscription with provider audit record
 
 Restrict access to the results. Logs, command arguments and configuration files can contain secrets. None of these three groups selects password vaults, dedicated key files or token caches, or enables `--dpapi`. The standard collection includes some developer settings and registry data. A full package selection may also include authentication state.
 
-Kumade tags `Accounts.DPAPI` (`windows.dpapi`) as `Sensitive`. This separate group covers DPAPI master keys, Credential Manager files and Windows Vault files. It is off by default. If you select all artifacts, use `--exclude-category Accounts.DPAPI` to omit this group or `--exclude-sensitivity Sensitive` to omit all groups with that tag. Review the plan before collecting. The tag filter cannot remove secrets embedded in other files.
+Kumade tags `Accounts.DPAPI` (`windows.dpapi`) as `Sensitive`. This separate group covers DPAPI master keys, `CREDHIST`, Credential Manager files, Windows Vault files and the `Local State` files where Chromium browsers and Electron apps keep their DPAPI-protected key, for every user, SYSTEM and the service accounts. It is off by default. If you select all artifacts, use `--exclude-category Accounts.DPAPI` to omit this group or `--exclude-sensitivity Sensitive` to omit all groups with that tag. Review the plan before collecting. The tag filter cannot remove secrets embedded in other files.
+
+Juntei's `parse-dpapi` reads a collection made with `-k`. The standard collection already has the other files it reads: the WLAN profiles, and the `SYSTEM` and `SECURITY` hives with their logs, which hold the `DPAPI_SYSTEM` key that opens SYSTEM's master keys. With a user's password or the domain backup key, it opens that user's master keys and the credentials, vaults and browser keys they protect.
 
 ## References
 

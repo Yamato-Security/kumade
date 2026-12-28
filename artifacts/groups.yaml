@@ -230,8 +230,9 @@
   OptIn: windows.dpapi
   Cautions: [Sensitive]
   Help: >-
-    Includes DPAPI master keys and matching credential and vault files. Limit access to the
-    collection.
+    Includes DPAPI master keys, matching credential and vault files, and the Local State files
+    where Chromium browsers and Electron apps keep their DPAPI-protected key. Limit access to
+    the collection.
 - Category: Account logs
   Selector: Accounts.Logs
   Topic: Accounts and Credentials

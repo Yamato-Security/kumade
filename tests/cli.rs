@@ -1827,6 +1827,123 @@ fn dpapi_planning_respects_opt_in_and_explicit_exclusions() {
 }
 
 #[test]
+fn dpapi_plans_every_file_juntei_parse_dpapi_reads() {
+    // Synthetic names in the layouts Windows uses. No real key material.
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("source");
+    let key = "992d432a-b92a-4d07-a632-2dc2617e7d6f";
+    let vault = "4BF4C442-9B8A-41A0-B380-DD4A704DDB28";
+    let user = "Users/analyst/AppData";
+    let wanted = [
+        format!("{user}/Roaming/Microsoft/Protect/S-1-5-21-1-2-3-1001/{key}"),
+        format!("{user}/Roaming/Microsoft/Protect/S-1-5-21-1-2-3-1001/Preferred"),
+        format!("{user}/Roaming/Microsoft/Protect/CREDHIST"),
+        format!("{user}/Roaming/Microsoft/Credentials/DFBE70A7E5CC19A398EBF1B96859CE5D"),
+        format!("{user}/Local/Microsoft/Credentials/7504A53D0751D8117D90C05765D711E8"),
+        format!("{user}/Local/Microsoft/Vault/{vault}/Policy.vpol"),
+        format!("{user}/Local/Microsoft/Vault/{vault}/3CCD5499-87A8-4B10-A215-608888DD3B55.vsch"),
+        format!("{user}/Roaming/Microsoft/Vault/{vault}/0D3A0E2C-6E76-4A5B-9C3B-3E2A1B9C7D11.vcrd"),
+        format!("{user}/Local/Google/Chrome/User Data/Local State"),
+        format!("{user}/Local/Microsoft/Edge/User Data/Local State"),
+        format!("{user}/Local/BraveSoftware/Brave-Browser/User Data/Local State"),
+        format!("{user}/Local/Vivaldi/User Data/Local State"),
+        format!("{user}/Local/Maxthon/Application/User Data/Local State"),
+        format!("{user}/Roaming/Opera Software/Opera Stable/Local State"),
+        format!("{user}/Roaming/Example Electron App/Local State"),
+        format!("{user}/Roaming/Fenrir Inc/Sleipnir5/setting/modules/ChromiumViewer/Local State"),
+        format!(
+            "{user}/Local/Packages/TheBrowserCompany.Arc_ttt1ap7aakyb4/LocalCache/Local/Arc/User Data/Local State"
+        ),
+        format!("Windows/System32/Microsoft/Protect/S-1-5-18/{key}"),
+        format!("Windows/System32/Microsoft/Protect/S-1-5-18/User/{key}"),
+        "Windows/System32/Microsoft/Protect/S-1-5-18/User/Preferred".into(),
+        "Windows/System32/config/systemprofile/AppData/Local/Microsoft/Credentials/AB12CD34EF56AB12CD34EF56AB12CD34".into(),
+        format!("Windows/System32/config/systemprofile/AppData/Local/Microsoft/Vault/{vault}/Policy.vpol"),
+        format!("Windows/ServiceProfiles/LocalService/AppData/Roaming/Microsoft/Protect/S-1-5-19/{key}"),
+        format!("Windows/ServiceProfiles/NetworkService/AppData/Roaming/Microsoft/Protect/S-1-5-20/{key}"),
+        "Windows/ServiceProfiles/NetworkService/AppData/Local/Microsoft/Credentials/0123456789ABCDEF0123456789ABCDEF".into(),
+        format!("ProgramData/Microsoft/Vault/{vault}/Policy.vpol"),
+    ];
+    let unwanted = [
+        // Browser stores and Store-app LocalState folders are not DPAPI keys.
+        format!("{user}/Local/Google/Chrome/User Data/Default/Login Data"),
+        format!("{user}/Local/Google/Chrome/User Data/Default/Network/Cookies"),
+        format!("{user}/Local/Packages/Example.App_8wekyb3d8bbwe/LocalState/settings.dat"),
+        format!("{user}/Local/Example/Deep/Folder/Local State"),
+    ];
+    // SYSTEM comes from the same definition as SECURITY. A synthetic SYSTEM
+    // hive would fail the NTDS path lookup, so the fixture leaves it out.
+    let standard = [
+        "Windows/System32/config/SECURITY",
+        "ProgramData/Microsoft/Wlansvc/Profiles/Interfaces/{11111111-2222-3333-4444-555555555555}/{66666666-7777-8888-9999-000000000000}.xml",
+    ];
+    for path in wanted
+        .iter()
+        .chain(&unwanted)
+        .map(String::as_str)
+        .chain(standard)
+    {
+        let path = source.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"fixture").unwrap();
+    }
+    let plan = |name: &str, extra: &[&str]| {
+        let output = temp.path().join(name);
+        let mut args = vec![
+            "collect-test",
+            "--allow-same-volume-output",
+            "-d",
+            arg(&source),
+            "-o",
+            arg(&output),
+            "--computer",
+            "HOST01",
+        ];
+        args.extend(extra);
+        let out = run(&args);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let plan: kumade::model::Plan =
+            serde_json::from_slice(&fs::read(output.join("Plan.json")).unwrap()).unwrap();
+        plan.files
+    };
+    let has = |files: &[kumade::model::PlannedFile], path: &str| {
+        files
+            .iter()
+            .any(|f| f.source_path.ends_with(path) || f.relative_path.ends_with(path))
+    };
+
+    let narrow = plan("narrow", &["-a", "windows.prefetch", "--dpapi"]);
+    for path in &wanted {
+        assert!(has(&narrow, path), "not planned: {path}");
+    }
+    for path in &unwanted {
+        assert!(!has(&narrow, path), "planned: {path}");
+    }
+    assert_eq!(narrow.len(), wanted.len());
+    assert!(
+        narrow
+            .iter()
+            .all(|f| f.artifacts.iter().any(|a| a == "windows.dpapi"))
+    );
+    // The standard collection adds the hives that hold DPAPI_SYSTEM and the
+    // WLAN profiles. Without -k, it leaves the DPAPI files out.
+    let with_k = plan("standard-k", &["-k"]);
+    let without = plan("standard", &[]);
+    for path in standard {
+        assert!(has(&with_k, path), "not planned with -k: {path}");
+        assert!(has(&without, path), "not planned: {path}");
+    }
+    for path in &wanted {
+        assert!(has(&with_k, path), "not planned with -k: {path}");
+        assert!(!has(&without, path), "planned without -k: {path}");
+    }
+}
+
+#[test]
 fn cli_can_plan_collect_and_verify_offline() {
     let temp = tempfile::tempdir().unwrap();
     let source = temp.path().join("source");
