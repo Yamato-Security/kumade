@@ -163,7 +163,7 @@ $LASTEXITCODE
 
 ### 機密性の高いファイルの収集範囲 { #sensitive-files }
 
-組み込みのカタログでは、`systemprofile` を独立したプロファイルとして扱います。**DPAPI keys and saved credentials** の既定の回答は No です。SYSTEM を含む各プロファイルの DPAPI マスターキー、保存済みの資格情報、資格情報コンテナーを収集するには、Yes と答えるか `-k`（`--dpapi`）を指定します。Windows エラー報告（WER）のレポートとミニダンプは **Process execution artifacts** で選択します。ヒープダンプの収集には別途 `--wer-content` を指定します。
+組み込みのカタログでは、`systemprofile` を独立したプロファイルとして扱います。**DPAPI keys and saved credentials** の既定の回答は No です。SYSTEM を含む各プロファイルの DPAPI マスターキー、保存済みの資格情報、資格情報コンテナー、ブラウザーの鍵を収集するには、Yes と答えるか `-k`（`--dpapi`）を指定します。Windows エラー報告（WER）のレポートとミニダンプは **Process execution artifacts** で選択します。ヒープダンプの収集には別途 `--wer-content` を指定します。
 
 **Remote Access** の `windows.remoteaccess` は、リモートサポートツールのログと接続記録に加え、AnyDesk の `user.conf` と RustDesk の `RustDesk_local.toml` の 2 種類の設定ファイルを収集します。`--remote-logs` を追加しても設定ファイルは対象に残ります。ディスク上の収集対象を[リモート接続ログ](collection/remote.md)に絞るには `-a windows.remote-logs` を指定します。製品単位で絞る場合は `-a windows.remote-logs.anydesk` のように指定します。
 

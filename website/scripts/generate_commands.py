@@ -55,7 +55,7 @@ Write to a separate volume whenever possible. `-X` (`--allow-same-volume-output`
 `-b` (`--background`) skips prompts, leaves stdout empty and lowers resource priority for [scripts](../collection-wizard.md#running-from-a-script).
 Use [`--low-priority`](../collection-wizard.md#low-priority) to keep the usual progress display. Both modes cap acquisition at two workers.
 Default disk collection includes the swapfile, hibernation file, existing crash dump and minidumps. The [wizard defaults](../collection-wizard.md#defaults) list the independent switches.
-DPAPI master keys, saved credentials and vaults are off by default. Add `-k` (`--dpapi`) to include them.
+DPAPI master keys, saved credentials, vaults and browser keys are off by default. Add `-k` (`--dpapi`) to include them.
 Use `-m` to acquire live RAM, active pagefiles and the system swapfile together. The two companions have independent opt-outs: `--no-memory-pagefile` and `--no-memory-swapfile`. Add `--memory-compress` to save RAM as a smaller [compressed dump](../memory-acquisition.md#compressed-ram-dumps) (`Memory.zdmp`).
 Use `--create-vss-snapshot` for a new snapshot, `--vss-snapshots` for historical snapshots,
 `-p` or `--scan-processes` for process memory, and `-e` or `--high-entropy` for PE entropy scanning. Directory (`-o`), [ZIP](../output/zip.md), VHDX, E01, SFTP and S3 are

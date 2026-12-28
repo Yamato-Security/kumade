@@ -206,10 +206,23 @@ Artifacts:
     Patterns: ['ProgramData/ssh/**']
     ProfilePatterns: ['.ssh/**']
   - Id: windows.dpapi
-    Name: DPAPI master keys, saved credentials and vaults
+    Name: DPAPI master keys, saved credentials, vaults and browser keys
     Category: Credentials
     Patterns: ['Windows/System32/Microsoft/Protect/**', 'ProgramData/Microsoft/Vault/**']
-    ProfilePatterns: ['AppData/Roaming/Microsoft/Protect/**', 'AppData/Roaming/Microsoft/Credentials/**', 'AppData/Local/Microsoft/Credentials/**', 'AppData/Roaming/Microsoft/Vault/**', 'AppData/Local/Microsoft/Vault/**']
+    ProfilePatterns:
+      - 'AppData/Roaming/Microsoft/Protect/**'
+      - 'AppData/Roaming/Microsoft/Credentials/**'
+      - 'AppData/Local/Microsoft/Credentials/**'
+      - 'AppData/Roaming/Microsoft/Vault/**'
+      - 'AppData/Local/Microsoft/Vault/**'
+      # Chromium browsers and Electron apps keep the DPAPI-protected key of their saved
+      # passwords and cookies in Local State: in User Data (Chrome, Edge, Brave and most
+      # others), in the product folder (Opera and Electron apps) or deeper (Sleipnir, Arc).
+      - 'AppData/{Local,Roaming}/*/Local State'
+      - 'AppData/{Local,Roaming}/*/*/Local State'
+      - 'AppData/{Local,Roaming}/*/*/User Data/Local State'
+      - 'AppData/Roaming/Fenrir Inc/Sleipnir5/setting/modules/ChromiumViewer/Local State'
+      - 'AppData/Local/Packages/TheBrowserCompany.Arc_*/LocalCache/Local/Arc/User Data/Local State'
   - Id: windows.iis
     Name: IIS and HTTP.sys logs, configuration and web content
     Category: ServerRoles

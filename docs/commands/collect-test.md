@@ -171,7 +171,7 @@ Snapshot from `kumade 1.3.0`. Check your binary's `--help` when using a differen
           --command-history    Add shell histories and selected Git settings and reflogs (default: off)
           --command-output     Add PowerShell transcripts, job results and temporary output (default: off)
           --clipboard          Add Windows and Clipboard Master history including images (default: off)
-      -k, --dpapi              Include DPAPI master keys, saved credentials and vaults (default: off)
+      -k, --dpapi              Include DPAPI master keys, saved credentials, vaults and browser keys (default: off)
           --swapfile           Include swapfile.sys in disk collection (default: on)
           --no-swapfile        Exclude swapfile.sys from disk and RAM acquisition
           --hibernation        Include hiberfil.sys in disk collection (default: on)

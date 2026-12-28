@@ -205,7 +205,7 @@ into a container.
 
 The built-in catalog treats `systemprofile` as a profile. **DPAPI keys and saved credentials**
 defaults to No. Answer Yes, or pass `-k` (`--dpapi`), to collect the DPAPI master keys,
-saved credentials and vaults for SYSTEM and other profiles. Choose **Process execution artifacts** to collect Windows Error Reporting
+saved credentials, vaults and browser keys for SYSTEM and other profiles. Choose **Process execution artifacts** to collect Windows Error Reporting
 (WER) reports and minidumps. Heap dumps require the separate `--wer-content` selection.
 
 Under **Remote Access**, `windows.remoteaccess` collects remote support logs, connection

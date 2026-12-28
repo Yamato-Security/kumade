@@ -324,7 +324,7 @@ struct ActivitySelection {
     /// Add Windows and Clipboard Master history including images (default: off)
     #[arg(help_heading = "Artifact Selection", long)]
     clipboard: bool,
-    /// Include DPAPI master keys, saved credentials and vaults (default: off)
+    /// Include DPAPI master keys, saved credentials, vaults and browser keys (default: off)
     #[arg(help_heading = "Artifact Selection", short = 'k', long)]
     dpapi: bool,
 }
