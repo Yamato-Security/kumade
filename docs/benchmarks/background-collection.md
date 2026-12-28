@@ -27,7 +27,7 @@ On 28 December 2026 we ran `collect -b` three times per build on a Windows 11 Pr
 Kumade’s average CPU usage fell, but it consumed **14% more CPU time** over the longer run. Windows kept fewer of Kumade’s pages in physical RAM. The memory Windows committed to the process fell by only **6.9%**. Plan memory capacity for your own system. The 32 MiB working set reflects this VM’s scheduling behavior.
 
 !!! note "Scheduling in the tested build"
-    In `1f15edf`, Windows lowered I/O and memory page priorities. Entering background mode reset the CPU priority class to `Normal`, although `Run.json` recorded `BelowNormal`. The report includes a separate test of the call order. These measurements include that behavior.
+    In `1f15edf`, Windows lowered I/O and memory page priorities. Entering background mode reset the CPU priority class to `Normal`, although `Run.json` recorded `BelowNormal`. The report includes a separate test of the call order. These measurements include that behavior. Later builds enter background mode first, then set `BelowNormal` (or keep an inherited `Idle`). `Run.json` records the class that is in effect.
 
 ## Choosing a mode { #choosing-a-mode }
 

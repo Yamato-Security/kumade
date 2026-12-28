@@ -39,6 +39,15 @@ impl Adjustments {
     /// Both adjustments are independent. A denied request must not prevent
     /// evidence collection or remove the worker cap.
     pub fn apply() -> Self {
+        #[cfg(windows)]
+        {
+            // Entering background mode resets the priority class to Normal, so
+            // lower the class afterwards, starting from the inherited class.
+            let inherited = windows_class();
+            let disk = disk();
+            Self::from_results(cpu(inherited), disk)
+        }
+        #[cfg(not(windows))]
         Self::from_results(cpu(), disk())
     }
 
@@ -60,22 +69,35 @@ impl Adjustments {
 }
 
 #[cfg(windows)]
-fn cpu() -> io::Result<String> {
-    use windows_sys::Win32::System::Threading::*;
+fn windows_class() -> io::Result<u32> {
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetPriorityClass};
     // SAFETY: the pseudo-handle always designates this process and needs no close.
-    unsafe {
-        let process = GetCurrentProcess();
-        match GetPriorityClass(process) {
-            0 => return Err(io::Error::last_os_error()),
-            IDLE_PRIORITY_CLASS => return Ok("Idle".into()),
-            BELOW_NORMAL_PRIORITY_CLASS => {}
-            _ if SetPriorityClass(process, BELOW_NORMAL_PRIORITY_CLASS) == 0 => {
-                return Err(io::Error::last_os_error());
-            }
-            _ => {}
-        }
+    match unsafe { GetPriorityClass(GetCurrentProcess()) } {
+        0 => Err(io::Error::last_os_error()),
+        class => Ok(class),
     }
-    Ok("BelowNormal".into())
+}
+
+/// Call after `disk`. Keep an inherited Idle class, which is already lower.
+#[cfg(windows)]
+fn cpu(inherited: io::Result<u32>) -> io::Result<String> {
+    use windows_sys::Win32::System::Threading::*;
+    let (target, name) = if inherited? == IDLE_PRIORITY_CLASS {
+        (IDLE_PRIORITY_CLASS, "Idle")
+    } else {
+        (BELOW_NORMAL_PRIORITY_CLASS, "BelowNormal")
+    };
+    // SAFETY: the pseudo-handle always designates this process and needs no close.
+    if unsafe { SetPriorityClass(GetCurrentProcess(), target) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // Record the class in effect, not the one requested.
+    match windows_class()? {
+        class if class == target => Ok(name.into()),
+        class => Err(io::Error::other(format!(
+            "Windows kept priority class {class:#x}"
+        ))),
+    }
 }
 
 #[cfg(windows)]
@@ -185,5 +207,40 @@ mod tests {
         let both = Adjustments::from_results(denied(), denied());
         assert_eq!(both.warnings.len(), 2);
         assert!(both.warnings[1].contains("I/O"));
+    }
+
+    /// Windows resets the class to Normal when a process enters background mode.
+    #[cfg(windows)]
+    #[test]
+    fn background_mode_keeps_the_lower_cpu_class() {
+        const CHILD: &str = "KUMADE_PRIORITY_TEST_CHILD";
+        if std::env::var_os(CHILD).is_some() {
+            let applied = Adjustments::apply();
+            assert!(applied.warnings.is_empty(), "{:?}", applied.warnings);
+            assert_eq!(applied.io.as_deref(), Some("WindowsBackground"));
+            assert_eq!(applied.cpu.as_deref(), Some("BelowNormal"));
+            assert_eq!(
+                windows_class().unwrap(),
+                windows_sys::Win32::System::Threading::BELOW_NORMAL_PRIORITY_CLASS
+            );
+            return;
+        }
+        // These settings apply to the whole process. Keep them out of the test runner.
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "priority::tests::background_mode_keeps_the_lower_cpu_class",
+                "--test-threads=1",
+            ])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let report = String::from_utf8_lossy(&child.stdout);
+        // An empty filter match would also exit successfully.
+        assert!(
+            child.status.success() && report.contains(" 1 passed;"),
+            "{report}{}",
+            String::from_utf8_lossy(&child.stderr)
+        );
     }
 }
