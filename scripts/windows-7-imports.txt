@@ -112,6 +112,7 @@ kernel32.dll!GetModuleHandleW
 kernel32.dll!GetNativeSystemInfo
 kernel32.dll!GetOEMCP
 kernel32.dll!GetOverlappedResult
+kernel32.dll!GetPriorityClass
 kernel32.dll!GetProcAddress
 kernel32.dll!GetProcessHeap
 kernel32.dll!GetProcessTimes
@@ -189,6 +190,7 @@ kernel32.dll!SetFileTime
 kernel32.dll!SetHandleInformation
 kernel32.dll!SetInformationJobObject
 kernel32.dll!SetLastError
+kernel32.dll!SetPriorityClass
 kernel32.dll!SetProcessWorkingSetSizeEx
 kernel32.dll!SetStdHandle
 kernel32.dll!SetThreadStackGuarantee

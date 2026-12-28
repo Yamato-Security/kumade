@@ -362,12 +362,13 @@ fn wizard_can_choose_hibernation_without_the_broad_paging_group() {
         output: Output::Directory,
         zip_image: false,
         zip_recipient: None,
+        low_priority: false,
         output_explicit: true,
         threads: 2,
     };
     // Hibernation yes, broad paging no, entropy no, file YARA no, unsigned PE no, persistence no,
-    // workers default, start yes.
-    let mut io = Prompt::new(Cursor::new(b"y\nn\nn\nn\nn\nn\n\n\n"), Vec::new());
+    // low priority no, workers default, start yes.
+    let mut io = Prompt::new(Cursor::new(b"y\nn\nn\nn\nn\nn\n\n\n\n"), Vec::new());
     let selected =
         wizard::run(&mut io, |_| Ok(plan.clone()), &rules, choices, false, false).unwrap();
     assert_eq!(selected.artifacts, ["windows.hibernation"]);
@@ -404,6 +405,7 @@ fn raw_ntfs_hibernation_fallback_preserves_nonresident_bytes_without_native_acce
         verbose: false,
         ntfs_metadata: false,
         host_reserve: None,
+        priority: None,
         live_info: None,
         html_summary: None,
         process_scan: None,

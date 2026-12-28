@@ -211,7 +211,7 @@ def main(binary):
             report = root / (host + ".html")
             result = run(["collect", "-H", report, "--allow-same-volume-output", "--s3-direct", "--s3", "s3://evidence-test/case/", "--source", source,
                           "--computer", host, "--artifact", "windows.prefetch", "--background" if host == "HOST02" else "--no-wizard",
-                          "--s3-staging-dir", stage, "--s3-part-mib", "5", "--reserve-mib", "0"], expected_code, host=host)
+                          "-T4", "--s3-staging-dir", stage, "--s3-part-mib", "5", "--reserve-mib", "0"], expected_code, host=host)
             if host == "HOST02":
                 assert not result.stdout, "Background collection wrote to stdout"
             assert report.exists() == (expected_code == 0)
@@ -242,6 +242,9 @@ def main(binary):
                 assert (restored / "C/Windows/Prefetch/A.pf").read_bytes() == content
                 assert (restored / "C/Windows/Prefetch/Empty.pf").read_bytes() == b""
                 assert json.loads(receipt.read_text())["PayloadRecordsVerified"] == 2
+                settings = json.loads((restored / "Kumade/Run.json").read_text(encoding="utf-8"))
+                assert settings["LowPriorityRequested"] == (host == "HOST02")
+                assert settings["AcquisitionWorkers"] == (2 if host == "HOST02" else 4)
                 payload = next(o for o in doc["Objects"] if o["RelativePath"].endswith("/A.pf"))
                 key = prefix + "/" + payload["Name"]
                 # Modify gzip MTIME. Decoded evidence remains identical, but its stored hash changes.

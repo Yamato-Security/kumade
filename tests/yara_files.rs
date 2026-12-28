@@ -381,6 +381,7 @@ fn live_output_siblings_stay_visible_in_both_preview_and_collection() {
         verbose: false,
         ntfs_metadata: false,
         host_reserve: None,
+        priority: None,
         live_info: None,
         html_summary: None,
         process_scan: None,

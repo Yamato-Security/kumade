@@ -21,7 +21,9 @@ use kumade::{
     collect::{self, Options},
     discovery, e01, html_summary,
     model::{Source, SourceDiscovery},
-    paths, platform, ui, verify, vhdx,
+    paths, platform,
+    priority::{self, MAX_WORKERS as MAX_THREADS},
+    ui, verify, vhdx,
     yara_scan::files as file_yara,
 };
 use std::{
@@ -415,9 +417,12 @@ struct DiskMemoryArgs {
         .args(["yara_max_file_mib","yara_file_timeout","yara_exclude"])),
 )]
 struct CollectionArgs {
-    /// Run without prompts or stdout and wait for completion (errors and remote receipts go to stderr)
+    /// Run at low priority without prompts or stdout (errors and remote receipts go to stderr)
     #[arg(short = 'b', long)]
     background: bool,
+    /// Lower CPU and I/O priority and cap acquisition at two workers, keeping normal output
+    #[arg(long)]
+    low_priority: bool,
     /// Skip the wizard and use collection defaults plus any options you specify
     #[arg(short = 'w', long = "no-wizard", alias = "yes")]
     no_wizard: bool,
@@ -814,10 +819,7 @@ struct LiveInfoArgs {
     format: kumade::live_info::Format,
 }
 
-/// A conservative live-triage default; operators can explicitly request up to
-/// MAX_THREADS for faster storage or CPU-heavy encoding.
-pub const MAX_THREADS: usize = 128;
-
+// A conservative default. Low priority applies its own cap after validating -T.
 fn default_threads() -> usize {
     std::thread::available_parallelism()
         .map_or(1, usize::from)
@@ -1517,6 +1519,16 @@ fn run() -> Result<u8> {
     run_collection(options, plan_format, started_utc)
 }
 
+fn lower_priority() -> priority::Adjustments {
+    let adjustments = priority::Adjustments::apply();
+    for warning in &adjustments.warnings {
+        ui::diagnostic(format_args!(
+            "Warning: {warning}. The acquisition worker limit still applies."
+        ));
+    }
+    adjustments
+}
+
 fn run_collection(
     mut options: CollectionArgs,
     plan_format: Option<collect::PlanFormat>,
@@ -1526,6 +1538,7 @@ fn run_collection(
     ui::set_pause_on_exit(options.pause_on_exit);
     options.quiet |= options.background;
     options.no_wizard |= options.background;
+    options.low_priority |= options.background;
     let plan_only = plan_format.is_some();
     ensure!(
         !plan_only || options.html_summary.is_none(),
@@ -1593,6 +1606,12 @@ fn run_collection(
         options.threads > 0 && options.threads <= MAX_THREADS,
         "--threads must be between 1 and {MAX_THREADS}"
     );
+    // Apply explicit requests before discovery, including for collect-test.
+    // Validate -T first so invalid values cannot be hidden by the worker cap.
+    let mut adjustments = options.low_priority.then(lower_priority);
+    options.threads = options
+        .threads
+        .min(priority::worker_limit(options.low_priority));
     let mut rules = rules(options.selection.catalog.as_deref())?;
     let mut policy = kumade::selection::Policy::new(&rules, &options.policy)?;
     // The destination is resolved before discovery so that live discovery can
@@ -1842,6 +1861,7 @@ fn run_collection(
             zip_image: options.zip.is_some() && (options.vhdx.is_some() || options.e01.is_some()),
             zip_recipient,
             output_explicit: options.remote() || options.archive_extension().is_some(),
+            low_priority: options.low_priority,
             threads: options.threads,
         };
         let live = options.live_input();
@@ -1956,6 +1976,10 @@ fn run_collection(
             .then_some((!choices.local_yara).then_some(choices.file_ruleset));
         options.no_persistence_files = !choices.persistence;
         options.threads = choices.threads;
+        options.low_priority = choices.low_priority;
+        if options.low_priority {
+            adjustments.get_or_insert_with(lower_priority);
+        }
         if !options.remote() && options.archive_extension().is_none() {
             match choices.output {
                 kumade::wizard::Output::Directory
@@ -2423,6 +2447,7 @@ fn run_collection(
         .as_ref()
         .map(|_| std::sync::Arc::new(html_summary::Report::new(options.threads)));
     let collect_options = Options {
+        priority: adjustments,
         html_summary: report.clone(),
         remote: remote.clone(),
         threads: options.threads,
@@ -2454,7 +2479,7 @@ fn run_collection(
                 rules: options.yara_rules.clone(),
                 format: kumade::yara_scan::Format::Csv,
                 pids: vec![],
-                threads: 2,
+                threads: options.threads.min(2) as u64,
                 timeout: 60,
                 chunk_mib: 16,
                 quiet: options.quiet,

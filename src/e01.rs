@@ -454,6 +454,7 @@ pub(crate) fn collect_inner(
                 .and_then(|n| n.checked_add(options.reserve_bytes))
                 .context("E01 staging space estimate overflow")?;
             let stage_options = Options {
+                priority: options.priority.clone(),
                 remote: None,
                 threads: options.threads,
                 reserve_bytes: output_headroom,
@@ -558,6 +559,7 @@ mod tests {
             verbose: false,
             ntfs_metadata: false,
             host_reserve: None,
+            priority: None,
             live_info: None,
             html_summary: None,
             process_scan: None,

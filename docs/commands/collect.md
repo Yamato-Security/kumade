@@ -29,7 +29,8 @@ Write to a separate volume whenever possible. `-X` (`--allow-same-volume-output`
 
 `-w` (`--no-wizard`) skips the questions and uses your explicit flags alongside the defaults.
 `--pause-on-exit` waits for Enter before the command exits, so the window of a [shortcut](custom-collector.md) stays open.
-`-b` (`--background`) also skips them and leaves stdout empty, for [scripts](../collection-wizard.md#running-from-a-script).
+`-b` (`--background`) skips prompts, leaves stdout empty and lowers resource priority for [scripts](../collection-wizard.md#running-from-a-script).
+Use [`--low-priority`](../collection-wizard.md#low-priority) to keep the usual progress display. Both modes cap acquisition at two workers.
 Default disk collection includes the swapfile, hibernation file, existing crash dump and minidumps. The [wizard defaults](../collection-wizard.md#defaults) list the independent switches.
 DPAPI master keys, saved credentials, vaults and browser keys are off by default. Add `-k` (`--dpapi`) to include them.
 Use `-m` to acquire live RAM, active pagefiles and the system swapfile together. The two companions have independent opt-outs: `--no-memory-pagefile` and `--no-memory-swapfile`. Add `--memory-compress` to save RAM as a smaller [compressed dump](../memory-acquisition.md#compressed-ram-dumps) (`Memory.zdmp`).
@@ -82,7 +83,7 @@ By default, `collect` also [hunts persistence](hunt-persistence.md) after the se
 Add [`--scan-files`](scan-files.md) to scan the selected sources after catalog acquisition and collect YARA matches. Use `--yara-rules` for a local rule file, directory or Forge ZIP. The file scan is off by default. It can find files outside the selected artifact families.
 
 Acquisition defaults to available logical CPUs capped at four. `-T` accepts
-1–128 workers, bounded by work items. `--reserve-mib` defaults to 2048.
+1–128 workers, bounded by work items and the low-priority limit. `--reserve-mib` defaults to 2048.
 More workers need not improve a constrained disk or network path.
 
 ## Collect unsigned EXE files
@@ -147,7 +148,8 @@ Snapshot from `kumade 1.3.0`. Check your binary's `--help` when using a differen
     Usage: kumade.exe collect [OPTIONS]
 
     Options:
-      -b, --background         Run without prompts or stdout and wait for completion (errors and remote receipts go to stderr)
+      -b, --background         Run at low priority without prompts or stdout (errors and remote receipts go to stderr)
+          --low-priority       Lower CPU and I/O priority and cap acquisition at two workers, keeping normal output
       -w, --no-wizard          Skip the wizard and use collection defaults plus any options you specify
       -T, --threads <THREADS>  Maximum acquisition workers (default: available logical CPUs, at most 4) [default: 4]
       -q, --quiet              Suppress progress and routine console messages

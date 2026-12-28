@@ -83,7 +83,7 @@ Set `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` in the 
 $LASTEXITCODE
 ```
 
-`--background` suppresses prompts and stdout. The calling script waits for completion. Exit code `0` means complete, `3` means partial and `2` means an error. Use a fresh stderr filename per run and retain the recovery workspace until verification. [S3 setup, recovery and verification](../S3.md)
+`--background` suppresses prompts and stdout and enables [low priority](../collection-wizard.md#low-priority) with up to two acquisition workers. The calling script waits for completion. Exit code `0` means complete, `3` means partial and `2` means an error. Use a fresh stderr filename per run and retain the recovery workspace until verification. [S3 setup, recovery and verification](../S3.md)
 
 ## 4. Update YARA rules and scan only running processes { #yara-only }
 

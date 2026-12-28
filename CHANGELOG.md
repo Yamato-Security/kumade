@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Lower CPU and I/O priority and cap acquisition at two workers with `collect -b` or `collect-test -b`. Use `--low-priority` or either collection wizard to keep progress visible. `Kumade/Run.json` records the applied settings and any warnings.
 - `-k` (`--dpapi`) also collects the `Local State` files of Chromium browsers and Electron apps, which hold the DPAPI-protected key of their saved passwords and cookies. With the hives and WLAN profiles of the standard collection, a collection made with `-k` has the files Juntei's `parse-dpapi` reads. Tests now plan DPAPI files in SYSTEM's and the service accounts' profiles.
 - Document the default and exclusion settings for the sensitive DPAPI group. Add regression tests for these settings and for a synthetic offline file marked Hidden and System on Windows. Collection behavior is unchanged.
 

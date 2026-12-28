@@ -85,7 +85,8 @@ overwrite deleted evidence. Answer Yes only if the results must go on such a vol
 for example when kumade.exe runs from C:. This adds --allow-same-volume-output.";
     pub const WORKERS: &str =
         "How many files Kumade copies at the same time (1-128). Press Enter for automatic:
-the number of logical CPUs of the computer that runs the shortcut, up to 4.";
+the number of logical CPUs of the computer that runs the shortcut, up to 4.
+Low priority limits both the default and the maximum to 2.";
     pub const RUN_AS: &str =
         "Mark the shortcut so Windows asks for administrator rights (UAC) when it is
 opened. Live collection, RAM capture, VSS and raw NTFS reads need an elevated
@@ -249,6 +250,9 @@ pub fn collect_arguments(rules: &Rules, settings: &Settings) -> Result<Vec<Strin
     }
     if !choices.persistence {
         flag(&["--no-persistence-files"]);
+    }
+    if choices.low_priority {
+        flag(&["--low-priority"]);
     }
     if let Some(threads) = settings.threads {
         flag(&["--threads", &threads.to_string()]);
@@ -671,17 +675,21 @@ fn ask_destination<R: BufRead, W: Write>(
     )
 }
 
-fn ask_threads<R: BufRead, W: Write>(prompt: &mut Prompt<R, W>) -> Result<Option<usize>> {
+fn ask_threads<R: BufRead, W: Write>(
+    prompt: &mut Prompt<R, W>,
+    low_priority: bool,
+) -> Result<Option<usize>> {
+    let limit = crate::priority::worker_limit(low_priority);
     loop {
         let answer = prompt.text("Acquisition workers", Some("automatic"), help::WORKERS)?;
         if answer == "automatic" {
             return Ok(None);
         }
         match answer.parse::<usize>() {
-            Ok(n) if (1..=128).contains(&n) => return Ok(Some(n)),
-            _ => {
-                prompt.error("Enter a number from 1 through 128, or press Enter for automatic.")?
-            }
+            Ok(n) if (1..=limit).contains(&n) => return Ok(Some(n)),
+            _ => prompt.error(&format!(
+                "Enter a number from 1 through {limit}, or press Enter for automatic."
+            ))?,
         }
     }
 }
@@ -886,7 +894,8 @@ pub fn run<R: BufRead, W: Write>(
             help::SAME_VOLUME,
         )?,
     };
-    let threads = ask_threads(prompt)?;
+    choices.low_priority = wizard::ask_low_priority(prompt)?;
+    let threads = ask_threads(prompt, choices.low_priority)?;
     let run_as_admin = prompt.yes("Run as administrator", true, help::RUN_AS)?;
     let settings = Settings {
         choices,
@@ -1040,6 +1049,21 @@ mod tests {
         let rules = rules();
         let args = collect_arguments(&rules, &settings(&rules, Destination::Zip(None))).unwrap();
         assert_eq!(args, ["collect", "--no-wizard", "--pause-on-exit", "--zip"]);
+    }
+
+    #[test]
+    fn a_low_priority_shortcut_keeps_its_progress_window() {
+        let rules = rules();
+        let mut s = settings(&rules, Destination::Zip(None));
+        let mut output = Vec::new();
+        let mut prompt = Prompt::new(std::io::Cursor::new(b"y\n3\n1\n"), &mut output);
+        s.choices.low_priority = wizard::ask_low_priority(&mut prompt).unwrap();
+        s.threads = ask_threads(&mut prompt, s.choices.low_priority).unwrap();
+        let args = collect_arguments(&rules, &s).unwrap();
+        assert!(args.iter().any(|arg| arg == "--low-priority"));
+        assert!(args.iter().any(|arg| arg == "--pause-on-exit"));
+        assert!(!args.iter().any(|arg| arg == "--background"));
+        assert!(args.windows(2).any(|w| w == ["--threads", "1"]));
     }
 
     #[test]

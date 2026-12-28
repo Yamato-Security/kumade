@@ -2848,6 +2848,8 @@ fn background_collects_without_stdout_or_wizard_and_keeps_exit_status() {
         let mut args: Vec<_> = command.into_iter().collect();
         args.extend([
             flag,
+            "-T",
+            "8",
             "--allow-same-volume-output",
             "-d",
             arg(&source),
@@ -2870,6 +2872,30 @@ fn background_collects_without_stdout_or_wizard_and_keeps_exit_status() {
         } else {
             let case = fs::read_dir(dest).unwrap().next().unwrap().unwrap().path();
             assert!(case.join(kumade::paths::record("Manifest.jsonl")).is_file());
+            let metadata: serde_json::Value = serde_json::from_slice(
+                &fs::read(case.join(kumade::paths::record("Run.json"))).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(metadata["LowPriorityRequested"], true);
+            assert_eq!(metadata["AcquisitionWorkers"], 2);
+            let policies = &metadata["PriorityAdjustments"];
+            let warnings = policies["Warnings"].as_array().unwrap();
+            for (key, label) in [("CPU", "CPU"), ("IO", "I/O")] {
+                if policies[key].is_null() {
+                    let warning = warnings
+                        .iter()
+                        .find(|w| w.as_str().unwrap().contains(label))
+                        .expect("a denied priority change must be recorded");
+                    assert!(
+                        String::from_utf8_lossy(&out.stderr).contains(warning.as_str().unwrap())
+                    );
+                } else {
+                    assert!(policies[key].is_string());
+                }
+            }
+            if code == 0 {
+                assert!(run(&["verify", arg(&case)]).status.success());
+            }
         }
     }
 
@@ -2885,6 +2911,89 @@ fn background_collects_without_stdout_or_wizard_and_keeps_exit_status() {
     assert!(!invalid.status.success());
     assert!(invalid.stdout.is_empty());
     assert!(!invalid.stderr.is_empty());
+}
+
+#[test]
+fn visible_low_priority_caps_workers_without_changing_normal_or_invalid_limits() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("source");
+    fs::create_dir_all(source.join("Windows/Prefetch")).unwrap();
+    fs::write(source.join("Windows/Prefetch/A.pf"), b"fixture").unwrap();
+    for (label, command, args, requested, workers) in [
+        ("normal", "collect", &["-w", "-q", "-T4"][..], false, 4),
+        (
+            "low",
+            "collect",
+            &["-w", "--low-priority", "-T128"][..],
+            true,
+            2,
+        ),
+        (
+            "single",
+            "collect",
+            &["-w", "--low-priority", "-T1"][..],
+            true,
+            1,
+        ),
+        (
+            "plan",
+            "collect-test",
+            &["--low-priority", "-T8"][..],
+            true,
+            2,
+        ),
+    ] {
+        let dest = temp.path().join(label);
+        let mut argv = vec![
+            command,
+            "-X",
+            "-d",
+            arg(&source),
+            "-o",
+            arg(&dest),
+            "-P",
+            "--reserve-mib",
+            "0",
+        ];
+        argv.extend_from_slice(args);
+        let out = run(&argv);
+        assert!(
+            out.status.success(),
+            "{label}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let output = String::from_utf8_lossy(&out.stdout);
+        if requested {
+            assert!(output.contains(&format!("Threads: {workers}")), "{output}");
+        }
+        if command == "collect" {
+            let case = fs::read_dir(dest).unwrap().next().unwrap().unwrap().path();
+            let metadata: serde_json::Value = serde_json::from_slice(
+                &fs::read(case.join(kumade::paths::record("Run.json"))).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(metadata["LowPriorityRequested"], requested);
+            assert_eq!(metadata["AcquisitionWorkers"], workers);
+            assert_eq!(metadata.get("PriorityAdjustments").is_some(), requested);
+        }
+    }
+    for count in ["0", "129"] {
+        let out = run(&[
+            "collect",
+            "-b",
+            "-T",
+            count,
+            "-d",
+            arg(&source),
+            "-o",
+            arg(temp.path()),
+        ]);
+        assert!(!out.status.success());
+        assert!(out.stdout.is_empty());
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("--threads must be between 1 and 128")
+        );
+    }
 }
 
 #[test]

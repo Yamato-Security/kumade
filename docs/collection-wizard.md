@@ -70,6 +70,35 @@ capture is unavailable, the first input goes to the live system inventory questi
 When you enable RAM capture, the next question is `Compress RAM dump?`, so add an answer for it.
 On supported Windows hosts, provide separate answers for creating a new snapshot and reading existing snapshots.
 
+### Low priority { #low-priority }
+
+On a busy server, answer **Yes** to **Low priority** just before choosing the worker count. The setting applies when you confirm collection. To include discovery and the size estimate, specify `--low-priority` on the command line. This fixes the choice before the wizard opens. The custom collector offers the same option for the target computer.
+
+For scripted wizard answers, insert an answer for **Low priority** immediately before the worker count. Skip that extra answer when passing `--low-priority`.
+
+```powershell
+# Keep the wizard and progress display
+.\kumade.exe collect --low-priority -o E:\Evidence
+
+# No prompts, progress visible, only one acquisition worker
+.\kumade.exe collect -w --low-priority -T 1 -o E:\Evidence
+
+# No prompts or stdout, up to two acquisition workers
+.\kumade.exe collect -b -o E:\Evidence 2> collection-stderr.txt
+```
+
+Only `collect` and `collect-test` change scheduling with `-b`. For unattended collection at the original priority, use `-w -q`. This suppresses routine output but remote verification receipts can still go to stdout. All modes wait for completion.
+
+Kumade caps acquisition at two workers, even with `-T 8`. A request for one stays at one. The limit applies to acquisition pools. It does not limit total process threads, external tools, CPU percentage or disk bandwidth.
+
+- **Windows** requests [below-normal CPU priority and process background mode](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-setpriorityclass) to reduce CPU, I/O and memory contention.
+- **Linux** requests [nice 10](https://man7.org/linux/man-pages/man2/setpriority.2.html) and [best-effort I/O level 7](https://man7.org/linux/man-pages/man1/ionice.1.html). Existing lower priorities are preserved. The disk scheduler determines how much the I/O hint helps.
+- **macOS** requests nice 10 and [throttled disk I/O](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/setiopolicy_np.3.html).
+
+In `Kumade/Run.json`, check `LowPriorityRequested`, `AcquisitionWorkers` and `PriorityAdjustments`. The latter records the accepted CPU and I/O policies and any warnings. If the OS refuses an adjustment, Kumade also warns on stderr and continues with the worker cap. The selection, hashing and verification steps stay the same. Longer collection times can increase the window for live files to change.
+
+[Compare collection times on Windows and Linux](benchmarks/index.md#background-acquisition) · [See CPU and memory use during Windows 11 collection](benchmarks/background-collection.md)
+
 ## Defaults
 
 Open the [collection policy table](collection/policy.md) for the selectors in each wizard group. `-A` starts with every compatible catalogue definition selected. File and process YARA scans each have a separate yes/no question and bundle choice. Use `-Y` to skip the file-scan question.
@@ -87,7 +116,8 @@ See [acquisition order](acquisition-order.md) for every step.
 | New VSS snapshot | Off. Enable with `--create-vss-snapshot`. |
 | Existing VSS snapshots | Off. Use `--vss-snapshots newest` for the newest snapshot per selected volume, or `--vss-snapshots all` for all of them. |
 | Native/raw locked-file reads | Enabled where supported; not an optional integrity shortcut |
-| Acquisition workers | Available logical CPUs, capped at four; `-T` accepts 1–128 |
+| Low priority | Off. Enable in the wizard or with `--low-priority`. Also enabled by `-b`. |
+| Acquisition workers | Available logical CPUs, up to four by default. `-T` accepts 1–128. Low priority caps the result at two. |
 | Live process-memory YARA | Off. Enable with `-p` or `--scan-processes`. Runs after the hot disk artifacts. Defaults to two workers and the bundled ruleset, or Core for the standard binary. |
 | Disk swapfile (`swapfile.sys`) | On. Disable with `--no-swapfile`. |
 | Hibernation file (`hiberfil.sys`) | On. Disable with `--no-hibernation`. |
@@ -214,6 +244,7 @@ VHDX output? (y/N/?):
 E01 output? (y/N/?):
 ZIP output? (y/N/?): y
 Encrypt ZIP with a post-quantum age public key? (y/N/?):
+Low priority (up to 2 acquisition workers)? (y/N/?):
 Acquisition workers [4, ?]:
 Estimated transfer: 34.6 GiB (430 files/streams)
 Start collection? (Y/n/?):

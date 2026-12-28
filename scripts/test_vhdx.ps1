@@ -163,7 +163,7 @@ $ea = [KumadeNativeTest]::EA($file)
 $hashes = @{}
 foreach ($path in @($file,$other,$sparse,($file+':Zone.Identifier'),($file+':extra.evidence'))) { $hashes[$path]=[KumadeNativeTest]::Hash($path) }
 $image = Join-Path $WorkDirectory "Evidence 'quoted'.vhdx"
-$arguments = @('collect','--allow-same-volume-output','--no-wizard','-d',$source,'--computer','SYNTHETIC','--artifact','windows.prefetch','--vhdx',$image,'--vhdx-size-gib','1','--reserve-mib','0','-T','2')
+$arguments = @('collect','--allow-same-volume-output','--no-wizard','-d',$source,'--computer','SYNTHETIC','--artifact','windows.prefetch','--vhdx',$image,'--vhdx-size-gib','1','--reserve-mib','0','--low-priority','-T','8')
 $summary = Join-Path $WorkDirectory 'VHDX summary.html'
 $code = Invoke-Collector ($arguments + @('-H',$summary)) 'collect.txt'
 if ($code -ne 0) { throw ('Collection failed ('+$code+'): '+(Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $WorkDirectory 'collect.txt'))) }
@@ -190,6 +190,10 @@ try {
     $runs = @(Get-ChildItem -LiteralPath $volumes[0].UniqueId -Directory | Where-Object Name -like 'SYNTHETIC_*')
     if ($runs.Count -ne 1) { throw 'Expected one acquisition run' }
     $run = $runs[0].FullName
+    $settings = Get-Content -Raw -LiteralPath (Join-Path $run 'Kumade\Run.json') | ConvertFrom-Json
+    if (!$settings.LowPriorityRequested -or $settings.AcquisitionWorkers -ne 2) {
+        throw 'VHDX staging lost the low-priority settings or worker limit'
+    }
     $summary = Get-Content -Raw -LiteralPath (Join-Path $run 'Kumade\Summary.json') | ConvertFrom-Json
     if ($summary.MetadataErrors -ne 0 -or $summary.Collected -ne 5) { throw 'Unexpected acquisition/metadata counts' }
     $reports = @(Get-Content -LiteralPath (Join-Path $run 'Kumade\NTFS-Metadata.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })

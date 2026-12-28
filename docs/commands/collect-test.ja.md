@@ -4,6 +4,8 @@
 
 E01 または DD のファイルを直接開くには `--image FILE` を指定します。[ディスクイメージからの収集](../collection/offline.md#disk-images)を参照してください。
 
+負荷の高い端末で [`--low-priority`](../collection-wizard.md#low-priority) を指定すると、計画作成の優先度を下げ、追加スキャンのワーカー数を最大 2 に制限します。`-b` では標準出力も抑制します。
+
 [収集方針の一覧](../collection/policy.md)で指定名、取扱区分、対象 OS、サイズの上限を確認できます。`-A` は対象 OS に対応するすべてのカタログ定義を選択します。既定の選択でも全件選択でも、`--include-category` と `--exclude-category` で収集範囲を調整できます。
 
 `-f core` を指定すると、収集計画の作成時にファイルスキャンを実行して対象ファイルを見積もります。`-p extended` を指定した場合は、プロセスメモリを読み取らずにスキャンの選択だけを記録します。
@@ -88,7 +90,8 @@ CSV 形式の事前確認では、UTF-8 の表を 5 つ、出力ディレクト�
     Usage: kumade.exe collect-test [OPTIONS] --output <DIR>
 
     Options:
-      -b, --background         Run without prompts or stdout and wait for completion (errors and remote receipts go to stderr)
+      -b, --background         Run at low priority without prompts or stdout (errors and remote receipts go to stderr)
+          --low-priority       Lower CPU and I/O priority and cap acquisition at two workers, keeping normal output
       -w, --no-wizard          Skip the wizard and use collection defaults plus any options you specify
       -T, --threads <THREADS>  Maximum acquisition workers (default: available logical CPUs, at most 4) [default: 4]
       -q, --quiet              Suppress progress and routine console messages
