@@ -45,6 +45,35 @@ $LASTEXITCODE
 
 稼働中の Windows でウィザードに回答をパイプで渡している場合は、以前の `Full partition imaging?` への回答を削除してください。ウィザードは RAM の取得から始まるようになりました。RAM の取得を利用できない場合、最初の入力は稼働中のシステム情報の質問への回答になります。RAM の取得を有効にすると、次に `Compress RAM dump?` を質問するため、その回答も用意してください。対応している Windows ホストでは、新しいスナップショットの作成と既存のスナップショットの読み取りに、それぞれ回答を用意してください。
 
+### 低優先度での収集 { #low-priority }
+
+業務中のサーバーでは、ワーカー数の入力直前に表示される **Low priority** で **Yes** を選ぶと、収集開始の確認後に優先度が下がります。ファイルの探索とサイズの見積もりから優先度を下げるには、コマンドラインで `--low-priority` を指定します。この場合、ウィザードが開く前に選択が確定します。カスタムコレクターでも、実行先の端末に同じ設定を指定できます。
+
+スクリプトでウィザードに回答する場合は、ワーカー数の直前に **Low priority** への回答を追加します。`--low-priority` を指定した場合は、この回答は不要です。
+
+```powershell
+# Keep the wizard and progress display
+.\kumade.exe collect --low-priority -o E:\Evidence
+
+# No prompts, progress visible, only one acquisition worker
+.\kumade.exe collect -w --low-priority -T 1 -o E:\Evidence
+
+# No prompts or stdout, up to two acquisition workers
+.\kumade.exe collect -b -o E:\Evidence 2> collection-stderr.txt
+```
+
+`-b` で優先度が下がるのは `collect` と `collect-test` のみです。優先度を変えずに無人で収集するには、`-w -q` を使います。通常のメッセージは抑制されますが、リモート検証用の受領記録は標準出力に書き込まれることがあります。どのモードでもコマンドは処理の完了を待ちます。
+
+`-T 8` を指定しても、取得ワーカー数は最大 2 です。1 を指定した場合は 1 のままです。この上限は取得処理のワーカープールに適用されます。プロセス全体のスレッド数、外部ツール、CPU 使用率やディスク帯域には上限を設定しません。
+
+- **Windows** では [CPU の優先度を通常以下に設定し、プロセスをバックグラウンドモードに切り替える](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-setpriorityclass)ことで、CPU、I/O、メモリの競合を抑えます。
+- **Linux** では [nice 値 10](https://man7.org/linux/man-pages/man2/setpriority.2.html) と [ベストエフォートクラスの I/O 優先度 7](https://man7.org/linux/man-pages/man1/ionice.1.html) を要求します。既に優先度がそれより低ければ維持します。I/O 優先度の効果はディスクスケジューラーによって異なります。
+- **macOS** では nice 値 10 と [ディスク I/O の抑制](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/setiopolicy_np.3.html) を要求します。
+
+`Kumade/Run.json` の `LowPriorityRequested`、`AcquisitionWorkers`、`PriorityAdjustments` を確認してください。最後の項目に、OS が受け付けた CPU と I/O の設定および警告が記録されます。OS が設定を拒否しても、標準エラー出力に警告を表示し、ワーカー数の上限を維持して収集を続けます。収集対象やハッシュ計算、検証の手順は変わりません。収集時間が延びると、稼働中のファイルが途中で変化する可能性が高くなります。
+
+[通常の優先度と低優先度での収集時間を比較する](benchmarks/index.md#background-acquisition)。
+
 ## 既定値 { #defaults }
 
 [収集方針の一覧](collection/policy.md)では、ウィザードの各グループの指定名を確認できます。`-A` を指定すると、対象 OS に対応するカタログ定義がすべて選択された状態で始まります。ファイルとプロセスの YARA スキャンはそれぞれ個別に実行の有無とルールセットを選択できます。`-Y` を指定するとファイルスキャンの質問を省略します。
@@ -60,7 +89,8 @@ $LASTEXITCODE
 | 新しい VSS スナップショット | 無効。`--create-vss-snapshot` で有効にします。 |
 | 既存の VSS スナップショット | 無効。選択した各ボリュームの最新のスナップショットには `--vss-snapshots newest` を、すべてのスナップショットには `--vss-snapshots all` を使います。 |
 | ネイティブの読み取りと NTFS の直接読み取りによるロック中のファイルの取得 | 対応している環境では有効。整合性と引き換えに省略できるオプションではありません |
-| 取得ワーカー | 利用可能な論理 CPU 数（上限 4）。`-T` には 1～128 を指定できます |
+| 低優先度 | 既定では無効です。ウィザードまたは `--low-priority` で有効にします。`-b` でも有効になります。 |
+| 取得ワーカー | 既定では利用可能な論理 CPU 数（上限 4）。`-T` には 1～128 を指定できます。低優先度モードでは最大 2 です。 |
 | 稼働中のプロセスメモリの YARA スキャン | 無効。`-p` または `--scan-processes` で有効にします。更新頻度の高いディスク上のアーティファクトの後に実行します。既定では 2 つのワーカーと同梱のルールセットを使い、標準のバイナリでは Core を使います。 |
 | ディスク上のスワップファイル（`swapfile.sys`） | 有効。`--no-swapfile` で無効にします。 |
 | 休止状態ファイル（`hiberfil.sys`） | 有効。`--no-hibernation` で無効にします。 |
@@ -165,6 +195,7 @@ VHDX output? (y/N/?):
 E01 output? (y/N/?):
 ZIP output? (y/N/?): y
 Encrypt ZIP with a post-quantum age public key? (y/N/?):
+Low priority (up to 2 acquisition workers)? (y/N/?):
 Acquisition workers [4, ?]:
 Estimated transfer: 34.6 GiB (430 files/streams)
 Start collection? (Y/n/?):

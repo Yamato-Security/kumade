@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Lower CPU and I/O priority and cap acquisition at two workers with `collect -b` or `collect-test -b`. Use `--low-priority` or either collection wizard to keep progress visible. `Kumade/Run.json` records the applied settings and any warnings. [#31](https://github.com/Yamato-Security/kumade/issues/31)
 - Document the default and exclusion settings for the sensitive DPAPI group. Add regression tests for these settings and for a synthetic offline file marked Hidden and System on Windows. Collection behavior is unchanged.
 
 ## 1.3.0 — Christmas Release — 2026-12-25

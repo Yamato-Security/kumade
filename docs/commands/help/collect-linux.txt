@@ -13,7 +13,8 @@ Collect DFIR artifacts
 Usage: kumade collect [OPTIONS]
 
 Options:
-  -b, --background         Run without prompts or stdout and wait for completion (errors and remote receipts go to stderr)
+  -b, --background         Run at low priority without prompts or stdout (errors and remote receipts go to stderr)
+      --low-priority       Lower CPU and I/O priority and cap acquisition at two workers, keeping normal output
   -w, --no-wizard          Skip the wizard and use collection defaults plus any options you specify
   -T, --threads <THREADS>  Maximum acquisition workers (default: available logical CPUs, at most 4) [default: 4]
   -q, --quiet              Suppress progress and routine console messages

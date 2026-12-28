@@ -6,6 +6,8 @@ Pass `--image FILE` to open an E01 or DD file directly. See [collecting from dis
 
 Use the [collection policy table](../collection/policy.md) to choose selectors, sensitivity tags, source OS and size limits. `-A` starts with all compatible catalogue definitions. Use `--include-category` and `--exclude-category` with either starting set.
 
+On a busy host, use [`--low-priority`](../collection-wizard.md#low-priority) to reduce contention while planning and limit optional scans to two workers. `-b` also suppresses stdout.
+
 A plan with `-f core` runs the file scan to estimate the matching files. A plan with `-p extended` records the process-scan choice without reading process memory.
 
 Preview [AI assistant data](../collection/ai-assistants.md) with `--ai` to see the combined scope or `-a windows.ai` for the AI group alone.
@@ -103,7 +105,8 @@ Snapshot from `kumade 1.3.0`. Check your binary's `--help` when using a differen
     Usage: kumade.exe collect-test [OPTIONS] --output <DIR>
 
     Options:
-      -b, --background         Run without prompts or stdout and wait for completion (errors and remote receipts go to stderr)
+      -b, --background         Run at low priority without prompts or stdout (errors and remote receipts go to stderr)
+          --low-priority       Lower CPU and I/O priority and cap acquisition at two workers, keeping normal output
       -w, --no-wizard          Skip the wizard and use collection defaults plus any options you specify
       -T, --threads <THREADS>  Maximum acquisition workers (default: available logical CPUs, at most 4) [default: 4]
       -q, --quiet              Suppress progress and routine console messages
