@@ -45,6 +45,8 @@ pub struct Options {
     pub html_summary: Option<Arc<crate::html_summary::Report>>,
     pub remote: Option<Arc<crate::sftp::Target>>,
     pub threads: usize,
+    /// Scheduling adjustments made before acquisition, if requested.
+    pub priority: Option<crate::priority::Adjustments>,
     pub reserve_bytes: u64,
     pub quiet: bool,
     pub verbose: bool,
@@ -1102,8 +1104,8 @@ fn collect_inner(
         paths::relative_text(&f.relative_path)?;
     }
     ensure!(
-        options.threads > 0 && options.threads <= 128,
-        "Threads must be in 1..=128"
+        (1..=crate::priority::worker_limit(options.priority.is_some())).contains(&options.threads),
+        "Threads must be in 1..=128, or 1..=2 at low priority"
     );
     let parent = paths::resolve_future(parent)?;
     for source in &plan.sources {
@@ -1220,6 +1222,11 @@ fn collect_inner(
             && plan.sources.iter().all(|src| src.image.is_none())
             && (options.remote.is_some() || phases.is_some() || zip.is_some()));
     let mut run_metadata = serde_json::json!({"SchemaVersion":1,"RunId":run_id,"Version":env!("CARGO_PKG_VERSION"),"StartedUTC":plan.created_utc,"DirectoryTimestampTimezone":"UTC","FinalStateFile":paths::record("Summary.json"),"RecordsDirectory":paths::RECORDS_DIR,"ScanResultsDirectory":paths::SCAN_RESULTS_DIR,"DestinationAccessControl":destination_acl,"DestinationOnLiveSource":plan.sources.iter().any(|s|s.live && (parent.starts_with(s.live_root()) || options.host_reserve.as_ref().is_some_and(|h| h.path.starts_with(s.live_root())))),"PhysicalHostDestination":options.host_reserve.as_ref().map(|h|h.path.display().to_string()),"EvidenceLayout":"DriveRoots","NativeNTFSStreams":options.ntfs_metadata,"LiveInfoEnabled":options.live_info.is_some(),"ProcessScanEnabled":options.process_scan.is_some(),"VolatilityOrdered":true,"CollectionOrder":["RAM request","Volatile process and network state","USN journal","NTFS transaction log","MFT","Event logs","Registry and active databases","Optional process YARA and remaining inventory","Other artifacts","Persistence hunt, optional entropy, unsigned PE and file YARA scans, and additional files","Final metadata, seals and container encoding"],"RemoteDelivery":options.remote.as_ref().map(|r|r.id()),"PersistenceDeferred":options.persistence.is_some(),"FileYaraDeferred":options.file_scan.is_some(),"UnsignedPEDeferred":options.unsigned_pe.is_some(),"EntropyDeferred":options.entropy.is_some(),"EntropyPreplanned":plan.entropy_scan.is_some() && options.entropy.is_none(),"VssEnabled":plan.sources.iter().any(|s|s.snapshot.is_some()),"ExistingVssEnabled":plan.sources.iter().any(|s|s.snapshot.as_ref().is_some_and(|v|v.owned_by_collector==Some(false))),"NTFSMetadataInventory":if capture_metadata {Some(metadata::FILES.map(paths::record))}else{None},"Limitations":["New VSS snapshots are crash-consistent without application writers; historical writer consistency is unknown; live-response inventory is not snapshotted","Structural artifact validation is not implemented; Verified refers to stored-byte hashing","Acquisition is not an atomic machine snapshot"]});
+    run_metadata["AcquisitionWorkers"] = options.threads.into();
+    run_metadata["LowPriorityRequested"] = options.priority.is_some().into();
+    if let Some(priority) = &options.priority {
+        run_metadata["PriorityAdjustments"] = serde_json::to_value(priority)?;
+    }
     if zip.is_some() {
         run_metadata["ArchiveFormat"] = "ZIP".into();
     }

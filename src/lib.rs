@@ -38,6 +38,7 @@ mod pe_signature;
 pub mod persistence;
 mod plan_csv;
 pub mod platform;
+pub mod priority;
 pub mod raw;
 #[cfg(target_pointer_width = "64")]
 mod receiver_image;

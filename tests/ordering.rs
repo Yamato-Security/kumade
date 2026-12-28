@@ -59,6 +59,7 @@ fn options() -> Options {
         verbose: false,
         ntfs_metadata: false,
         host_reserve: None,
+        priority: None,
         live_info: None,
         html_summary: None,
         process_scan: None,

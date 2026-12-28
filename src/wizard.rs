@@ -112,10 +112,13 @@ On the analyst computer, run kumade create-encryption-keys -o keys.
 Use encryption-key.pub or its age1pq1… public key. Shortcuts store the public key.
 Keep private-encryption-key on the analyst computer for kumade decrypt.
 Back it up. If you lose the private key, you cannot recover the ZIP.";
+    pub const LOW_PRIORITY: &str =
+        "Ask the operating system to give other work priority for CPU and disk access.
+Limit acquisition to two workers. Collection can take longer on a busy computer.";
     pub const WORKERS: &str =
         "How many files Kumade copies at the same time (1-128). More workers can be faster
 on SSDs but add load to the computer being collected. The default is the number of
-logical CPUs, up to 4.";
+logical CPUs, up to 4. Low priority limits both the default and the maximum to 2.";
     pub const START: &str =
         "Nothing has been written, snapshotted or scanned yet. Yes starts the collection
 with these answers. No exits without changing anything.";
@@ -162,6 +165,7 @@ pub struct Choices {
     pub output_explicit: bool,
     pub zip_image: bool,
     pub zip_recipient: Option<crate::zip_output::Recipient>,
+    pub low_priority: bool,
     pub threads: usize,
 }
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
@@ -758,7 +762,21 @@ pub fn finish_with_preview<R: BufRead, W: Write>(
         Output::Zip => ask_zip_recipient(prompt, &mut choices)?,
         _ => {}
     }
-    choices.threads = prompt.number("Acquisition workers", choices.threads, 128, help::WORKERS)?;
+    if !choices.low_priority {
+        choices.low_priority = ask_low_priority(prompt)?;
+    } else {
+        prompt.say(
+            "Low priority enabled (at most two acquisition workers)",
+            WHITE,
+        )?;
+    }
+    let limit = crate::priority::worker_limit(choices.low_priority);
+    choices.threads = prompt.number(
+        "Acquisition workers",
+        choices.threads.min(limit),
+        limit,
+        help::WORKERS,
+    )?;
     let selected = choices.artifacts.iter().cloned().collect::<HashSet<_>>();
     if plan.policy.is_some() {
         // The preview considered optional families so their sizes could be
@@ -902,6 +920,7 @@ pub fn shortcut_choices<R: BufRead, W: Write>(
         output_explicit: true,
         zip_image: false,
         zip_recipient: None,
+        low_priority: false,
         threads: 0,
     };
     ask_volatile(prompt, &mut choices, true)?;
@@ -911,6 +930,14 @@ pub fn shortcut_choices<R: BufRead, W: Write>(
     })?;
     ask_late_scans(prompt, &mut choices, true, false)?;
     Ok(choices)
+}
+
+pub(crate) fn ask_low_priority<R: BufRead, W: Write>(prompt: &mut Prompt<R, W>) -> Result<bool> {
+    prompt.yes(
+        "Low priority (up to 2 acquisition workers)",
+        false,
+        help::LOW_PRIORITY,
+    )
 }
 
 pub(crate) fn ask_vss<R: BufRead, W: Write>(

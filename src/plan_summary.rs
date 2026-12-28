@@ -152,6 +152,7 @@ fn settings(
             "Hunt persistence and collect the files it starts",
             !options.no_persistence_files,
         ),
+        ("Low priority requested", options.low_priority),
         ("High-entropy PE scan", options.entropy.high_entropy),
         ("Unsigned EXE collection", options.unsigned_pe),
         (

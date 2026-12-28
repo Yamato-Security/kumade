@@ -66,6 +66,7 @@ fn choices() -> Choices {
         output: Output::Directory,
         zip_image: false,
         zip_recipient: None,
+        low_priority: false,
         output_explicit: false,
         threads: 4,
     }
@@ -885,10 +886,12 @@ fn final_estimate_includes_selected_live_ram_and_marks_unknown_ram_size() {
 #[test]
 fn accepting_defaults_keeps_heavy_work_off() {
     let (_t, p, r) = fixture();
-    let mut io = Prompt::new(Cursor::new(b"\n\n\n\n\n\n\n\n"), Vec::new());
+    let mut io = Prompt::new(Cursor::new(b"\n\n\n\n\n\n\n\n\n"), Vec::new());
     let c = wizard::run(&mut io, |_| Ok(p.clone()), &r, choices(), false, false).unwrap();
     assert_eq!(c.artifacts, vec!["windows.prefetch"]);
     assert!(!c.vss && !c.entropy && !c.yara && !c.file_yara && !c.unsigned_pe && !c.live_info);
+    assert!(!c.low_priority);
+    assert_eq!(c.threads, 4);
     // The persistence hunt and its files are on by default.
     assert!(c.persistence);
     assert_eq!(c.output, Output::Directory);
@@ -897,7 +900,7 @@ fn accepting_defaults_keeps_heavy_work_off() {
 #[test]
 fn wizard_can_select_only_yara_hits_and_a_forge_tier() {
     let (_t, p, r) = fixture();
-    let mut input = Prompt::new(Cursor::new(b"n\nn\nn\ny\n2\nn\nn\n\n\n"), Vec::new());
+    let mut input = Prompt::new(Cursor::new(b"n\nn\nn\ny\n2\nn\nn\n\n\n\n"), Vec::new());
     let chosen = wizard::run(&mut input, |_| Ok(p.clone()), &r, choices(), false, false).unwrap();
     assert!(chosen.artifacts.is_empty());
     assert!(chosen.file_yara && !chosen.entropy && !chosen.yara && !chosen.persistence);
@@ -917,7 +920,7 @@ fn explicit_artifact_scope_is_not_expanded_to_other_category_members() {
     let (_t, p, r) = fixture();
     let mut c = choices();
     c.restrict_artifacts = true;
-    let mut io = Prompt::new(Cursor::new(b"\n\n\n\n\n\n\n"), Vec::new());
+    let mut io = Prompt::new(Cursor::new(b"\n\n\n\n\n\n\n\n"), Vec::new());
     let c = wizard::run(&mut io, |_| Ok(p.clone()), &r, c, false, false).unwrap();
     assert_eq!(c.artifacts, vec!["windows.prefetch"]);
 }
@@ -1097,11 +1100,45 @@ fn cli_space_preflight_reports_only_selected_bytes_and_leaves_no_output() {
 }
 
 #[test]
+fn interactive_low_priority_keeps_progress_and_enforces_the_worker_limit() {
+    let (t, _p, _r) = fixture();
+    // Take the collection defaults, ask for help and opt in. Three workers
+    // must be rejected even with -T 8. Accept the capped default and start.
+    let answers = format!(
+        "\n\n\n\n\n\n{}?\ny\n3\n\n\n",
+        if cfg!(windows) { "\n\n\n" } else { "" }
+    );
+    let out = cli(t.path(), &["-T", "8"], &answers);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{text}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(text.contains("Low priority (up to 2 acquisition workers)? (y/N/?)"));
+    assert!(text.contains("Collection can take longer"));
+    assert!(text.contains("Enter a number from 1 through 2"));
+    assert!(text.contains("Acquisition workers [2, ?]"));
+    assert!(text.contains("Threads: 2"));
+    let case = fs::read_dir(t.path().join("results"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let run: serde_json::Value =
+        serde_json::from_slice(&fs::read(case.join(kumade::paths::record("Run.json"))).unwrap())
+            .unwrap();
+    assert_eq!(run["LowPriorityRequested"], true);
+    assert_eq!(run["AcquisitionWorkers"], 2);
+}
+
+#[test]
 fn cli_wizard_can_include_paging() {
     let (t, _p, _r) = fixture();
     // Windows also asks about VHDX, E01 and ZIP output.
     let answers = format!(
-        "\ny\n\n\n\n\n{}2\n\n",
+        "\ny\n\n\n\n\n{}\n2\n\n",
         if cfg!(windows) { "\n\n\n" } else { "" }
     );
     let o = cli(t.path(), &[], &answers);
@@ -1115,7 +1152,7 @@ fn cli_eof_and_cancellation_create_no_collection() {
         "q\n".to_string(),
         "QUIT\n".to_string(),
         format!(
-            "\n\n\n\n\n\n{}\nn\n",
+            "\n\n\n\n\n\n{}\n\nn\n",
             if cfg!(windows) { "\n\n\n" } else { "" }
         ),
     ] {
@@ -1224,6 +1261,7 @@ fn failed_embedded_process_scan_remains_sealed_and_partial() {
         verbose: false,
         ntfs_metadata: false,
         host_reserve: None,
+        priority: None,
         live_info: None,
         early: None,
         file_scan: None,
@@ -1308,6 +1346,7 @@ fn successful_embedded_process_scan_is_sealed_and_verified() {
         verbose: false,
         ntfs_metadata: false,
         host_reserve: None,
+        priority: None,
         live_info: None,
         early: None,
         file_scan: None,
@@ -1359,7 +1398,7 @@ fn custom_category_cannot_accidentally_enable_paging_by_default() {
     let (_t, mut p, _r) = fixture();
     let r=Rules::load("SchemaVersion: 1\nArtifacts:\n - {Id: windows.prefetch, Name: Prefetch, Category: Memory, Patterns: ['Windows/Prefetch/*']}\n - {Id: windows.paging, Name: Paging, Category: Memory, Patterns: ['swapfile.sys']}\n").unwrap();
     p = discovery::build_plan(p.sources, &r, &[], false).unwrap();
-    let mut io = Prompt::new(Cursor::new(b"\n\n\n\n\n\n\n\n"), Vec::new());
+    let mut io = Prompt::new(Cursor::new(b"\n\n\n\n\n\n\n\n\n"), Vec::new());
     let c = wizard::run(&mut io, |_| Ok(p.clone()), &r, choices(), false, false).unwrap();
     assert_eq!(c.artifacts, vec!["windows.prefetch"]);
 }
@@ -1575,8 +1614,8 @@ fn separate_forge_bundles_in_the_wizard_and_explicit_file_scan_opt_out() {
         (c, String::from_utf8(output).unwrap())
     };
     // Live inventory, two VSS options, NTFS, events, process scan and bundle,
-    // execution, paging, entropy, file scan and bundle, EXE, hunter, workers, confirm.
-    let (scans, text) = ask(false, "\n\n\n\n\ny\n2\n\n\n\ny\n3\n\n\n\n\n");
+    // execution, paging, entropy, file scan and bundle, EXE, hunter, low priority, workers, confirm.
+    let (scans, text) = ask(false, "\n\n\n\n\ny\n2\n\n\n\ny\n3\n\n\n\n\n\n");
     assert!(scans.yara && scans.file_yara, "{text}");
     assert_eq!((scans.yara_ruleset, scans.file_ruleset), (Extended, Full));
     for skip in [false, true] {
@@ -1625,6 +1664,7 @@ fn questions_follow_acquisition_order_and_skip_unavailable_or_empty_items() {
         "Custom paging artifacts (6 B; 1 files/streams)? (Y/n/?): ",
         "High-entropy PE scan? (y/N/?): ",
         "Collect unsigned EXE candidates? (y/N/?): ",
+        "Low priority (up to 2 acquisition workers)? (y/N/?): ",
         "Acquisition workers [4, ?]: ",
         "Estimated transfer: 23 B (4 files/streams)",
         "Start collection? (Y/n/?): ",
@@ -1644,9 +1684,9 @@ fn unavailable_vss_and_yara_are_reported_without_consuming_answers() {
     c.vss_unavailable = Some("Kumade is not running as Administrator".into());
     c.yara_unavailable = Some("this Kumade build does not match the Windows architecture".into());
     let mut output = Vec::new();
-    // RAM, inventory, Core, paging, entropy, file YARA, unsigned PE, persistence, workers, start.
+    // RAM, inventory, Core, paging, entropy, file YARA, unsigned PE, persistence, low priority, workers, start.
     let c = wizard::run(
-        &mut Prompt::new(Cursor::new("n\nn\n\n\n\n\n\n\n\n\n"), &mut output),
+        &mut Prompt::new(Cursor::new("n\nn\n\n\n\n\n\n\n\n\n\n"), &mut output),
         |_| Ok(p.clone()),
         &r,
         c,
@@ -1749,7 +1789,7 @@ fn host_check_errors_become_short_reasons() {
 #[test]
 fn wizard_can_select_only_unsigned_pe_collection() {
     let (_t, plan, rules) = fixture();
-    let mut prompt = Prompt::new(Cursor::new(b"n\nn\nn\nn\ny\nn\n\n\n"), Vec::new());
+    let mut prompt = Prompt::new(Cursor::new(b"n\nn\nn\nn\ny\nn\n\n\n\n"), Vec::new());
     let choice = wizard::run(
         &mut prompt,
         |_| Ok(plan.clone()),
