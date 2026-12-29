@@ -1028,6 +1028,7 @@ pub(crate) fn verify(args: &VerifyArgs, bucket: &Bucket, name: &str) -> Result<u
     // Collections from Kumade 1.1 and earlier keep their records at the root.
     let layout = paths::Layout::of_paths(m.files.iter().map(|f| f.file.path.as_str()));
     let summary_path = layout.record("Summary.json");
+    let run_path = layout.record("Run.json");
     if m.phase == "collection" {
         for file in [
             "Plan.json",
@@ -1061,6 +1062,8 @@ pub(crate) fn verify(args: &VerifyArgs, bucket: &Bucket, name: &str) -> Result<u
         })
         .transpose()?;
     let mut buffer = vec![0; 1024 * 1024];
+    let mut case = crate::case_metadata::CaseMetadata::default();
+    let mut run_case = crate::case_metadata::CaseMetadata::default();
     for obj in &m.files {
         if let Some(stage) = &staged {
             let path = stage.path().join(&obj.file.path);
@@ -1074,14 +1077,21 @@ pub(crate) fn verify(args: &VerifyArgs, bucket: &Bucket, name: &str) -> Result<u
             platform::validate_open_file(&file, stage.path())?;
             read_member(bucket, obj, &mut file, &mut buffer)?;
             file.sync_all()?;
-        } else if m.phase == "collection" && obj.file.path == summary_path {
+        } else if m.phase == "collection"
+            && (obj.file.path == summary_path || obj.file.path == run_path)
+        {
             ensure!(
                 obj.file.bytes <= MAX_METADATA,
-                "Oversized collection summary"
+                "Oversized collection metadata"
             );
             let mut json = Vec::new();
             read_member(bucket, obj, &mut json, &mut buffer)?;
+            if obj.file.path == run_path {
+                run_case = serde_json::from_slice(&json)?;
+                continue;
+            }
             let summary: Summary = serde_json::from_slice(&json)?;
+            case = summary.case_metadata;
             ensure!(
                 (summary.completeness == "Partial") == m.partial,
                 "Collection completeness differs from its phase manifest"
@@ -1092,19 +1102,23 @@ pub(crate) fn verify(args: &VerifyArgs, bucket: &Bucket, name: &str) -> Result<u
     }
     if let (Some(stage), Some(dest)) = (staged, dest) {
         if m.phase == "collection" {
-            let (_, complete) = crate::verify::verify(stage.path())?;
+            let (_, complete, verified_case) = crate::verify::verify_with_case(stage.path())?;
+            case = verified_case;
             ensure!(
                 complete != m.partial,
                 "Collection completeness differs from its phase manifest"
             );
         }
         crate::sftp_verify::publish_restore(stage, &dest)?;
+    } else if m.phase == "collection" {
+        case.check_run(&run_case)?;
     }
     save(
         &receipt,
         &serde_json::json!({"Kind":"KumadeVerifiedS3Phase","Session":m.session,"Phase":m.phase,"Computer":m.computer,"ManifestSHA256":args.sha256,"VerifiedUTC":utc_now(),"Files":m.files.len(),"Bytes":bytes,"Partial":m.partial}),
     )?;
     ui::field("Verified S3 phase", &m.phase);
+    case.display();
     ui::field("Receipt", receipt.display());
     Ok(if m.partial { 3 } else { 0 })
 }

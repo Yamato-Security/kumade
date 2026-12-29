@@ -9,6 +9,8 @@ payload hashes without reading original source evidence.
 .\kumade.exe verify E:\Evidence\HOST01_2026-11-25_09-00-00
 ```
 
+Kumade checks the [case records](../output/verification.md#case-records) and displays any case ID, examiner and notes after verification succeeds.
+
 For containers, inspect a read-only mounted run directory using the
 [container guide](../output/index.md). For SFTP, use the trusted receiver or `verify-delivery`. For S3, use
 `verify-s3` with the collector’s printed URI and SHA-256. A verified partial collection remains partial.

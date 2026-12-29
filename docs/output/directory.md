@@ -5,6 +5,8 @@ start time. Existing collections are not overwritten. Files sit beneath their
 source drive letter with original relative paths; unlettered volumes use a
 stable `Volume-<id>` folder.
 
+With `--case IR-042 --case-in-name`, the generated folder ends in `_IR-042`. [Case information](../collection-wizard.md#case-information) otherwise leaves the folder name unchanged.
+
 ```text
 HOST01_2026-11-25_09-00-00/
   C/

@@ -18,6 +18,8 @@ E01 または DD のファイルを直接開くには `--image FILE` を指定�
 .\kumade.exe collect -w --volume C: --hibernation -o E:\Evidence
 ```
 
+`--case IR-042 --examiner "A. Sato" --note "Before restart"` で[案件情報](../collection-wizard.md#case-information)を記録できます。メモを追加するには `--note` を繰り返し指定します。ローカルで自動生成される名前の末尾に案件 ID を付ける場合は `--case-in-name` を追加します。
+
 `-H E:\Reports\HOST01.html` または `--html-summary E:\Reports\HOST01.html` を追加すると、収集結果とは別に[単体で開ける HTML サマリー](../output/html-summary.md)を保存できます。ZIP を暗号化しても、ファイルパスやライブ情報を含むレポートはローカルに平文で保存されます。過去の VSS スナップショットを収集する場合は `-s` または `--vss-snapshots` を使ってください。
 
 IIS W3C ログや HTTPERR ログを収集すると、[Sigma アラート](../output/html-summary.md#review-sigma-alerts)も表示します。レポートにはリクエストの URI やクエリ文字列が含まれる場合があります。
@@ -147,6 +149,12 @@ Kumade は署名の整合性をオフラインで検証します。ファイル�
           --include-recovery-partitions  Include Windows recovery partitions (WinRE) in automatic live volume discovery
       -c, --computer <COMPUTER>          Computer name for offline evidence
           --profile-root <DIR>           Additional local profile root under a selected source
+
+    Case Information:
+          --case <ID>        Record the case identifier in the sealed collection
+          --examiner <NAME>  Record the examiner's name
+          --note <TEXT>      Add a single-line case note (repeatable, in order)
+          --case-in-name     Append the case ID to generated local folder and archive names
 
     Artifact Selection:
       -C, --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded

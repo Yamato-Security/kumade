@@ -255,6 +255,8 @@ pub struct Record {
 pub struct Summary {
     pub schema_version: u32,
     pub run_id: String,
+    #[serde(flatten)]
+    pub case_metadata: crate::case_metadata::CaseMetadata,
     pub version: String,
     pub started_utc: String,
     pub finished_utc: String,
@@ -277,6 +279,16 @@ pub struct Summary {
     pub live_info_failed_providers: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub process_scan_status: Option<String>,
+}
+
+impl Summary {
+    /// Avoid copying investigator notes into the unsealed HTML or E01 sidecar.
+    pub(crate) fn without_case(&self) -> Self {
+        Self {
+            case_metadata: Default::default(),
+            ..self.clone()
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

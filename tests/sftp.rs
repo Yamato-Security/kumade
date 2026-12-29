@@ -86,6 +86,7 @@ fn options(remote: Arc<Target>) -> Options {
         verbose: false,
         ntfs_metadata: false,
         host_reserve: None,
+        case: Default::default(),
         priority: None,
         live_info: None,
         html_summary: None,
@@ -111,12 +112,13 @@ fn direct_streaming_roundtrip_seals_and_server_restorer() {
     assert_eq!(plan.files.len(), 1);
     let store = Arc::new(MemoryStore::default());
     let target = Target::from_store(store.clone(), true).unwrap();
-    let (root, summary) = collect::collect(
-        &plan,
-        &temp.path().join("staging"),
-        &options(target.clone()),
-    )
-    .unwrap();
+    let mut settings = options(target.clone());
+    settings.case.metadata = kumade::case_metadata::CaseMetadata {
+        case_id: Some("IR-042".into()),
+        examiner: Some("佐藤".into()),
+        notes: vec!["First".into(), "Second".into()],
+    };
+    let (root, summary) = collect::collect(&plan, &temp.path().join("staging"), &settings).unwrap();
     assert_eq!(
         summary.completeness,
         "PendingServerReadbackVerification",
@@ -144,6 +146,12 @@ fn direct_streaming_roundtrip_seals_and_server_restorer() {
     );
     let delivery: serde_json::Value = serde_json::from_slice(&objects[&name]).unwrap();
     assert_eq!(sha256(&objects[&name]), digest);
+    assert_eq!(delivery["Summary"]["CaseId"], "IR-042");
+    assert_eq!(delivery["Summary"]["Examiner"], "佐藤");
+    assert_eq!(
+        delivery["Summary"]["Notes"],
+        serde_json::json!(["First", "Second"])
+    );
     let payload = delivery["Objects"]
         .as_array()
         .unwrap()
@@ -164,6 +172,46 @@ fn direct_streaming_roundtrip_seals_and_server_restorer() {
         fs::write(incoming.join(n), b).unwrap();
     }
     drop(objects);
+    let check = |digest: &str| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_kumade"))
+            .arg("verify-delivery")
+            .arg("--incoming")
+            .arg(&incoming)
+            .args([
+                "--delivery",
+                &name,
+                "--delivery-sha256",
+                digest,
+                "--uploader-revoked",
+            ])
+            .arg("--receipt")
+            .arg(temp.path().join("readback.json"))
+            .env("NO_COLOR", "1")
+            .output()
+            .unwrap()
+    };
+    let mut altered = delivery.clone();
+    altered["Summary"]["Examiner"] = "Somebody else".into();
+    let forged = serde_json::to_vec(&altered).unwrap();
+    let descriptor = incoming.join(&name);
+    let saved = fs::read(&descriptor).unwrap();
+    fs::write(&descriptor, &forged).unwrap();
+    let rejected = check(&sha256(&forged));
+    assert!(!rejected.status.success());
+    assert!(
+        String::from_utf8_lossy(&rejected.stderr).contains("Summary differs from delivery"),
+        "{rejected:?}"
+    );
+    assert!(!String::from_utf8_lossy(&rejected.stdout).contains("Case ID"));
+    fs::write(&descriptor, saved).unwrap();
+    let verified = check(&digest);
+    assert!(verified.status.success(), "{verified:?}");
+    assert!(String::from_utf8_lossy(&verified.stdout).contains("Examiner: 佐藤"));
+    assert!(
+        !fs::read_to_string(temp.path().join("readback.json"))
+            .unwrap()
+            .contains("IR-042")
+    );
     let python = if cfg!(windows) { "python" } else { "python3" };
     let result = std::process::Command::new(python)
         .arg(concat!(

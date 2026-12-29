@@ -382,6 +382,9 @@ fn plan_help_requires_a_local_output_and_hides_acquisition_destinations() {
             "--e01",
             "--sftp",
             "--s3",
+            "--case",
+            "--examiner",
+            "--note",
             "--create-vss-snapshot",
             "--vss-timeout",
         ] {
@@ -392,6 +395,76 @@ fn plan_help_requires_a_local_output_and_hides_acquisition_destinations() {
     let old = run(&["collect", "--e01-size-gib", "1"]);
     assert_eq!(old.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&old.stderr).contains("unexpected argument '--e01-size-gib'"));
+}
+
+#[test]
+fn case_names_are_one_component_and_only_for_local_collections() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = tmp.path().join("C");
+    let out = tmp.path().join("results");
+    let prefetch = source.join("Windows/Prefetch");
+    fs::create_dir_all(&prefetch).unwrap();
+    fs::write(prefetch.join("TEST.pf"), b"test").unwrap();
+    let id = r"IR/42\東京: A%";
+    let plan = run(&[
+        "collect-test",
+        "-d",
+        arg(&source),
+        "-o",
+        arg(&out),
+        "--case",
+        id,
+    ]);
+    assert!(!plan.status.success());
+    assert!(String::from_utf8_lossy(&plan.stderr).contains("requires a sealed collection"));
+    for (remote, destination) in [
+        ("--sftp", "host"),
+        ("--s3", "s3://example-bucket/evidence/"),
+    ] {
+        let remote = run(&[
+            "collect",
+            "-w",
+            "--case",
+            id,
+            "--case-in-name",
+            remote,
+            destination,
+        ]);
+        assert!(String::from_utf8_lossy(&remote.stderr).contains("cannot be used with"));
+    }
+    assert!(!out.exists());
+    let zip = run(&[
+        "collect",
+        "-w",
+        "-P",
+        "-X",
+        "-d",
+        arg(&source),
+        "-c",
+        "HOST",
+        "--reserve-mib",
+        "0",
+        "-a",
+        "windows.prefetch",
+        "--zip",
+        arg(&out),
+        "--case",
+        id,
+        "--case-in-name",
+    ]);
+    assert!(zip.status.success(), "{zip:?}");
+    let file = fs::read_dir(out).unwrap().next().unwrap().unwrap().path();
+    let stem = file.file_stem().unwrap().to_str().unwrap();
+    assert!(
+        stem.starts_with("HOST_") && stem.ends_with("_IR%2F42%5C東京%3A A%25"),
+        "{stem}"
+    );
+    let mut archive = zip::ZipArchive::new(fs::File::open(&file).unwrap()).unwrap();
+    for record in ["Run.json", "Summary.json"] {
+        let entry = archive.by_name(&format!("{stem}/Kumade/{record}")).unwrap();
+        let data: serde_json::Value = serde_json::from_reader(entry).unwrap();
+        assert_eq!(data["CaseId"], id);
+    }
 }
 
 #[test]

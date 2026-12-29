@@ -853,6 +853,7 @@ mod windows {
             )?;
         }
         let inner = Options {
+            case: options.case.clone(),
             priority: options.priority.clone(),
             remote: None,
             threads: options.threads,

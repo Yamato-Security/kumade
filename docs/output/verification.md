@@ -18,6 +18,14 @@ Kumade saves these records in the collection's `Kumade` folder. Only `client_inf
 
 The persistence hunt and the optional scans save their reports in the `ScanResults` folder. These and other feature or container reports are described in their respective guides.
 
+## Case records { #case-records }
+
+When you [enter case information](../collection-wizard.md#case-information), `Run.json` and `Summary.json` contain the same optional fields. `CaseId` identifies the case, `Examiner` records the name supplied by the operator and `Notes` lists notes in entry order. Unused fields are omitted. Collections without these fields still verify.
+
+Kumade includes both files in `Seal.json`. After successful verification, `verify` displays the recorded details. A difference between the two records fails verification. Keep the original seal separately so you can detect changes to the seal itself. The entered name does not prove the examiner's identity.
+
+The standalone HTML summary and the separate E01 report omit these fields. A live process inventory may still include the command line used to run Kumade.
+
 ## Important manifest fields
 
 | Field | Meaning |

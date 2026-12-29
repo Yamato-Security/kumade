@@ -44,6 +44,8 @@ On live Windows, the wizard starts with RAM capture. To image an entire partitio
 .\kumade.exe collect -w --volume C: --hibernation -o E:\Evidence
 ```
 
+Use `--case IR-042 --examiner "A. Sato" --note "Before restart"` to record [case information](../collection-wizard.md#case-information). Repeat `--note` to add more notes. Add `--case-in-name` to append the ID to generated local names.
+
 Add `-H E:\Reports\HOST01.html` or `--html-summary E:\Reports\HOST01.html` to write a [standalone HTML summary](../output/html-summary.md) alongside the collection. The report is a separate local file. It contains paths and any captured live inventory in plaintext, even with encrypted ZIP output. For historical VSS snapshots use `-s` or `--vss-snapshots`.
 
 When the collection includes IIS W3C or HTTPERR logs, the report also shows [Sigma alerts](../output/html-summary.md#review-sigma-alerts). The report can contain sensitive request URIs and query strings.
@@ -629,6 +631,8 @@ payload hashes without reading original source evidence.
 ```powershell
 .\kumade.exe verify E:\Evidence\HOST01_2026-11-25_09-00-00
 ```
+
+Kumade checks the [case records](../output/verification.md#case-records) and displays any case ID, examiner and notes after verification succeeds.
 
 For containers, inspect a read-only mounted run directory using the
 [container guide](../output/index.md). For SFTP, use the trusted receiver or `verify-delivery`. For S3, use

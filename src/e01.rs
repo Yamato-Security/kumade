@@ -219,7 +219,7 @@ fn write_with_segments(
             chunks_per_segment,
         };
         let (mut report, segments) = encode_verified(source, size, &staged, &settings)?;
-        report.collection = summary.cloned();
+        report.collection = summary.map(Summary::without_case);
         let receipt = work.path().join("container-report.json");
         collect::write_json_new(&receipt, &report)?;
         // Check the complete namespace before the first publication. The OS
@@ -454,6 +454,7 @@ pub(crate) fn collect_inner(
                 .and_then(|n| n.checked_add(options.reserve_bytes))
                 .context("E01 staging space estimate overflow")?;
             let stage_options = Options {
+                case: options.case.clone(),
                 priority: options.priority.clone(),
                 remote: None,
                 threads: options.threads,
@@ -559,6 +560,7 @@ mod tests {
             verbose: false,
             ntfs_metadata: false,
             host_reserve: None,
+            case: Default::default(),
             priority: None,
             live_info: None,
             html_summary: None,

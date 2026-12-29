@@ -70,6 +70,21 @@ capture is unavailable, the first input goes to the live system inventory questi
 When you enable RAM capture, the next question is `Compress RAM dump?`, so add an answer for it.
 On supported Windows hosts, provide separate answers for creating a new snapshot and reading existing snapshots.
 
+### Case information { #case-information }
+
+After choosing the number of workers, answer **Yes** to **Add case information?** to record who collected the evidence and why. The default is **No**. Enter a case ID, the examiner's name and one note per line. Press Enter to skip a field or finish the notes. The wizard keeps any ID and name you supplied on the command line and appends new notes after existing ones.
+
+```powershell
+.\kumade.exe collect -w -o E:\Evidence --case IR-042 --examiner "A. Sato" `
+  --note "Laptop 7, reception desk" --note "Collected before restart"
+```
+
+All three fields are optional. Use up to 256 UTF-8 bytes each for `--case` and `--examiner`. Repeat `--note` up to 32 times, with up to 4,096 UTF-8 bytes per note. Use single lines without control characters. For sensitive details, prefer the wizard. Command-line arguments can appear in shell history, process inventory and event logs.
+
+To add the case ID to a generated local folder or archive name, answer **Yes** to the naming question or pass `--case-in-name` with `--case`. For example, `HOST01_2026-12-29_09-00-00_IR-042` uses the UTC start time. Kumade encodes unsafe filename characters and limits the combined name to 220 UTF-8 bytes before adding extensions. Explicit archive filenames stay as given. The ID is visible in the name even for an encrypted ZIP. SFTP and S3 keep their existing names.
+
+See [verification](output/verification.md#case-records) for the stored fields. For scripted collection, use `-w` or `-b` instead of replaying a fixed sequence of answers.
+
 ### Low priority { #low-priority }
 
 On a busy server, answer **Yes** to **Low priority** just before choosing the worker count. The setting applies when you confirm collection. To include discovery and the size estimate, specify `--low-priority` on the command line. This fixes the choice before the wizard opens. The custom collector offers the same option for the target computer.
@@ -118,6 +133,7 @@ See [acquisition order](acquisition-order.md) for every step.
 | Native/raw locked-file reads | Enabled where supported; not an optional integrity shortcut |
 | Low priority | Off. Enable in the wizard or with `--low-priority`. Also enabled by `-b`. |
 | Acquisition workers | Available logical CPUs, up to four by default. `-T` accepts 1–128. Low priority caps the result at two. |
+| Case information | Optional. Set it with `--case`, `--examiner`, `--note` or the wizard. |
 | Live process-memory YARA | Off. Enable with `-p` or `--scan-processes`. Runs after the hot disk artifacts. Defaults to two workers and the bundled ruleset, or Core for the standard binary. |
 | Disk swapfile (`swapfile.sys`) | On. Disable with `--no-swapfile`. |
 | Hibernation file (`hiberfil.sys`) | On. Disable with `--no-hibernation`. |
@@ -246,6 +262,7 @@ ZIP output? (y/N/?): y
 Encrypt ZIP with a post-quantum age public key? (y/N/?):
 Low priority (up to 2 acquisition workers)? (y/N/?):
 Acquisition workers [4, ?]:
+Add case information? (y/N/?):
 Estimated transfer: 34.6 GiB (430 files/streams)
 Start collection? (Y/n/?):
 ```

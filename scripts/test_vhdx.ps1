@@ -164,6 +164,7 @@ $hashes = @{}
 foreach ($path in @($file,$other,$sparse,($file+':Zone.Identifier'),($file+':extra.evidence'))) { $hashes[$path]=[KumadeNativeTest]::Hash($path) }
 $image = Join-Path $WorkDirectory "Evidence 'quoted'.vhdx"
 $arguments = @('collect','--allow-same-volume-output','--no-wizard','-d',$source,'--computer','SYNTHETIC','--artifact','windows.prefetch','--vhdx',$image,'--vhdx-size-gib','1','--reserve-mib','0','--low-priority','-T','8')
+$arguments += @('--case','IR-042','--case-in-name','--examiner','A. Sato','--note','USB 1')
 $summary = Join-Path $WorkDirectory 'VHDX summary.html'
 $code = Invoke-Collector ($arguments + @('-H',$summary)) 'collect.txt'
 if ($code -ne 0) { throw ('Collection failed ('+$code+'): '+(Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $WorkDirectory 'collect.txt'))) }
@@ -195,6 +196,12 @@ try {
         throw 'VHDX staging lost the low-priority settings or worker limit'
     }
     $summary = Get-Content -Raw -LiteralPath (Join-Path $run 'Kumade\Summary.json') | ConvertFrom-Json
+    if ($runs[0].Name -notlike '*_IR-042') { throw 'VHDX run name is missing the requested case ID' }
+    foreach ($record in @($settings, $summary)) {
+        if ($record.CaseId -ne 'IR-042' -or $record.Examiner -ne 'A. Sato' -or $record.Notes[0] -ne 'USB 1') {
+            throw 'VHDX staging lost case information'
+        }
+    }
     if ($summary.MetadataErrors -ne 0 -or $summary.Collected -ne 5) { throw 'Unexpected acquisition/metadata counts' }
     $reports = @(Get-Content -LiteralPath (Join-Path $run 'Kumade\NTFS-Metadata.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
     $csv = @(Import-Csv -LiteralPath (Join-Path $run 'Kumade\NTFS-Metadata.csv'))

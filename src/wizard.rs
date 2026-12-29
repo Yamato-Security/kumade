@@ -119,6 +119,12 @@ Limit acquisition to two workers. Collection can take longer on a busy computer.
         "How many files Kumade copies at the same time (1-128). More workers can be faster
 on SSDs but add load to the computer being collected. The default is the number of
 logical CPUs, up to 4. Low priority limits both the default and the maximum to 2.";
+    pub const CASE: &str = "Add an optional case ID, examiner name and notes to the sealed records.
+Kumade also sends them in the SFTP delivery details. Leave a field blank to skip it.
+Enter one note per line and finish with a blank line. Do not enter passwords or keys.";
+    pub const CASE_NAME: &str =
+        "Append the case ID after the computer name and UTC timestamp. Anyone who can
+see the file name can read the ID, even when the ZIP is encrypted.";
     pub const START: &str =
         "Nothing has been written, snapshotted or scanned yet. Yes starts the collection
 with these answers. No exits without changing anything.";
@@ -135,6 +141,7 @@ pub enum Output {
 }
 #[derive(Clone, Debug)]
 pub struct Choices {
+    pub case: crate::case_metadata::CaseOptions,
     pub memory: bool,
     /// Save RAM as DumpIt's compressed Memory.zdmp; only asked when RAM capture is on.
     pub memory_compress: bool,
@@ -404,13 +411,18 @@ impl<R: BufRead, W: Write> Prompt<R, W> {
         }
         self.output.flush()?;
         let mut line = String::new();
-        if std::io::Read::take(&mut self.input, 4097).read_line(&mut line)? == 0 {
+        // Allow a complete 4 KiB answer followed by either LF or CRLF.
+        if std::io::Read::take(&mut self.input, 4099).read_line(&mut line)? == 0 {
             anyhow::bail!(if self.shortcut {
                 "Wizard input ended; no shortcut was created"
             } else {
                 "Wizard input ended; collection was not started. Use --no-wizard for unattended collection"
             });
         }
+        let line = line
+            .strip_suffix("\r\n")
+            .or_else(|| line.strip_suffix('\n'))
+            .unwrap_or(&line);
         ensure!(line.len() <= 4096, "Wizard answer is too long");
         let value = line.trim();
         ensure!(
@@ -777,6 +789,7 @@ pub fn finish_with_preview<R: BufRead, W: Write>(
         limit,
         help::WORKERS,
     )?;
+    ask_case(prompt, &mut choices)?;
     let selected = choices.artifacts.iter().cloned().collect::<HashSet<_>>();
     if plan.policy.is_some() {
         // The preview considered optional families so their sizes could be
@@ -840,6 +853,64 @@ pub fn finish_with_preview<R: BufRead, W: Write>(
     Ok((choices, plan))
 }
 
+/// Keep command-line values and append any extra notes in entry order.
+fn ask_case<R: BufRead, W: Write>(prompt: &mut Prompt<R, W>, choices: &mut Choices) -> Result<()> {
+    use crate::case_metadata::{FIELD_BYTES, MAX_NOTES, NOTE_BYTES, validate_text};
+    let case = &mut choices.case;
+    let details = &mut case.metadata;
+    let label = if details.is_empty() {
+        "Add case information"
+    } else {
+        "Add to the case information supplied on the command line"
+    };
+    if !prompt.yes(label, false, help::CASE)? {
+        return Ok(());
+    }
+
+    let mut optional = |label: &str, limit| -> Result<Option<String>> {
+        loop {
+            let value = prompt.line(label, Some("[optional, ?]:"))?;
+            match value.as_str() {
+                "" => return Ok(None),
+                "?" => prompt.explain(help::CASE)?,
+                _ => match validate_text(&value, label, limit) {
+                    Ok(()) => return Ok(Some(value)),
+                    Err(e) => prompt.error(&e.to_string())?,
+                },
+            }
+        }
+    };
+    if details.case_id.is_none() {
+        details.case_id = optional("Case ID", FIELD_BYTES)?;
+    }
+    if details.examiner.is_none() {
+        details.examiner = optional("Examiner", FIELD_BYTES)?;
+    }
+    while details.notes.len() < MAX_NOTES {
+        let Some(note) = optional("Note (Enter to finish)", NOTE_BYTES)? else {
+            break;
+        };
+        details.notes.push(note);
+    }
+    if details.notes.len() == MAX_NOTES {
+        prompt.say(
+            &format!("Maximum of {MAX_NOTES} case notes reached."),
+            WHITE,
+        )?;
+    }
+    if details.case_id.is_some()
+        && !case.case_in_name
+        && !matches!(choices.output, Output::Sftp | Output::S3)
+    {
+        case.case_in_name = prompt.yes(
+            "Include the case ID in generated names",
+            false,
+            help::CASE_NAME,
+        )?;
+    }
+    Ok(())
+}
+
 /// An explicit recipient must never be downgraded to plain ZIP by the wizard.
 pub(crate) fn ask_image_zip<R: BufRead, W: Write>(
     prompt: &mut Prompt<R, W>,
@@ -895,6 +966,7 @@ pub fn shortcut_choices<R: BufRead, W: Write>(
     rules: &Rules,
 ) -> Result<Choices> {
     let mut choices = Choices {
+        case: Default::default(),
         memory: false,
         memory_compress: false,
         memory_bytes: None,

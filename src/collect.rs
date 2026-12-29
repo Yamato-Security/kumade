@@ -41,6 +41,7 @@ pub struct HostReserve {
 
 #[derive(Clone)]
 pub struct Options {
+    pub case: crate::case_metadata::CaseOptions,
     /// Optional report for this acquisition only, shared with nested container writers.
     pub html_summary: Option<Arc<crate::html_summary::Report>>,
     pub remote: Option<Arc<crate::sftp::Target>>,
@@ -1067,6 +1068,11 @@ fn collect_inner(
     phases: Option<&crate::s3_phases::Run>,
     zip: Option<&crate::zip_output::Sink>,
 ) -> Result<(PathBuf, Summary)> {
+    options.case.metadata.validate()?;
+    ensure!(
+        !options.case.case_in_name || (options.remote.is_none() && phases.is_none()),
+        "--case-in-name only applies to local collections"
+    );
     ensure!(
         options.remote.is_none() || !options.ntfs_metadata,
         "Remote delivery exports streams and metadata separately; native container output is incompatible"
@@ -1181,7 +1187,7 @@ fn collect_inner(
     let early_import_reserve =
         check_destination_space(&parent, import_payload, options.reserve_bytes)?;
     let run_id = uuid::Uuid::new_v4().to_string();
-    let root = parent.join(paths::run_name(computer, &plan.created_utc)?);
+    let root = parent.join(options.case.run_name(computer, &plan.created_utc)?);
     fs::create_dir(&root).with_context(|| {
         format!(
             "Cannot create collection directory {}; each host/start-time name must be new",
@@ -1233,7 +1239,20 @@ fn collect_inner(
     if hybrid.is_some() {
         run_metadata["HybridS3"] = true.into();
     }
-    write_json_new(&root.join(paths::record("Run.json")), &run_metadata)?;
+    #[derive(serde::Serialize)]
+    struct RunRecord<'a> {
+        #[serde(flatten)]
+        settings: serde_json::Value,
+        #[serde(flatten)]
+        case_metadata: &'a crate::case_metadata::CaseMetadata,
+    }
+    write_json_new(
+        &root.join(paths::record("Run.json")),
+        &RunRecord {
+            settings: run_metadata,
+            case_metadata: &options.case.metadata,
+        },
+    )?;
     let mut prior_live = early
         .as_ref()
         .map(|e| e.import(&root))
@@ -1675,6 +1694,7 @@ fn collect_inner(
     let mut summary = Summary {
         schema_version: 1,
         run_id,
+        case_metadata: options.case.metadata.clone(),
         version: env!("CARGO_PKG_VERSION").into(),
         started_utc: started,
         finished_utc: utc_now(),

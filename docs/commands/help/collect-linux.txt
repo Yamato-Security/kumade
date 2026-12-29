@@ -29,6 +29,12 @@ Input:
   -c, --computer <COMPUTER>        Computer name for offline evidence
       --profile-root <DIR>         Additional local profile root under a selected source
 
+Case Information:
+      --case <ID>        Record the case identifier in the sealed collection
+      --examiner <NAME>  Record the examiner's name
+      --note <TEXT>      Add a single-line case note (repeatable, in order)
+      --case-in-name     Append the case ID to generated local folder and archive names
+
 Artifact Selection:
   -C, --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded
   -a, --artifact <ID>      Limit disk collection to these artifact families (repeatable)

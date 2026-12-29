@@ -107,6 +107,8 @@ and metadata sealing. A missing final delivery descriptor means an interrupted
 transfer, even if some blobs exist. Retain those objects and the journal for manual
 recovery; never assume an interrupted collection is complete.
 
+For a collection with [case information](collection-wizard.md#case-information), the delivery descriptor includes the supplied `CaseId`, `Examiner` and `Notes` under `Summary`. Treat the descriptor as sensitive. `verify-delivery` compares it with the sealed records before displaying the details. The separate verification receipt omits the case fields.
+
 For each completed object the delivery inventory records both compressed/stored
 and original/logical byte counts and SHA-256 hashes. Acquisition records are
 `Transferred`, with `Verified=false`. A remote object is created when the first

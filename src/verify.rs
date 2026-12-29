@@ -13,20 +13,42 @@
 // and limitations under the RPL.
 
 use crate::{
+    case_metadata::CaseMetadata,
     collect::hash_file,
     metadata,
     model::{Plan, Record, SCHEMA_VERSION, Summary},
     paths,
 };
 use anyhow::{Context, Result, ensure};
+use serde::Deserialize;
 use std::{
     collections::HashSet,
     fs::File,
-    io::{BufRead, BufReader},
+    io::{BufRead, BufReader, Read},
     path::Path,
 };
 
+/// Parse only the bytes that were actually compared with the sealed digest.
+pub(crate) fn checked_bytes(file: File, digest: &str, limit: u64) -> Result<Vec<u8>> {
+    ensure!(
+        file.metadata()?.len() <= limit,
+        "File size changed, cannot verify SHA-256"
+    );
+    let mut data = Vec::new();
+    file.take(limit.saturating_add(1)).read_to_end(&mut data)?;
+    ensure!(
+        data.len() as u64 <= limit && crate::model::sha256(&data) == digest,
+        "SHA-256 mismatch"
+    );
+    Ok(data)
+}
+
 pub fn verify(root: &Path) -> Result<(usize, bool)> {
+    verify_with_case(root).map(|(count, complete, _)| (count, complete))
+}
+
+/// Return only case details from the records of a successfully verified run.
+pub fn verify_with_case(root: &Path) -> Result<(usize, bool, CaseMetadata)> {
     verify_with(root, |_| Ok(None))
 }
 
@@ -50,11 +72,11 @@ fn inventory_only(root: &Path) -> Result<bool> {
 pub(crate) fn verify_with(
     root: &Path,
     acknowledged: impl Fn(&Record) -> Result<Option<(u64, String)>>,
-) -> Result<(usize, bool)> {
+) -> Result<(usize, bool, CaseMetadata)> {
     let root = crate::platform::canonicalize(root)?;
     if inventory_only(&root)? {
         let (datasets, failed) = crate::live_info::verify(&root)?;
-        return Ok((datasets, failed == 0));
+        return Ok((datasets, failed == 0, CaseMetadata::default()));
     }
     // Collections from Kumade 1.1 and earlier keep their records at the root.
     let layout = paths::Layout::of(&root);
@@ -67,7 +89,8 @@ pub(crate) fn verify_with(
     );
     let seal: serde_json::Value = serde_json::from_reader(open_record("Seal.json")?)?;
     if seal["Kind"] == "KumadeEarlyVolatile" {
-        return crate::early::verify(&root);
+        let (count, complete) = crate::early::verify(&root)?;
+        return Ok((count, complete, CaseMetadata::default()));
     }
     ensure!(
         seal["SchemaVersion"] == SCHEMA_VERSION,
@@ -92,14 +115,32 @@ pub(crate) fn verify_with(
             record(file)
         );
     }
+    // Read the case records once so a change between hashing and display
+    // cannot substitute different details. Keep large manifests streaming.
+    let run_path = record("Run.json");
+    let summary_path = record("Summary.json");
+    let case_record = |name: &str| {
+        let digest = digests[name].as_str().context("Invalid sealed digest")?;
+        let file = crate::platform::open_source(&paths::safe_join(&root, name)?)?;
+        crate::platform::validate_open_file(&file, &root)?;
+        checked_bytes(file, digest, crate::sftp_verify::MAX_METADATA)
+            .with_context(|| format!("Sealed metadata differs: {name}"))
+    };
+    let run: serde_json::Value = serde_json::from_slice(&case_record(&run_path)?)?;
+    let summary: Summary = serde_json::from_slice(&case_record(&summary_path)?)?;
+    summary
+        .case_metadata
+        .check_run(&CaseMetadata::deserialize(&run)?)?;
     for (file, expected) in digests {
+        if file == &run_path || file == &summary_path {
+            continue;
+        }
         let expected = expected.as_str().context("Invalid sealed digest")?;
         ensure!(
             hash_file(&paths::safe_join(&root, file)?)?.1 == expected,
             "Sealed metadata differs: {file}"
         );
     }
-    let run: serde_json::Value = serde_json::from_reader(open_record("Run.json")?)?;
     ensure!(
         run["RemoteDelivery"].is_null(),
         "Use `kumade verify-delivery` for SFTP or `kumade verify-s3` for S3 to verify the uploaded evidence"
@@ -136,7 +177,6 @@ pub(crate) fn verify_with(
                 "Live-info file omitted from the collection seal"
             );
         }
-        let summary: Summary = serde_json::from_reader(open_record("Summary.json")?)?;
         ensure!(
             failed == summary.live_info_failed_providers,
             "Live-info failure count differs"
@@ -157,7 +197,6 @@ pub(crate) fn verify_with(
             );
         }
     }
-    let summary: Summary = serde_json::from_reader(open_record("Summary.json")?)?;
     ensure!(
         seal["RunId"].as_str() == Some(summary.run_id.as_str()),
         "Run identity mismatch"
@@ -396,5 +435,6 @@ pub(crate) fn verify_with(
     Ok((
         checked,
         summary.completeness == crate::model::COMPLETE_STATE,
+        summary.case_metadata,
     ))
 }

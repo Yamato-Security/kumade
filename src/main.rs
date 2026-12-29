@@ -476,6 +476,8 @@ struct CollectionArgs {
     profile_roots: Vec<PathBuf>,
 
     #[command(flatten)]
+    case: kumade::case_metadata::CaseOptions,
+    #[command(flatten)]
     selection: ArtifactSelection,
     #[command(flatten)]
     devices: DeviceAndNetworkSelection,
@@ -1172,6 +1174,10 @@ fn plan_help_arg(arg: clap::Arg) -> clap::Arg {
             .help("Directory for the discovery plan"),
         Some(
             "html-summary"
+            | "case"
+            | "case-in-name"
+            | "examiner"
+            | "note"
             | "zip"
             | "zip-recipient"
             | "zip-split-mib"
@@ -1489,11 +1495,12 @@ fn run() -> Result<u8> {
         Some(Command::ListVss(options)) => return kumade::vss_history::run(&options),
         Some(Command::Verify { directory }) => {
             ui::banner();
-            let (files, complete) = verify::verify(&directory)?;
+            let (files, complete, case) = verify::verify_with_case(&directory)?;
             ui::field(
                 "Integrity verified",
                 format!("{} payloads", ui::count(files as u64)),
             );
+            case.display();
             let layout = paths::Layout::of(&directory);
             ui::field(
                 "Acquisition completeness",
@@ -1540,6 +1547,11 @@ fn run_collection(
     options.no_wizard |= options.background;
     options.low_priority |= options.background;
     let plan_only = plan_format.is_some();
+    ensure!(
+        !plan_only || (options.case.metadata.is_empty() && !options.case.case_in_name),
+        "Case information requires a sealed collection. Use collect instead of collect-test"
+    );
+    options.case.metadata.validate()?;
     ensure!(
         !plan_only || options.html_summary.is_none(),
         "--html-summary needs completed results. Use collect instead of collect-test"
@@ -1814,6 +1826,7 @@ fn run_collection(
     if interactive {
         let live_windows = cfg!(windows) && options.live_input();
         let mut choices = kumade::wizard::Choices {
+            case: std::mem::take(&mut options.case),
             memory: options.memory,
             memory_compress: options.memory_options.memory_compress,
             memory_bytes: kumade::memory::physical_bytes().ok(),
@@ -1959,6 +1972,7 @@ fn run_collection(
                     .context("Destination space estimate overflow")?;
             }
         }
+        options.case = choices.case;
         zip_recipient = choices.zip_recipient;
         options.memory = choices.memory;
         options.memory_options.memory_compress = choices.memory && choices.memory_compress;
@@ -2038,10 +2052,10 @@ fn run_collection(
         .first()
         .map(|s| s.computer.as_str())
         .unwrap_or("UnknownComputer");
+    let run = options.case.run_name(computer, &started_utc)?;
     let image_output = options
         .archive_extension()
         .map(|ext| {
-            let run = paths::run_name(computer, &started_utc)?;
             if ext == "zip" && zip_recipient.is_some() {
                 kumade::zip_output::encrypted_destination(&destination, &run)
             } else {
@@ -2104,7 +2118,7 @@ fn run_collection(
         let target = image_output.as_ref().unwrap_or(&destination);
         ensure!(
             !target.starts_with(path)
-                && !path.starts_with(destination.join(paths::run_name(computer, &started_utc)?))
+                && !path.starts_with(destination.join(&run))
                 && !image_output
                     .as_ref()
                     .is_some_and(|image| path.starts_with(image)),
@@ -2447,6 +2461,7 @@ fn run_collection(
         .as_ref()
         .map(|_| std::sync::Arc::new(html_summary::Report::new(options.threads)));
     let collect_options = Options {
+        case: options.case.clone(),
         priority: adjustments,
         html_summary: report.clone(),
         remote: remote.clone(),
@@ -3180,7 +3195,7 @@ mod tests {
         // --map-drive also inherits every conflict of its required --image.
         assert_eq!(
             checked,
-            (7 + 9) * (outputs.len() - 1)
+            (7 + 9) * outputs.len() // each remote flag also conflicts with --case-in-name
                 + 2 * 3
                 + 2 * 4
                 + 1

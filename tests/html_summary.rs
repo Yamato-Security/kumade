@@ -560,6 +560,12 @@ fn background_zip_uses_final_archive_size_and_keeps_the_sidecar_local() {
             "windows.prefetch",
             "--zip",
             "case.zip",
+            "--case",
+            "IR-042",
+            "--examiner",
+            "A. Example",
+            "--note",
+            "Internal case note",
             "--html-summary",
             "results.htm",
         ])
@@ -575,6 +581,9 @@ fn background_zip_uses_final_archive_size_and_keeps_the_sidecar_local() {
     let html = fs::read_to_string(root.join("results.htm")).unwrap();
     let run = block(&html, "run");
     assert_eq!(run["delivery"]["bytes"], fs::metadata(&zip).unwrap().len());
+    for field in ["CaseId", "Examiner", "Notes"] {
+        assert!(run["summary"].get(field).is_none());
+    }
     assert_eq!(run["delivery"]["files"], 1);
     assert_eq!(run["selected"], json!(["windows.prefetch"]));
     assert!(
@@ -597,6 +606,10 @@ fn background_zip_uses_final_archive_size_and_keeps_the_sidecar_local() {
         .unwrap()
         .into_owned();
     let metadata: Value = serde_json::from_reader(archive.by_name(&record).unwrap()).unwrap();
+    assert_eq!(metadata["CaseId"], "IR-042");
+    assert_eq!(metadata["Examiner"], "A. Example");
+    assert_eq!(metadata["Notes"], json!(["Internal case note"]));
+    assert!(!record.contains("IR-042"));
     assert_eq!(metadata["LowPriorityRequested"], true);
     assert_eq!(metadata["AcquisitionWorkers"], 2);
     assert!(

@@ -5,9 +5,9 @@
 //! follow paths from detections to open or embed any matching files.
 use super::{
     Block, Omission, forge,
-    inventory::{Inventory, checked_bytes, open_table},
+    inventory::{Inventory, open_table},
 };
-use crate::{collect, paths, persistence, yara_scan};
+use crate::{collect, paths, persistence, verify::checked_bytes, yara_scan};
 use anyhow::{Context, Result, ensure};
 use flate2::{Compression, write::GzEncoder};
 use std::{

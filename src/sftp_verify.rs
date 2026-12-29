@@ -139,6 +139,9 @@ pub struct E01Report {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Receipt {
+    // Show verified details to the examiner without copying them into a separate receipt.
+    #[serde(skip)]
+    pub(crate) case_metadata: crate::case_metadata::CaseMetadata,
     pub schema_version: u32,
     pub kind: String,
     pub version: String,
@@ -370,6 +373,7 @@ fn verify_to_receipt(
         collect::write_json_new(&receipt_path, &receipt)?;
     }
     crate::ui::field("Readback integrity", "Verified");
+    receipt.case_metadata.display();
     crate::ui::field(
         "Acquisition state",
         crate::ui::state_label(&receipt.acquisition_state),
@@ -626,6 +630,10 @@ fn verify_objects(
         _ => "Partial",
     };
     Ok(Receipt {
+        case_metadata: delivery
+            .summary
+            .map(|summary| summary.case_metadata)
+            .unwrap_or_default(),
         schema_version: 1,
         kind: match source {
             Source::Local(_) => "KumadeTrustedSftpReadback",
@@ -742,6 +750,9 @@ fn verify_collection(
         read_metadata(source, objects.get(name).context("Missing metadata")?)
     };
     let summary: Summary = serde_json::from_slice(&metadata(&record("Summary.json"))?)?;
+    summary
+        .case_metadata
+        .check_run(&serde_json::from_slice(&metadata(&record("Run.json"))?)?)?;
     ensure!(
         serde_json::to_value(&summary)? == serde_json::to_value(delivery_summary)?,
         "Summary differs from delivery"

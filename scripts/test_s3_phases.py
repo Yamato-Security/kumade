@@ -107,9 +107,12 @@ def main(binary):
         def verify(ws, phase, restore, code=0, receipt=None):
             pub = json.loads((ws / (phase + "-published.json")).read_text())
             relative = next(k for k in server.objects if k.endswith("/" + pub["Name"]))
+            name = restore.name if restore is not None else phase + "-no-restore"
             args = ["verify-s3", "--s3", "s3:/" + relative, *original[2:], "--sha256", pub["Sha256"],
                     "--max-uncompressed-gib", "1",
-                    "--restore", restore, "--receipt", receipt or root / (restore.name + "-receipt")]
+                    "--receipt", receipt or root / (name + "-receipt")]
+            if restore is not None:
+                args.extend(["--restore", restore])
             return invoke(args, code, reader=True)
         try:
             source = root / "C"
@@ -123,6 +126,7 @@ def main(binary):
             recovery = root / "stage"
             recovery.mkdir()
             collect = ["collect", "--allow-same-volume-output", "--source", source, "--computer", "HOST01", "--no-wizard", "--artifact", "windows.eventlogs",
+                       "--case", "IR-042", "--note", "Before recovery",
                        "--artifact", "windows.prefetch", "--reserve-mib", "0", "--s3-recovery-dir", recovery, *original]
             p = subprocess.Popen([str(binary), *map(str,collect)], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                  encoding="utf-8", env=dict(env, AWS_ACCESS_KEY_ID="WRITER"))
@@ -150,7 +154,9 @@ def main(binary):
             keys = set(server.objects)
             invoke(resume)
             assert set(server.objects) == keys
-            verify(ws, "collection", root / "restored")
+            for result in (verify(ws, "collection", None),
+                           verify(ws, "collection", root / "restored")):
+                assert "Case ID: IR-042" in result and "Note: Before recovery" in result, result
             for name in [hot, cold]:
                 assert (root / "restored/C" / name).read_bytes() == name.encode()
             invoke(["verify", root / "restored"])
