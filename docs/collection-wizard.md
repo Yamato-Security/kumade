@@ -83,7 +83,7 @@ All three fields are optional. Use up to 256 UTF-8 bytes each for `--case` and `
 
 To add the case ID to a generated local folder or archive name, answer **Yes** to the naming question or pass `--case-in-name` with `--case`. For example, `HOST01_2026-12-29_09-00-00_IR-042` uses the UTC start time. Kumade encodes unsafe filename characters and limits the combined name to 220 UTF-8 bytes before adding extensions. Explicit archive filenames stay as given. The ID is visible in the name even for an encrypted ZIP. SFTP and S3 keep their existing names.
 
-See [verification](output/verification.md#case-records) for the stored fields. For scripted collection, use `-w` or `-b` instead of replaying a fixed sequence of answers.
+[`custom-collector`](commands/custom-collector.md) asks the same questions and saves the answers in the shortcut. See [verification](output/verification.md#case-records) for the stored fields. For scripted collection, use `-w` or `-b` instead of replaying a fixed sequence of answers.
 
 ### Low priority { #low-priority }
 

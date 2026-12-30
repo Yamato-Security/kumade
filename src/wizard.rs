@@ -122,6 +122,11 @@ logical CPUs, up to 4. Low priority limits both the default and the maximum to 2
     pub const CASE: &str = "Add an optional case ID, examiner name and notes to the sealed records.
 Kumade also sends them in the SFTP delivery details. Leave a field blank to skip it.
 Enter one note per line and finish with a blank line. Do not enter passwords or keys.";
+    pub const SHORTCUT_CASE: &str =
+        "Add an optional case ID, examiner name and notes to every collection the shortcut makes.
+The shortcut stores them in its command line, so anyone who can read the shortcut or
+see the target's process list can read them. Leave a field blank to skip it. Enter one
+note per line and finish with a blank line. Do not enter passwords or keys.";
     pub const CASE_NAME: &str =
         "Append the case ID after the computer name and UTC timestamp. Anyone who can
 see the file name can read the ID, even when the ZIP is encrypted.";
@@ -789,7 +794,8 @@ pub fn finish_with_preview<R: BufRead, W: Write>(
         limit,
         help::WORKERS,
     )?;
-    ask_case(prompt, &mut choices)?;
+    let local = !matches!(choices.output, Output::Sftp | Output::S3);
+    ask_case(prompt, &mut choices.case, local)?;
     let selected = choices.artifacts.iter().cloned().collect::<HashSet<_>>();
     if plan.policy.is_some() {
         // The preview considered optional families so their sizes could be
@@ -853,17 +859,30 @@ pub fn finish_with_preview<R: BufRead, W: Write>(
     Ok((choices, plan))
 }
 
-/// Keep command-line values and append any extra notes in entry order.
-fn ask_case<R: BufRead, W: Write>(prompt: &mut Prompt<R, W>, choices: &mut Choices) -> Result<()> {
+/// Windows expands `%NAME%` in a shortcut's arguments when it opens the shortcut.
+pub(crate) const SHORTCUT_PERCENT: &str = "A shortcut cannot store % in case information because Windows replaces %NAME% with an environment variable when it opens the shortcut";
+
+/// Keep command-line values and append any extra notes in entry order. `local`
+/// offers the case ID in generated names, which remote destinations keep unchanged.
+pub(crate) fn ask_case<R: BufRead, W: Write>(
+    prompt: &mut Prompt<R, W>,
+    case: &mut crate::case_metadata::CaseOptions,
+    local: bool,
+) -> Result<()> {
     use crate::case_metadata::{FIELD_BYTES, MAX_NOTES, NOTE_BYTES, validate_text};
-    let case = &mut choices.case;
+    let shortcut = prompt.shortcut;
+    let help = if shortcut {
+        help::SHORTCUT_CASE
+    } else {
+        help::CASE
+    };
     let details = &mut case.metadata;
     let label = if details.is_empty() {
         "Add case information"
     } else {
         "Add to the case information supplied on the command line"
     };
-    if !prompt.yes(label, false, help::CASE)? {
+    if !prompt.yes(label, false, help)? {
         return Ok(());
     }
 
@@ -872,7 +891,8 @@ fn ask_case<R: BufRead, W: Write>(prompt: &mut Prompt<R, W>, choices: &mut Choic
             let value = prompt.line(label, Some("[optional, ?]:"))?;
             match value.as_str() {
                 "" => return Ok(None),
-                "?" => prompt.explain(help::CASE)?,
+                "?" => prompt.explain(help)?,
+                _ if shortcut && value.contains('%') => prompt.error(SHORTCUT_PERCENT)?,
                 _ => match validate_text(&value, label, limit) {
                     Ok(()) => return Ok(Some(value)),
                     Err(e) => prompt.error(&e.to_string())?,
@@ -898,10 +918,7 @@ fn ask_case<R: BufRead, W: Write>(prompt: &mut Prompt<R, W>, choices: &mut Choic
             WHITE,
         )?;
     }
-    if details.case_id.is_some()
-        && !case.case_in_name
-        && !matches!(choices.output, Output::Sftp | Output::S3)
-    {
+    if details.case_id.is_some() && !case.case_in_name && local {
         case.case_in_name = prompt.yes(
             "Include the case ID in generated names",
             false,

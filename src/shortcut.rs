@@ -260,6 +260,13 @@ pub fn collect_arguments(rules: &Rules, settings: &Settings) -> Result<Vec<Strin
     if settings.allow_same_volume {
         flag(&["--allow-same-volume-output"]);
     }
+    for arg in case_arguments(&choices.case)? {
+        flag(&[&arg]);
+    }
+    ensure!(
+        !choices.case.case_in_name || !matches!(settings.destination, Destination::Sftp { .. }),
+        "SFTP keeps its collection names, so a shortcut cannot add the case ID to them"
+    );
     if choices.zip_image {
         ensure!(
             matches!(
@@ -346,6 +353,32 @@ pub fn collect_arguments(rules: &Rules, settings: &Settings) -> Result<Vec<Strin
                 flag(&["--sftp-directory", directory]);
             }
         }
+    }
+    Ok(args)
+}
+
+/// The case arguments for a shortcut. Each value goes in one `--name=value`
+/// argument, so a note that starts with a hyphen is never read as an option.
+pub fn case_arguments(case: &crate::case_metadata::CaseOptions) -> Result<Vec<String>> {
+    let details = &case.metadata;
+    details.validate()?;
+    let values = details
+        .case_id
+        .iter()
+        .map(|id| ("case", id))
+        .chain(details.examiner.iter().map(|name| ("examiner", name)))
+        .chain(details.notes.iter().map(|note| ("note", note)));
+    let mut args = Vec::new();
+    for (name, value) in values {
+        ensure!(!value.contains('%'), wizard::SHORTCUT_PERCENT);
+        args.push(format!("--{name}={value}"));
+    }
+    if case.case_in_name {
+        ensure!(
+            details.case_id.is_some(),
+            "Adding the case ID to generated names requires a case ID"
+        );
+        args.push("--case-in-name".into());
     }
     Ok(args)
 }
@@ -896,6 +929,9 @@ pub fn run<R: BufRead, W: Write>(
     };
     choices.low_priority = wizard::ask_low_priority(prompt)?;
     let threads = ask_threads(prompt, choices.low_priority)?;
+    // As in the collection wizard, after the workers. SFTP keeps its names.
+    let local = !matches!(destination, Destination::Sftp { .. });
+    wizard::ask_case(prompt, &mut choices.case, local)?;
     let run_as_admin = prompt.yes("Run as administrator", true, help::RUN_AS)?;
     let settings = Settings {
         choices,
@@ -1064,6 +1100,72 @@ mod tests {
         assert!(args.iter().any(|arg| arg == "--pause-on-exit"));
         assert!(!args.iter().any(|arg| arg == "--background"));
         assert!(args.windows(2).any(|w| w == ["--threads", "1"]));
+    }
+
+    #[test]
+    fn case_answers_become_single_arguments_before_the_destination() {
+        let rules = rules();
+        let mut s = settings(&rules, Destination::Zip(Some(r"E:\Evidence".into())));
+        let mut output = Vec::new();
+        // The note with % is refused and asked again. The naming question follows the notes.
+        let answers =
+            "y\nIR-042\nA. \"Sam\" Sato\n-before restart\n50% full\nC:\\Users\\ \"x\" \\\n\ny\n";
+        let mut prompt = Prompt::new(std::io::Cursor::new(answers), &mut output).for_shortcut();
+        wizard::ask_case(&mut prompt, &mut s.choices.case, true).unwrap();
+        let text = String::from_utf8(output).unwrap();
+        assert!(text.contains(wizard::SHORTCUT_PERCENT), "{text}");
+        let args = collect_arguments(&rules, &s).unwrap();
+        let expected = [
+            "--case=IR-042",
+            r#"--examiner=A. "Sam" Sato"#,
+            "--note=-before restart",
+            r#"--note=C:\Users\ "x" \"#,
+            "--case-in-name",
+            "--zip",
+            r"E:\Evidence",
+        ]
+        .map(String::from);
+        assert!(args.ends_with(&expected), "{args:?}");
+        assert!(command_line(&args).contains(r#" "--examiner=A. \"Sam\" Sato" "#));
+        assert!(command_line(&args).contains(r#" "--note=C:\Users\ \"x\" \\" "#));
+    }
+
+    #[test]
+    fn shortcut_case_details_keep_sftp_names_and_refuse_percent() {
+        let rules = rules();
+        let mut output = Vec::new();
+        let mut prompt =
+            Prompt::new(std::io::Cursor::new("y\nIR-042\n\n\n"), &mut output).for_shortcut();
+        let mut case = crate::case_metadata::CaseOptions::default();
+        wizard::ask_case(&mut prompt, &mut case, false).unwrap();
+        assert_eq!(case.metadata.case_id.as_deref(), Some("IR-042"));
+        assert!(!case.case_in_name);
+        assert!(
+            !String::from_utf8(output)
+                .unwrap()
+                .contains("generated names")
+        );
+
+        let mut s = settings(&rules, Destination::Zip(None));
+        s.choices.case.metadata.notes = vec!["%USERNAME%".into()];
+        let error = collect_arguments(&rules, &s).unwrap_err().to_string();
+        assert!(error.contains("cannot store %"), "{error}");
+        s.choices.case.metadata.notes = vec!["line\nbreak".into()];
+        assert!(collect_arguments(&rules, &s).is_err());
+        s.choices.case.metadata.notes.clear();
+        s.choices.case.case_in_name = true;
+        assert!(collect_arguments(&rules, &s).is_err());
+        s.choices.case.metadata.case_id = Some("IR-042".into());
+        s.destination = Destination::Sftp {
+            host: "receiver".into(),
+            user: "upload".into(),
+            host_key: "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".into(),
+            port: None,
+            directory: None,
+            staging_dir: Some(r"E:\Staging".into()),
+        };
+        let error = collect_arguments(&rules, &s).unwrap_err().to_string();
+        assert!(error.contains("SFTP keeps its collection names"), "{error}");
     }
 
     #[test]
