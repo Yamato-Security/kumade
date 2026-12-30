@@ -42,6 +42,7 @@ fn fixture() -> (tempfile::TempDir, Plan, Rules) {
 }
 fn choices() -> Choices {
     Choices {
+        case: Default::default(),
         memory: false,
         memory_compress: false,
         memory_bytes: None,
@@ -886,12 +887,13 @@ fn final_estimate_includes_selected_live_ram_and_marks_unknown_ram_size() {
 #[test]
 fn accepting_defaults_keeps_heavy_work_off() {
     let (_t, p, r) = fixture();
-    let mut io = Prompt::new(Cursor::new(b"\n\n\n\n\n\n\n\n\n"), Vec::new());
+    let mut io = Prompt::new(Cursor::new(b"\n\n\n\n\n\n\n\n\n\n"), Vec::new());
     let c = wizard::run(&mut io, |_| Ok(p.clone()), &r, choices(), false, false).unwrap();
     assert_eq!(c.artifacts, vec!["windows.prefetch"]);
     assert!(!c.vss && !c.entropy && !c.yara && !c.file_yara && !c.unsigned_pe && !c.live_info);
     assert!(!c.low_priority);
     assert_eq!(c.threads, 4);
+    assert!(c.case.metadata.is_empty() && !c.case.case_in_name);
     // The persistence hunt and its files are on by default.
     assert!(c.persistence);
     assert_eq!(c.output, Output::Directory);
@@ -900,7 +902,7 @@ fn accepting_defaults_keeps_heavy_work_off() {
 #[test]
 fn wizard_can_select_only_yara_hits_and_a_forge_tier() {
     let (_t, p, r) = fixture();
-    let mut input = Prompt::new(Cursor::new(b"n\nn\nn\ny\n2\nn\nn\n\n\n\n"), Vec::new());
+    let mut input = Prompt::new(Cursor::new(b"n\nn\nn\ny\n2\nn\nn\n\n\n\n\n"), Vec::new());
     let chosen = wizard::run(&mut input, |_| Ok(p.clone()), &r, choices(), false, false).unwrap();
     assert!(chosen.artifacts.is_empty());
     assert!(chosen.file_yara && !chosen.entropy && !chosen.yara && !chosen.persistence);
@@ -920,7 +922,7 @@ fn explicit_artifact_scope_is_not_expanded_to_other_category_members() {
     let (_t, p, r) = fixture();
     let mut c = choices();
     c.restrict_artifacts = true;
-    let mut io = Prompt::new(Cursor::new(b"\n\n\n\n\n\n\n\n"), Vec::new());
+    let mut io = Prompt::new(Cursor::new(b"\n\n\n\n\n\n\n\n\n"), Vec::new());
     let c = wizard::run(&mut io, |_| Ok(p.clone()), &r, c, false, false).unwrap();
     assert_eq!(c.artifacts, vec!["windows.prefetch"]);
 }
@@ -1099,13 +1101,220 @@ fn cli_space_preflight_reports_only_selected_bytes_and_leaves_no_output() {
     );
 }
 
+fn collected_root(t: &Path) -> PathBuf {
+    let mut results = fs::read_dir(t.join("results")).unwrap();
+    let root = results.next().unwrap().unwrap().path();
+    assert!(results.next().is_none());
+    root
+}
+
+fn verify_case(root: &Path) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_kumade"))
+        .env("NO_COLOR", "1")
+        .arg("verify")
+        .arg(root)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn wizard_records_case_details_and_verifies_the_sealed_values() {
+    let (t, _, _) = fixture();
+    let answers = format!(
+        "{}?\ny\nIR-042\n山田 太郎\nDisk A\n保全済み\n\ny\ny\n",
+        "\n".repeat(if cfg!(windows) { 11 } else { 8 }),
+    );
+    let out = cli(t.path(), &["--computer", "HOST"], &answers);
+    assert!(out.status.success(), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stdout).contains("Add an optional case ID"));
+    let root = collected_root(t.path());
+    let name = root.file_name().unwrap().to_str().unwrap();
+    assert!(
+        name.starts_with("HOST_") && name.ends_with("_IR-042"),
+        "{name}"
+    );
+    let read = |file| -> serde_json::Value {
+        serde_json::from_slice(&fs::read(root.join(kumade::paths::record(file))).unwrap()).unwrap()
+    };
+    for file in ["Run.json", "Summary.json"] {
+        let record = read(file);
+        assert_eq!(record["CaseId"], "IR-042");
+        assert_eq!(record["Examiner"], "山田 太郎");
+        assert_eq!(record["Notes"], serde_json::json!(["Disk A", "保全済み"]));
+    }
+    let verified = verify_case(&root);
+    assert!(verified.status.success(), "{verified:?}");
+    let text = String::from_utf8(verified.stdout).unwrap();
+    for line in [
+        "Case ID: IR-042",
+        "Examiner: 山田 太郎",
+        "Note: Disk A",
+        "Note: 保全済み",
+    ] {
+        assert!(text.contains(line), "{text}");
+    }
+    assert!(text.find("Disk A") < text.find("保全済み"));
+
+    // A mismatch must not print either set of details, even if the edited
+    // record's own checksum was also updated in the seal.
+    let mut seal = read("Seal.json");
+    for file in ["Run.json", "Summary.json"] {
+        let path = kumade::paths::record(file);
+        let original = fs::read(root.join(&path)).unwrap();
+        let mut changed = read(file);
+        changed["Notes"][0] = "Replaced".into();
+        let bytes = serde_json::to_vec(&changed).unwrap();
+        fs::write(root.join(&path), &bytes).unwrap();
+        let invalid = verify_case(&root);
+        assert!(!invalid.status.success());
+        assert!(String::from_utf8_lossy(&invalid.stderr).contains("Sealed metadata differs"));
+        assert!(!String::from_utf8_lossy(&invalid.stdout).contains("IR-042"));
+        let original_hash = seal["MetadataSHA256"][&path].take();
+        seal["MetadataSHA256"][&path] = sha256(&bytes).into();
+        let write_seal = |seal: &serde_json::Value| {
+            fs::write(
+                root.join(kumade::paths::record("Seal.json")),
+                serde_json::to_vec(seal).unwrap(),
+            )
+            .unwrap()
+        };
+        write_seal(&seal);
+        let inconsistent = verify_case(&root);
+        assert!(!inconsistent.status.success());
+        assert!(String::from_utf8_lossy(&inconsistent.stderr).contains("Case information differs"));
+        assert!(!String::from_utf8_lossy(&inconsistent.stdout).contains("IR-042"));
+        fs::write(root.join(&path), original).unwrap();
+        seal["MetadataSHA256"][&path] = original_hash;
+        write_seal(&seal);
+    }
+}
+
+#[test]
+fn unattended_case_details_are_optional_and_the_name_is_opt_in() {
+    for args in [
+        &["-w"][..],
+        &["-w", "--examiner", "First Responder"],
+        &["-b", "--case", "Incident/123", "--note", "A", "--note", "B"],
+    ] {
+        let (t, _, _) = fixture();
+        let run = cli(t.path(), args, "");
+        assert!(run.status.success(), "{run:?}");
+        if args.contains(&"-b") {
+            assert!(run.stdout.is_empty());
+        }
+        let root = collected_root(t.path());
+        assert!(
+            !root
+                .file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .contains("Incident")
+        );
+        let (_, complete, case) = kumade::verify::verify_with_case(&root).unwrap();
+        assert!(complete);
+        if args.contains(&"--note") {
+            assert_eq!(case.case_id.as_deref(), Some("Incident/123"));
+            assert_eq!(case.notes, ["A", "B"]);
+        } else if args.contains(&"--examiner") {
+            assert_eq!(case.examiner.as_deref(), Some("First Responder"));
+            assert!(case.case_id.is_none());
+        } else {
+            assert!(case.is_empty());
+            for name in ["Run.json", "Summary.json"] {
+                let json: serde_json::Value = serde_json::from_slice(
+                    &fs::read(root.join(kumade::paths::record(name))).unwrap(),
+                )
+                .unwrap();
+                for field in ["CaseId", "Examiner", "Notes"] {
+                    assert!(json.get(field).is_none());
+                }
+            }
+            let out = verify_case(&root);
+            assert!(out.status.success());
+            assert!(!String::from_utf8_lossy(&out.stdout).contains("Case ID"));
+        }
+    }
+}
+
+#[test]
+fn wizard_keeps_command_line_case_details_and_appends_notes() {
+    let (t, _, _) = fixture();
+    let answers = format!(
+        "{}y\nSecond\n\n\n\n",
+        "\n".repeat(if cfg!(windows) { 11 } else { 8 })
+    );
+    let out = cli(
+        t.path(),
+        &[
+            "--case",
+            "IR-123",
+            "--examiner",
+            "Initials",
+            "--note",
+            "First",
+        ],
+        &answers,
+    );
+    assert!(out.status.success(), "{out:?}");
+    let root = collected_root(t.path());
+    let (_, _, case) = kumade::verify::verify_with_case(&root).unwrap();
+    assert_eq!(case.case_id.as_deref(), Some("IR-123"));
+    assert_eq!(case.examiner.as_deref(), Some("Initials"));
+    assert_eq!(case.notes, ["First", "Second"]);
+}
+
+#[test]
+fn remote_wizard_accepts_full_length_notes_without_a_naming_question() {
+    let (_t, plan, rules) = fixture();
+    let mut start = choices();
+    start.output = Output::Sftp;
+    start.output_explicit = true;
+    let note = "x".repeat(4096);
+    let input = format!("{}y\r\nIR-042\r\n\r\n{note}\r\n\r\ny\r\n", "\r\n".repeat(8));
+    let mut output = Vec::new();
+    let selected = wizard::run(
+        &mut Prompt::new(Cursor::new(input), &mut output),
+        |_| Ok(plan.clone()),
+        &rules,
+        start,
+        false,
+        false,
+    )
+    .unwrap();
+    assert_eq!(selected.case.metadata.notes, [note]);
+    assert!(!selected.case.case_in_name);
+    assert!(
+        !String::from_utf8(output)
+            .unwrap()
+            .contains("Include the case ID")
+    );
+}
+
+#[test]
+fn invalid_case_details_fail_before_creating_output() {
+    for args in [
+        &["-w", "--case-in-name"][..],
+        &["-w", "--examiner", "   "],
+        &["-w", "--note", "a\nb"],
+        &["-w", "--case", "\u{1b}[2J"],
+        &["-w", "--case", &"x".repeat(257)],
+        &["-w", "--case", &"/".repeat(100), "--case-in-name"],
+    ] {
+        let (t, _, _) = fixture();
+        let out = cli(t.path(), args, "");
+        assert!(!out.status.success(), "{out:?}");
+        assert!(!t.path().join("results").exists());
+    }
+}
+
 #[test]
 fn interactive_low_priority_keeps_progress_and_enforces_the_worker_limit() {
     let (t, _p, _r) = fixture();
     // Take the collection defaults, ask for help and opt in. Three workers
     // must be rejected even with -T 8. Accept the capped default and start.
     let answers = format!(
-        "\n\n\n\n\n\n{}?\ny\n3\n\n\n",
+        "\n\n\n\n\n\n{}?\ny\n3\n\n\n\n",
         if cfg!(windows) { "\n\n\n" } else { "" }
     );
     let out = cli(t.path(), &["-T", "8"], &answers);
@@ -1138,7 +1347,7 @@ fn cli_wizard_can_include_paging() {
     let (t, _p, _r) = fixture();
     // Windows also asks about VHDX, E01 and ZIP output.
     let answers = format!(
-        "\ny\n\n\n\n\n{}\n2\n\n",
+        "\ny\n\n\n\n\n{}\n2\n\n\n",
         if cfg!(windows) { "\n\n\n" } else { "" }
     );
     let o = cli(t.path(), &[], &answers);
@@ -1152,7 +1361,7 @@ fn cli_eof_and_cancellation_create_no_collection() {
         "q\n".to_string(),
         "QUIT\n".to_string(),
         format!(
-            "\n\n\n\n\n\n{}\n\nn\n",
+            "\n\n\n\n\n\n{}\n\n\nn\n",
             if cfg!(windows) { "\n\n\n" } else { "" }
         ),
     ] {
@@ -1261,6 +1470,7 @@ fn failed_embedded_process_scan_remains_sealed_and_partial() {
         verbose: false,
         ntfs_metadata: false,
         host_reserve: None,
+        case: Default::default(),
         priority: None,
         live_info: None,
         early: None,
@@ -1346,6 +1556,7 @@ fn successful_embedded_process_scan_is_sealed_and_verified() {
         verbose: false,
         ntfs_metadata: false,
         host_reserve: None,
+        case: Default::default(),
         priority: None,
         live_info: None,
         early: None,
@@ -1398,7 +1609,7 @@ fn custom_category_cannot_accidentally_enable_paging_by_default() {
     let (_t, mut p, _r) = fixture();
     let r=Rules::load("SchemaVersion: 1\nArtifacts:\n - {Id: windows.prefetch, Name: Prefetch, Category: Memory, Patterns: ['Windows/Prefetch/*']}\n - {Id: windows.paging, Name: Paging, Category: Memory, Patterns: ['swapfile.sys']}\n").unwrap();
     p = discovery::build_plan(p.sources, &r, &[], false).unwrap();
-    let mut io = Prompt::new(Cursor::new(b"\n\n\n\n\n\n\n\n\n"), Vec::new());
+    let mut io = Prompt::new(Cursor::new(b"\n\n\n\n\n\n\n\n\n\n"), Vec::new());
     let c = wizard::run(&mut io, |_| Ok(p.clone()), &r, choices(), false, false).unwrap();
     assert_eq!(c.artifacts, vec!["windows.prefetch"]);
 }
@@ -1614,8 +1825,8 @@ fn separate_forge_bundles_in_the_wizard_and_explicit_file_scan_opt_out() {
         (c, String::from_utf8(output).unwrap())
     };
     // Live inventory, two VSS options, NTFS, events, process scan and bundle,
-    // execution, paging, entropy, file scan and bundle, EXE, hunter, low priority, workers, confirm.
-    let (scans, text) = ask(false, "\n\n\n\n\ny\n2\n\n\n\ny\n3\n\n\n\n\n\n");
+    // execution, paging, entropy, file scan and bundle, EXE, hunter, low priority, workers, case details, confirm.
+    let (scans, text) = ask(false, "\n\n\n\n\ny\n2\n\n\n\ny\n3\n\n\n\n\n\n\n");
     assert!(scans.yara && scans.file_yara, "{text}");
     assert_eq!((scans.yara_ruleset, scans.file_ruleset), (Extended, Full));
     for skip in [false, true] {
@@ -1666,6 +1877,7 @@ fn questions_follow_acquisition_order_and_skip_unavailable_or_empty_items() {
         "Collect unsigned EXE candidates? (y/N/?): ",
         "Low priority (up to 2 acquisition workers)? (y/N/?): ",
         "Acquisition workers [4, ?]: ",
+        "Add case information? (y/N/?): ",
         "Estimated transfer: 23 B (4 files/streams)",
         "Start collection? (Y/n/?): ",
     ];
@@ -1684,9 +1896,9 @@ fn unavailable_vss_and_yara_are_reported_without_consuming_answers() {
     c.vss_unavailable = Some("Kumade is not running as Administrator".into());
     c.yara_unavailable = Some("this Kumade build does not match the Windows architecture".into());
     let mut output = Vec::new();
-    // RAM, inventory, Core, paging, entropy, file YARA, unsigned PE, persistence, low priority, workers, start.
+    // RAM, inventory, Core, paging, entropy, file YARA, unsigned PE, persistence, low priority, workers, case details, start.
     let c = wizard::run(
-        &mut Prompt::new(Cursor::new("n\nn\n\n\n\n\n\n\n\n\n\n"), &mut output),
+        &mut Prompt::new(Cursor::new("n\nn\n\n\n\n\n\n\n\n\n\n\n"), &mut output),
         |_| Ok(p.clone()),
         &r,
         c,
@@ -1735,6 +1947,7 @@ fn colored_prompts_use_kumade_colors() {
     for (question, choices) in [
         ("Live system inventory?", "(Y/n/?):"),
         ("Copy from new VSS snapshot?", "(y/N/?):"),
+        ("Add case information?", "(y/N/?):"),
         ("Start collection?", "(Y/n/?):"),
     ] {
         assert!(
@@ -1789,7 +2002,7 @@ fn host_check_errors_become_short_reasons() {
 #[test]
 fn wizard_can_select_only_unsigned_pe_collection() {
     let (_t, plan, rules) = fixture();
-    let mut prompt = Prompt::new(Cursor::new(b"n\nn\nn\nn\ny\nn\n\n\n\n"), Vec::new());
+    let mut prompt = Prompt::new(Cursor::new(b"n\nn\nn\nn\ny\nn\n\n\n\n\n"), Vec::new());
     let choice = wizard::run(
         &mut prompt,
         |_| Ok(plan.clone()),

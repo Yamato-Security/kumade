@@ -17,6 +17,7 @@
 mod app_exec_link;
 #[cfg(any(windows, test))]
 mod boot_store;
+pub mod case_metadata;
 pub mod catalog;
 pub mod collect;
 pub mod collection_groups;

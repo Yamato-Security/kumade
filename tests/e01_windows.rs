@@ -116,6 +116,13 @@ fn round_trip(encrypted: bool) -> Result<()> {
         .args([
             "--computer",
             "SYNTHETIC",
+            "--case",
+            "IR-042",
+            "--case-in-name",
+            "--examiner",
+            "A. Sato",
+            "--note",
+            "USB 1",
             "--artifact",
             "windows.prefetch",
             "--no-wizard",
@@ -212,10 +219,21 @@ fn round_trip(encrypted: bool) -> Result<()> {
         }
     }
     let root = collection.context("missing collection root")?;
+    assert!(root.ends_with("_IR-042"));
     let record_path = |name: &str| format!("{root}/{}", kumade::paths::record(name));
     let saved: Summary =
         serde_json::from_slice(&read(&ntfs, &mut disk, &record_path("Summary.json"), None)?)?;
     assert_eq!(saved.run_id, summary.run_id);
+    assert!(
+        summary.case_metadata.is_empty(),
+        "The E01 sidecar should omit case details"
+    );
+    assert_eq!(saved.case_metadata.case_id.as_deref(), Some("IR-042"));
+    assert_eq!(saved.case_metadata.examiner.as_deref(), Some("A. Sato"));
+    assert_eq!(saved.case_metadata.notes, ["USB 1"]);
+    let run: kumade::case_metadata::CaseMetadata =
+        serde_json::from_slice(&read(&ntfs, &mut disk, &record_path("Run.json"), None)?)?;
+    assert_eq!(run, saved.case_metadata);
     let manifest = read(&ntfs, &mut disk, &record_path("Manifest.jsonl"), None)?;
     let records: Vec<Record> = String::from_utf8(manifest)?
         .lines()

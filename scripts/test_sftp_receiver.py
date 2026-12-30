@@ -236,6 +236,10 @@ def execute(binary):
                     str(source),
                     "--computer",
                     "TESTHOST",
+                    "--case", "IR-042",
+                    "--examiner", "A. Sato",
+                    "--note", "First note",
+                    "--note", "Second note",
                     "--artifact",
                     "windows.prefetch",
                     "--sftp",
@@ -364,6 +368,11 @@ def execute(binary):
                 assert verified.returncode == expected_exit, verified.stderr
                 state = "Partial" if partial else "Complete"
                 assert f"Acquisition state: {state}" in verified.stdout.splitlines()
+                assert "Case ID: IR-042" in verified.stdout.splitlines()
+                assert "Examiner: A. Sato" in verified.stdout.splitlines()
+                assert [line for line in verified.stdout.splitlines() if line.startswith("Note: ")] == [
+                    "Note: First note", "Note: Second note"
+                ]
                 for name, data in contents.items():
                     assert (
                         hashlib.sha256(

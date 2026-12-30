@@ -285,6 +285,7 @@ fn live_inventory_is_inside_a_normal_collection_seal() {
         verbose: false,
         ntfs_metadata: false,
         host_reserve: None,
+        case: Default::default(),
         priority: None,
         html_summary: Some(Default::default()),
         process_scan: None,

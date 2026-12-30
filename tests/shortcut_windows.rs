@@ -146,3 +146,102 @@ fn copied_kit_uses_its_own_executable_while_the_original_still_exists() {
     }
     run(&copied);
 }
+
+#[test]
+fn a_shortcut_records_its_case_details_exactly() {
+    use kumade::case_metadata::{CaseMetadata, CaseOptions};
+
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("case source");
+    fs::create_dir_all(source.join("Windows/Prefetch")).unwrap();
+    fs::write(source.join("Windows/Prefetch/ONE.pf"), b"fixture").unwrap();
+    let results = temp.path().join("case results");
+    let kit = temp.path().join("case kit");
+    fs::create_dir(&kit).unwrap();
+    fs::copy(env!("CARGO_BIN_EXE_kumade"), kit.join("kumade.exe")).unwrap();
+    let case = CaseOptions {
+        metadata: CaseMetadata {
+            case_id: Some("IR-042".into()),
+            examiner: Some(r#"A. "Sam" Sato"#.into()),
+            notes: vec![
+                "-before restart".into(),
+                r#"C:\Users\ "x" \"#.into(),
+                "東京".into(),
+            ],
+        },
+        case_in_name: true,
+    };
+    let mut args: Vec<String> = ["collect", "--no-wizard", "-q", "-X", "-d"]
+        .map(String::from)
+        .into();
+    args.push(source.display().to_string());
+    args.extend(
+        [
+            "--computer",
+            "SYNTHETIC",
+            "--reserve-mib",
+            "0",
+            "-a",
+            "windows.prefetch",
+            "--no-persistence-files",
+        ]
+        .map(String::from),
+    );
+    args.extend(kumade::shortcut::case_arguments(&case).unwrap());
+    // Windows expands %NAME% in a shortcut's arguments when it opens the link,
+    // which is why custom-collector refuses % in case information.
+    args.push("--note=%KUMADE_CASE_TEST%".into());
+    args.extend(["--zip".into(), results.display().to_string()]);
+    let link = shell_link(
+        "kumade.exe",
+        &command_line(&args),
+        "Kumade case test",
+        false,
+    )
+    .unwrap();
+    let mut prompt = Prompt::new(std::io::empty(), Vec::new());
+    save_link(&mut prompt, &kit.join("Case.lnk"), &link).unwrap();
+    let opened = Command::new("powershell")
+        .env("KUMADE_TEST_LINK", kit.join("Case.lnk"))
+        .env("KUMADE_CASE_TEST", "expanded")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "$ErrorActionPreference = 'Stop'; Start-Process -FilePath $env:KUMADE_TEST_LINK",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        opened.status.success(),
+        "{}",
+        String::from_utf8_lossy(&opened.stderr)
+    );
+
+    // The ZIP appears complete, but Kumade may still hold it open briefly.
+    let records = || -> Option<(String, Vec<CaseMetadata>)> {
+        let zip = results
+            .read_dir()
+            .ok()?
+            .flatten()
+            .map(|f| f.path())
+            .find(|p| p.extension().is_some_and(|ext| ext == "zip"))?;
+        let stem = zip.file_stem()?.to_str()?.to_owned();
+        let mut archive = zip::ZipArchive::new(fs::File::open(&zip).ok()?).ok()?;
+        let mut saved = Vec::new();
+        for record in ["Run.json", "Summary.json"] {
+            let entry = archive.by_name(&format!("{stem}/Kumade/{record}")).ok()?;
+            saved.push(serde_json::from_reader(entry).ok()?);
+        }
+        Some((stem, saved))
+    };
+    wait_for(|| records().is_some(), &kit);
+    let (stem, saved) = records().unwrap();
+    assert!(
+        stem.starts_with("SYNTHETIC_") && stem.ends_with("_IR-042"),
+        "{stem}"
+    );
+    let mut expected = case.metadata;
+    expected.notes.push("expanded".into());
+    assert_eq!(saved, [expected.clone(), expected]);
+}

@@ -342,7 +342,7 @@ impl Report {
         }
         let head = Block::encode(&json!({
             "scope":scope,
-            "summary":summary, "delivery":delivery, "settings":settings,
+            "summary":summary.without_case(), "delivery":delivery, "settings":settings,
             "reduction":reduction::description(snapshot.used,delivery.bytes),
             "catalog":rules.catalog.artifacts, "selected":selected,
             "categories":crate::wizard::ordered_categories(rules, |_| true),

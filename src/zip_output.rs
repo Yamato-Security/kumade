@@ -710,7 +710,7 @@ pub fn collect_split(
         reserve: options.reserve_bytes,
         allowance: 0,
     };
-    let run = paths::run_name(
+    let run = options.case.run_name(
         plan.sources
             .first()
             .map_or("UnknownComputer", |s| &s.computer),

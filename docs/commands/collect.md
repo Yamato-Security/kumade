@@ -21,6 +21,8 @@ On live Windows, the wizard starts with RAM capture. To image an entire partitio
 .\kumade.exe collect -w --volume C: --hibernation -o E:\Evidence
 ```
 
+Use `--case IR-042 --examiner "A. Sato" --note "Before restart"` to record [case information](../collection-wizard.md#case-information). Repeat `--note` to add more notes. Add `--case-in-name` to append the ID to generated local names.
+
 Add `-H E:\Reports\HOST01.html` or `--html-summary E:\Reports\HOST01.html` to write a [standalone HTML summary](../output/html-summary.md) alongside the collection. The report is a separate local file. It contains paths and any captured live inventory in plaintext, even with encrypted ZIP output. For historical VSS snapshots use `-s` or `--vss-snapshots`.
 
 When the collection includes IIS W3C or HTTPERR logs, the report also shows [Sigma alerts](../output/html-summary.md#review-sigma-alerts). The report can contain sensitive request URIs and query strings.
@@ -165,6 +167,12 @@ Snapshot from `kumade 1.3.0`. Check your binary's `--help` when using a differen
           --include-recovery-partitions  Include Windows recovery partitions (WinRE) in automatic live volume discovery
       -c, --computer <COMPUTER>          Computer name for offline evidence
           --profile-root <DIR>           Additional local profile root under a selected source
+
+    Case Information:
+          --case <ID>        Record the case identifier in the sealed collection
+          --examiner <NAME>  Record the examiner's name
+          --note <TEXT>      Add a single-line case note (repeatable, in order)
+          --case-in-name     Append the case ID to generated local folder and archive names
 
     Artifact Selection:
       -C, --catalog <CATALOG>  Explicit acquisition catalog; executable-directory configs are never auto-loaded

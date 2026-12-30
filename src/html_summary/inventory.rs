@@ -4,10 +4,10 @@
 //! Normalize the provider's three output formats to the same table. Only
 //! explicitly registered, sealed outputs are eligible. Never walk the target.
 use super::{Block, Omission, forge};
-use crate::{live_info, model::sha256, paths, platform};
+use crate::{live_info, paths, platform, verify::checked_bytes};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, fs::File, io::Read, path::Path};
+use std::{collections::BTreeMap, fs::File, path::Path};
 
 pub(super) fn read_checked(root: &Path, name: &str, digest: &str, limit: u64) -> Result<Vec<u8>> {
     checked_bytes(open_table(root, name)?, digest, limit)
@@ -18,20 +18,6 @@ pub(super) fn open_table(root: &Path, name: &str) -> Result<File> {
     platform::validate_open_file(&file, root)?;
     ensure!(file.metadata()?.is_file(), "Not a regular file");
     Ok(file)
-}
-
-pub(super) fn checked_bytes(file: File, digest: &str, limit: u64) -> Result<Vec<u8>> {
-    ensure!(
-        file.metadata()?.len() <= limit,
-        "File size changed, cannot verify SHA-256"
-    );
-    let mut data = Vec::new();
-    file.take(limit.saturating_add(1)).read_to_end(&mut data)?;
-    ensure!(
-        data.len() as u64 <= limit && sha256(&data) == digest,
-        "SHA-256 mismatch"
-    );
-    Ok(data)
 }
 
 fn process_summary(data: &[u8]) -> Result<(Value, forge::Source)> {
@@ -186,6 +172,7 @@ fn read_dataset(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::sha256;
     use flate2::read::GzDecoder;
     use std::fs;
 

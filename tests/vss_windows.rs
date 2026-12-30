@@ -376,6 +376,7 @@ try {
         verbose: false,
         ntfs_metadata: false,
         host_reserve: None,
+        case: Default::default(),
         priority: None,
         live_info: None,
         html_summary: None,
